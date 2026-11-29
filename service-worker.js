@@ -1,4 +1,4 @@
-const CACHE_NAME = 'qualisight-v112';
+const CACHE_NAME = 'qualisight-v113';
 
 // Cache only the single HTML file — it contains everything
 const ASSETS = [

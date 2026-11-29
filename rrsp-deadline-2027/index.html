@@ -91,8 +91,8 @@ input[type=date]{color-scheme:dark}
   <p class="note">The reminder pops up 7 days before. Your bank or broker may stop taking contributions earlier in the day on March 1, so do not leave it to the last hour.</p>
 </section>
 
-<div class="cta"><p><b>Get ready for tax season in one place.</b><small>Qualisight tracks your budget, debts, and your RRSP, TFSA and FHSA. Budget and debt tools are free forever; investment tracking is free for 14 days, then $12 a month. No card, no bank login.</small></p>
-  <a class="btn" href="/?utm_source=organic&amp;utm_campaign=rrsp_deadline" id="cta">Start free</a></div>
+<div class="cta"><p><b>Set a monthly RRSP goal before March 1.</b><small>Qualisight tracks your budget, debts, and your RRSP, TFSA and FHSA. Budget and debt tools are free forever; investment tracking is free for 14 days, then $12 a month. No card, no bank login.</small></p>
+  <a class="btn" href="/?utm_source=organic&amp;utm_campaign=rrsp_deadline" id="cta">Set my RRSP goal free</a></div>
 
 <h2>What the March 1 deadline means</h2>
 <p>The CRA lets you count money you put into an RRSP in the first 60 days of a year toward the year before. For the 2026 tax year, that window ends on March 1, 2027. The CRA says contributions made up to March 1, 2027 qualify for your 2026 deduction. <a href="https://www.canada.ca/en/revenue-agency/services/tax/individuals/topics/rrsps-related-plans/contributing-a-rrsp-prpp/contributions-affect-your-rrsp-prpp-deduction-limit.html" target="_blank" rel="noopener">See the CRA rule.</a></p>
@@ -147,7 +147,7 @@ input[type=date]{color-scheme:dark}
   try{ var d=daysTo('2027-03-01'), el=document.getElementById('dl1'); if(el) el.textContent='Monday, '+left(d); }catch(e){}
   document.getElementById('cal').addEventListener('click',function(){ ics([['2027-03-01','RRSP deadline for 2026','Last day to put money in your RRSP and deduct it on your 2026 tax return.']],'rrsp-deadline-2027'); track('rrspdl_ics'); });
 
-  var c=document.getElementById('cta'); if(c) c.addEventListener('click',function(){ track('rrspdl_cta',{edited:edited}); });
+  var c=document.getElementById('cta'); if(c) c.addEventListener('click',function(){ try{ localStorage.setItem('qs_page_plan', JSON.stringify({src:'rrspdl', at:Date.now()})); }catch(e){} track('rrspdl_cta',{edited:edited}); });
   var src=''; try{ src=(new URLSearchParams(location.search).get('utm_source')||'').slice(0,20); }catch(e){}
   track('rrspdl_view',{ref:(document.referrer||'').split('/')[2]||'', src:src});
 })();

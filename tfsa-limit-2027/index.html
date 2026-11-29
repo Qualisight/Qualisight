@@ -84,8 +84,8 @@ footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);
   <p class="note">Assumes you lived in Canada every year since you turned 18 and have not been over the limit. Your exact room is in <a href="https://www.canada.ca/en/revenue-agency/services/e-services/digital-services-individuals/account-individuals.html" target="_blank" rel="noopener">CRA My Account</a>. Need room for this year instead? Use the <a href="/tfsa-contribution-room-calculator/">TFSA contribution room calculator</a>.</p>
 </section>
 
-<div class="cta"><p><b>Watch your TFSA grow.</b><small>In Qualisight your TFSA grows as a tree as you add money, next to your RRSP and FHSA. Investment tracking is free for 14 days, then $12 a month. Budget and debt tools are free forever. No card, no bank login.</small></p>
-  <a class="btn" href="/?utm_source=organic&amp;utm_campaign=tfsa_2027" id="cta">Start free</a></div>
+<div class="cta"><p><b>Plan how you will fill your TFSA room.</b><small>In Qualisight your TFSA grows as a tree as you add money, next to your RRSP and FHSA. Investment tracking is free for 14 days, then $12 a month. Budget and debt tools are free forever. No card, no bank login.</small></p>
+  <a class="btn" href="/?utm_source=organic&amp;utm_campaign=tfsa_2027" id="cta">Plan my TFSA room free</a></div>
 
 <h2>How the TFSA limit is set</h2>
 <p>The TFSA started in 2009 with a $5,000 yearly limit. Each year that amount is adjusted for inflation and rounded to the nearest $500. Because of the rounding, the limit stays flat for a few years and then moves up by $500. It has been $7,000 since 2024. For 2027 the CRA's inflation adjustment was 2.6%, enough to move the limit up a step to $7,500.</p>
@@ -133,13 +133,13 @@ footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);
     var start=Math.max(2009,b+18), room=0;
     for(var y=start;y<=2026;y++) room+=LIM[y]||0;
     if(start<=2027) room+=L27;
-    var total=room-num(pin)+num(out);
+    var total=room-num(pin)+num(out); window._tfsaRoom=Math.max(0,total);
     res.innerHTML='<span>Your room on January 1, 2027</span><b>'+money(Math.max(0,total))+'</b>'+
       '<p>'+(start>2009?'Your room starts in '+start+', the year you turn 18. ':'You have room for every year since 2009. ')+'That is '+money(room)+' of total limits'+(num(pin)?', minus '+money(num(pin))+' you put in':'')+(num(out)?', plus '+money(num(out))+' you took out':'')+'.</p>'+
       (total<0?'<div class="warn">These numbers say you are over the limit. Check your exact room in CRA My Account; extra amounts are taxed 1% a month.</div>':'');
   }
   [by,pin,out].forEach(function(el){ el.addEventListener('input',function(){ if(!edited){ edited=true; track('tfsa27_edit'); } render(); }); });
-  var c=document.getElementById('cta'); if(c) c.addEventListener('click',function(){ track('tfsa27_cta',{edited:edited}); });
+  var c=document.getElementById('cta'); if(c) c.addEventListener('click',function(){ if(edited){ try{ localStorage.setItem('qs_page_plan', JSON.stringify({src:'tfsa27', room:Math.round(window._tfsaRoom||0), at:Date.now()})); }catch(e){} } track('tfsa27_cta',{edited:edited}); });
   var src=''; try{ src=(new URLSearchParams(location.search).get('utm_source')||'').slice(0,20); }catch(e){}
   render(); track('tfsa27_view',{ref:(document.referrer||'').split('/')[2]||'', src:src});
 })();

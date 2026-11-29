@@ -6091,6 +6091,7 @@ function showCreate(){
   try{ const plan=document.getElementById('cr-plan'), tag=document.getElementById('cr-tag');
     let t='';
     if(typeof _lpm!=='undefined' && _lpm.when && document.querySelector('.lp-hero.mine-on')) t=`Save your debt-free date: <b>${escHtml(_lpm.when)}</b>`;
+    else if(typeof obPagePlan==='function' && obPagePlan()) t=obPageLabel(obPagePlan());
     else if(typeof obCalcPlan==='function' && obCalcPlan()) t='Save the debt plan you just made';
     else if(typeof obHomePlan==='function' && obHomePlan()) t=`Save your <b>${obMoney(obHomePlan().price)}</b> home plan`;
     else if(typeof obBudgetPlan==='function' && obBudgetPlan()) t='Save the budget you just made';
@@ -6393,7 +6394,8 @@ function obRender(){
       <div class="ob2-kicker">Welcome${first?', '+escHtml(first):''}</div>
       <h2 class="ob2-title">What do you want to win first?</h2>
       <p class="ob2-sub">Pick one. You can do all four later. This just decides where we start.</p>
-      ${(()=>{ const cp=(!(state.debts||[]).length && obCalcPlan()); return cp?`<button type="button" class="ob2-go ob2-import" onclick="obImportCalc()">Use the ${cp.debts.length===1?'debt':cp.debts.length+' debts'} I already typed in</button><div class="ob2-safe" style="margin:-0.2rem 0 0.9rem">Or pick a different place to start below.</div>`:(()=>{ const hp=(!(state.homeFund&&state.homeFund.price) && obHomePlan()); return hp?`<button type="button" class="ob2-go ob2-import" onclick="obImportHome()">Use my ${obMoney(hp.price)} home plan</button><div class="ob2-safe" style="margin:-0.2rem 0 0.9rem">Or pick a different place to start below.</div>`:(()=>{ const bp=(!(state.expenses||[]).length && obBudgetPlan()); return bp?`<button type="button" class="ob2-go ob2-import" onclick="obImportBudget()">Use my ${obMoney(bp.income)} a month budget</button><div class="ob2-safe" style="margin:-0.2rem 0 0.9rem">Or pick a different place to start below.</div>`:''; })(); })(); })()}
+      ${(()=>{ const pp=obPagePlan(); return pp?`<button type="button" class="ob2-go ob2-import" onclick="obImportPage()">${obPageLabel(pp).replace(/<\/?b>/g,'')}</button><div class="ob2-safe" style="margin:-0.2rem 0 0.9rem">Or pick a different place to start below.</div>`:''; })()}
+      ${(()=>{ const cp=(!(state.debts||[]).length && !obPagePlan() && obCalcPlan()); return cp?`<button type="button" class="ob2-go ob2-import" onclick="obImportCalc()">Use the ${cp.debts.length===1?'debt':cp.debts.length+' debts'} I already typed in</button><div class="ob2-safe" style="margin:-0.2rem 0 0.9rem">Or pick a different place to start below.</div>`:(()=>{ const hp=(!(state.homeFund&&state.homeFund.price) && obHomePlan()); return hp?`<button type="button" class="ob2-go ob2-import" onclick="obImportHome()">Use my ${obMoney(hp.price)} home plan</button><div class="ob2-safe" style="margin:-0.2rem 0 0.9rem">Or pick a different place to start below.</div>`:(()=>{ const bp=(!(state.expenses||[]).length && obBudgetPlan()); return bp?`<button type="button" class="ob2-go ob2-import" onclick="obImportBudget()">Use my ${obMoney(bp.income)} a month budget</button><div class="ob2-safe" style="margin:-0.2rem 0 0.9rem">Or pick a different place to start below.</div>`:''; })(); })(); })()}
       <div class="ob2-quests">${OB_QUESTS.map(q=>`<button type="button" class="ob2-quest" onclick="obPick('${q.id}')">
         <span class="ob2-quest-art"><canvas id="obq-${q.id}"></canvas></span>
         <span class="ob2-quest-txt"><b>${q.title}</b><i>${q.sub}</i></span></button>`).join('')}</div>
@@ -6459,6 +6461,38 @@ function obHomePlan(){
     return {price:Math.round(+p.price), saved:Math.max(0,Math.round(+p.saved||0)), monthly:Math.max(0,Math.round(+p.monthly||0))};
   }catch(e){ return null; }
 }
+// A plan started on a date page (TFSA 2027, RRSP deadline, tax brackets) waits in this browser until sign-up.
+function obPagePlan(){
+  try{ const p=JSON.parse(localStorage.getItem('qs_page_plan')||'null');
+    if(!p || !/^(tfsa27|rrspdl|brk27)$/.test(p.src) || Date.now()-(p.at||0) > 30*864e5) return null;
+    return {src:p.src, room:Math.max(0,Math.min(500000,Math.round(+p.room||0))), saved:Math.max(0,Math.min(100000,Math.round(+p.saved||0)))};
+  }catch(e){ return null; }
+}
+function obPageLabel(pp){
+  if(!pp) return '';
+  if(pp.src==='tfsa27') return pp.room>0?`Plan your <b>${obMoney(pp.room)}</b> of TFSA room`:'Plan your TFSA room';
+  if(pp.src==='rrspdl') return 'Set your RRSP goal for March 1';
+  return pp.saved>0?`Give your <b>${obMoney(pp.saved)}</b> tax saving a job`:'Plan your 2027 budget';
+}
+function obImportPage(){
+  const pp=obPagePlan(); if(!pp) return;
+  _ob.fromPage=pp.src; _ob.acct = pp.src==='rrspdl' ? 'RRSP' : 'TFSA';
+  _ob.quest = pp.src==='brk27' ? 'budget' : 'grow'; _ob.step=2; obRender();
+  const form=document.querySelector('#onboarding-overlay .ob2-form'), el=document.getElementById('ob-a');
+  let msg='';
+  if(pp.src==='tfsa27'){
+    const m=Math.min(1000, Math.max(25, Math.ceil(Math.min(pp.room||7500,7500)/12/25)*25));
+    msg=pp.room>0?`From the TFSA page: <b>${obMoney(pp.room)}</b> of TFSA room on January 1, 2027. Filling the new $7,500 over 2027 takes about <b>${obMoney(m)}</b> a month. Change it to any amount.`:`Filling the new $7,500 of 2027 TFSA room takes about <b>${obMoney(m)}</b> a month. Change it to any amount.`;
+    if(el) el.value=String(m);
+  } else if(pp.src==='rrspdl'){
+    const d=Math.max(0,Math.ceil((new Date(2027,2,1)-new Date(new Date().toDateString()))/864e5));
+    msg=d>0?`From the RRSP page: <b>${d} day${d===1?'':'s'}</b> until the March 1, 2027 deadline for your 2026 tax year. How much could you put in your RRSP each month?`:'How much could you put in your RRSP each month?';
+  } else {
+    msg=pp.saved>0?`From the tax page: you pay about <b>${obMoney(pp.saved)}</b> less federal tax in 2027 than in 2026. Type your pay after tax and we will fill your jars, so that money goes somewhere on purpose.`:'Type your pay after tax and we will fill your jars.';
+  }
+  if(form){ const b=document.createElement('div'); b.className='ob2-safe'; b.style.margin='0 0 0.8rem'; b.innerHTML=msg; form.prepend(b); }
+  try{ QA.log('onb_import',{src:pp.src}); }catch(e){}
+}
 function obBudgetPlan(){
   try{ const p=JSON.parse(localStorage.getItem('qs_budget_plan')||'null');
     if(!p || !(+p.income>=100) || +p.income>200000 || Date.now()-(p.at||0) > 30*864e5) return null;
@@ -6494,6 +6528,15 @@ function lpMatchCalc(){
         if(btn){ btn.textContent=`Open ${lk} now`; btn.onclick=e=>{ e.preventDefault(); try{ QA.log('cta',{where:'lookup'}); }catch(_){} lpTryDemo(); }; }
         try{ QA.log('lp_match',{src:'lookup'}); }catch(e){}
         return; } } }catch(e){}
+  const pp=obPagePlan();
+  if(pp){ const h=document.getElementById('lp-h1'), sub=document.getElementById('lp-sub'), btn=document.querySelector('.lp-hero-actions .lp-btn-primary');
+    if(h&&sub){
+      if(pp.src==='tfsa27'){ h.innerHTML=(pp.room>0?`Your ${obMoney(pp.room)} of TFSA room.`:'Your TFSA room for 2027.')+' <span class="grad">Plan it free.</span>'; sub.textContent='See what filling it could grow into, and watch your TFSA grow as a tree with every deposit. No bank login. No card.'; if(btn) btn.textContent='Plan my TFSA room free'; }
+      else if(pp.src==='rrspdl'){ h.innerHTML='Your RRSP goal for March 1. <span class="grad">Set it free.</span>'; sub.textContent='Pick a monthly amount, count down to the deadline and watch your RRSP grow with every deposit. No bank login. No card.'; if(btn) btn.textContent='Set my RRSP goal free'; }
+      else { h.innerHTML=(pp.saved>0?`You pay ${obMoney(pp.saved)} less tax in 2027.`:'Your 2027 budget.')+' <span class="grad">Give it a job.</span>'; sub.textContent='Turn your pay into coin jars so the money you keep goes somewhere on purpose. Budgeting is free forever. No bank login. No card.'; if(btn) btn.textContent='Plan my 2027 budget free'; }
+      try{ QA.log('lp_match',{src:pp.src}); }catch(e){}
+    }
+    return; }
   const plan=obCalcPlan();
   if(!plan){ const hp=obHomePlan();
     if(!hp){ const bp=obBudgetPlan(); if(!bp) return;
@@ -6639,19 +6682,22 @@ function obSubmit(){
   if(q==='grow'){
     if(!(a>0)) return obErr('Type any amount, even 25.');
     if(!state.grove) state.grove={history:{},badges:[],levels:{},plan:{}}; if(!state.grove.plan) state.grove.plan={};
-    state.grove.plan.tfsa=Math.min(1000, Math.round(a/25)*25||25);
+    const acct=_ob.acct==='RRSP'?'RRSP':'TFSA', pk=acct==='RRSP'?'rrsp':'tfsa';
+    state.grove.plan[pk]=Math.min(acct==='RRSP'?1500:1000, Math.round(a/25)*25||25);
     if(!Array.isArray(state.accounts)) state.accounts=[];
-    if(!state.accounts.some(x=>x.type==='TFSA')) state.accounts.push({id:'acc-'+Date.now(), type:'TFSA', name:'TFSA', holdings:[]});
+    if(!state.accounts.some(x=>x.type===acct)) state.accounts.push({id:'acc-'+Date.now(), type:acct, name:acct, holdings:[]});
     const r=0.05/12, n=120, fv=a*((Math.pow(1+r,n)-1)/r), put=a*n;
     const nowS=JSON.parse(JSON.stringify(state));
-    const thenS={accounts:[{id:'t',type:'TFSA',name:'TFSA',holdings:[]}], portfolio:[{ticker:'XEQT',type:'ETF',shares:1,cost:put,price:fv,accountId:'t'}], grove:{history:{},badges:[],levels:{},plan:{}}};
+    const thenS={accounts:[{id:'t',type:acct,name:acct,holdings:[]}], portfolio:[{ticker:'XEQT',type:'ETF',shares:1,cost:put,price:fv,accountId:'t'}], grove:{history:{},badges:[],levels:{},plan:{}}};
     _ob.reveal={ head:`${obMoney(a)} a month could become about <span>${obMoney(fv)}</span>`, thenLabel:'In 10 years',
       now:nowS, then:thenS,
-      boost:`That is <b>${obMoney(put)}</b> from you and about <b>${obMoney(fv-put)}</b> of growth. In a TFSA, the growth is yours tax-free.`,
+      boost:`That is <b>${obMoney(put)}</b> from you and about <b>${obMoney(fv-put)}</b> of growth. `+(acct==='RRSP'?'In an RRSP, what you put in lowers your taxable income, and the growth is not taxed until you take it out.':'In a TFSA, the growth is yours tax-free.'),
       steps:['Add your first holding to plant the tree','Set up your coin jars to find the money','Check back each month and watch it grow'],
       note:'Assumes 5% growth a year for illustration. Real returns go up and down and are never guaranteed.' };
   }
   state.onb.quest=q; state.onb.at=new Date().toISOString();
+  if(_ob.fromPage){ state.onb.fromPage=_ob.fromPage; try{ localStorage.removeItem('qs_page_plan'); }catch(e){} _ob.fromPage=null; }
+  _ob.acct=null;
   try{ recordActivity(); }catch(e){}
   try{ QA.log('onb_number',{q}); }catch(e){}
   save(); _ob.step=3; obRender();
@@ -18503,7 +18549,7 @@ if(document.readyState==='loading') document.addEventListener('DOMContentLoaded'
 
 // Hero buttons. The main button says what it does: 'Try it free' opens the demo; any 'Save' label
 // (set by a plan from a tool page or a number the visitor typed) opens sign-up instead.
-function heroSaveMode(b){ return !!b && /^save/i.test((b.textContent||'').trim()); }
+function heroSaveMode(b){ return !!b && /^(save|plan my|set my)\b/i.test((b.textContent||'').trim()); }
 function heroPrimary(b){
   const save=heroSaveMode(b);
   try{ QA.log('hero_primary_tap',{v:window.QS_HV||'', act:save?'signup':'demo'}); }catch(e){}
