@@ -6523,6 +6523,12 @@ function lpMatchCalc(){
   // a link like /?lookup=RY.TO from a tool page: name the company and open it in the demo, no sign-up
   try{ const lk=sessionStorage.getItem('qs_lookup');
     if(lk){ const h=document.getElementById('lp-h1'), sub=document.getElementById('lp-sub'), btn=document.querySelector('.lp-hero-actions .lp-btn-primary');
+      let setN=0; try{ setN=(sessionStorage.getItem('qs_lookup_set')||'').split(',').filter(Boolean).length; }catch(e){}
+      if(h&&sub&&setN>1){ h.innerHTML=`The Big Six banks: charts, earnings <span class="grad">and news.</span>`;
+        sub.textContent='Open all six in the free demo, no sign-up. Tap between RBC, TD, Scotiabank, BMO, CIBC and National Bank. Make a free account later to save the ones you own.';
+        if(btn){ btn.textContent='Open all six now'; btn.onclick=e=>{ e.preventDefault(); try{ QA.log('cta',{where:'lookup_set'}); }catch(_){} lpTryDemo(); }; }
+        try{ QA.log('lp_match',{src:'lookup_set',n:setN}); }catch(e){}
+        return; }
       if(h&&sub){ h.innerHTML=`${escHtml(lk)}: chart, earnings <span class="grad">and news.</span>`;
         sub.textContent='Open it now in the free demo, no sign-up. Make a free account later to save it to your holdings.';
         if(btn){ btn.textContent=`Open ${lk} now`; btn.onclick=e=>{ e.preventDefault(); try{ QA.log('cta',{where:'lookup'}); }catch(_){} lpTryDemo(); }; }
@@ -17295,7 +17301,11 @@ function lpmPick(id){
 const AS_POPULAR=[['RY.TO','Royal Bank'],['XEQT.TO','XEQT'],['VFV.TO','VFV'],['SHOP.TO','Shopify'],['AAPL','Apple'],['BTC-CAD','Bitcoin']];
 let _as={q:'',t:null,res:[],sel:-1,seq:0,view:null,range:'1y',busy:false};
 // a heatmap tile's "Track it in Qualisight" link carries ?lookup=TICKER: open it once the Investments page shows
-try{ const lk=new URLSearchParams(location.search).get('lookup'); if(lk && /^[A-Za-z0-9.\-]{1,12}$/.test(lk)) sessionStorage.setItem('qs_lookup', lk.toUpperCase()); }catch(e){}
+try{ const lk=new URLSearchParams(location.search).get('lookup');
+  if(lk && /^[A-Za-z0-9.\-]{1,12}$/.test(lk)) sessionStorage.setItem('qs_lookup', lk.toUpperCase());
+  else if(lk && /^([A-Za-z0-9.\-]{1,12},){1,7}[A-Za-z0-9.\-]{1,12}$/.test(lk)){ const set=lk.toUpperCase().split(','); sessionStorage.setItem('qs_lookup', set[0]); sessionStorage.setItem('qs_lookup_set', set.join(',')); }
+}catch(e){}
+const AS_NAMES={'RY.TO':'RBC','TD.TO':'TD','BNS.TO':'Scotiabank','BMO.TO':'BMO','CM.TO':'CIBC','NA.TO':'National Bank'};
 // already signed in: once the app is showing, go to Investments so the company opens
 (function(){ let n=0; const t=setInterval(()=>{ n++; try{
   const lk=sessionStorage.getItem('qs_lookup'), lp=document.getElementById('landing-page');
@@ -17306,7 +17316,13 @@ function asInit(){
   try{ const lk=sessionStorage.getItem('qs_lookup'); const pg=document.getElementById('page-investments');
     if(lk && pg && pg.classList.contains('active') && typeof currentUser!=='undefined' && currentUser){ sessionStorage.removeItem('qs_lookup');
       setTimeout(()=>asOpen(lk),300); } }catch(e){}
-  const c=document.getElementById('as-chips'); if(!c || c.dataset.done) return; c.dataset.done='1';
+  const c=document.getElementById('as-chips'); if(!c) return;
+  let set=[]; try{ set=(sessionStorage.getItem('qs_lookup_set')||'').split(',').filter(x=>/^[A-Z0-9.\-]{1,12}$/.test(x)); }catch(e){}
+  if(set.length>1){ if(c.dataset.done==='set') return; c.dataset.done='set';
+    const big=set.every(x=>/^(RY|TD|BNS|BMO|CM|NA)\.TO$/.test(x));
+    c.innerHTML=`<span>${big?'The Big Six:':'Your list:'}</span>`+set.map(x=>`<button type="button" onclick="asOpen('${x}')">${escHtml(AS_NAMES[x]||x)}</button>`).join('');
+    return; }
+  if(c.dataset.done) return; c.dataset.done='1';
   c.innerHTML='<span>Popular:</span>'+AS_POPULAR.map(([s,n])=>`<button type="button" onclick="asOpen('${s}')">${escHtml(n)}</button>`).join('');
 }
 async function asCall(body){

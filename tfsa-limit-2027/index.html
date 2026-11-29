@@ -57,6 +57,7 @@ details{border-top:1px solid var(--border);padding:0.7rem 0}summary{cursor:point
 .note{font-size:0.84rem;color:var(--muted)}
 footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);color:var(--muted);font-size:0.85rem}
 @media(max-width:640px){h1{font-size:1.65rem}.status,.f{grid-template-columns:1fr}}
+.remind{margin-top:0.9rem;display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem 0.9rem}.remind button{min-height:44px;padding:0 1.1rem;border-radius:12px;border:1px solid rgba(74,222,128,0.5);background:transparent;color:var(--green,#4ade80);font:inherit;font-weight:700;cursor:pointer}.remind span{color:var(--muted);font-size:0.86rem;flex:1 1 220px}
 </style>
 </head>
 <body>
@@ -72,6 +73,7 @@ footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);
   <div><span>Total room since 2009</span><b>$116,500</b><em>through 2027, if you were 18 in 2009</em></div>
 </div>
 <p class="note" style="margin-top:0.6rem">Last checked November 29, 2026 against the CRA's <a href="https://www.canada.ca/en/revenue-agency/services/tax/individuals/frequently-asked-questions-individuals/adjustment-personal-income-tax-benefit-amounts.html" target="_blank" rel="noopener">indexed amounts for 2027</a> (updated November 26, 2026), which lists the 2027 TFSA dollar limit as $7,500.</p>
+<div class="remind"><button type="button" id="remind">Remind me on January 1</button><span>A calendar reminder the morning your new room is added.</span></div>
 
 <section class="card" aria-label="TFSA room on January 1, 2027">
   <h2 style="margin-top:0">Your TFSA room on January 1, 2027</h2>
@@ -141,6 +143,11 @@ footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);
   [by,pin,out].forEach(function(el){ el.addEventListener('input',function(){ if(!edited){ edited=true; track('tfsa27_edit'); } render(); }); });
   var c=document.getElementById('cta'); if(c) c.addEventListener('click',function(){ if(edited){ try{ localStorage.setItem('qs_page_plan', JSON.stringify({src:'tfsa27', room:Math.round(window._tfsaRoom||0), at:Date.now()})); }catch(e){} } track('tfsa27_cta',{edited:edited}); });
   var src=''; try{ src=(new URLSearchParams(location.search).get('utm_source')||'').slice(0,20); }catch(e){}
+  function qsIcs(evs,name){ try{ var L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Qualisight//Reminders//EN','CALSCALE:GREGORIAN'];
+    evs.forEach(function(e,i){ var d=e[0].replace(/-/g,''), n=new Date(e[0]+'T12:00:00'); n.setDate(n.getDate()+1); var d2=n.getFullYear()+String(n.getMonth()+1).padStart(2,'0')+String(n.getDate()).padStart(2,'0');
+      L.push('BEGIN:VEVENT','UID:'+name+'-'+i+'-'+d+'@qualisight.ca','DTSTAMP:20261129T120000Z','DTSTART;VALUE=DATE:'+d,'DTEND;VALUE=DATE:'+d2,'SUMMARY:'+e[1],'DESCRIPTION:'+e[2]+' Details: https://qualisight.ca/'+e[3]+'/','BEGIN:VALARM','TRIGGER:'+e[4],'ACTION:DISPLAY','DESCRIPTION:'+e[1],'END:VALARM','END:VEVENT'); });
+    L.push('END:VCALENDAR'); var b=new Blob([L.join('\r\n')],{type:'text/calendar'}), a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download=name+'.ics'; document.body.appendChild(a); a.click(); setTimeout(function(){ a.remove(); },500); }catch(err){} }
+  (function(){ var rb=document.getElementById('remind'); if(rb) rb.addEventListener('click',function(){ qsIcs([["2027-01-01", "Your new TFSA room is here", "$7,500 of new TFSA room for 2027 is added today.", "tfsa-limit-2027", "PT9H"]],'tfsa-limit-2027-reminder'); track('tfsa27_ics'); rb.textContent='Added. Check your calendar'; }); })();
   render(); track('tfsa27_view',{ref:(document.referrer||'').split('/')[2]||'', src:src});
 })();
 </script>

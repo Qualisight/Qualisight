@@ -58,6 +58,7 @@ details{border-top:1px solid var(--border);padding:0.7rem 0}summary{cursor:point
 footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);color:var(--muted);font-size:0.85rem}
 .status .ok b{color:var(--green)}
 @media(max-width:640px){h1{font-size:1.65rem}.f{grid-template-columns:1fr}.status{gap:0.4rem}.status div{padding:0.55rem 0.5rem;border-radius:12px}.status span{font-size:0.68rem;line-height:1.25}.status b{font-size:1rem}.status em{font-size:0.66rem;line-height:1.25}}
+.remind{margin-top:0.9rem;display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem 0.9rem}.remind button{min-height:44px;padding:0 1.1rem;border-radius:12px;border:1px solid rgba(74,222,128,0.5);background:transparent;color:var(--green,#4ade80);font:inherit;font-weight:700;cursor:pointer}.remind span{color:var(--muted);font-size:0.86rem;flex:1 1 220px}
 </style>
 </head>
 <body>
@@ -73,6 +74,7 @@ footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);
   <div><span>2028 RRSP limit</span><b>$36,390</b><em>also set by the CRA</em></div>
 </div>
 <p class="note" style="margin-top:0.6rem">Last checked November 17, 2026 against the <a href="https://www.canada.ca/en/revenue-agency/services/tax/registered-plans-administrators/pspa/mp-rrsp-dpsp-tfsa-limits-ympe.html" target="_blank" rel="noopener">CRA limits table</a> (updated October 28, 2026) and the CRA's <a href="https://www.canada.ca/en/revenue-agency/services/tax/individuals/topics/rrsps-related-plans/important-dates-rrsp-rrif-rdsp.html" target="_blank" rel="noopener">important dates for RRSPs</a>.</p>
+<div class="remind"><button type="button" id="remind">Remind me before March 1</button><span>A calendar reminder a week before the RRSP deadline.</span></div>
 
 <section class="card" aria-label="Your new RRSP room for 2027">
   <h2 style="margin-top:0">Your RRSP room for 2027</h2>
@@ -141,6 +143,11 @@ footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);
   try{ var now=new Date(), end=new Date(2027,2,1), d=Math.ceil((end-new Date(now.getFullYear(),now.getMonth(),now.getDate()))/86400000), el=document.getElementById('dl');
     if(el) el.textContent = d>1 ? d+' days left to contribute for 2026' : d===1 ? 'tomorrow is the last day for 2026' : d===0 ? 'today is the last day for 2026' : 'passed; new money now counts for 2027'; }catch(e){}
   var src=''; try{ src=(new URLSearchParams(location.search).get('utm_source')||'').slice(0,20); }catch(e){}
+  function qsIcs(evs,name){ try{ var L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Qualisight//Reminders//EN','CALSCALE:GREGORIAN'];
+    evs.forEach(function(e,i){ var d=e[0].replace(/-/g,''), n=new Date(e[0]+'T12:00:00'); n.setDate(n.getDate()+1); var d2=n.getFullYear()+String(n.getMonth()+1).padStart(2,'0')+String(n.getDate()).padStart(2,'0');
+      L.push('BEGIN:VEVENT','UID:'+name+'-'+i+'-'+d+'@qualisight.ca','DTSTAMP:20261129T120000Z','DTSTART;VALUE=DATE:'+d,'DTEND;VALUE=DATE:'+d2,'SUMMARY:'+e[1],'DESCRIPTION:'+e[2]+' Details: https://qualisight.ca/'+e[3]+'/','BEGIN:VALARM','TRIGGER:'+e[4],'ACTION:DISPLAY','DESCRIPTION:'+e[1],'END:VALARM','END:VEVENT'); });
+    L.push('END:VCALENDAR'); var b=new Blob([L.join('\r\n')],{type:'text/calendar'}), a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download=name+'.ics'; document.body.appendChild(a); a.click(); setTimeout(function(){ a.remove(); },500); }catch(err){} }
+  (function(){ var rb=document.getElementById('remind'); if(rb) rb.addEventListener('click',function(){ qsIcs([["2027-03-01", "RRSP deadline for 2026", "Last day to put money in your RRSP and deduct it on your 2026 tax return.", "rrsp-deadline-2027", "-P7D"]],'rrsp-limit-2027-reminder'); track('rrsp27_ics'); rb.textContent='Added. Check your calendar'; }); })();
   render(); track('rrsp27_view',{ref:(document.referrer||'').split('/')[2]||'', src:src});
 })();
 </script>

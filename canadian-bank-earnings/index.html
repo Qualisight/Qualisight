@@ -75,6 +75,7 @@ footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);
 .rl-ok{display:flex;gap:0.55rem;align-items:flex-start;margin:0.7rem 0 0.4rem;font-size:0.86rem;line-height:1.4;cursor:pointer}.rl-ok input{width:20px;height:20px;flex:0 0 auto;margin-top:1px}.rl small{display:block;color:var(--muted);font-size:0.78rem}.rl-msg{margin-top:0.45rem;font-size:0.9rem;font-weight:600;min-height:1.2em}.rl-msg.bad{color:#fbbf24}.rl-msg.good{color:var(--green)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.rel{font-size:0.95rem}
 .soon{display:flex;flex-wrap:wrap;align-items:center;gap:0.6rem 1rem;margin:0.9rem 0 0.4rem}.soon p{margin:0;color:var(--muted);font-size:0.95rem}.bk-cal.all{min-height:44px;margin:0}
+.follow{margin-top:1rem;display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem 1rem}.follow p{margin:0;color:var(--muted);font-size:0.9rem;flex:1 1 260px}
 </style>
 </head>
 <body>
@@ -89,6 +90,7 @@ footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);
   <div><b>Thursday, December 3</b><span>RBC, TD, CIBC</span></div>
   <div><b>Friday, December 4</b><span>National Bank</span></div>
 </div>
+<div class="follow"><a class="btn" id="bk-all" href="/?src=bank-earnings&amp;lookup=RY.TO,TD.TO,BNS.TO,BMO.TO,CM.TO,NA.TO&amp;utm_source=organic&amp;utm_campaign=bank_earnings">Follow all six banks in one place</a><p>Charts, earnings and news for RBC, TD, Scotiabank, BMO, CIBC and National Bank, one tap apart. Free, no sign-up.</p></div>
 <div class="soon"><button type="button" class="bk-cal all" data-t="ALL">Add all six dates to my calendar</button><p>Each bank's results are added to this page on the day it reports. Come back December 2.</p></div>
 
 <form class="rl" id="rl" novalidate>
@@ -234,6 +236,7 @@ footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);
     rows.forEach(function(r){ (cal[r.symbol]=cal[r.symbol]||[]).push(r); }); draw(); }).catch(function(){ draw(); });
   get('fundamentals?symbol=in.(RY.TO,TD.TO,BNS.TO,BMO.TO,CM.TO)&select=symbol,data').then(function(rows){
     rows.forEach(function(r){ var d=r.data; if(d && !d.unsupported && d.quarterly) qs[r.symbol.split('.')[0]]=d.quarterly; }); draw(); }).catch(function(){});
+  var ba=document.getElementById('bk-all'); if(ba) ba.addEventListener('click',function(){ track('bank_all'); });
   document.querySelectorAll('.bk-go').forEach(function(a){ a.addEventListener('click',function(){ track('bank_open',{t:a.dataset.t}); }); });
   var c=document.getElementById('cta'); if(c) c.addEventListener('click',function(){ track('bank_cta'); });
   var src=''; try{ src=(new URLSearchParams(location.search).get('utm_source')||'').slice(0,20); }catch(e){}
