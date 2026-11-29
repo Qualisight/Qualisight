@@ -12509,7 +12509,8 @@ const GROVE_MILESTONES = [500,1000,2500,5000,10000,25000,50000,100000];
 const GROVE_FHSA_GOAL = 40000;
 const GROVE_PLOTS = [
   { id:'tfsa',  accTypes:['TFSA'], desc:'Stocks, ETFs and bonds in your TFSA', tag:'TFSA', name:'Tax-free savings', color:'#4ade80', kind:'tree',  max:1000, defPlan:300,
-    levels:['Seed','Sprout','Sapling','Young tree','Tree','Grand tree','Old oak','Grove','Forest'] },
+    levels:['Seed','Sprout','Sapling','Young tree','Tree','Grand tree','Old oak','Grove','Forest'],
+    unlocks:['a seed in the ground','your first sprout','a staked sapling','a young tree with a robin\'s nest','a full tree and birds','a grand tree and a bench','an old oak with a swing and a birdhouse','two more trees and fireflies','a forest and a treehouse'] },
   { id:'rrsp',  accTypes:['RRSP'], desc:'Stocks, ETFs and bonds in your RRSP', tag:'RRSP', name:'Retirement', color:'#60a5fa', kind:'tower', max:1500, defPlan:150,
     levels:['Empty lot','Foundation','Walk-up','Low-rise','Mid-rise','Tower','High-rise','Skyscraper','Skyline'] },
   { id:'fhsa',  accTypes:['FHSA'], desc:'Stocks, ETFs and bonds in your FHSA', tag:'FHSA', name:'First home', color:'#a78bfa', kind:'house', max:666, defPlan:400,
@@ -12646,7 +12647,7 @@ function groveCardHtml(p){ return `
               <div><div class="grove-k">Put in</div><div class="grove-v" id="gp-${p.id}-c"></div></div>
               <div style="text-align:right"><div class="grove-k">Worth</div><div class="grove-v" id="gp-${p.id}-v"></div><div class="grove-since" id="gp-${p.id}-since"></div></div>
             </div>
-            <div><div class="grove-next" id="gp-${p.id}-next"></div><div class="grove-bar"><i id="gp-${p.id}-bar" style="background:${p.color}"></i></div>${p.unlocks?`<div class="gf-steps" id="gp-${p.id}-steps" style="--acc:${p.color}" aria-hidden="true"></div><div class="gf-unlock" id="gp-${p.id}-unlock"></div>`:''}</div>
+            <div><div class="grove-next" id="gp-${p.id}-next"></div><div class="grove-bar"><i id="gp-${p.id}-bar" style="background:${p.color}"></i></div><div class="gf-steps" id="gp-${p.id}-steps" style="--acc:${p.color}" aria-hidden="true"></div><div class="gf-unlock" id="gp-${p.id}-unlock"></div></div>
             <details class="grove-plan-wrap"${window.innerWidth>=900?' open':''}>
               <summary>Monthly plan <b id="gp-${p.id}-mo"></b></summary>
               <div class="grove-plan" style="--acc:${p.color}" id="gp-${p.id}-plan">
@@ -12851,9 +12852,13 @@ function groveUpdateText(tot){
         if(m1===Infinity) proj+=` <span class="grove-boost">Even ${groveFmt(bump)} a month gets you there in <b>${groveDur(m2)}</b>.</span>`;
         else if(m1-m2>=1) proj+=` <span class="grove-boost">Add ${groveFmt(bump)} more a month and you're there <b>${groveDur(m1-m2)} sooner</b>.</span>`; } }
     document.getElementById(`gp-${p.id}-lvl`).innerHTML=lvlHtml;
-    if(p.unlocks){ const li=groveLevel(t.contrib), st=document.getElementById(`gp-${p.id}-steps`), un=document.getElementById(`gp-${p.id}-unlock`), hi=GROVE_MILESTONES[li];
-      if(st) st.innerHTML=p.levels.map((nm,i)=>`<i class="${i<li?'done':i===li?'now':''}" title="Level ${i+1}: ${nm}${i?' at '+groveFmt(GROVE_MILESTONES[i-1]):''}"></i>`).join('');
-      if(un) un.innerHTML = hi ? `<span>Next unlock</span><b>${p.unlocks[li+1].charAt(0).toUpperCase()+p.unlocks[li+1].slice(1)}</b><em>at ${groveFmt(hi)} put in</em>` : `<span>All unlocked</span><b>Your homestead is complete</b><em>Gains keep turning the wheat gold</em>`; }
+    { const st=document.getElementById(`gp-${p.id}-steps`), un=document.getElementById(`gp-${p.id}-unlock`);
+      const house=p.kind==='house', names=house?p.stages.map(x=>x[1]):p.levels, at=house?p.stages.map(x=>x[0]*GROVE_FHSA_GOAL):[0].concat(GROVE_MILESTONES);
+      const li=house?groveStage(p,t.contrib):groveLevel(t.contrib), nx=li+1<names.length?li+1:-1;
+      const what=i=>{ const u=p.unlocks&&p.unlocks[i]; const x=u||names[i]; return x.charAt(0).toUpperCase()+x.slice(1); };
+      if(st) st.innerHTML=names.map((nm,i)=>`<i class="${i<li?'done':i===li?'now':''}" title="${house?'':'Level '+(i+1)+': '}${escHtml(nm)}${i?' at '+groveFmt(at[i]):''}"></i>`).join('');
+      if(un) un.innerHTML = nx>0 ? `<span>Next unlock</span><b>${escHtml(what(nx))}</b><em>at ${groveFmt(at[nx])} put in</em>`
+        : `<span>All unlocked</span><b>${house?'Your down payment is ready':p.kind==='field'?'Your homestead is complete':'Fully grown'}</b><em>${p.kind==='field'?'Gains keep turning the wheat gold':house?'You reached $40,000':'Keep adding to grow your gains'}</em>`; }
     if(p.id==='metals'){
       const gv=t.byMetal.gold.value, li=grovePigLevel(gv), nxt=GROVE_PIG_LEVELS[li+1];
       const ozs=Object.entries(t.byMetal).filter(([,x])=>x.oz>0).map(([m,x])=>`${x.oz.toFixed(x.oz<10?2:1)} oz ${m}`).join(' · ');
@@ -13034,21 +13039,46 @@ function groveEmpty(P,label){
   ctx.fillStyle='#97a2b8'; ctx.font='500 12px Geist, Inter, sans-serif'; ctx.textAlign='center'; ctx.fillText(label,w/2,h-24-30);
 }
 function groveTree(P,t){
-  const {ctx,w,h}=P, c=P.disp, s=groveGrowth(c);
+  const {ctx,w,h}=P, c=P.disp, s=Math.min(groveGrowth(c), groveGrowth(25000));
   const gainRatio=Math.min(1,P.dispGain/Math.max(500,c*0.25));
   const season=groveScene(P,gainRatio,t);
   if(c<1 && !(_grove.tot||{})[P.def.id]?.has){ groveEmpty(P,'Plant your first dollar'); return; }
-  const base=h-24, li=groveLevel(c), cx=w/2, L=groveLight(P);
+  const base=h-24, li=groveLevel(c), cx=w/2, L=groveLight(P), nn=groveNight();
+  const lvLo=li?GROVE_MILESTONES[li-1]:0, lvHi=GROVE_MILESTONES[li], lvQ=lvHi?Math.min(1,Math.max(0,(c-lvLo)/(lvHi-lvLo))):1;
+  const seasonPal={summer:['#14532d','#1f7a45','#3cc472'], spring:['#1f7a45','#2fa760','#6ee7a0'], autumn:['#9a3412','#d9480f','#f59e0b'], winter:null}[season];
   const isOther = P.def.id!=='tfsa';
   const shake=Math.max(0,1-groveSince(P,t,'tapT')/1.4), gust=groveReduce?0:Math.max(0,Math.sin(t*0.23))*0.6;
 
-  // distant hills and, at the top levels, a forest growing in behind
+  // distant hills
   ctx.fillStyle='rgba(74,222,128,0.05)';
   ctx.beginPath(); ctx.moveTo(0,base); ctx.quadraticCurveTo(w*0.25,base-46,w*0.55,base-18); ctx.quadraticCurveTo(w*0.8,base-44,w,base-22); ctx.lineTo(w,base); ctx.closePath(); ctx.fill();
-  const bgTrees = li>=8 ? 6 : li>=7 ? 3 : 0;
-  for(let i=0;i<bgTrees;i++){
-    const x = (i%2? w*0.12 : w*0.88) + (groveRand(i+300)-0.5)*w*0.16, hh = 30+groveRand(i+301)*26;
-    ctx.fillStyle='rgba(31,122,69,0.35)'; ctx.beginPath(); ctx.moveTo(x,base-hh); ctx.lineTo(x-12,base-4); ctx.lineTo(x+12,base-4); ctx.closePath(); ctx.fill();
+  const leafCol=(k)=>seasonPal?groveMix(seasonPal[k],'#05070b',0.12+nn*0.45):groveMix('#94a3b8','#05070b',0.2+nn*0.45);
+  // Forest: a treeline fills the hills behind
+  if(!isOther && li>=8){
+    for(let r=0;r<2;r++) for(let i=0;i<13;i++){ const x=(i+0.5)/13*w+(groveRand(i*7+r*91)-0.5)*w*0.05; if(Math.abs(x-cx)<w*0.12) continue;
+      const yb=base-6-r*14-Math.sin(x/w*Math.PI)*8, rr=((r?9:12)+groveRand(i+r*50)*7)*Math.max(0.9,h/300);
+      ctx.globalAlpha=r?0.55:0.8; ctx.fillStyle=groveMix('#3b2a1c','#05070b',0.3+nn*0.4); ctx.fillRect(x-1,yb-rr,2,rr);
+      ctx.fillStyle=leafCol(0); ctx.beginPath(); ctx.arc(x,yb-rr*1.4,rr,0,Math.PI*2); ctx.arc(x-rr*0.6,yb-rr*1.0,rr*0.7,0,Math.PI*2); ctx.arc(x+rr*0.6,yb-rr*1.0,rr*0.7,0,Math.PI*2); ctx.fill(); }
+    ctx.globalAlpha=1;
+  }
+  // a grassy rise under the tree, for depth
+  if(!isOther && li>=2){ const gc=season==='winter'?'#cbd5e1':season==='autumn'?'#5b5326':'#1f5f36';
+    const gr=ctx.createLinearGradient(0,base-14,0,base+6); gr.addColorStop(0,groveMix(gc,'#05070b',0.15+nn*0.45)); gr.addColorStop(1,groveMix(gc,'#05070b',0.45+nn*0.4));
+    ctx.fillStyle=gr; ctx.beginPath(); ctx.ellipse(cx,base+10,w*0.36,18+Math.min(1,li/6)*6,0,Math.PI,0); ctx.fill(); }
+  // Grove: two more trees grow beside yours
+  const comp=[];
+  if(!isOther && li>=7){ const gk = li>=8 ? 1 : 0.55+0.45*lvQ;
+    [[w*0.12,0.95],[w*0.88,0.85]].forEach(([x,k],i)=>{ const sc=gk*k*Math.max(0.8,h/150), th=24*sc, r=13*sc, yb=base-2;
+      ctx.fillStyle='rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(x,yb+1,r*1.3,3.5,0,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle=groveMix('#5d4430','#05070b',nn*0.4); ctx.beginPath(); ctx.moveTo(x-3.5*sc,yb); ctx.lineTo(x-1.8*sc,yb-th); ctx.lineTo(x+1.8*sc,yb-th); ctx.lineTo(x+3.5*sc,yb); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle=groveMix('#5d4430','#05070b',nn*0.4); ctx.lineWidth=2*sc; ctx.lineCap='round'; ctx.beginPath(); ctx.moveTo(x,yb-th*0.7); ctx.lineTo(x-r*0.7,yb-th-r*0.4); ctx.moveTo(x,yb-th*0.8); ctx.lineTo(x+r*0.6,yb-th-r*0.5); ctx.stroke();
+      if(seasonPal){ const cy=yb-th-r*0.5, blobs=[[0,-r*0.5,1],[-r*0.75,0,0.8],[r*0.75,0,0.8],[-r*0.3,r*0.25,0.75],[r*0.35,r*0.2,0.7]];
+        ctx.fillStyle=leafCol(0); ctx.beginPath(); blobs.forEach(([dx,dy,k2])=>{ ctx.moveTo(x+dx-L*2+r*k2,cy+dy+2); ctx.arc(x+dx-L*2,cy+dy+2,r*k2,0,Math.PI*2); }); ctx.fill();
+        ctx.fillStyle=leafCol(1); ctx.beginPath(); blobs.forEach(([dx,dy,k2])=>{ ctx.moveTo(x+dx+r*k2*0.88,cy+dy); ctx.arc(x+dx,cy+dy,r*k2*0.88,0,Math.PI*2); }); ctx.fill();
+        ctx.globalAlpha=0.8; ctx.fillStyle=leafCol(2); ctx.beginPath(); blobs.slice(0,3).forEach(([dx,dy,k2])=>{ ctx.moveTo(x+dx+L*r*0.3+r*k2*0.4,cy+dy-r*0.3); ctx.arc(x+dx+L*r*0.3,cy+dy-r*0.3,r*k2*0.4,0,Math.PI*2); }); ctx.fill(); ctx.globalAlpha=1;
+        comp.push([x,cy-r*0.2]); }
+      else { ctx.fillStyle='rgba(232,237,248,0.85)'; ctx.beginPath(); ctx.ellipse(x,yb-th-r*0.4,r*0.7,2.4,0,0,Math.PI*2); ctx.fill(); comp.push([x,yb-th]); }
+    });
   }
 
   // soft shadow under the canopy
@@ -13082,6 +13112,15 @@ function groveTree(P,t){
     br(x2,y2,len*(0.7+r2*0.1),a+0.3+r2*0.3,d-1,id*2+1);
     if(d>=4 && groveRand(id+900)<0.35) br(x2,y2,len*0.55,a+(groveRand(id+901)-0.5)*0.4,d-2,id*2+5000);
   })(cx,base,trunk,-Math.PI/2,depth,1);
+  { const lr=6+s*10; let minX=cx, maxX=cx, minY=base;
+    tips.concat(nodes).forEach(([x,y])=>{ if(x<minX) minX=x; if(x>maxX) maxX=x; if(y<minY) minY=y; });
+    const half=Math.max(cx-minX,maxX-cx)+lr*1.2, tall=base-minY+lr*1.3;
+    const k=Math.min(1,(w*(li>=7?0.33:0.42))/Math.max(1,half),(base-58)/Math.max(1,tall));
+    if(k<1){ const fx=x=>cx+(x-cx)*k, fy=y=>base-(base-y)*k;
+      segs.forEach(q=>{ q.x=fx(q.x); q.y=fy(q.y); q.x2=fx(q.x2); q.y2=fy(q.y2); q.mx=fx(q.mx); q.my=fy(q.my); });
+      nodes.forEach(q=>{ q[0]=fx(q[0]); q[1]=fy(q[1]); }); tips.forEach(q=>{ q[0]=fx(q[0]); q[1]=fy(q[1]); });
+      trunk*=k; }
+    P.treeK=k; }
   // roots flare at the base
   if(s>0.15){ ctx.fillStyle='#4a3626'; ctx.beginPath(); const rw=4+depth*1.8; ctx.moveTo(cx-rw*1.9,base); ctx.quadraticCurveTo(cx-rw*0.6,base-3,cx-rw*0.6,base-rw*1.6); ctx.lineTo(cx+rw*0.6,base-rw*1.6); ctx.quadraticCurveTo(cx+rw*0.6,base-3,cx+rw*1.9,base); ctx.closePath(); ctx.fill(); }
   segs.forEach(sg=>{
@@ -13099,7 +13138,7 @@ function groveTree(P,t){
   const pal = isOther
     ? {summer:['#b45309','#d97706','#f59e0b'], spring:['#d97706','#f59e0b','#fcd34d'], autumn:['#9a3412','#c2410c','#ea580c'], winter:null}[season]
     : {summer:['#14532d','#1f7a45','#3cc472'], spring:['#1f7a45','#2fa760','#6ee7a0'], autumn:['#9a3412','#d9480f','#f59e0b'], winter:null}[season];
-  const leafR=6+s*10;
+  const leafR=(6+s*10)*Math.pow(P.treeK||1,0.6);
   const clumps = tips.concat(depth>=4 ? nodes : []);
   if(pal){
     const bob=(id)=>groveReduce?0:Math.sin(t*1.5+id)*1.1;
@@ -13131,6 +13170,29 @@ function groveTree(P,t){
     ctx.fillStyle='rgba(255,255,255,0.7)'; ctx.beginPath(); ctx.arc(fx-fr*0.35,fy-fr*0.35,fr*0.3,0,Math.PI*2); ctx.fill();
   }
 
+  if(!isOther && li>=6){ const tk=segs.find(q=>q.d===depth);
+    if(tk){ const [bx0,by0]=groveQPt(tk,0.42), bx=bx0+(L>0?-1:1)*Math.max(5,depth*1.3), by=by0;
+      ctx.fillStyle=groveMix('#c2410c','#05070b',nn*0.45); ctx.fillRect(bx-5,by-6,10,9);
+      ctx.fillStyle=groveMix('#7c2d12','#05070b',nn*0.45); ctx.beginPath(); ctx.moveTo(bx-7,by-6); ctx.lineTo(bx,by-12); ctx.lineTo(bx+7,by-6); ctx.closePath(); ctx.fill();
+      ctx.fillStyle='#1c120b'; ctx.beginPath(); ctx.arc(bx,by-2,1.8,0,Math.PI*2); ctx.fill(); ctx.fillStyle=groveMix('#a16207','#05070b',nn*0.4); ctx.fillRect(bx-0.6,by+0.5,1.2,2.5); } }
+  if(!isOther && li>=8){ const tk=segs.find(q=>q.d===depth);
+    const limb=segs.filter(q=>q.d===depth-1).sort((a,b)=>(L>0?a.x2-b.x2:b.x2-a.x2))[0];
+    if(tk && limb){ const [px,py]=groveQPt(limb,0.9), hx=px, hy=py+4, lit=nn>0.4;
+      ctx.fillStyle=groveMix('#8a6a48','#05070b',nn*0.4); ctx.fillRect(hx-22,hy,44,3.5);
+      ctx.fillStyle=groveMix('#b08259','#05070b',nn*0.4); ctx.fillRect(hx-13,hy-15,26,15);
+      ctx.fillStyle=groveMix('#9a3412','#05070b',nn*0.4); ctx.beginPath(); ctx.moveTo(hx-16,hy-15); ctx.lineTo(hx,hy-25); ctx.lineTo(hx+16,hy-15); ctx.closePath(); ctx.fill();
+      ctx.fillStyle=lit?'rgba(253,214,140,0.95)':'rgba(150,180,210,0.7)'; ctx.fillRect(hx-8,hy-11,6,5.5); ctx.fillRect(hx+3,hy-11,6,5.5);
+      if(lit){ const gl=ctx.createRadialGradient(hx,hy-8,2,hx,hy-8,38); gl.addColorStop(0,'rgba(253,214,140,0.25)'); gl.addColorStop(1,'rgba(253,214,140,0)'); ctx.fillStyle=gl; ctx.fillRect(hx-40,hy-46,80,80); }
+      ctx.strokeStyle=groveMix('#c9a979','#05070b',nn*0.35); ctx.lineWidth=1; const lx=hx+14; ctx.beginPath(); ctx.moveTo(lx,hy+3); ctx.lineTo(lx+2,base-2); ctx.moveTo(lx+5,hy+3); ctx.lineTo(lx+7,base-2); ctx.stroke();
+      for(let y=hy+8;y<base-3;y+=5){ ctx.beginPath(); ctx.moveTo(lx+(y-hy)/(base-hy)*2,y); ctx.lineTo(lx+5+(y-hy)/(base-hy)*2,y); ctx.stroke(); }
+      // string lights from the treehouse to the other trees
+      comp.forEach(([x2,y2],i)=>{ const x1=hx+(x2<hx?-20:20), y1=hy+1, sag=18, steps=9;
+        ctx.strokeStyle='rgba(30,30,30,0.6)'; ctx.lineWidth=0.8; ctx.beginPath(); ctx.moveTo(x1,y1); ctx.quadraticCurveTo((x1+x2)/2,Math.max(y1,y2)+sag,x2,y2); ctx.stroke();
+        for(let j=1;j<steps;j++){ const u=j/steps, bxp=(1-u)*(1-u)*x1+2*u*(1-u)*(x1+x2)/2+u*u*x2, byp=(1-u)*(1-u)*y1+2*u*(1-u)*(Math.max(y1,y2)+sag)+u*u*y2;
+          const tw=groveReduce?1:0.6+0.4*Math.sin(t*2+j+i*3), col=['253,214,140','248,113,113','134,239,172','147,197,253'][j%4];
+          if(lit){ ctx.fillStyle=`rgba(${col},${0.25*tw})`; ctx.beginPath(); ctx.arc(bxp,byp+2,5,0,Math.PI*2); ctx.fill(); }
+          ctx.fillStyle=`rgba(${col},${lit?0.95*tw:0.7})`; ctx.beginPath(); ctx.arc(bxp,byp+2,1.6,0,Math.PI*2); ctx.fill(); } });
+    } }
   groveTreeExtras(P,t,{segs,nodes,depth,base,cx,li,season,c,L,leafR,s});
   // seedling
   if(c<120){ ctx.strokeStyle='#3cc472'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(cx,base); ctx.lineTo(cx,base-12); ctx.stroke(); ctx.fillStyle='#4ade80'; ctx.beginPath(); ctx.ellipse(cx-5,base-13,5,2.6,-0.5,0,Math.PI*2); ctx.ellipse(cx+5,base-15,5,2.6,0.5,0,Math.PI*2); ctx.fill(); }
