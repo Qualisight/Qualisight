@@ -2349,6 +2349,15 @@ input[type=number]{-moz-appearance:textfield}
 .grove-next{font-size:0.75rem;color:var(--muted)}
 .grove-bar{height:5px;border-radius:5px;background:rgba(255,255,255,0.07);overflow:hidden;margin-top:0.35rem}
 .grove-bar i{display:block;height:100%;border-radius:5px;transition:width .5s cubic-bezier(.2,.8,.2,1)}
+.gf-steps{display:grid;grid-template-columns:repeat(9,1fr);gap:4px;margin-top:0.55rem}
+.gf-steps i{display:block;height:4px;border-radius:4px;background:rgba(255,255,255,0.08)}
+.gf-steps i.done{background:var(--acc)}
+.gf-steps i.now{background:linear-gradient(90deg,var(--acc),rgba(255,255,255,0.08));box-shadow:0 0 0 1px var(--acc) inset}
+.gf-unlock{display:grid;grid-template-columns:auto 1fr;align-items:baseline;gap:0 0.5rem;margin-top:0.55rem;padding:0.55rem 0.7rem;border:1px solid var(--border);border-radius:10px;background:rgba(255,255,255,0.025)}
+.gf-unlock span{grid-column:1/-1;font-size:0.68rem;letter-spacing:0.02em;color:var(--muted)}
+.gf-unlock b{font-size:0.86rem;color:var(--text);font-weight:650}
+.gf-unlock em{font-style:normal;font-size:0.75rem;color:var(--muted);text-align:right}
+@media(max-width:520px){.gf-unlock em{grid-column:1/-1;text-align:left}}
 .grove-plan{display:flex;flex-direction:column;gap:0.3rem;background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:0.6rem 0.75rem}
 .grove-plan label{display:flex;justify-content:space-between;gap:0.5rem;font-size:0.75rem;color:var(--muted);margin:0}
 .grove-plan label b{color:var(--text);font-variant-numeric:tabular-nums}
@@ -12506,7 +12515,8 @@ const GROVE_PLOTS = [
   { id:'fhsa',  accTypes:['FHSA'], desc:'Stocks, ETFs and bonds in your FHSA', tag:'FHSA', name:'First home', color:'#a78bfa', kind:'house', max:666, defPlan:400,
     stages:[[0,'Empty lot'],[0.05,'Foundation poured'],[0.2,'Walls going up'],[0.35,'Front door in'],[0.5,'Windows in'],[0.65,'Roof on'],[0.8,'Chimney built'],[0.9,'Garden planted'],[1,'Down payment ready']] },
   { id:'taxable', accTypes:['Cash','RESP','Other'], desc:'Stocks, ETFs and bonds in taxable accounts', tag:'Taxable', name:'Taxable account', color:'#fb923c', kind:'field', max:1000, defPlan:100, optional:true,
-    levels:['Bare soil','Seeded','Sprouts','First rows','Field','Full field','Farm','Big farm','Homestead'] },
+    levels:['Bare soil','Seeded','Sprouts','First rows','Growing field','Golden field','Farm','Big farm','Homestead'],
+    unlocks:['tilled soil','seeds in the rows','the first sprouts','your first tall rows','a full green field and a fence','golden wheat and a scarecrow','a red barn','a silo and a tractor','your farmhouse'] },
   { id:'crypto', accTypes:['Crypto'], desc:'Bitcoin, Ethereum, Solana and other coins in your crypto wallet', tag:'Crypto', name:'Crypto', color:'#f7931a', kind:'coin', max:1000, defPlan:50, optional:true,
     levels:['Spark','Ember','Glow','Rising','Bright','Blazing','Radiant','Brilliant','Full moon'] },
   { id:'metals', accTypes:['Gold'], desc:'Gold, silver and platinum bars and coins you hold', tag:'Metals', name:'Precious metals', color:'#fbbf24', kind:'vault', max:1000, defPlan:0, optional:true,
@@ -12636,7 +12646,7 @@ function groveCardHtml(p){ return `
               <div><div class="grove-k">Put in</div><div class="grove-v" id="gp-${p.id}-c"></div></div>
               <div style="text-align:right"><div class="grove-k">Worth</div><div class="grove-v" id="gp-${p.id}-v"></div><div class="grove-since" id="gp-${p.id}-since"></div></div>
             </div>
-            <div><div class="grove-next" id="gp-${p.id}-next"></div><div class="grove-bar"><i id="gp-${p.id}-bar" style="background:${p.color}"></i></div></div>
+            <div><div class="grove-next" id="gp-${p.id}-next"></div><div class="grove-bar"><i id="gp-${p.id}-bar" style="background:${p.color}"></i></div>${p.unlocks?`<div class="gf-steps" id="gp-${p.id}-steps" style="--acc:${p.color}" aria-hidden="true"></div><div class="gf-unlock" id="gp-${p.id}-unlock"></div>`:''}</div>
             <details class="grove-plan-wrap"${window.innerWidth>=900?' open':''}>
               <summary>Monthly plan <b id="gp-${p.id}-mo"></b></summary>
               <div class="grove-plan" style="--acc:${p.color}" id="gp-${p.id}-plan">
@@ -12841,6 +12851,9 @@ function groveUpdateText(tot){
         if(m1===Infinity) proj+=` <span class="grove-boost">Even ${groveFmt(bump)} a month gets you there in <b>${groveDur(m2)}</b>.</span>`;
         else if(m1-m2>=1) proj+=` <span class="grove-boost">Add ${groveFmt(bump)} more a month and you're there <b>${groveDur(m1-m2)} sooner</b>.</span>`; } }
     document.getElementById(`gp-${p.id}-lvl`).innerHTML=lvlHtml;
+    if(p.unlocks){ const li=groveLevel(t.contrib), st=document.getElementById(`gp-${p.id}-steps`), un=document.getElementById(`gp-${p.id}-unlock`), hi=GROVE_MILESTONES[li];
+      if(st) st.innerHTML=p.levels.map((nm,i)=>`<i class="${i<li?'done':i===li?'now':''}" title="Level ${i+1}: ${nm}${i?' at '+groveFmt(GROVE_MILESTONES[i-1]):''}"></i>`).join('');
+      if(un) un.innerHTML = hi ? `<span>Next unlock</span><b>${p.unlocks[li+1].charAt(0).toUpperCase()+p.unlocks[li+1].slice(1)}</b><em>at ${groveFmt(hi)} put in</em>` : `<span>All unlocked</span><b>Your homestead is complete</b><em>Gains keep turning the wheat gold</em>`; }
     if(p.id==='metals'){
       const gv=t.byMetal.gold.value, li=grovePigLevel(gv), nxt=GROVE_PIG_LEVELS[li+1];
       const ozs=Object.entries(t.byMetal).filter(([,x])=>x.oz>0).map(([m,x])=>`${x.oz.toFixed(x.oz<10?2:1)} oz ${m}`).join(' · ');
@@ -14383,82 +14396,158 @@ function groveHouse(P,t){
 
 // ═════════════ Taxable: a farm whose fields fill in ═════════════
 function groveField(P,t){
-  const {ctx,w,h}=P, c=P.disp, s=groveGrowth(c);
+  const {ctx,w,h}=P, c=P.disp;
   const gainRatio=Math.min(1,P.dispGain/Math.max(500,c*0.25));
   const season=groveScene(P,gainRatio,t);
   if(c<1 && !(_grove.tot||{})[P.def.id]?.has){ groveEmpty(P,'Till the soil'); return; }
   const n=groveNight(), L=groveLight(P), li=groveLevel(c), base=h-24;
-  // barn with a gambrel roof, white trim and a weathervane
-  if(li>=5){ const bx=w-98, bw=46, bh=32, by=base-bh, d=15, dd=7;
-    ctx.fillStyle=L>0?'#8f3530':'#5e211e'; groveQuad(ctx,[bx+bw,base],[bx+bw+d,base-dd],[bx+bw+d,by-dd],[bx+bw,by]); ctx.fill();
-    ctx.fillStyle='#8a2f2a'; ctx.fillRect(bx,by,bw,bh);
-    ctx.beginPath(); ctx.moveTo(bx-3,by); ctx.lineTo(bx+7,by-13); ctx.lineTo(bx+bw/2,by-22); ctx.lineTo(bx+bw-7,by-13); ctx.lineTo(bx+bw+3,by); ctx.closePath(); ctx.fillStyle='#7a2925'; ctx.fill();
-    ctx.fillStyle=L>0?'#5a5f6e':'#3c404c'; groveQuad(ctx,[bx+bw/2,by-22],[bx+bw/2+d,by-22-dd],[bx+bw+3+d,by-dd],[bx+bw+3,by]); ctx.fill();
-    ctx.strokeStyle='rgba(240,236,228,0.8)'; ctx.lineWidth=1.4; ctx.strokeRect(bx+13,by+12,20,bh-12); ctx.beginPath(); ctx.moveTo(bx+13,by+12); ctx.lineTo(bx+33,base); ctx.moveTo(bx+33,by+12); ctx.lineTo(bx+13,base); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(bx-3,by); ctx.lineTo(bx+7,by-13); ctx.lineTo(bx+bw/2,by-22); ctx.lineTo(bx+bw-7,by-13); ctx.lineTo(bx+bw+3,by); ctx.stroke();
-    ctx.fillStyle=n>0.4?'rgba(253,214,140,0.85)':'#3b1513'; ctx.fillRect(bx+bw/2-4,by-12,8,7);
-    const vx=bx+bw/2, vy=by-22, va=groveReduce?0:Math.sin(t*0.4)*0.6; ctx.strokeStyle='#2a2f3b'; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(vx,vy); ctx.lineTo(vx,vy-9); ctx.moveTo(vx-Math.cos(va)*5,vy-8); ctx.lineTo(vx+Math.cos(va)*5,vy-8); ctx.stroke();
-    if(season==='winter'){ ctx.fillStyle='rgba(232,237,248,0.85)'; ctx.beginPath(); ctx.moveTo(bx-3,by); ctx.lineTo(bx+7,by-13); ctx.lineTo(bx+bw/2,by-22); ctx.lineTo(bx+bw-7,by-13); ctx.lineTo(bx+bw+3,by); ctx.lineTo(bx+bw-3,by-3); ctx.lineTo(bx+bw/2,by-18); ctx.lineTo(bx+3,by-3); ctx.closePath(); ctx.fill(); } }
-  // silo
-  if(li>=7){ const sx=w-34, sw=18, st=base-74;
-    const sg=ctx.createLinearGradient(sx,0,sx+sw,0); sg.addColorStop(0,L<0?'#a3abba':'#6b7385'); sg.addColorStop(1,L<0?'#6b7385':'#a3abba');
-    ctx.fillStyle=sg; ctx.fillRect(sx,st,sw,base-st); ctx.beginPath(); ctx.arc(sx+sw/2,st,sw/2,Math.PI,0); ctx.fill();
-    ctx.strokeStyle='rgba(0,0,0,0.2)'; ctx.lineWidth=0.8; for(let y=st+10;y<base;y+=11){ ctx.beginPath(); ctx.moveTo(sx,y); ctx.lineTo(sx+sw,y); ctx.stroke(); }
-    ctx.strokeStyle='rgba(30,34,44,0.6)'; ctx.beginPath(); ctx.moveTo(sx+3,st+2); ctx.lineTo(sx+3,base); ctx.stroke(); }
-  // hay bales
-  if(li>=8){ [[w-112,base-1],[w-102,base+1],[w-120,base+3]].forEach(([x,y])=>{ ctx.fillStyle='#b8913f'; ctx.fillRect(x-5,y-9,10,9); ctx.fillStyle='#d6b261'; ctx.beginPath(); ctx.ellipse(x+5,y-4.5,3,4.5,0,0,Math.PI*2); ctx.fill(); ctx.strokeStyle='rgba(120,80,30,0.6)'; ctx.lineWidth=0.6; ctx.beginPath(); ctx.ellipse(x+5,y-4.5,1.6,2.6,0,0,Math.PI*2); ctx.stroke(); }); }
+  // how far along the whole journey we are: the level plus progress inside it (0 to 9)
+  const lo=li?GROVE_MILESTONES[li-1]:0, hi=GROVE_MILESTONES[li], q=hi?Math.min(1,Math.max(0,(c-lo)/(hi-lo))):1, g=li+q;
+  const H=Math.round(base-Math.max(64,(base-20)*0.42));           // horizon of the field
+  const N=9, rowY=k=>H+(base+6-H)*Math.pow(k/N,1.55);              // perspective rows, packed toward the back
+  const vx=w*0.5, vy=H-70;                                         // vanishing point for the furrows
+  const winter=season==='winter';
+  const sunlit=n<0.5;
 
-  // soil and rows, hazier toward the back
-  const rows=2+Math.floor(s*4), horizon=base-22-rows*16, fieldR=li>=5?w-112:w;
-  const soil=ctx.createLinearGradient(0,horizon-6,0,base), sc0=season==='winter'?'232,237,248':'107,79,54';
-  soil.addColorStop(0,`rgba(${sc0},0)`); soil.addColorStop(0.25,`rgba(${sc0},${season==='winter'?0.08:0.22})`); soil.addColorStop(1,`rgba(${sc0},${season==='winter'?0.14:0.42})`);
-  ctx.fillStyle=soil; ctx.beginPath(); ctx.moveTo(0,base); ctx.lineTo(0,horizon-6); ctx.lineTo(fieldR,horizon-6); ctx.lineTo(fieldR,base); ctx.closePath(); ctx.fill();
-  const stalkH=8+s*22, blade={spring:'#86efac', summer:'#2fa760', autumn:'#9a7b45', winter:'#94a3b8'}[season], head={spring:null, summer:'#5fd68f', autumn:'#c9a25e', winter:null}[season];
+  // --- the land: a soft soil gradient, lighter where it meets the sky
+  const soil=ctx.createLinearGradient(0,H,0,base+6);
+  const top=winter?'#c9d3e2':g<4?'#6b4f36':'#3f6b3a', bot=winter?'#a9b6c9':g<4?'#4a3423':'#2a4a28';
+  soil.addColorStop(0,groveMix(top,'#0b0f19',0.18+n*0.3)); soil.addColorStop(1,groveMix(bot,'#06080e',0.3+n*0.32));
+  ctx.fillStyle=soil; ctx.beginPath(); ctx.moveTo(-20,base+8); ctx.lineTo(-20,H); for(let x=-20;x<=w+20;x+=10) ctx.lineTo(x,H+Math.sin(x*0.02)*1.5); ctx.lineTo(w+20,base+8); ctx.closePath(); ctx.fill();
+  // haze along the horizon so the field sits in the landscape
+  const hz=ctx.createLinearGradient(0,H-4,0,H+26); hz.addColorStop(0,`rgba(${GROVE_PHASE[_grove.ph||'day'].warm},${0.10+0.08*(1-n)})`); hz.addColorStop(1,'rgba(0,0,0,0)');
+  ctx.fillStyle=hz; ctx.fillRect(0,H-4,w,30);
+
+  // --- a dirt lane to the barn once the farm is built
+  if(li>=6){ const bx=w*0.70;
+    ctx.fillStyle=groveMix(winter?'#dfe6ef':'#8a6a48','#0b0f19',0.3+n*0.45);
+    ctx.beginPath(); ctx.moveTo(w*0.56,base+8); ctx.lineTo(w*0.70,base+8); ctx.lineTo(bx+6,H+3); ctx.lineTo(bx-2,H+3); ctx.closePath(); ctx.fill(); }
+
+  // --- furrows: stripes across, and lines that run back to the horizon
+  for(let k=1;k<=N;k++){ const y0=rowY(k-1), y1=rowY(k);
+    ctx.fillStyle=winter?`rgba(255,255,255,${0.05+0.03*(k%2)})`:`rgba(30,18,10,${(k%2?0.18:0.06)*(g<4?1:0.6)})`; ctx.fillRect(0,y0,w,y1-y0); }
+  for(let k=1;k<=N;k++){ const y=rowY(k), sc=0.35+0.75*Math.pow(k/N,1.2);
+    ctx.strokeStyle=winter?'rgba(255,255,255,0.22)':`rgba(214,170,120,${(g<4?0.30:0.12)*(0.5+0.5*k/N)})`; ctx.lineWidth=Math.max(1,1.6*sc);
+    ctx.beginPath(); ctx.moveTo(0,y-1.5*sc); ctx.lineTo(w,y-1.5*sc); ctx.stroke(); }
+  ctx.strokeStyle=winter?'rgba(255,255,255,0.10)':`rgba(20,12,6,${g<4?0.28:0.14})`; ctx.lineWidth=1;
+  for(let i=-10;i<=10;i++){ const bxp=vx+i*w*0.085; ctx.beginPath(); ctx.moveTo(vx+(bxp-vx)*((H-vy)/(base+8-vy)),H); ctx.lineTo(bxp,base+8); ctx.stroke(); }
+
+  // --- landmarks on the horizon, drawn before the crops so tall wheat stands in front
+  const sh=0.9+Math.min(0.25,w/1400);                              // landmark size
+  const lit = n>0.4;
+  if(li>=8){ // orchard trees and the farmhouse, back left
+    [[w*0.07,1],[w*0.12,0.8],[w*0.31,0.9]].forEach(([tx,k],i)=>{ const ty=H+2, r=11*k*sh;
+      ctx.fillStyle=groveMix('#4a3423','#05070b',0.3+n*0.4); ctx.fillRect(tx-1.5,ty-r*0.9,3,r*0.9);
+      ctx.fillStyle=groveMix(winter?'#c9d3e2':season==='autumn'?'#b4652a':'#2f7d47','#05070b',0.25+n*0.5); ctx.beginPath(); ctx.arc(tx,ty-r*1.3,r,0,Math.PI*2); ctx.fill();
+      if(!winter && season!=='autumn'){ ctx.fillStyle=groveMix('#ef4444','#05070b',n*0.5); for(let j=0;j<4;j++){ ctx.beginPath(); ctx.arc(tx+Math.cos(j*1.7+i)*r*0.55,ty-r*1.3+Math.sin(j*2.3+i)*r*0.5,1.4,0,Math.PI*2); ctx.fill(); } } });
+    const hx=w*0.19, hw=44*sh, hh=26*sh, hy=H+3;
+    ctx.fillStyle=groveMix('#e8e1d3','#0b0f19',0.15+n*0.55); ctx.fillRect(hx-hw/2,hy-hh,hw,hh);
+    ctx.fillStyle=groveMix('#4b5563','#0b0f19',n*0.5); ctx.beginPath(); ctx.moveTo(hx-hw/2-4,hy-hh); ctx.lineTo(hx,hy-hh-17*sh); ctx.lineTo(hx+hw/2+4,hy-hh); ctx.closePath(); ctx.fill();
+    ctx.fillStyle=groveMix('#7c2d12','#0b0f19',n*0.4); ctx.fillRect(hx+hw*0.22,hy-hh-15*sh,5*sh,9*sh);
+    const win = lit?'rgba(253,214,140,0.95)':'rgba(140,170,200,0.55)';
+    ctx.fillStyle=win; ctx.fillRect(hx-hw*0.36,hy-hh*0.72,7*sh,6*sh); ctx.fillRect(hx+hw*0.2,hy-hh*0.72,7*sh,6*sh);
+    ctx.fillStyle=groveMix('#7c4a2a','#0b0f19',n*0.4); ctx.fillRect(hx-3.5*sh,hy-11*sh,7*sh,11*sh);
+    ctx.fillStyle=groveMix('#c9bfae','#0b0f19',0.2+n*0.5); ctx.fillRect(hx-hw/2-6,hy-9*sh,6,9*sh); // porch post
+    if(lit){ const gl=ctx.createRadialGradient(hx,hy-hh*0.6,2,hx,hy-hh*0.6,46); gl.addColorStop(0,'rgba(253,214,140,0.22)'); gl.addColorStop(1,'rgba(253,214,140,0)'); ctx.fillStyle=gl; ctx.fillRect(hx-50,hy-hh-40,100,80); }
+    if(!groveReduce) for(let i=0;i<4;i++){ const k=((t*0.25+i/4)%1), sx=hx+hw*0.22+2.5*sh+Math.sin(t+i)*2+k*8, sy=hy-hh-16*sh-k*26;
+      ctx.fillStyle=`rgba(210,214,224,${0.30*(1-k)})`; ctx.beginPath(); ctx.arc(sx,sy,2+k*4,0,Math.PI*2); ctx.fill(); }
+    P.geo=P.geo||{}; P.geo.chimney=[hx+hw*0.22+2.5*sh,hy-hh-16*sh];
+  }
+  if(li>=6){ // red barn with a gambrel roof, back right
+    const bx=w*0.70, bw=50*sh, bh=34*sh, by=H+3-bh, d=12*sh;
+    ctx.fillStyle=groveMix(L>0?'#8f3530':'#6a2621','#05070b',n*0.5); groveQuad(ctx,[bx+bw/2,H+3],[bx+bw/2+d,H-2],[bx+bw/2+d,by-5],[bx+bw/2,by]); ctx.fill();
+    ctx.fillStyle=groveMix('#a63a33','#05070b',n*0.5); ctx.fillRect(bx-bw/2,by,bw,bh);
+    ctx.fillStyle=groveMix('#7a2925','#05070b',n*0.5); ctx.beginPath(); ctx.moveTo(bx-bw/2-3,by); ctx.lineTo(bx-bw/2+7*sh,by-12*sh); ctx.lineTo(bx,by-20*sh); ctx.lineTo(bx+bw/2-7*sh,by-12*sh); ctx.lineTo(bx+bw/2+3,by); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle=`rgba(240,236,228,${0.85-n*0.35})`; ctx.lineWidth=1.4; const dw=18*sh, dh=bh*0.62;
+    ctx.strokeRect(bx-dw/2,H+3-dh,dw,dh); ctx.beginPath(); ctx.moveTo(bx-dw/2,H+3-dh); ctx.lineTo(bx+dw/2,H+3); ctx.moveTo(bx+dw/2,H+3-dh); ctx.lineTo(bx-dw/2,H+3); ctx.stroke();
+    ctx.fillStyle=lit?'rgba(253,214,140,0.9)':groveMix('#3b1513','#05070b',n*0.4); ctx.fillRect(bx-4*sh,by-11*sh,8*sh,6*sh);
+    if(winter){ ctx.fillStyle='rgba(232,237,248,0.85)'; ctx.beginPath(); ctx.moveTo(bx-bw/2-3,by); ctx.lineTo(bx-bw/2+7*sh,by-12*sh); ctx.lineTo(bx,by-20*sh); ctx.lineTo(bx+bw/2-7*sh,by-12*sh); ctx.lineTo(bx+bw/2+3,by); ctx.lineTo(bx+bw/2-2,by-2); ctx.lineTo(bx,by-17*sh); ctx.lineTo(bx-bw/2+2,by-2); ctx.closePath(); ctx.fill(); }
+    const va=groveReduce?0:Math.sin(t*0.4)*0.6, wy=by-20*sh; ctx.strokeStyle=groveMix('#2a2f3b','#05070b',n*0.3); ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(bx,wy); ctx.lineTo(bx,wy-8); ctx.moveTo(bx-Math.cos(va)*5,wy-7); ctx.lineTo(bx+Math.cos(va)*5,wy-7); ctx.stroke();
+    if(li>=8){ [[bx-bw/2-14,H+5],[bx-bw/2-25,H+7],[bx+bw/2+8+d,H+6]].forEach(([x,y])=>{ ctx.fillStyle=groveMix('#c9a25e','#05070b',n*0.5); ctx.beginPath(); ctx.ellipse(x,y-4,6,4.5,0,0,Math.PI*2); ctx.fill(); ctx.strokeStyle='rgba(120,80,30,0.5)'; ctx.lineWidth=0.8; ctx.beginPath(); ctx.arc(x,y-4,2.5,0,Math.PI*2); ctx.stroke(); }); }
+  }
+  if(li>=7){ // silo
+    const sx=w*0.70+30*sh, sw=15*sh, st=H+3-58*sh;
+    const sg=ctx.createLinearGradient(sx,0,sx+sw,0); sg.addColorStop(0,groveMix(L<0?'#c2c9d6':'#7d8597','#05070b',n*0.5)); sg.addColorStop(1,groveMix(L<0?'#7d8597':'#c2c9d6','#05070b',n*0.5));
+    ctx.fillStyle=sg; ctx.fillRect(sx,st,sw,H+3-st); ctx.beginPath(); ctx.arc(sx+sw/2,st,sw/2,Math.PI,0); ctx.fill();
+    ctx.strokeStyle='rgba(0,0,0,0.18)'; ctx.lineWidth=0.8; for(let y=st+8;y<H+3;y+=9){ ctx.beginPath(); ctx.moveTo(sx,y); ctx.lineTo(sx+sw,y); ctx.stroke(); }
+  }
+
+  // --- crops: the main show. Each row grows from the front back as you level up.
   const gk=groveSince(P,t,'gustT'), gx=P.gustX||0;
-  for(let r=0;r<rows;r++){
-    const k=(r+1)/rows, y=horizon+(base-horizon)*k, sc=0.5+0.5*k;
-    ctx.globalAlpha=0.55+0.45*k;
-    ctx.fillStyle=season==='winter'?'rgba(232,237,248,0.18)':'rgba(70,50,34,0.55)'; ctx.fillRect(0,y-1,fieldR,2.5*sc);
-    const gap=19*sc, cnt=Math.floor((fieldR-8)/gap), off=(r%2)*gap/2;
+  const blade={spring:'#6ee7a0', summer:'#34b46a', autumn:'#a3884d', winter:'#9aa8bb'}[season];
+  const head={spring:'#a7f3c4', summer:'#e9c46a', autumn:'#d6a85a', winter:'#e2e8f0'}[season];
+  const shade=x=>groveMix(x,'#05070b',0.08+n*0.3);
+  for(let k=1;k<=N;k++){
+    const y=rowY(k), sc=0.35+0.75*Math.pow(k/N,1.2), front=k/N;
+    // crop stage for this row: front rows lead the way inside "first rows"
+    let st=g;
+    if(g>=3 && g<4) st = front > 1-(g-3) ? 4+ (g-3)*0.6 : 3;
+    const gap=Math.max(7, 16*sc), cnt=Math.ceil(w/gap)+2, off=(k%2)*gap/2-gap;
+    ctx.globalAlpha=0.6+0.4*front;
     for(let i=0;i<cnt;i++){
-      const x=8+off+i*gap;
-      // rolling wind across the field, plus a gust from where you tapped
-      let sway=groveReduce?0:Math.sin(t*1.4+i*0.35+r*0.8)*2.2*sc*(0.6+0.5*Math.max(0,Math.sin(t*0.5-x*0.02)));
-      if(gk<2.2){ const dist=x-gx, front=gk*170, wv=Math.exp(-Math.pow(Math.abs(dist)-front,2)/(2*20*20)); sway+=Math.sign(dist||1)*wv*8*sc*(1-gk/2.2); }
-      const hh=(season==='winter'?0.35:1)*stalkH*sc*(0.85+groveRand(r*100+i)*0.3);
-      ctx.strokeStyle=blade; ctx.lineCap='round'; ctx.lineWidth=1.8*sc;
-      for(const dx of [-3,0,3]){ ctx.beginPath(); ctx.moveTo(x+dx*sc*0.4,y); ctx.quadraticCurveTo(x+dx*sc+sway*0.4,y-hh*0.55,x+dx*sc*1.2+sway,y-hh*(dx?0.75:1)); ctx.stroke(); }
-      const isGold=season!=='winter' && groveRand(r*31+i*7)<gainRatio*0.6;
-      if(isGold||head){ ctx.fillStyle=isGold?'#fbbf24':head; ctx.beginPath(); ctx.ellipse(x+sway,y-hh-3*sc,2.2*sc,4.2*sc,sway*0.04,0,Math.PI*2); ctx.fill();
-        if(isGold){ ctx.fillStyle='rgba(255,255,255,0.45)'; ctx.beginPath(); ctx.arc(x+sway+L*0.8*sc,y-hh-4.5*sc,0.9*sc,0,Math.PI*2); ctx.fill(); } }
-      if(season==='winter'){ ctx.fillStyle='rgba(232,237,248,0.8)'; ctx.beginPath(); ctx.arc(x+sway,y-hh,1.6*sc,0,Math.PI*2); ctx.fill(); }
+      const x=off+i*gap+(groveRand(k*131+i)-0.5)*gap*0.25;
+      if(li>=6){ const fy=(y-H)/(base+8-H), lc=w*0.70+(w*0.63-w*0.70)*fy, hw=3+w*0.07*fy; if(Math.abs(x-lc)<hw) continue; } // keep the lane to the barn clear
+      let sway=groveReduce?0:Math.sin(t*1.4+i*0.35+k*0.8)*1.8*sc*(0.6+0.5*Math.max(0,Math.sin(t*0.5-x*0.02)));
+      if(gk<2.2){ const dist=x-gx, frontW=gk*170, wv=Math.exp(-Math.pow(Math.abs(dist)-frontW,2)/(2*20*20)); sway+=Math.sign(dist||1)*wv*8*sc*(1-gk/2.2); }
+      const r=groveRand(k*977+i*13);
+      if(st<1){ // bare soil: little clods
+        if(r<0.55){ ctx.fillStyle=shade(winter?'#e2e8f0':'#8a6a48'); ctx.beginPath(); ctx.ellipse(x,y-1,2.4*sc+1,1.4*sc+0.7,0,0,Math.PI*2); ctx.fill(); }
+        continue; }
+      if(st<2){ // seeded: seeds sitting in the furrow, more of them as you go
+        if(r<0.35+0.65*(st-1)){ ctx.fillStyle=shade(winter?'#f1f5f9':'#f5e6b8'); ctx.beginPath(); ctx.ellipse(x,y-1.2,1.9*sc+0.8,1.4*sc+0.6,0,0,Math.PI*2); ctx.fill();
+          ctx.fillStyle='rgba(255,255,255,0.35)'; ctx.beginPath(); ctx.arc(x-0.5*sc,y-1.8*sc,0.7*sc+0.2,0,Math.PI*2); ctx.fill(); }
+        continue; }
+      if(st<3){ // sprouts: two small leaves, getting taller
+        const hh=(3+7*(st-2))*sc+2; ctx.strokeStyle=shade(blade); ctx.lineWidth=1.5*sc+0.5; ctx.lineCap='round';
+        ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x+sway*0.3,y-hh); ctx.stroke();
+        ctx.fillStyle=shade(blade); ctx.beginPath(); ctx.ellipse(x+sway*0.3-2.6*sc,y-hh,3*sc+0.6,1.5*sc+0.4,-0.5,0,Math.PI*2); ctx.ellipse(x+sway*0.3+2.6*sc,y-hh,3*sc+0.6,1.5*sc+0.4,0.5,0,Math.PI*2); ctx.fill();
+        continue; }
+      // stalks: grow from short green plants to tall wheat with heads
+      const grow=Math.min(1,(st-3)/3), hh=((winter?0.35:1)*(8+24*grow))*sc*(0.85+r*0.3);
+      ctx.strokeStyle=shade(grow<0.5?blade:groveMix(blade,head,(grow-0.5)*1.2)); ctx.lineCap='round'; ctx.lineWidth=1.7*sc;
+      for(const dx of [-3,0,3]){ ctx.beginPath(); ctx.moveTo(x+dx*sc*0.4,y); ctx.quadraticCurveTo(x+dx*sc+sway*0.4,y-hh*0.55,x+dx*sc*1.1+sway,y-hh*(dx?0.78:1)); ctx.stroke(); }
+      if(st>=5 && !winter){ // heads of grain; market gains turn some of them gold
+        const isGold=groveRand(k*31+i*7)<gainRatio*0.6;
+        ctx.fillStyle=isGold?'#fbbf24':shade(head); ctx.beginPath(); ctx.ellipse(x+sway,y-hh-3*sc,2.1*sc,4.4*sc,sway*0.04,0,Math.PI*2); ctx.fill();
+        if(isGold){ ctx.fillStyle='rgba(255,255,255,0.5)'; ctx.beginPath(); ctx.arc(x+sway+L*0.8*sc,y-hh-4.6*sc,0.9*sc,0,Math.PI*2); ctx.fill(); } }
+      if(winter && st>=4){ ctx.fillStyle='rgba(232,237,248,0.85)'; ctx.beginPath(); ctx.arc(x+sway,y-hh,1.5*sc,0,Math.PI*2); ctx.fill(); }
+    }
+    // the scarecrow stands in the middle of the field, in its own row
+    if(li>=5 && k===6){ const x=w*0.32, y0=y;
+      ctx.globalAlpha=1; ctx.strokeStyle=groveMix('#6b4f36','#05070b',n*0.5); ctx.lineWidth=2.5; ctx.beginPath(); ctx.moveTo(x,y0); ctx.lineTo(x,y0-44); ctx.moveTo(x-15,y0-33); ctx.lineTo(x+15,y0-33); ctx.stroke();
+      ctx.fillStyle=groveMix('#3f6e8c','#05070b',n*0.5); ctx.beginPath(); ctx.moveTo(x-9,y0-35); ctx.lineTo(x+9,y0-35); ctx.lineTo(x+7,y0-19); ctx.lineTo(x-7,y0-19); ctx.closePath(); ctx.fill();
+      ctx.fillStyle=groveMix('#b45309','#05070b',n*0.5); ctx.fillRect(x+1,y0-30,4,4);
+      ctx.fillStyle=groveMix('#d6b46b','#05070b',n*0.45); ctx.beginPath(); ctx.arc(x,y0-49,6,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle='#1c120b'; ctx.fillRect(x-3,y0-50,1.4,1.4); ctx.fillRect(x+1.6,y0-50,1.4,1.4);
+      ctx.fillStyle=groveMix('#8a2f2a','#05070b',n*0.45); ctx.fillRect(x-10,y0-56,20,3.5); ctx.fillRect(x-5,y0-63,10,7);
+      if(groveSince(P,t,'gustT')>6){ const cx2=x+13, cy2=y0-35; ctx.fillStyle='#14161d'; ctx.beginPath(); ctx.ellipse(cx2,cy2,3.6,2.4,0,0,Math.PI*2); ctx.fill(); ctx.beginPath(); ctx.arc(cx2+3,cy2-2,1.8,0,Math.PI*2); ctx.fill(); ctx.fillStyle='#f59e0b'; ctx.beginPath(); ctx.moveTo(cx2+4.6,cy2-2.4); ctx.lineTo(cx2+7,cy2-1.6); ctx.lineTo(cx2+4.6,cy2-1.2); ctx.closePath(); ctx.fill(); }
+      P.geo=P.geo||{}; P.geo.crow=[x+13,y0-37];
     }
   }
   ctx.globalAlpha=1;
-  // split-rail fence along the front
-  if(li>=3){ ctx.fillStyle='#6b4f36'; for(let x=6;x<fieldR;x+=24){ ctx.fillRect(x,base-4,2.2,9); } ctx.fillRect(0,base-2,fieldR,1.6); ctx.fillRect(0,base+2,fieldR,1.6); }
-  // scarecrow, with a crow on its arm until you startle it
-  if(li>=4){ const x=Math.min(fieldR-24,w*0.42), y=base-4;
-    ctx.strokeStyle='#6b4f36'; ctx.lineWidth=2.5; ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x,y-46); ctx.moveTo(x-16,y-34); ctx.lineTo(x+16,y-34); ctx.stroke();
-    ctx.fillStyle='#3f6e8c'; ctx.beginPath(); ctx.moveTo(x-9,y-36); ctx.lineTo(x+9,y-36); ctx.lineTo(x+7,y-20); ctx.lineTo(x-7,y-20); ctx.closePath(); ctx.fill();
-    ctx.fillStyle='#b45309'; ctx.fillRect(x+1,y-31,4,4);
-    ctx.fillStyle='#d6b46b'; ctx.beginPath(); ctx.arc(x,y-50,6,0,Math.PI*2); ctx.fill();
-    ctx.fillStyle='#1c120b'; ctx.fillRect(x-3,y-51,1.4,1.4); ctx.fillRect(x+1.6,y-51,1.4,1.4);
-    ctx.fillStyle='#8a2f2a'; ctx.fillRect(x-10,y-57,20,3.5); ctx.fillRect(x-5,y-64,10,7);
-    if(li>=6 && groveSince(P,t,'gustT')>6){ const cx2=x+13, cy2=y-36; ctx.fillStyle='#14161d'; ctx.beginPath(); ctx.ellipse(cx2,cy2,3.6,2.4,0,0,Math.PI*2); ctx.fill(); ctx.beginPath(); ctx.arc(cx2+3,cy2-2,1.8,0,Math.PI*2); ctx.fill(); ctx.fillStyle='#f59e0b'; ctx.fillRect(cx2+4.4,cy2-2.3,1.8,0.9); }
-    P.geo={crow:[x+13,y-38]}; }
-  // tractor working the front path
-  if(li>=6){ const span=fieldR-60, ph=groveReduce?0.4:t*0.07, k=(Math.sin(ph)+1)/2, dir=Math.cos(ph)>=0?1:-1, tx=30+k*span, ty=base+6;
+
+  // --- moonlight on the field at night, so it stays readable
+  if(n>0.6){ const ml=ctx.createLinearGradient(0,H,0,base+8); ml.addColorStop(0,'rgba(170,190,230,0.16)'); ml.addColorStop(1,'rgba(170,190,230,0.05)'); ctx.fillStyle=ml; ctx.fillRect(0,H,w,base+8-H); }
+
+  // --- split-rail fence along the front, with lanterns on the homestead
+  if(li>=4){ const fc=groveMix('#a07a52','#05070b',n*0.3); ctx.fillStyle=fc;
+    for(let x=8;x<w;x+=26){ ctx.fillRect(x,base-8,3,14); if(li>=8 && (x/26|0)%4===1){ ctx.fillStyle=lit?'rgba(253,214,140,0.95)':'rgba(253,214,140,0.5)'; ctx.fillRect(x-1,base-9,4.4,4); if(lit){ const lg=ctx.createRadialGradient(x+1,base-7,1,x+1,base-7,16); lg.addColorStop(0,'rgba(253,214,140,0.28)'); lg.addColorStop(1,'rgba(253,214,140,0)'); ctx.fillStyle=lg; ctx.fillRect(x-16,base-23,34,32); } ctx.fillStyle=fc; } }
+    ctx.fillRect(0,base-5,w,2.2); ctx.fillRect(0,base+1,w,2.2); }
+
+  // --- the tractor works the front path on a big farm
+  if(li>=7){ const span=w-80, ph2=groveReduce?0.4:t*0.07, kk=(Math.sin(ph2)+1)/2, dir=Math.cos(ph2)>=0?1:-1, tx=40+kk*span, ty=base+6;
     ctx.save(); ctx.translate(tx,ty); ctx.scale(dir,1);
-    ctx.fillStyle='#16803c'; ctx.fillRect(-10,-9,16,6); ctx.fillRect(-4,-17,8,9);
-    ctx.fillStyle='rgba(190,220,255,0.55)'; ctx.fillRect(-2.5,-15.5,5,4.5);
-    ctx.fillStyle='#fbbf24'; ctx.fillRect(5,-8,5,4);
-    ctx.fillStyle='#14161d'; ctx.beginPath(); ctx.arc(-6,-2,5.5,0,Math.PI*2); ctx.fill(); ctx.beginPath(); ctx.arc(8,-1.5,3.2,0,Math.PI*2); ctx.fill();
-    ctx.fillStyle='#fbbf24'; ctx.beginPath(); ctx.arc(-6,-2,2,0,Math.PI*2); ctx.arc(8,-1.5,1.2,0,Math.PI*2); ctx.fill();
-    ctx.fillStyle='#2a2f3b'; ctx.fillRect(1,-21,1.6,5);
-    if(n>0.35){ ctx.fillStyle=`rgba(254,249,195,${0.15*n})`; ctx.beginPath(); ctx.moveTo(10,-7); ctx.lineTo(40,-13); ctx.lineTo(40,1); ctx.closePath(); ctx.fill(); ctx.fillStyle='#fef9c3'; ctx.fillRect(9.5,-7.5,1.6,1.6); }
+    ctx.fillStyle=groveMix('#16a34a','#05070b',n*0.4); ctx.fillRect(-11,-10,18,7); ctx.fillRect(-4,-18,9,9);
+    ctx.fillStyle=lit?'rgba(254,249,195,0.7)':'rgba(190,220,255,0.6)'; ctx.fillRect(-2.5,-16.5,5.5,5);
+    ctx.fillStyle='#fbbf24'; ctx.fillRect(6,-9,5,4);
+    ctx.fillStyle='#14161d'; ctx.beginPath(); ctx.arc(-6,-2.5,6,0,Math.PI*2); ctx.fill(); ctx.beginPath(); ctx.arc(8.5,-2,3.4,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#fbbf24'; ctx.beginPath(); ctx.arc(-6,-2.5,2.2,0,Math.PI*2); ctx.arc(8.5,-2,1.3,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#2a2f3b'; ctx.fillRect(1,-23,1.8,6);
+    if(n>0.35){ ctx.fillStyle=`rgba(254,249,195,${0.16*n})`; ctx.beginPath(); ctx.moveTo(11,-8); ctx.lineTo(46,-15); ctx.lineTo(46,2); ctx.closePath(); ctx.fill(); }
     ctx.restore();
-    if(!groveReduce) for(let i=0;i<3;i++){ const q=((t*0.8+i/3)%1); ctx.fillStyle=`rgba(200,206,216,${0.28*(1-q)})`; ctx.beginPath(); ctx.arc(tx+dir*1.8-dir*q*10,ty-22-q*12,1.5+q*3,0,Math.PI*2); ctx.fill(); } }
+    if(!groveReduce) for(let i=0;i<3;i++){ const qq=((t*0.8+i/3)%1); ctx.fillStyle=`rgba(200,206,216,${0.28*(1-qq)})`; ctx.beginPath(); ctx.arc(tx+dir*1.8-dir*qq*10,ty-24-qq*12,1.5+qq*3,0,Math.PI*2); ctx.fill(); } }
+
+  const fieldR=w;
   groveFieldExtras(P,t,{season,n,fieldR,base});
   groveSnow(P,t);
 }
