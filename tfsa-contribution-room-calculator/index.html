@@ -88,7 +88,7 @@ footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);
 
 <h1>TFSA contribution room calculator (2026)</h1>
 <p class="lead">How much can you put in your TFSA this year without a penalty? Enter a few numbers and see your estimated room. Uses the CRA yearly limits. Free, no sign-up. Your numbers stay in your browser.</p>
-<p class="note" style="border:1px solid rgba(74,222,128,0.35);border-radius:12px;padding:0.6rem 0.8rem;margin-top:0.6rem">Looking for the 2027 number? See <a href="/tfsa-limit-2027/">TFSA limit 2027</a>: what the CRA has said and your room on January 1, 2027.</p>
+<p class="note" style="border:1px solid rgba(74,222,128,0.35);border-radius:12px;padding:0.6rem 0.8rem;margin-top:0.6rem">The 2027 TFSA limit is $7,500, added on January 1. See your room then on <a href="/tfsa-limit-2027/">TFSA limit 2027</a>.</p>
 <p class="lead" style="margin-top:0.4rem">Looking ahead? See <a href="/tfsa-limit-2027/">what we know about the 2027 TFSA limit</a> and your room on January 1, 2027.</p>
 
 <section class="card" aria-label="Calculator">
@@ -106,7 +106,7 @@ footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);
     <button class="btn ghost" type="button" id="tbl" aria-expanded="false">Show year by year</button>
   </div>
   <div id="tblBox" hidden></div>
-  <p class="src">Yearly limits from the Canada Revenue Agency's TFSA dollar limit table, checked November 2026. The 2027 limit has not been announced. This is an estimate, not tax or financial advice. Your exact room is in <a href="https://www.canada.ca/en/revenue-agency/services/e-services/digital-services-individuals/account-individuals.html" target="_blank" rel="noopener">CRA My Account</a>.</p>
+  <p class="src">Yearly limits from the Canada Revenue Agency's TFSA dollar limit table, checked November 2026. The 2027 limit is $7,500, confirmed by the CRA on November 26, 2026. This is an estimate, not tax or financial advice. Your exact room is in <a href="https://www.canada.ca/en/revenue-agency/services/e-services/digital-services-individuals/account-individuals.html" target="_blank" rel="noopener">CRA My Account</a>.</p>
   <div class="by">TFSA room calculator by <a href="https://qualisight.ca/tfsa-contribution-room-calculator/" target="_blank" rel="noopener">Qualisight</a>. Estimates only, not financial advice.</div>
 </section>
 
@@ -172,8 +172,8 @@ footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);
   })();
 
   // CRA TFSA dollar limits. Add the new year here when the CRA announces it.
-  var LIMITS={2009:5000,2010:5000,2011:5000,2012:5000,2013:5500,2014:5500,2015:10000,2016:5500,2017:5500,2018:5500,2019:6000,2020:6000,2021:6000,2022:6000,2023:6500,2024:7000,2025:7000,2026:7000};
-  var LAST=2026, NOW=new Date().getFullYear(), YEAR=Math.min(NOW,LAST);
+  var LIMITS={2009:5000,2010:5000,2011:5000,2012:5000,2013:5500,2014:5500,2015:10000,2016:5500,2017:5500,2018:5500,2019:6000,2020:6000,2021:6000,2022:6000,2023:6500,2024:7000,2025:7000,2026:7000,2027:7500};
+  var LAST=2027, NOW=new Date().getFullYear(), YEAR=Math.min(NOW,LAST);
   var off={}, edited=false, last=null;
   function $(id){ return document.getElementById(id); }
   function money(n){ return (n<0?'-':'')+'$'+Math.round(Math.abs(n)).toLocaleString('en-CA'); }
@@ -202,7 +202,7 @@ footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);
     if(neg) h+='<p>You may be over your room. The CRA charges 1% a month on the amount over. Check CRA My Account and take the extra out if it is right.</p>';
     else h+='<p>You have earned <b>'+money(r.earned)+'</b> of room since '+r.start+(r.wout?', got <b>'+money(r.wout)+'</b> back from past withdrawals,':'')+' and put in <b>'+money(r.cin)+'</b>.</p>';
     h+='</div>';
-    var nextNote = YEAR<LAST ? '' : 'On January 1, '+(YEAR+1)+' your room goes up by the '+(YEAR+1)+' limit (not announced yet)'+(r.wnow?' plus the <b>'+money(r.wnow)+'</b> you took out this year':'')+'.';
+    var nextNote = 'On January 1, '+(YEAR+1)+' your room goes up by the '+(YEAR+1)+' limit ('+(LIMITS[YEAR+1]?money(LIMITS[YEAR+1]):'not announced yet')+')'+(r.wnow?' plus the <b>'+money(r.wnow)+'</b> you took out this year':'')+'.';
     if(NOW>LAST) nextNote='This page has limits up to '+LAST+'. The '+NOW+' limit is not included yet, so your real room is higher. Check CRA My Account.';
     if(r.wnow && !neg) h+='<div class="warn">Careful: the <b>'+money(r.wnow)+'</b> you took out this year is not room again until January 1, '+(YEAR+1)+'. Putting it back before then uses up the room shown above.</div>';
     if(nextNote) h+='<p class="cmp">'+nextNote+'</p>';
