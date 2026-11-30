@@ -5124,7 +5124,7 @@ window.QS_HERO_SPLIT=null;
       Subscribe, CA$12/month
       <span style="display:block;font-size:0.72rem;font-weight:500;opacity:0.85;margin-top:0.15rem">Billed monthly · Cancel anytime</span>
     </button>
-    <p id="paywall-fine" style="font-size:0.72rem;line-height:1.5;color:var(--muted);text-align:center;margin:0.7rem 0 0.2rem">Charged CA$12 today, then CA$12 every month until you cancel. Cancel anytime in Settings. If it is not what you expected, email us within 7 days of your first payment for a refund. By subscribing you agree to the <span class="auth-link" onclick="showTerms()" style="text-decoration:underline;cursor:pointer">Terms of Service</span>.</p>
+    <p id="paywall-fine" style="font-size:0.72rem;line-height:1.5;color:var(--muted);text-align:center;margin:0.7rem 0 0.2rem"><span id="paywall-charge">Charged CA$12 today, then CA$12 every month until you cancel. Cancel anytime in Settings.</span> If it is not what you expected, email us within 7 days of your first payment for a refund. By subscribing you agree to the <span class="auth-link" onclick="showTerms()" style="text-decoration:underline;cursor:pointer">Terms of Service</span>.</p>
     <button class="paywall-close" id="paywall-close" onclick="closePaywall()">Maybe later</button>
   </div>
 </div>
@@ -16061,6 +16061,10 @@ async function loadSubscription(){
   return serverSubscription;
 }
 
+function trialMsLeft(){
+  if(!currentUser?.createdAt) return 0;
+  return new Date(currentUser.createdAt).getTime() + TRIAL_DAYS*864e5 - Date.now();
+}
 function getTrialDaysLeft(){
   if(!currentUser?.createdAt) return 0;
   const start    = new Date(currentUser.createdAt);
@@ -16110,12 +16114,20 @@ function showPaywall(){
         buy=document.getElementById('paywall-subscribe-btn'), close=document.getElementById('paywall-close');
   const days = getTrialDaysLeft(), inTrial = days > 0;
   let endTxt=''; try{ const end=new Date(new Date(currentUser.createdAt).getTime()+TRIAL_DAYS*864e5); endTxt=end.toLocaleDateString('en-CA',{month:'long',day:'numeric'}); }catch(e){}
-  if(sub) sub.innerHTML = inTrial
+  const deferred = inTrial && trialMsLeft() > 49*3600e3;
+  if(sub) sub.innerHTML = deferred
     ? `<b style="color:var(--text)">Nothing to pay now.</b> Your free trial runs until <b style="color:var(--text)">${endTxt||days+' more days'}</b>. All of this is yours until then:`
+    : inTrial ? `Your free trial ends on <b style="color:var(--text)">${endTxt||'in '+days+' days'}</b>. Subscribe to keep access to:`
     : 'Your 14-day free trial has ended. Subscribe to keep access to:';
   if(box) box.classList.toggle('in-trial', inTrial);
   if(close) close.textContent = inTrial ? 'Keep using my free trial' : 'Maybe later';
-  if(buy) buy.firstChild.textContent = inTrial ? 'Subscribe now, CA$12/month ' : 'Subscribe, CA$12/month ';
+  // Stripe can only delay the first charge if the trial has more than 2 days left (create-checkout uses the same rule)
+  if(buy){ buy.disabled=false; buy.innerHTML = (deferred ? 'Subscribe now, first charge '+endTxt : 'Subscribe, CA$12/month')
+    + '<span style="display:block;font-size:0.72rem;font-weight:500;opacity:0.85;margin-top:0.15rem">'+(deferred?'Nothing charged today · Cancel anytime':'Billed monthly · Cancel anytime')+'</span>'; }
+  const ch=document.getElementById('paywall-charge');
+  if(ch) ch.textContent = deferred
+    ? `Nothing is charged today. Your first CA$12 payment is on ${endTxt}, then CA$12 every month until you cancel. Cancel before ${endTxt} in Settings and you pay nothing.`
+    : 'Charged CA$12 today, then CA$12 every month until you cancel. Cancel anytime in Settings.';
   try{ QA.log('paywall_view',{trial:inTrial,days}); }catch(e){}
   document.getElementById('paywall-overlay').classList.add('open');
 }
@@ -16132,8 +16144,16 @@ function gateCheck(page){
 
 async function startCheckout(){
   const btn = document.getElementById('paywall-subscribe-btn');
-  btn.disabled=true; btn.textContent='Redirecting to Stripe…';
-  // Append prefill email and return URL as query params
+  btn.disabled=true; btn.textContent='Opening secure checkout…';
+  // Our own checkout session: during the trial, Stripe waits until the trial ends to charge.
+  try{
+    const { data, error } = await sb.functions.invoke('create-checkout', { body: {} });
+    if(!error && data?.url){ window.location.href = data.url; return; }
+    let d=data; if(error?.context && typeof error.context.json==='function'){ try{ d=await error.context.json(); }catch(e){} }
+    if(d?.error==='already_subscribed'){ btn.disabled=false; closePaywall(); await loadSubscription(); updateTrialBanner(); showToast('<strong>You are already subscribed.</strong>'); return; }
+  }catch(e){}
+  // Fallback: the Stripe payment link charges right away, so only use it once the trial is over
+  if(trialMsLeft() > 0){ btn.disabled=false; btn.textContent='Try again'; showToast('<strong>Checkout did not open.</strong><br>Please try again in a minute. Nothing was charged.'); return; }
   const base   = 'https://buy.stripe.com/8x2dRb1jM5Bf5FPaih7ok00';
   const params = new URLSearchParams();
   if(currentUser?.email) params.set('prefilled_email', currentUser.email);
@@ -16148,7 +16168,7 @@ function checkPaymentReturn(){
     // Don't trust the URL. Wait for Stripe's webhook to confirm the payment on the server.
     history.replaceState(null,'',window.location.pathname);
     closePaywall();
-    showToast('<strong>Payment received.</strong><br>Confirming with Stripe, this takes a few seconds.');
+    showToast('<strong>You are subscribed.</strong><br>Confirming with Stripe, this takes a few seconds.');
     waitForPremium();
   } else if(params.get('payment')==='cancel'){
     history.replaceState(null,'',window.location.pathname);
