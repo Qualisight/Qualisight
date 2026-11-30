@@ -2279,6 +2279,10 @@ select option{background:var(--card2)}
 .paywall-features{list-style:none;padding:0;margin:0 0 1rem;display:flex;flex-direction:column;gap:0.6rem}
 .paywall-features li{font-size:0.85rem;color:var(--text);line-height:1.5;padding:0.5rem 0.8rem;background:var(--card);border-radius:8px}
 .paywall-free-note{font-size:0.75rem;color:var(--muted);margin-bottom:1.3rem;padding:0.5rem 0.7rem;background:rgba(255,255,255,0.04);border-radius:7px}
+.paywall-box.in-trial{display:flex;flex-direction:column}
+.paywall-box.in-trial .paywall-close{order:-1;margin:0 0 0.7rem;width:100%;min-height:48px;border-radius:12px;background:#4ade80;color:#06120a;font-weight:700;border:0;font-size:0.95rem}
+.paywall-box.in-trial .paywall-logo,.paywall-box.in-trial .paywall-title,.paywall-box.in-trial .paywall-sub,.paywall-box.in-trial .paywall-features,.paywall-box.in-trial .paywall-free-note{order:-2}
+.paywall-box.in-trial .paywall-btn{background:transparent;color:var(--text);border:1px solid var(--border);box-shadow:none}
 .paywall-btn{
   width:100%;background:linear-gradient(135deg,var(--accent),var(--accent2));
   color:#0a1a0a;border:none;font-family:var(--font-body);
@@ -3405,7 +3409,8 @@ details.iv-acct[open] .iv-acct-chev{transform:rotate(180deg)}
 .auth-back + .auth-logo{margin-top:0.9rem}
 .auth-back{position:absolute;top:0.9rem;left:0.9rem;background:transparent;border:0;color:var(--muted);font:inherit;font-size:0.85rem;font-weight:500;cursor:pointer;padding:0.5rem 0.6rem;border-radius:8px;min-height:36px}
 .auth-back:hover{color:var(--text,#e8edf8);background:rgba(255,255,255,0.05)}
-.auth-perks{display:flex;flex-wrap:wrap;justify-content:center;gap:0.3rem 0.8rem;font-size:0.76rem;color:#4ade80;font-weight:600;margin-bottom:1.3rem}
+.auth-perks{display:flex;flex-wrap:wrap;justify-content:center;gap:0.3rem 0.8rem;font-size:0.76rem;color:#4ade80;font-weight:600;margin-bottom:0.7rem}
+.auth-price{font-size:0.74rem;line-height:1.5;color:var(--muted);text-align:center;margin:0 0 1.2rem}
 .db-spark--empty{display:none}
 .dt-empty-art{position:relative;height:170px;border-radius:14px;overflow:hidden;margin:1.1rem 0 1rem;background:#0b0f18;border:1px solid var(--border)}
 .dt-empty-art canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
@@ -4990,6 +4995,7 @@ window.QS_HERO_SPLIT=null;
       <div class="auth-plan" id="cr-plan" hidden></div>
       <div class="auth-tagline" id="cr-tag" style="margin-bottom:0.9rem">Create your free account. Takes about a minute.</div>
       <div class="auth-perks"><span>✓ No credit card</span><span>✓ No bank login</span><span>✓ Free forever for budgeting</span></div>
+      <div class="auth-price">Budget, debt and the dashboard are free forever. Investments, Housing and the AI coach are free for 14 days, then CA$12 a month if you choose to subscribe. Nothing is ever charged unless you do.</div>
       <label class="auth-label">First name</label>
       <input class="auth-input" id="cr-name" type="text" placeholder="e.g. Alex" maxlength="32" autocomplete="name"
         onkeydown="if(event.key==='Enter')document.getElementById('cr-email').focus()">
@@ -5115,8 +5121,8 @@ window.QS_HERO_SPLIT=null;
       Subscribe, CA$12/month
       <span style="display:block;font-size:0.72rem;font-weight:500;opacity:0.85;margin-top:0.15rem">Billed monthly · Cancel anytime</span>
     </button>
-    <p style="font-size:0.72rem;line-height:1.5;color:var(--muted);text-align:center;margin:0.7rem 0 0.2rem">Charged CA$12 today, then CA$12 every month until you cancel. Cancel anytime in Settings. If it is not what you expected, email us within 7 days of your first payment for a refund. By subscribing you agree to the <span class="auth-link" onclick="showTerms()" style="text-decoration:underline;cursor:pointer">Terms of Service</span>.</p>
-    <button class="paywall-close" onclick="closePaywall()">Maybe later</button>
+    <p id="paywall-fine" style="font-size:0.72rem;line-height:1.5;color:var(--muted);text-align:center;margin:0.7rem 0 0.2rem">Charged CA$12 today, then CA$12 every month until you cancel. Cancel anytime in Settings. If it is not what you expected, email us within 7 days of your first payment for a refund. By subscribing you agree to the <span class="auth-link" onclick="showTerms()" style="text-decoration:underline;cursor:pointer">Terms of Service</span>.</p>
+    <button class="paywall-close" id="paywall-close" onclick="closePaywall()">Maybe later</button>
   </div>
 </div>
 
@@ -16091,19 +16097,23 @@ function updateTrialBanner(){
     banner.style.display='flex';
     textEl.innerHTML = `<span class="trial-urgent">${days} day${days!==1?'s':''} left in your trial.</span> Subscribe to keep access.`;
   } else {
-    banner.style.display='flex';
-    textEl.innerHTML = `Free trial: <strong>${days} days remaining.</strong> Upgrade to keep full access.`;
+    // First 11 days: no payment banner. Day one is about their own numbers, not pricing.
+    banner.style.display='none';
   }
 }
 
 function showPaywall(){
-  const sub = document.getElementById('paywall-sub');
-  if(sub){
-    const days = getTrialDaysLeft();
-    sub.textContent = days > 0
-      ? `You have ${days} day${days===1?'':'s'} left in your free trial. Subscribe now to keep these after it ends:`
-      : 'Your 14-day free trial has ended. Subscribe to keep access to:';
-  }
+  const sub = document.getElementById('paywall-sub'), box=document.querySelector('#paywall-overlay .paywall-box'),
+        buy=document.getElementById('paywall-subscribe-btn'), close=document.getElementById('paywall-close');
+  const days = getTrialDaysLeft(), inTrial = days > 0;
+  let endTxt=''; try{ const end=new Date(new Date(currentUser.createdAt).getTime()+TRIAL_DAYS*864e5); endTxt=end.toLocaleDateString('en-CA',{month:'long',day:'numeric'}); }catch(e){}
+  if(sub) sub.innerHTML = inTrial
+    ? `<b style="color:var(--text)">Nothing to pay now.</b> Your free trial runs until <b style="color:var(--text)">${endTxt||days+' more days'}</b>. All of this is yours until then:`
+    : 'Your 14-day free trial has ended. Subscribe to keep access to:';
+  if(box) box.classList.toggle('in-trial', inTrial);
+  if(close) close.textContent = inTrial ? 'Keep using my free trial' : 'Maybe later';
+  if(buy) buy.firstChild.textContent = inTrial ? 'Subscribe now, CA$12/month ' : 'Subscribe, CA$12/month ';
+  try{ QA.log('paywall_view',{trial:inTrial,days}); }catch(e){}
   document.getElementById('paywall-overlay').classList.add('open');
 }
 function closePaywall(){
@@ -19444,7 +19454,8 @@ function qiAnalyse(rows){
 const QI_PAGES={calc:['Debt payoff calculator','/debt-payoff-calculator/'],card:['Credit card payoff','/credit-card-payoff-calculator/'],tfsa:['TFSA room calculator','/tfsa-contribution-room-calculator/'],
   home:['Down payment calculator','/down-payment-calculator/'],afford:['Mortgage affordability','/mortgage-affordability-calculator/'],ltt:['Land transfer tax','/ontario-land-transfer-tax-calculator/'],
   bud:['Budget calculator','/budget-calculator/'],ef:['Emergency fund','/emergency-fund-calculator/'],limits:['2027 money limits','/money-limits-2027/'],tfsa27:['TFSA limit 2027','/tfsa-limit-2027/'],
-  rrsp27:['RRSP limit 2027','/rrsp-limit-2027/'],fhsa27:['FHSA limit 2027','/fhsa-limit-2027/'],bank:['Bank earnings dates','/canadian-bank-earnings/'],hm:['Market heatmaps','/tsx-heatmap/']};
+  rrsp27:['RRSP limit 2027','/rrsp-limit-2027/'],fhsa27:['FHSA limit 2027','/fhsa-limit-2027/'],bank:['Bank earnings dates','/canadian-bank-earnings/'],hm:['Market heatmaps','/tsx-heatmap/'],
+  brk27:['Tax brackets 2027','/tax-brackets-2027/'],taxdl:['Tax deadline 2027','/tax-deadline-2027/'],rrspdl:['RRSP deadline 2027','/rrsp-deadline-2027/']};
 const QI_STATIC={'/security/':'Security','/year-end-money-deadlines-2026/':'Year-end deadlines 2026','/ai-money-coach/':'AI money coach','/about/':'About','/how-we-check/':'How we check','/privacy/':'Privacy policy','/terms/':'Terms'};
 const QI_FEATURES=[['bm_quickstart','Started a budget'],['bm_log','Logged spending'],['imp_done','Imported a bank paste'],['debt_try','Tried an extra debt payment'],['mc_done','Did a monthly check-in'],
   ['mc_email','Turned on the monthly email',p=>p.on],['sw_setup','Set up This week'],['dq_done','Finished a daily quest'],['iv_planted','Added an investment'],['grove_tl','Fast-forwarded the grove'],
@@ -19470,11 +19481,14 @@ async function qiFetchFb(days){
   if(error) throw error; return data||[];
 }
 function qiRealSet(rows){
-  const views=/^(visit|lp_view|pg_view|js_error|leave)$|_view$/;
+  // A real person kept the page open 5 seconds (pg_live), stayed, scrolled for a while, or tapped something.
+  // Robots that render a page fire page views, the landing headline match, instant section views and auto picks, so none of those count.
+  const views=/^(visit|lp_view|pg_view|js_error|leave)$|_view$/, auto=/^(lp_match|lpm_pick|hero_scroll_hint|lp_section)$/;
   const r=new Set(); rows.forEach(e=>{ const p=e.props||{};
     if(e.name==='leave'){ if((p.secs||0)>=5) r.add(e.vid); return; }
     if(e.name==='pg_read'){ if((+p.s||0)>=10) r.add(e.vid); return; }
-    if(!views.test(e.name)) r.add(e.vid); });
+    if(e.name==='lp_section'){ if((+p.secs||0)>=5) r.add(e.vid); return; }
+    if(!views.test(e.name) && !auto.test(e.name)) r.add(e.vid); });
   return r;
 }
 function qiWide(rows, fb, A){
