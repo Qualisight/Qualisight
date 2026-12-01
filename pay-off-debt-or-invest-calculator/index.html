@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pay Off Debt or Invest? Calculator for Canada | Qualisight</title>
+<meta name="description" content="Should your next dollar go to debt, a TFSA or an RRSP? Compare all three with your own numbers and 2026 Ontario tax rates. Free, no sign-up.">
+<link rel="canonical" href="https://qualisight.ca/pay-off-debt-or-invest-calculator/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Pay off debt or invest? Canada calculator">
+<meta property="og:description" content="Debt, TFSA or RRSP: see which leaves you further ahead.">
+<meta property="og:url" content="https://qualisight.ca/pay-off-debt-or-invest-calculator/">
+<meta property="og:image" content="https://qualisight.ca/og-image.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0d0f14">
+<link rel="icon" href="/icon-192.png">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Qualisight", "item": "https://qualisight.ca/"}, {"@type": "ListItem", "position": 2, "name": "Pay off debt or invest", "item": "https://qualisight.ca/pay-off-debt-or-invest-calculator/"}]}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Should I pay off debt or invest?", "acceptedAnswer": {"@type": "Answer", "text": "Compare your debt's interest rate with what you expect to earn. Paying off a card at 20% is a sure 20% return. Investing might earn around 5% to 7% a year over the long run, with ups and downs. So high-interest debt usually comes first. Low-interest debt, like a mortgage, is a closer call."}}, {"@type": "Question", "name": "Should I pay off my credit card or put money in my TFSA?", "acceptedAnswer": {"@type": "Answer", "text": "For most cards, paying the card first leaves you further ahead, because card interest is usually around 20% and investments rarely earn that reliably. The calculator above shows the gap with your own numbers."}}, {"@type": "Question", "name": "Is a TFSA or RRSP better?", "acceptedAnswer": {"@type": "Answer", "text": "An RRSP tends to be better when your tax rate now is higher than it will be when you take the money out. A TFSA tends to be better when your rate will be the same or higher later, or when you might need the money sooner. Many people use both."}}, {"@type": "Question", "name": "What about my mortgage?", "acceptedAnswer": {"@type": "Answer", "text": "Mortgage rates are much lower than card rates, so investing can come out ahead over long periods, but it is not guaranteed. Try your mortgage balance and rate in the calculator to see how close it is."}}, {"@type": "Question", "name": "Should I have an emergency fund before paying off debt?", "acceptedAnswer": {"@type": "Answer", "text": "Most people keep a small cushion first, so a surprise expense does not go back on a card. After that, high-interest debt usually comes next."}}, {"@type": "Question", "name": "Is this financial advice?", "acceptedAnswer": {"@type": "Answer", "text": "No. It is a calculator that shows the math with your numbers and an example return. It does not know your full situation, and it does not recommend investments."}}]}</script>
+<style>
+:root{--bg:#0b0d12;--surface:#141821;--border:rgba(255,255,255,0.09);--text:#e8edf8;--muted:#97a2b8;--green:#4ade80;--amber:#fbbf24}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--green)}
+.wrap{max-width:820px;margin:0 auto;padding:0 1.1rem}
+header{display:flex;justify-content:space-between;align-items:center;padding:1rem 0}
+.logo{font-weight:800;font-size:1.15rem;color:var(--green);text-decoration:none;letter-spacing:-0.02em}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 1.2rem;border-radius:12px;background:var(--green);color:#0b0d12;font-weight:700;text-decoration:none;border:0;font:inherit;font-weight:700;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--text);border:1px solid var(--border);min-height:40px;font-weight:600}
+h1{font-size:2.1rem;line-height:1.15;letter-spacing:-0.03em;margin:1.2rem 0 0.5rem}
+h2{font-size:1.35rem;letter-spacing:-0.02em;margin:2.4rem 0 0.6rem}
+p{margin:0.5rem 0;color:#c4ccdb}.lead{color:var(--muted);font-size:1.05rem}
+.status{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0.6rem;margin-top:1.1rem}
+.status div{border:1px solid var(--border);border-radius:14px;padding:0.8rem 0.9rem;background:var(--surface)}
+.status span{display:block;font-size:0.75rem;color:var(--muted)}.status b{display:block;font-size:1.35rem;font-variant-numeric:tabular-nums;margin-top:0.1rem}
+.status em{display:block;font-style:normal;font-size:0.78rem;color:var(--muted)}
+.status .pend{border-color:rgba(251,191,36,0.45)}.status .pend b{color:var(--amber)}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:1.1rem;margin-top:1.2rem}
+.f{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0.7rem}
+.f label{display:block;font-size:0.84rem;color:var(--muted);margin-bottom:0.25rem}
+input{width:100%;background:#0e121a;border:1px solid var(--border);border-radius:10px;color:var(--text);font:inherit;padding:0.6rem 0.65rem;min-height:44px}
+input:focus{outline:2px solid var(--green);outline-offset:1px}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:999px;padding:3px;margin-top:0.9rem}
+.seg button{border:0;background:transparent;color:var(--muted);font:inherit;font-weight:600;padding:0.45rem 0.9rem;border-radius:999px;cursor:pointer;min-height:40px;font-size:0.9rem}
+.seg button[aria-pressed=true]{background:var(--green);color:#0b0d12}
+.hero{margin-top:1rem;border:1px solid rgba(74,222,128,0.4);background:rgba(74,222,128,0.06);border-radius:14px;padding:1rem}
+.hero>span{display:block;font-size:0.84rem;color:var(--muted)}.hero>b{display:block;font-size:2.1rem;letter-spacing:-0.02em;font-variant-numeric:tabular-nums}
+.hero p{margin:0.3rem 0 0;font-size:0.92rem}
+.warn{background:rgba(251,191,36,0.08);border:1px solid rgba(251,191,36,0.3);color:#f3d48a;border-radius:12px;padding:0.7rem 0.85rem;margin-top:0.9rem;font-size:0.92rem}
+table{width:100%;border-collapse:collapse;font-size:0.92rem;margin-top:0.6rem;font-variant-numeric:tabular-nums}
+th{font-size:0.75rem;color:var(--muted);font-weight:600;text-align:left;padding:0 0.4rem 0.4rem}
+td{padding:0.42rem 0.4rem;border-top:1px solid var(--border)}
+tr.tbd td{color:var(--amber)}
+.cta{background:linear-gradient(135deg,rgba(74,222,128,0.14),rgba(74,222,128,0.03));border:1px solid rgba(74,222,128,0.4);border-radius:18px;padding:1.2rem;margin-top:1.4rem;display:flex;flex-wrap:wrap;gap:0.9rem;align-items:center;justify-content:space-between}
+.cta p{margin:0;max-width:520px;color:var(--text)}.cta small{display:block;color:var(--muted)}
+details{border-top:1px solid var(--border);padding:0.7rem 0}summary{cursor:pointer;font-weight:600;min-height:32px}
+.note{font-size:0.84rem;color:var(--muted)}
+footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);color:var(--muted);font-size:0.85rem}
+.status .ok b{color:var(--green)}
+@media(max-width:640px){h1{font-size:1.65rem}.f{grid-template-columns:1fr}.status{gap:0.4rem}.status div{padding:0.55rem 0.5rem;border-radius:12px}.status span{font-size:0.68rem;line-height:1.25}.status b{font-size:1rem}.status em{font-size:0.66rem;line-height:1.25}}
+.remind{margin-top:0.9rem;display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem 0.9rem}.remind button{min-height:44px;padding:0 1.1rem;border-radius:12px;border:1px solid rgba(74,222,128,0.5);background:transparent;color:var(--green,#4ade80);font:inherit;font-weight:700;cursor:pointer}.remind span{color:var(--muted);font-size:0.86rem;flex:1 1 220px}
+select{width:100%;background:#0e121a;border:1px solid var(--border);border-radius:10px;color:var(--text);font:inherit;padding:0.6rem 0.65rem;min-height:44px}
+input[type=date]{color-scheme:dark}
+.f2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0.7rem}
+.dl{list-style:none;padding:0;margin:0.4rem 0 0}
+.dl li{display:flex;justify-content:space-between;gap:0.8rem;border-top:1px solid var(--border);padding:0.55rem 0;font-size:0.95rem}
+.dl li b{white-space:nowrap}
+.dl li em{display:block;font-style:normal;font-size:0.8rem;color:var(--muted)}
+.dl li.past{opacity:0.5}
+.calbtn{font-family:inherit;border:0;line-height:1.25;padding:0.6rem 1.1rem;margin-top:0.9rem;background:var(--green);color:#0b0d12;border-radius:12px;min-height:46px;padding:0 1.1rem;font-weight:700;font-size:0.95rem}
+@media(max-width:640px){.f2{grid-template-columns:1fr}}
+#res b{font-size:1.45rem;line-height:1.2}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><a class="logo" href="/">Qualisight</a><a class="btn ghost" href="/?utm_source=organic&amp;utm_campaign=debt_or_invest">Open the app</a></header>
+
+<h1>Pay off debt or invest? Where your next dollar should go</h1>
+<p class="lead">Type your extra money, your debt and your income. The calculator compares paying down debt, a TFSA and an RRSP over the same years, using 2026 federal and Ontario tax rates.</p>
+
+<div class="status">
+  <div class="ok"><span>A card at 20.99%</span><b>20.99%</b><em>a sure return when you pay it off</em></div>
+  <div><span>Investing, example</span><b>5% a year</b><em>can go up or down</em></div>
+  <div><span>TFSA room, 2027</span><b>$7,500</b><em><a href="/tfsa-limit-2027/">new on January 1</a></em></div>
+</div>
+<p class="note" style="margin-top:0.6rem">Last checked December 1, 2026. Tax rates from the CRA and Ontario; not financial advice.</p>
+
+<section class="card" aria-label="Pay off debt or invest calculator">
+  <h2 style="margin-top:0">Where should your next dollar go?</h2>
+  <p class="note" style="margin-top:0">Type your numbers. It compares three ways to use the same extra money each month.</p>
+  <div class="f2"><div><label for="x">Extra money each month ($)</label><input id="x" type="number" inputmode="decimal" min="0" step="10" value="200"></div><div><label for="inc">Your income before tax, yearly ($)</label><input id="inc" type="number" inputmode="decimal" min="0" step="1000" value="60000"></div></div>
+  <h3 style="margin:1rem 0 0.3rem;font-size:1rem">Your debt (leave the balance at 0 if you have none)</h3>
+  <div class="f2"><div><label for="bal">Balance ($)</label><input id="bal" type="number" inputmode="decimal" min="0" step="100" value="5000"></div><div><label for="apr">Interest rate (% a year)</label><input id="apr" type="number" inputmode="decimal" min="0" step="0.01" value="20.99"></div><div><label for="pay">What you pay now each month ($)</label><input id="pay" type="number" inputmode="decimal" min="0" step="10" value="150"></div></div>
+  <details style="margin-top:0.8rem"><summary>Change the assumptions</summary>
+    <div class="f2" style="margin-top:0.6rem"><div><label for="ret">Investment return (% a year, example)</label><input id="ret" type="number" inputmode="decimal" min="0" step="0.5" value="5"></div><div><label for="yrs">Years to compare</label><input id="yrs" type="number" inputmode="decimal" min="0" step="1" value="10"></div>
+    <div><label for="later">Your tax rate when you take RRSP money out</label><select id="later"><option value="same" selected>About the same as now</option><option value="lower">Lower than now (common in retirement)</option></select></div></div>
+  </details>
+  <div class="hero" id="res" aria-live="polite"></div>
+  <div id="bars"></div>
+  <p class="note">Debt interest is worked out monthly. Investments grow at the example rate, which real markets do not promise. RRSP uses federal and Ontario 2026 tax rates, before the Ontario surtax and other credits, and assumes your refund goes into your TFSA. After the debt is gone, the debt-first plan uses whichever account does better. A comparison, not financial advice.</p>
+</section>
+
+<div class="cta"><p><b>Turn your answer into a plan with a debt-free date.</b><small>Qualisight tracks your budget, debts, and your RRSP, TFSA and FHSA. Budget and debt tools are free forever; investment tracking is free for 14 days, then $12 a month. No card, no bank login.</small></p>
+  <a class="btn" href="/?utm_source=organic&amp;utm_campaign=debt_or_invest" id="cta">Plan my next dollar free</a></div>
+
+<h2>The order most people follow</h2>
+<ol>
+<li><b>A small cushion first.</b> Even a few hundred dollars set aside stops a surprise bill from going back on a card. See the <a href="/emergency-fund-calculator/">emergency fund calculator</a>.</li>
+<li><b>Free money from an employer.</b> If your work matches what you put in a group RRSP, that match is hard to beat.</li>
+<li><b>High-interest debt.</b> Paying off a card at 20% is like earning 20% with no risk. The Financial Consumer Agency of Canada says to pay the highest interest rate debts first, so you pay less interest and are debt-free sooner. Source: <a href="https://www.canada.ca/en/financial-consumer-agency/services/financial-basics/financial-basics-videos/financial-basics-video-debt.html" target="_blank" rel="noopener">FCAC, Dealing with debt</a>.</li>
+<li><b>Then TFSA or RRSP</b>, depending on your tax rate now and later (below).</li>
+</ol>
+<p>This is a common order, not a rule for everyone. Low-interest debt, like a mortgage under 5%, is a closer call, and the calculator above shows how close.</p>
+
+<h2>TFSA or RRSP?</h2>
+<p>An RRSP gives you a tax deduction now, and you pay tax when you take the money out. A TFSA gives no deduction, but growth and withdrawals are tax free. So the RRSP tends to win when your tax rate is higher now than it will be later, and the TFSA tends to win when it will be the same or higher later. Sources: CRA <a href="https://www.canada.ca/en/revenue-agency/services/tax/individuals/topics/rrsps-related-plans.html" target="_blank" rel="noopener">RRSPs</a> and <a href="https://www.canada.ca/en/revenue-agency/services/tax/individuals/topics/tax-free-savings-account.html" target="_blank" rel="noopener">TFSA</a>.</p>
+<p>Check your room first: the <a href="/tfsa-contribution-room-calculator/">TFSA room calculator</a> and the <a href="/rrsp-limit-2027/">RRSP limit</a> page. Tax rates used here come from the CRA <a href="https://www.canada.ca/en/revenue-agency/services/tax/individuals/tax-rates-brackets/current-year.html" target="_blank" rel="noopener">2026 federal rates</a> and <a href="https://data.ontario.ca/dataset/personal-income-tax-rates-and-credits" target="_blank" rel="noopener">Ontario's 2026 rates</a>.</p>
+
+<h2>A worked example</h2>
+<p>Sam has $5,000 on a card at 20.99% and pays $150 a month. Sam finds $200 more each month. Putting it on the card clears the debt in 17 months instead of 51, and cuts the interest from about $2,568 to about $804. After that, the whole $350 a month goes into a TFSA. Over 10 years at an example 5% return, that beats investing the $200 from day one, because the card costs far more than investing is likely to earn.</p>
+
+<h2>Common questions</h2>
+<details><summary>Should I pay off debt or invest?</summary><p>Compare your debt&#x27;s interest rate with what you expect to earn. Paying off a card at 20% is a sure 20% return. Investing might earn around 5% to 7% a year over the long run, with ups and downs. So high-interest debt usually comes first. Low-interest debt, like a mortgage, is a closer call.</p></details><details><summary>Should I pay off my credit card or put money in my TFSA?</summary><p>For most cards, paying the card first leaves you further ahead, because card interest is usually around 20% and investments rarely earn that reliably. The calculator above shows the gap with your own numbers.</p></details><details><summary>Is a TFSA or RRSP better?</summary><p>An RRSP tends to be better when your tax rate now is higher than it will be when you take the money out. A TFSA tends to be better when your rate will be the same or higher later, or when you might need the money sooner. Many people use both.</p></details><details><summary>What about my mortgage?</summary><p>Mortgage rates are much lower than card rates, so investing can come out ahead over long periods, but it is not guaranteed. Try your mortgage balance and rate in the calculator to see how close it is.</p></details><details><summary>Should I have an emergency fund before paying off debt?</summary><p>Most people keep a small cushion first, so a surprise expense does not go back on a card. After that, high-interest debt usually comes next.</p></details><details><summary>Is this financial advice?</summary><p>No. It is a calculator that shows the math with your numbers and an example return. It does not know your full situation, and it does not recommend investments.</p></details>
+
+<p class="note" style="margin-top:1.4rem">Information only, not tax or financial advice. Check your own situation with the CRA or a tax professional.</p>
+<footer>More free tools: <a href="/rrsp-deadline-2027/">RRSP deadline 2027</a>, <a href="/tax-deadline-2027/">tax deadline 2027</a>, <a href="/tax-brackets-2027/">tax brackets 2027</a>, <a href="/rrsp-limit-2027/">RRSP limit 2027</a>, <a href="/tfsa-limit-2027/">TFSA limit 2027</a>, <a href="/fhsa-limit-2027/">FHSA limit 2027</a>, <a href="/money-limits-2027/">2027 money limits</a>, <a href="/canadian-bank-earnings/">Canadian bank earnings dates</a>, <a href="/bank-of-canada-rate-announcement-dates/">Bank of Canada rate dates</a>, <a href="/budget-calculator/">budget calculator</a>, <a href="/debt-payoff-calculator/">debt payoff calculator</a>.<br>Built by a solo founder in Ontario. <a href="/">Qualisight</a> is a Canadian budgeting, debt and investing app.</footer>
+</div>
+<script>
+(function(){
+  var EMBED=false, edited=false;
+  // Anonymous page counts only. Nothing you pick or type is ever sent.
+  var track=(function(){
+    var ok=true, vid, sid, sent=0;
+    try{ if(localStorage.getItem('qs_notrack')==='1') ok=false; vid=localStorage.getItem('qs_vid'); if(!vid){ vid=Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4); localStorage.setItem('qs_vid',vid); }
+      sid=sessionStorage.getItem('qs_tab'); if(!sid){ sid=Math.random().toString(36).slice(2,10); sessionStorage.setItem('qs_tab',sid); } }catch(e){ vid=vid||'anon'; sid=sid||'anon'; }
+    if(/HeadlessChrome|bot|crawl|spider/i.test(navigator.userAgent||'')) ok=false;
+    return function(name,props){ if(!ok||sent>20) return; sent++; props=props||{}; props.embed=EMBED;
+      try{ fetch('https://bsjyqecneeptlfrsyesf.supabase.co/rest/v1/site_events',{method:'POST',keepalive:true,headers:{'apikey':'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJzanlxZWNuZWVwdGxmcnN5ZXNmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY1MDAwOTgsImV4cCI6MjA5MjA3NjA5OH0.Vth0k_1aQvfTCP6H9UaDXJvGMqZlIAexB7WPh4CIKNM','Authorization':'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJzanlxZWNuZWVwdGxmcnN5ZXNmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY1MDAwOTgsImV4cCI6MjA5MjA3NjA5OH0.Vth0k_1aQvfTCP6H9UaDXJvGMqZlIAexB7WPh4CIKNM','Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify([{vid:vid,sid:sid,name:name,props:props}])}).catch(function(){}); }catch(e){} };
+  })();
+  function ics(evs,name){ var L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Qualisight//Deadlines//EN','CALSCALE:GREGORIAN'];
+    evs.forEach(function(e,i){ var d=e[0].replace(/-/g,''), n=new Date(e[0]+'T12:00:00'); n.setDate(n.getDate()+1); var d2=n.getFullYear()+String(n.getMonth()+1).padStart(2,'0')+String(n.getDate()).padStart(2,'0');
+      L.push('BEGIN:VEVENT','UID:'+name+'-'+i+'-'+d+'@qualisight.ca','DTSTAMP:20261128T120000Z','DTSTART;VALUE=DATE:'+d,'DTEND;VALUE=DATE:'+d2,'SUMMARY:'+e[1],'DESCRIPTION:'+e[2]+' Details: https://qualisight.ca/'+name+'/','BEGIN:VALARM','TRIGGER:-P7D','ACTION:DISPLAY','DESCRIPTION:'+e[1]+' in 7 days','END:VALARM','END:VEVENT'); });
+    L.push('END:VCALENDAR'); var b=new Blob([L.join('\r\n')],{type:'text/calendar'}), a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download=name+'.ics'; document.body.appendChild(a); a.click(); setTimeout(function(){ a.remove(); },500); }
+  function daysTo(iso){ var n=new Date(), t=new Date(iso+'T00:00:00'); return Math.round((t-new Date(n.getFullYear(),n.getMonth(),n.getDate()))/86400000); }
+  function left(d){ return d>1? d+' days left' : d===1? 'tomorrow' : d===0? 'today' : 'passed'; }
+  var $=function(i){ return document.getElementById(i); }, edited=false;
+  var FED=[[58523,0.14],[117045,0.205],[181440,0.26],[258482,0.29],[1e12,0.33]], ON=[[53891,0.0505],[107785,0.0915],[150000,0.1116],[220000,0.1216],[1e12,0.1316]];
+  function mr(inc,T){ for(var i=0;i<T.length;i++) if(inc<=T[i][0]) return T[i][1]; return T[T.length-1][1]; }
+  function money(n){ return '$'+Math.round(n).toLocaleString('en-CA'); }
+  function v(i,d){ var n=parseFloat($(i).value); return isFinite(n)&&n>=0?n:d; }
+  function sim(mode,X,B,apr,P,r,N,m,t,dest){ dest=dest||'tfsa'; var bal=B, tf=0, rr=0, mo=0, paidAt=null, interest=0, g=r/12, d=apr/100/12;
+    for(mo=1;mo<=N*12;mo++){ tf*=1+g; rr*=1+g; var free=0;
+      if(bal>0){ var i=bal*d; interest+=i; bal+=i; var pay=Math.min(bal, P+(mode==='debt'?X:0)); bal-=pay; free=(P+(mode==='debt'?X:0))-pay; if(bal<=0.005){ bal=0; if(paidAt===null) paidAt=mo; } }
+      else free=P+(mode==='debt'?X:0);
+      var put=(mode==='debt'?0:X)+free;
+      if(mode==='rrsp'||(mode==='debt'&&dest==='rrsp')){ rr+=put; tf+=put*m; } else tf+=put; }
+    return {net:tf+rr*(1-t)-bal, bal:bal, paidAt:paidAt, interest:interest}; }
+  function run(){ var X=v('x',200), inc=v('inc',60000), B=v('bal',0), apr=v('apr',0), P=v('pay',0), r=v('ret',5)/100, N=Math.max(1,Math.min(40,Math.round(v('yrs',10))));
+    var m=mr(inc,FED)+mr(inc,ON), t=$('later').value==='same'?m:Math.max(0.15,m-0.1);
+    var res=$('res'), bars=$('bars');
+    if(B>0 && P<=B*apr/100/12){ res.innerHTML='<b>Your payment does not cover the interest.</b><span>At '+apr+'% on '+money(B)+', interest is about '+money(B*apr/100/12)+' a month. Raise what you pay now to see a comparison.</span>'; bars.innerHTML=''; return; }
+    var opts=[]; if(B>0) opts.push(['debt','Pay down the debt first, then TFSA']); opts.push(['tfsa','Put it in a TFSA']); opts.push(['rrsp','Put it in an RRSP']);
+    var R=opts.map(function(o){ var s=sim(o[0],X,B,apr,P,r,N,m,t), lab=o[1];
+      if(o[0]==='debt'){ var s2=sim('debt',X,B,apr,P,r,N,m,t,'rrsp'); if(s2.net>s.net+1){ s=s2; lab='Pay down the debt first, then RRSP'; } }
+      return {k:o[0],label:lab,net:s.net,s:s}; });
+    var best=R.slice().sort(function(a,b){ return b.net-a.net; }), w=best[0], gap=w.net-best[1].net;
+    var dDebt=R.filter(function(x){ return x.k==='debt'; })[0], dT=R.filter(function(x){ return x.k==='tfsa'; })[0];
+    var line=B>0&&dDebt? 'Paying the debt first clears it in '+(dDebt.s.paidAt||'over '+N*12)+' months, instead of '+(dT.s.paidAt?dT.s.paidAt+' months':'more than '+N+' years')+'.' : 'With no debt, it comes down to TFSA or RRSP.';
+    var tail=' '+line+' Your combined tax rate on the next dollar is about '+Math.round(m*1000)/10+'%.';
+    if(X<=0){ res.innerHTML='<b>Add an extra amount</b><span>Type how much more you could put toward your money each month, even $25.</span>'; bars.innerHTML=''; return; }
+    var SH={debt:'paying down the debt first',tfsa:'a TFSA',rrsp:'an RRSP'};
+    if(gap<50 && best.length>2){ var two=[best[0].k,best[1].k].sort(function(a,b){ return 'tfsa rrsp debt'.indexOf(a)-'tfsa rrsp debt'.indexOf(b); }); var nm=SH[two[0]]+' and '+SH[two[1]];
+      res.innerHTML='<b>'+nm.charAt(0).toUpperCase()+nm.slice(1)+' come out about even</b><span>Both end up ahead of '+SH[best[2].k]+' by about '+money(best[0].net-best[2].net)+' after '+N+' years, with these numbers.'+tail+'</span>'; }
+    else if(gap<50){ res.innerHTML='<b>A TFSA and an RRSP come out about even</b><span>With your tax rate the same now and later, they end up within '+money(Math.max(gap,1))+' after '+N+' years. An RRSP pulls ahead if your tax rate will be lower when you take the money out.'+tail+'</span>'; }
+    else res.innerHTML='<b>'+w.label+'</b><span>comes out ahead by about '+money(gap)+' after '+N+' years, with these numbers.'+tail+'</span>';
+    var mx=Math.max.apply(null,R.map(function(x){ return Math.max(1,x.net); }));
+    bars.innerHTML=R.map(function(x){ return '<div style="margin:0.55rem 0"><div style="display:flex;justify-content:space-between;font-size:0.9rem"><span>'+x.label+'</span><b>'+money(x.net)+'</b></div><div style="height:12px;background:#0e121a;border-radius:6px;overflow:hidden;margin-top:4px"><i style="display:block;height:100%;width:'+Math.max(2,x.net/mx*100)+'%;background:'+(x===w?'var(--green)':'#3b4655')+'"></i></div></div>'; }).join('')+'<p class="note">Your money after '+N+' years: savings after tax, minus any debt left.</p>';
+    window._ndPick=w.k; }
+  ['x','inc','bal','apr','pay','ret','yrs','later'].forEach(function(i){ $(i).addEventListener('input',function(){ if(!edited){ edited=true; track('nd_edit'); } run(); }); $(i).addEventListener('change',run); });
+  run();
+
+  var c=document.getElementById('cta'); if(c) c.addEventListener('click',function(){ track('nd_cta',{edited:edited}); });
+  var src=''; try{ src=(new URLSearchParams(location.search).get('utm_source')||'').slice(0,20); }catch(e){}
+  track('nd_view',{ref:(document.referrer||'').split('/')[2]||'', src:src});
+})();
+</script>
+<script>(function(){
+  var K='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJzanlxZWNuZWVwdGxmcnN5ZXNmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY1MDAwOTgsImV4cCI6MjA5MjA3NjA5OH0.Vth0k_1aQvfTCP6H9UaDXJvGMqZlIAexB7WPh4CIKNM', U='https://bsjyqecneeptlfrsyesf.supabase.co/rest/v1/', VIEW=false, P=location.pathname;
+  if(/[?&]embed=1/.test(location.search)) return;
+  var ok=true, vid='anon', sid='anon', n=0;
+  try{ if(localStorage.getItem('qs_notrack')==='1') ok=false; vid=localStorage.getItem('qs_vid'); if(!vid){ vid=Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4); localStorage.setItem('qs_vid',vid); }
+    sid=sessionStorage.getItem('qs_tab')||'anon'; }catch(e){}
+  if(/HeadlessChrome|bot|crawl|spider/i.test(navigator.userAgent||'')) ok=false;
+  function post(t,row){ if(!ok||n>12) return; n++; try{ fetch(U+t,{method:'POST',keepalive:true,headers:{'apikey':K,'Authorization':'Bearer '+K,'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify(row)}).catch(function(){}); }catch(e){} }
+  function ev(name,props){ props=props||{}; props.p=P; post('site_events',{vid:vid,sid:sid,name:name,props:props}); }
+  var q={}; try{ q=Object.fromEntries(new URLSearchParams(location.search)); }catch(e){}
+  var ref=''; try{ var r=document.referrer?new URL(document.referrer).hostname:''; ref=r&&r!==location.hostname?r:''; }catch(e){}
+  if(VIEW) ev('pg_view',{src:(q.utm_source||'').slice(0,40),ref:ref.slice(0,60)});
+  // live: the page was open and visible for 5 seconds. Link previewers and most bots leave sooner.
+  var live=false, vis=0, lt=Date.now();
+  function lv(){ if(live) return; if(document.visibilityState==='visible'){ vis+=Date.now()-lt; } lt=Date.now(); if(vis>=5000){ live=true; ev('pg_live',{}); } else setTimeout(lv,1000); }
+  document.addEventListener('visibilitychange',function(){ lt=Date.now(); }); setTimeout(lv,1000);
+  // read: at least 10 seconds on the page and 60% scrolled, or 45 seconds
+  var read=false, t0=Date.now();
+  function rd(){ if(read) return; var h=document.documentElement, f=(h.scrollTop+innerHeight)/Math.max(1,h.scrollHeight);
+    var el=Date.now()-t0; if((f>0.6&&el>10000)||el>45000){ read=true; ev('pg_read',{s:Math.round(el/1000)}); } }
+  addEventListener('scroll',rd,{passive:true}); setTimeout(rd,10500); setTimeout(rd,45500);
+  // was this helpful
+  var foot=document.querySelector('footer'); if(!foot) return;
+  var box=document.createElement('div'); box.className='qs-help';
+  box.innerHTML='<style>.qs-help{margin:2rem 0 1rem;padding:1rem;border:1px solid var(--border,#2a3140);border-radius:14px}.qs-help p{margin:0 0 .6rem;font-weight:600}.qs-help .r{display:flex;gap:.5rem;flex-wrap:wrap}.qs-help button{min-height:44px;padding:0 1.1rem;border-radius:12px;border:1px solid var(--border,#2a3140);background:transparent;color:inherit;font:inherit;font-weight:600;cursor:pointer}.qs-help button.g{background:var(--green,#4ade80);color:#06140b;border-color:var(--green,#4ade80)}.qs-help textarea{width:100%;min-height:84px;margin:.2rem 0 .6rem;padding:.6rem;border-radius:10px;border:1px solid var(--border,#2a3140);background:transparent;color:inherit;font:inherit}.qs-help small{display:block;color:var(--muted,#94a3b8);margin-bottom:.6rem}</style>'+
+    '<p id="qs-hq">Was this page helpful?</p><div class="r" id="qs-hr"><button type="button" data-v="1">Yes</button><button type="button" data-v="0">No</button></div>';
+  foot.parentNode.insertBefore(box,foot);
+  box.querySelector('#qs-hr').addEventListener('click',function(e){ var b=e.target.closest('button[data-v]'); if(!b) return; var v=+b.getAttribute('data-v');
+    ev('helpful',{v:v});
+    box.innerHTML=box.querySelector('style').outerHTML+'<p>'+(v?'Thanks! What would make it even better?':'Sorry about that. What were you looking for?')+'</p><small>Optional. Please do not include personal details like account numbers.</small><textarea id="qs-ht" maxlength="1000" aria-label="Your feedback"></textarea><div class="r"><button type="button" class="g" id="qs-hs">Send</button></div>';
+    box.querySelector('#qs-hs').addEventListener('click',function(){ var m=(box.querySelector('#qs-ht').value||'').trim().slice(0,1000);
+      if(m) post('site_feedback',{vid:vid,page:P.slice(0,80),kind:'page',score:v,msg:m});
+      box.innerHTML=box.querySelector('style').outerHTML+'<p>Thanks, that helps.</p>'; });
+  });
+})();</script>
+</body>
+</html>
