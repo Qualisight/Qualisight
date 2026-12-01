@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Qualisight live board</title>
+<style>
+:root{--bg:#07090c;--card:#10151c;--line:#1e2833;--text:#eef3f7;--muted:#8fa0b0;--green:#4ade80;--green2:#22c55e;--amber:#fbbf24;--red:#f87171}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#000;overflow:hidden}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;color:var(--text);display:flex;align-items:center;justify-content:center}
+#stage{position:relative;height:100vh;aspect-ratio:9/16;max-width:100vw;background:radial-gradient(120% 70% at 50% 0%,#0f2418 0%,var(--bg) 55%);overflow:hidden;font-size:calc(min(100vh*9/16,100vw)/22)}
+.top{position:absolute;top:0;left:0;right:0;padding:1.1em 1.2em 0;display:flex;justify-content:space-between;align-items:center;font-size:0.72em;color:var(--muted)}
+.brand{font-weight:800;color:var(--green);letter-spacing:0.01em;font-size:1.25em}
+.clock{font-variant-numeric:tabular-nums}
+.dots{position:absolute;top:3.2em;left:1.2em;right:1.2em;display:flex;gap:0.35em}
+.dots i{flex:1;height:0.22em;border-radius:1em;background:var(--line);overflow:hidden}
+.dots i b{display:block;height:100%;width:0;background:var(--green)}
+.scene{position:absolute;inset:4.4em 1.2em 5.2em;display:flex;flex-direction:column;opacity:0;transform:translateY(0.6em);transition:opacity .6s,transform .6s}
+.scene.on{opacity:1;transform:none}
+h1{font-size:1.55em;line-height:1.12;font-weight:800;letter-spacing:-0.01em}
+h1 em{font-style:normal;color:var(--green)}
+.sub{color:var(--muted);font-size:0.78em;margin-top:0.45em;line-height:1.35}
+.grid{display:grid;gap:0.55em;margin-top:1em}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:0.8em;padding:0.65em 0.8em;display:flex;justify-content:space-between;align-items:center;gap:0.6em;opacity:0;transform:translateX(-0.8em);transition:opacity .5s,transform .5s,border-color .5s}
+.tile.in{opacity:1;transform:none}
+.tile .n{font-weight:800;font-size:1.02em}
+.tile .d{color:var(--muted);font-size:0.7em;margin-top:0.15em}
+.tile .r{text-align:right;font-variant-numeric:tabular-nums}
+.tile .r b{display:block;font-size:1.02em}
+.tile .r small{color:var(--muted);font-size:0.66em}
+.tile.hot{border-color:var(--green)}
+.grid.two{grid-template-columns:1fr 1fr}
+.grid.two .tile{flex-direction:column;align-items:flex-start;gap:0.45em;padding:0.7em 0.8em}
+.grid.two .tile .r{text-align:left}
+#stage.noFoot .foot{opacity:0}
+.foot{transition:opacity .5s}
+.up{color:var(--green)} .dn{color:var(--red)} .am{color:var(--amber)}
+.bars{margin-top:1.2em;display:grid;gap:1em}
+.bar .lb{display:flex;justify-content:space-between;font-size:0.78em;margin-bottom:0.35em}
+.bar .lb b{font-variant-numeric:tabular-nums}
+.track{height:1.5em;border-radius:0.5em;background:#0b1016;border:1px solid var(--line);overflow:hidden}
+.fill{height:100%;border-radius:0.45em;transition:width .12s linear}
+.fill.a{background:linear-gradient(90deg,#b45309,var(--amber))} .fill.b{background:linear-gradient(90deg,var(--green2),var(--green))}
+.big{margin-top:1.1em;background:var(--card);border:1px solid var(--line);border-radius:0.9em;padding:0.8em 0.9em;font-size:0.9em;line-height:1.35;opacity:0;transition:opacity .6s}
+.big.in{opacity:1}
+.big b{color:var(--green)}
+.month{margin-top:0.9em;font-size:0.8em;color:var(--muted);font-variant-numeric:tabular-nums}
+.tree{flex:1;position:relative;margin-top:0.6em}
+.tree svg{position:absolute;inset:0;width:100%;height:100%}
+.stats{display:flex;justify-content:space-between;gap:0.6em;margin-top:0.4em}
+.stat{flex:1;background:var(--card);border:1px solid var(--line);border-radius:0.8em;padding:0.55em 0.7em}
+.stat span{display:block;color:var(--muted);font-size:0.64em}
+.stat b{font-size:1.15em;font-variant-numeric:tabular-nums}
+.note{color:var(--muted);font-size:0.6em;margin-top:0.5em;line-height:1.35}
+.foot{position:absolute;left:1.2em;right:1.2em;bottom:1.2em;background:linear-gradient(90deg,rgba(74,222,128,0.16),rgba(74,222,128,0.04));border:1px solid rgba(74,222,128,0.4);border-radius:0.9em;padding:0.7em 0.9em;font-size:0.8em;line-height:1.3}
+.foot b{color:var(--green)}
+.foot small{display:block;color:var(--muted);font-size:0.78em;margin-top:0.15em}
+.end{justify-content:center;text-align:center;align-items:center}
+.end h1{font-size:1.9em}
+.end .pill{margin-top:1.1em;display:inline-block;padding:0.55em 1em;border-radius:2em;background:var(--green);color:#04210f;font-weight:800;font-size:0.95em}
+.end ul{list-style:none;margin-top:1.2em;display:grid;gap:0.5em;font-size:0.88em;text-align:left}
+.end li{opacity:0;transform:translateY(0.4em);transition:opacity .5s,transform .5s}
+.end li.in{opacity:1;transform:none}
+.end li:before{content:"✓ ";color:var(--green);font-weight:800}
+@media (prefers-reduced-motion:reduce){.scene,.tile,.fill,.big,.end li{transition:none}}
+</style>
+</head>
+<body>
+<div id="stage" aria-live="polite">
+  <div class="top"><span class="brand">Qualisight</span><span class="clock" id="clock"></span></div>
+  <div class="dots" id="dots"></div>
+
+  <section class="scene" id="s-bank">
+    <h1>Big Six bank results <em>this week</em></h1>
+    <p class="sub">Each bank reports before the market opens, Toronto time.</p>
+    <div class="grid two" id="bankgrid"></div>
+  </section>
+
+  <section class="scene" id="s-debt">
+    <h1>$5,000 on a card at 20.99%. <em>What does $100 more change?</em></h1>
+    <div class="bars">
+      <div class="bar"><div class="lb"><span>Paying $150 a month</span><b id="da">$5,000</b></div><div class="track"><div class="fill a" id="fa" style="width:100%"></div></div></div>
+      <div class="bar"><div class="lb"><span>Paying $250 a month</span><b id="db">$5,000</b></div><div class="track"><div class="fill b" id="fb" style="width:100%"></div></div></div>
+    </div>
+    <div class="month" id="dm">Month 0</div>
+    <div class="big" id="dbig"></div>
+  </section>
+
+  <section class="scene" id="s-pay">
+    <h1>Your next <em>government payments</em></h1>
+    <p class="sub">From the Government of Canada payment calendar.</p>
+    <div class="grid" id="paygrid"></div>
+  </section>
+
+  <section class="scene" id="s-tree">
+    <h1>$100 a month in a TFSA, <em>one year at a time</em></h1>
+    <p class="sub">This tree grows one year every time the board comes back around.</p>
+    <div class="tree"><svg id="tree" viewBox="0 0 300 300" preserveAspectRatio="xMidYMax meet" aria-hidden="true"></svg></div>
+    <div class="stats"><div class="stat"><span>Year</span><b id="ty">1</b></div><div class="stat"><span>You put in</span><b id="tin">$1,200</b></div><div class="stat"><span>Worth</span><b id="tv">$1,233</b></div></div>
+    <p class="note">Example only: 5% a year, compounded monthly. Real returns go up and down. Not advice.</p>
+  </section>
+
+  <section class="scene end" id="s-end">
+    <h1>Plan your money <em>free</em></h1>
+    <ul id="endlist"><li>Your debt-free date in a minute</li><li>A budget split into jars</li><li>Every payment and deadline on your calendar</li><li>No bank login, no card</li></ul>
+    <span class="pill" id="endpill">Qualisight: link in bio</span>
+  </section>
+
+  <div class="foot" id="foot"><b>Qualisight</b>, a free Canadian budget and debt planner<small id="footsmall">Link in bio. Built in Ontario.</small></div>
+</div>
+<script>
+(function(){
+  var Q=new URLSearchParams(location.search), SCENE_MS=Math.max(8,Math.min(60,+Q.get('s')||15))*1000;
+  if(Q.get('site')==='1'){ document.getElementById('footsmall').textContent='qualisight.ca. Built in Ontario.'; document.getElementById('endpill').textContent='qualisight.ca'; }
+  var SB='https://bsjyqecneeptlfrsyesf.supabase.co/rest/v1/', KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJzanlxZWNuZWVwdGxmcnN5ZXNmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY1MDAwOTgsImV4cCI6MjA5MjA3NjA5OH0.Vth0k_1aQvfTCP6H9UaDXJvGMqZlIAexB7WPh4CIKNM';
+  function get(p){ return fetch(SB+p,{headers:{apikey:KEY,Authorization:'Bearer '+KEY}}).then(function(r){ if(!r.ok) throw 0; return r.json(); }); }
+  function money(n){ return '$'+Math.round(n).toLocaleString('en-CA'); }
+  function us(n){ return 'US$'+(+n).toFixed(2); }
+  function torNow(){ return new Date(); }
+  function dayStart(d){ var x=new Date(d); x.setHours(0,0,0,0); return x; }
+  function daysTo(iso){ return Math.round((dayStart(new Date(iso+'T12:00:00'))-dayStart(new Date()))/864e5); }
+  function countdown(iso,hour){ var t=new Date(iso+'T'+(hour||'06:00')+':00'), ms=t-new Date(); if(ms<=0) return null; var d=Math.floor(ms/864e5), h=Math.floor(ms%864e5/36e5), m=Math.floor(ms%36e5/6e4); return d>0?d+'d '+h+'h':h>0?h+'h '+m+'m':m+'m'; }
+  function nice(iso){ return new Date(iso+'T12:00:00').toLocaleDateString('en-CA',{weekday:'short',month:'short',day:'numeric'}); }
+
+  // clock
+  var clk=document.getElementById('clock');
+  function tick(){ clk.textContent=new Date().toLocaleTimeString('en-CA',{hour:'numeric',minute:'2-digit',timeZone:'America/Toronto'})+' ET'; }
+  tick(); setInterval(tick,15000);
+
+  // ---- data
+  var BANKS=[{t:'BNS',n:'Scotiabank',d:'2026-12-02',h:'06:00'},{t:'BMO',n:'BMO',d:'2026-12-02',h:'06:00'},{t:'RY',n:'RBC',d:'2026-12-03',h:'06:00'},{t:'TD',n:'TD',d:'2026-12-03',h:'06:30'},{t:'CM',n:'CIBC',d:'2026-12-03',h:'06:00'},{t:'NA',n:'National Bank',d:'2026-12-04',h:'06:00'}];
+  var EARN={};
+  function loadEarn(){ var from=new Date(Date.now()-40*864e5).toISOString().slice(0,10);
+    get('earnings_calendar?symbol=in.(RY,TD,BNS,BMO,CM)&report_date=gte.'+from+'&select=symbol,report_date,eps_forecast,eps_actual&order=report_date').then(function(rows){ EARN={}; rows.forEach(function(r){ (EARN[r.symbol]=EARN[r.symbol]||[]).push(r); }); }).catch(function(){}); }
+  loadEarn(); setInterval(loadEarn,10*60*1000);
+  var PAY=[['CPP and OAS',['2026-12-22','2027-01-27','2027-02-24','2027-03-25']],['Canada child benefit',['2026-12-11','2027-01-20','2027-02-19','2027-03-19']],['Ontario Trillium Benefit',['2026-12-10','2027-01-08','2027-02-10','2027-03-10']],['GST payment',['2027-01-05','2027-04-05','2027-07-05']],['Canada Disability Benefit',['2026-12-17','2027-01-21','2027-02-18']]];
+
+  // ---- scenes
+  function sceneBank(){ var g=document.getElementById('bankgrid'); g.innerHTML='';
+    var allPast=BANKS.every(function(b){ return daysTo(b.d)<-3; });
+    if(allPast){ g.innerHTML='<div class="tile in"><div><div class="n">All six have reported</div><div class="d">Next round: late February 2027</div></div></div>'; return; }
+    BANKS.forEach(function(b,i){ var el=document.createElement('div'); el.className='tile';
+      var rows=EARN[b.t]||[], done=rows.filter(function(r){ return r.report_date===b.d && r.eps_actual!=null; })[0], est=rows.filter(function(r){ return r.report_date===b.d; })[0];
+      var cd=countdown(b.d,b.h), right;
+      if(done){ var beat=done.eps_forecast!=null?(+done.eps_actual>=+done.eps_forecast):null; right='<b class="'+(beat===false?'dn':'up')+'">'+us(done.eps_actual)+'</b><small>'+(done.eps_forecast!=null?(beat?'above':'below')+' the '+us(done.eps_forecast)+' estimate':'per share')+'</small>'; el.classList.add('hot'); }
+      else if(cd){ right='<b>'+cd+'</b><small>'+(est&&est.eps_forecast!=null?'estimate '+us(est.eps_forecast):'until results')+'</small>'; if(daysTo(b.d)===0) el.classList.add('hot'); }
+      else right='<b class="am">Reported</b><small>'+(b.t==='NA'?'see the bank\'s release':'numbers loading')+'</small>';
+      el.innerHTML='<div><div class="n">'+b.n+'</div><div class="d">'+nice(b.d)+'</div></div><div class="r">'+right+'</div>';
+      g.appendChild(el); setTimeout(function(){ el.classList.add('in'); },350+i*650); });
+  }
+  function sim(pay){ var b=5000,r=0.2099/12,m=0,int=0,s=[b]; while(b>0.005&&m<600){ var i=b*r; int+=i; b=b+i-pay; if(b<0)b=0; m++; s.push(b); } return {m:m,int:int,s:s}; }
+  var A=sim(150), B=sim(250), debtTimer=null;
+  function sceneDebt(){ var fa=document.getElementById('fa'), fb=document.getElementById('fb'), da=document.getElementById('da'), db=document.getElementById('db'), dm=document.getElementById('dm'), big=document.getElementById('dbig');
+    big.classList.remove('in'); var m=0, steps=A.m, per=Math.max(40,(SCENE_MS-4200)/steps);
+    clearInterval(debtTimer);
+    debtTimer=setInterval(function(){ m++; var a=A.s[Math.min(m,A.m)], b=B.s[Math.min(m,B.m)];
+      fa.style.width=(a/50)+'%'; fb.style.width=(b/50)+'%'; da.textContent=money(a); db.textContent=b<=0?'Paid off':money(b);
+      dm.textContent='Month '+m+' ('+(m/12).toFixed(1)+' years)';
+      if(m>=A.m){ clearInterval(debtTimer); big.innerHTML='Paying <b>$100 more</b> clears it <b>'+(A.m-B.m)+' months sooner</b> and saves <b>'+money(A.int-B.int)+'</b> in interest.'; big.classList.add('in'); } },per);
+  }
+  function scenePay(){ var g=document.getElementById('paygrid'); g.innerHTML='';
+    var list=PAY.map(function(p){ var d=p[1].filter(function(x){ return daysTo(x)>=0; })[0]; return d?[p[0],d]:null; }).filter(Boolean).sort(function(a,b){ return a[1]<b[1]?-1:1; });
+    list.forEach(function(p,i){ var n=daysTo(p[1]), el=document.createElement('div'); el.className='tile'+(n<=3?' hot':'');
+      el.innerHTML='<div><div class="n">'+p[0]+'</div><div class="d">'+nice(p[1])+'</div></div><div class="r"><b>'+(n===0?'Today':n===1?'Tomorrow':n+' days')+'</b><small>'+(n>1?'to go':'')+'</small></div>';
+      g.appendChild(el); setTimeout(function(){ el.classList.add('in'); },350+i*700); });
+  }
+  var year=0;
+  function treeSvg(y){ var s=Math.min(1,y/30), trunkH=40+130*s, w=6+16*s, cx=150, base=292, top=base-trunkH, out='';
+    out+='<ellipse cx="150" cy="294" rx="'+(60+80*s)+'" ry="8" fill="#0f2418"/>';
+    out+='<rect x="'+(cx-w/2)+'" y="'+top+'" width="'+w+'" height="'+trunkH+'" rx="'+(w/2)+'" fill="#7c5a3a"/>';
+    var n=Math.min(60,4+Math.round(y*2)), seed=7;
+    function rnd(){ seed=(seed*9301+49297)%233280; return seed/233280; }
+    for(var i=0;i<n;i++){ var a=rnd()*Math.PI*2, r=(20+90*s)*Math.sqrt(rnd()), x=cx+Math.cos(a)*r, yy=top+10-Math.abs(Math.sin(a))*r*0.8, rr=(10+22*s)*(0.6+rnd()*0.6), g=['#16a34a','#22c55e','#4ade80','#15803d'][i%4];
+      out+='<circle cx="'+x.toFixed(1)+'" cy="'+yy.toFixed(1)+'" r="'+rr.toFixed(1)+'" fill="'+g+'" opacity="0.92"/>'; }
+    if(y>=10) for(var k=0;k<Math.min(12,y-9);k++){ var a2=rnd()*Math.PI, r2=(30+70*s)*rnd(); out+='<circle cx="'+(cx+Math.cos(a2)*r2*(rnd()<.5?-1:1)).toFixed(1)+'" cy="'+(top+5-Math.sin(a2)*r2*0.7).toFixed(1)+'" r="4" fill="#fbbf24"/>'; }
+    return out; }
+  function fv(y){ var r=0.05/12, n=y*12; return 100*((Math.pow(1+r,n)-1)/r)*(1+r); }
+  function sceneTree(){ year=year>=30?1:year+1; var svg=document.getElementById('tree'), ty=document.getElementById('ty'), tin=document.getElementById('tin'), tv=document.getElementById('tv');
+    var from=Math.max(0,year-1), t0=performance.now(), dur=Math.min(4000,SCENE_MS-2000);
+    (function step(now){ var k=Math.min(1,(now-t0)/dur), y=from+(year-from)*k; svg.innerHTML=treeSvg(Math.max(0.3,y));
+      ty.textContent=Math.max(1,Math.ceil(y)); tin.textContent=money(1200*Math.max(y,0.08)); tv.textContent=money(fv(Math.max(y,0.08)));
+      if(k<1) requestAnimationFrame(step); })(t0);
+  }
+  function sceneEnd(){ var li=[].slice.call(document.querySelectorAll('#endlist li')); li.forEach(function(l){ l.classList.remove('in'); }); li.forEach(function(l,i){ setTimeout(function(){ l.classList.add('in'); },400+i*600); }); }
+
+  var SC=[['s-bank',sceneBank],['s-debt',sceneDebt],['s-pay',scenePay],['s-tree',sceneTree],['s-end',sceneEnd]];
+  // after results week, drop the bank scene
+  if(BANKS.every(function(b){ return daysTo(b.d)<-5; })) SC.shift();
+  var dots=document.getElementById('dots'); dots.innerHTML=SC.map(function(){ return '<i><b></b></i>'; }).join('');
+  var cur=-1, started=0;
+  function show(i){ document.getElementById('stage').classList.toggle('noFoot',SC[i][0]==='s-end'); SC.forEach(function(s,j){ document.getElementById(s[0]).classList.toggle('on',j===i); });
+    [].slice.call(dots.children).forEach(function(d,j){ d.firstChild.style.transition='none'; d.firstChild.style.width=j<i?'100%':'0'; });
+    var b=dots.children[i].firstChild; void b.offsetWidth; b.style.transition='width '+SCENE_MS+'ms linear'; b.style.width='100%';
+    SC[i][1](); }
+  function next(){ cur=(cur+1)%SC.length; show(cur); }
+  next(); setInterval(next,SCENE_MS);
+  // keep a long overnight session fresh: reload once a day at 4 a.m. ET
+  setInterval(function(){ var h=+new Date().toLocaleString('en-CA',{hour:'numeric',hour12:false,timeZone:'America/Toronto'}); if(h===4 && performance.now()>3*36e5) location.reload(); },60000);
+})();
+</script>
+</body>
+</html>
