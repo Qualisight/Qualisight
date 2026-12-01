@@ -6480,8 +6480,13 @@ function obHomePlan(){
   }catch(e){ return null; }
 }
 // A plan started on a date page (TFSA 2027, RRSP deadline, tax brackets) waits in this browser until sign-up.
+// Benefit payment dates from the Government of Canada calendar (checked Nov 30, 2026), for plans from the payment-date pages
+const PAY_BEN={"gst": ["GST payment", ["2027-01-05", "2027-04-05", "2027-07-05", "2027-10-05"]], "ccb": ["Canada child benefit", ["2026-12-11", "2027-01-20", "2027-02-19", "2027-03-19", "2027-04-20", "2027-05-20", "2027-06-18", "2027-07-20", "2027-08-20", "2027-09-20", "2027-10-20", "2027-11-19", "2027-12-13"]], "otb": ["Ontario Trillium Benefit", ["2026-12-10", "2027-01-08", "2027-02-10", "2027-03-10", "2027-04-09", "2027-05-10", "2027-06-10", "2027-07-09", "2027-08-10", "2027-09-10", "2027-10-08", "2027-11-10", "2027-12-10"]], "acwb": ["Canada workers benefit advance", ["2027-01-12", "2027-07-12", "2027-10-12"]], "cdb": ["Canada Disability Benefit", ["2026-12-17", "2027-01-21", "2027-02-18", "2027-03-18", "2027-04-15", "2027-05-20", "2027-06-17", "2027-07-15", "2027-08-19", "2027-09-16", "2027-10-21", "2027-11-18", "2027-12-16"]], "cpp": ["CPP and OAS payment", ["2026-12-22", "2027-01-27", "2027-02-24", "2027-03-25", "2027-04-28", "2027-05-27", "2027-06-28", "2027-07-28", "2027-08-27", "2027-09-27", "2027-10-27", "2027-11-26", "2027-12-22"]]};
+function payNext(ben){ const t=new Date(); t.setHours(0,0,0,0); const d=(PAY_BEN[ben]||[null,[]])[1].find(x=>new Date(x+'T00:00:00')>=t); return d||null; }
+function payDay(d){ return new Date(d+'T12:00:00').toLocaleDateString('en-CA',{weekday:'long',month:'long',day:'numeric'}); }
 function obPagePlan(){
   try{ const p=JSON.parse(localStorage.getItem('qs_page_plan')||'null');
+    if(p && p.src==='pay'){ if(!PAY_BEN[p.ben] || Date.now()-(p.at||0) > 30*864e5) return null; const d=payNext(p.ben); return d?{src:'pay',ben:p.ben,name:PAY_BEN[p.ben][0],date:d,room:0,saved:0}:null; }
     if(!p || !/^(tfsa27|rrspdl|brk27)$/.test(p.src) || Date.now()-(p.at||0) > 30*864e5) return null;
     return {src:p.src, room:Math.max(0,Math.min(500000,Math.round(+p.room||0))), saved:Math.max(0,Math.min(100000,Math.round(+p.saved||0)))};
   }catch(e){ return null; }
@@ -6490,12 +6495,13 @@ function obPageLabel(pp){
   if(!pp) return '';
   if(pp.src==='tfsa27') return pp.room>0?`Plan your <b>${obMoney(pp.room)}</b> of TFSA room`:'Plan your TFSA room';
   if(pp.src==='rrspdl') return 'Set your RRSP goal for March 1';
+  if(pp.src==='pay') return `Plan your ${escHtml(pp.name)} before ${payDay(pp.date).replace(/^\w+, /,'')}`;
   return pp.saved>0?`Give your <b>${obMoney(pp.saved)}</b> tax saving a job`:'Plan your 2027 budget';
 }
 function obImportPage(){
   const pp=obPagePlan(); if(!pp) return;
   _ob.fromPage=pp.src; _ob.acct = pp.src==='rrspdl' ? 'RRSP' : 'TFSA';
-  _ob.quest = pp.src==='brk27' ? 'budget' : 'grow'; _ob.step=2; obRender();
+  _ob.quest = (pp.src==='brk27'||pp.src==='pay') ? 'budget' : 'grow'; _ob.step=2; obRender();
   const form=document.querySelector('#onboarding-overlay .ob2-form'), el=document.getElementById('ob-a');
   let msg='';
   if(pp.src==='tfsa27'){
@@ -6505,6 +6511,8 @@ function obImportPage(){
   } else if(pp.src==='rrspdl'){
     const d=Math.max(0,Math.ceil((new Date(2027,2,1)-new Date(new Date().toDateString()))/864e5));
     msg=d>0?`From the RRSP page: <b>${d} day${d===1?'':'s'}</b> until the March 1, 2027 deadline for your 2026 tax year. How much could you put in your RRSP each month?`:'How much could you put in your RRSP each month?';
+  } else if(pp.src==='pay'){
+    msg=`Your next ${escHtml(pp.name)} lands <b>${payDay(pp.date)}</b>. Type what lands in your bank account each month, counting this payment, and we will split it into jars so it has a job before it arrives.`;
   } else {
     msg=pp.saved>0?`From the tax page: you pay about <b>${obMoney(pp.saved)}</b> less federal tax in 2027 than in 2026. Type your pay after tax and we will fill your jars, so that money goes somewhere on purpose.`:'Type your pay after tax and we will fill your jars.';
   }
@@ -6556,6 +6564,7 @@ function lpMatchCalc(){
   if(pp){ const h=document.getElementById('lp-h1'), sub=document.getElementById('lp-sub'), btn=document.querySelector('.lp-hero-actions .lp-btn-primary');
     if(h&&sub){
       if(pp.src==='tfsa27'){ h.innerHTML=(pp.room>0?`Your ${obMoney(pp.room)} of TFSA room.`:'Your TFSA room for 2027.')+' <span class="grad">Plan it free.</span>'; sub.textContent='See what filling it could grow into, and watch your TFSA grow as a tree with every deposit. No bank login. No card.'; if(btn) btn.textContent='Plan my TFSA room free'; }
+      else if(pp.src==='pay'){ h.innerHTML=`Your ${escHtml(pp.name)} lands ${payDay(pp.date).replace(/^\w+, /,'')}. <span class="grad">Give it a job.</span>`; sub.textContent='Split your income into coin jars so every payment goes somewhere on purpose. Budgeting is free forever. No bank login. No card.'; if(btn) btn.textContent='Plan my budget free'; }
       else if(pp.src==='rrspdl'){ h.innerHTML='Your RRSP goal for March 1. <span class="grad">Set it free.</span>'; sub.textContent='Pick a monthly amount, count down to the deadline and watch your RRSP grow with every deposit. No bank login. No card.'; if(btn) btn.textContent='Set my RRSP goal free'; }
       else { h.innerHTML=(pp.saved>0?`You pay ${obMoney(pp.saved)} less tax in 2027.`:'Your 2027 budget.')+' <span class="grad">Give it a job.</span>'; sub.textContent='Turn your pay into coin jars so the money you keep goes somewhere on purpose. Budgeting is free forever. No bank login. No card.'; if(btn) btn.textContent='Plan my 2027 budget free'; }
       try{ QA.log('lp_match',{src:pp.src}); }catch(e){}

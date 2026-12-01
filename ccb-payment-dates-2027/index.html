@@ -72,6 +72,8 @@ input[type=date]{color-scheme:dark}
 .ck{display:flex;align-items:center;gap:0.55rem;min-height:44px;font-size:0.95rem;cursor:pointer}
 .ck input{width:20px;height:20px;accent-color:var(--green);flex:none}
 @media(max-width:640px){.cks{grid-template-columns:1fr}}
+.addbud{border-top:1px solid var(--border);margin-top:1rem;padding-top:1rem}
+.addbud .btn{width:100%;justify-content:center;text-align:center}
 </style>
 </head>
 <body>
@@ -94,7 +96,9 @@ input[type=date]{color-scheme:dark}
   <div class="cks"><label class="ck"><input type="checkbox" value="ccb" checked> Canada child benefit</label><label class="ck"><input type="checkbox" value="gst"> GST payment</label><label class="ck"><input type="checkbox" value="otb"> Ontario Trillium Benefit</label><label class="ck"><input type="checkbox" value="acwb"> Canada workers benefit advance</label><label class="ck"><input type="checkbox" value="cdb"> Canada Disability Benefit</label><label class="ck"><input type="checkbox" value="cpp"> CPP and OAS</label></div>
   <ul class="dl" id="list" aria-live="polite"></ul>
   <button type="button" class="calbtn" id="cal">Add my payment dates to my calendar</button>
-  <p class="note">Adds every payment until the end of 2027, with a reminder a week before. Nothing you pick is saved or sent.</p>
+  <p class="note">Adds every payment until the end of 2027, with a reminder a week before. Nothing you pick is sent anywhere.</p>
+  <div class="addbud"><a class="btn" id="addbud" href="/?src=pay&amp;utm_source=organic&amp;utm_campaign=budget_ccb_dates">Give my next payment a job</a>
+  <p class="note" style="margin:0.5rem 0 0">Opens Qualisight's free budget with your next payment date, so you can plan it before it lands. Budgeting is free forever. No bank login, no card.</p></div>
 </section>
 
 <div class="cta"><p><b>Plan where your CCB payment goes each month.</b><small>Qualisight tracks your budget, debts, and your RRSP, TFSA and FHSA. Budget and debt tools are free forever; investment tracking is free for 14 days, then $12 a month. No card, no bank login.</small></p>
@@ -196,5 +200,15 @@ input[type=date]{color-scheme:dark}
       box.innerHTML=box.querySelector('style').outerHTML+'<p>Thanks, that helps.</p>'; });
   });
 })();</script>
+<script>
+(function(){ // remembers which payment you picked, only in this browser, so the app can name it. Nothing is sent.
+  var D={"gst": ["2027-01-05", "2027-04-05", "2027-07-05", "2027-10-05"], "ccb": ["2026-12-11", "2027-01-20", "2027-02-19", "2027-03-19", "2027-04-20", "2027-05-20", "2027-06-18", "2027-07-20", "2027-08-20", "2027-09-20", "2027-10-20", "2027-11-19", "2027-12-13"], "otb": ["2026-12-10", "2027-01-08", "2027-02-10", "2027-03-10", "2027-04-09", "2027-05-10", "2027-06-10", "2027-07-09", "2027-08-10", "2027-09-10", "2027-10-08", "2027-11-10", "2027-12-10"], "acwb": ["2027-01-12", "2027-07-12", "2027-10-12"], "cdb": ["2026-12-17", "2027-01-21", "2027-02-18", "2027-03-18", "2027-04-15", "2027-05-20", "2027-06-17", "2027-07-15", "2027-08-19", "2027-09-16", "2027-10-21", "2027-11-18", "2027-12-16"], "cpp": ["2026-12-22", "2027-01-27", "2027-02-24", "2027-03-25", "2027-04-28", "2027-05-27", "2027-06-28", "2027-07-28", "2027-08-27", "2027-09-27", "2027-10-27", "2027-11-26", "2027-12-22"]};
+  function nextOf(k){ var t=new Date(); t.setHours(0,0,0,0); return (D[k]||[]).filter(function(d){ return new Date(d+'T00:00:00')>=t; })[0]||null; }
+  function pick(){ var best=null; [].slice.call(document.querySelectorAll('.cks input:checked')).forEach(function(c){ var d=nextOf(c.value); if(d && (!best || d<best[1])) best=[c.value,d]; }); return best; }
+  function save(){ var b=pick(); if(!b) return; try{ localStorage.setItem('qs_page_plan',JSON.stringify({src:'pay',ben:b[0],at:Date.now()})); }catch(e){} }
+  var a=document.getElementById('addbud'), c=document.getElementById('cta');
+  if(a) a.addEventListener('click',save); if(c) c.addEventListener('click',save);
+})();
+</script>
 </body>
 </html>
