@@ -19488,8 +19488,8 @@ const QI_PAGES={calc:['Debt payoff calculator','/debt-payoff-calculator/'],card:
   home:['Down payment calculator','/down-payment-calculator/'],afford:['Mortgage affordability','/mortgage-affordability-calculator/'],ltt:['Land transfer tax','/ontario-land-transfer-tax-calculator/'],
   bud:['Budget calculator','/budget-calculator/'],ef:['Emergency fund','/emergency-fund-calculator/'],limits:['2027 money limits','/money-limits-2027/'],tfsa27:['TFSA limit 2027','/tfsa-limit-2027/'],
   rrsp27:['RRSP limit 2027','/rrsp-limit-2027/'],fhsa27:['FHSA limit 2027','/fhsa-limit-2027/'],bank:['Bank earnings dates','/canadian-bank-earnings/'],hm:['Market heatmaps','/tsx-heatmap/'],
-  brk27:['Tax brackets 2027','/tax-brackets-2027/'],taxdl:['Tax deadline 2027','/tax-deadline-2027/'],gst:['GST payment dates 2027','/gst-payment-dates-2027/'],ccb:['CCB payment dates 2027','/ccb-payment-dates-2027/'],cppoas:['CPP and OAS dates 2027','/cpp-oas-payment-dates-2027/'],otb:['Trillium dates 2027','/ontario-trillium-benefit-payment-dates-2027/'],rrspdl:['RRSP deadline 2027','/rrsp-deadline-2027/']};
-const QI_STATIC={'/security/':'Security','/year-end-money-deadlines-2026/':'Year-end deadlines 2026','/ai-money-coach/':'AI money coach','/about/':'About','/how-we-check/':'How we check','/privacy/':'Privacy policy','/terms/':'Terms'};
+  brk27:['Tax brackets 2027','/tax-brackets-2027/'],taxdl:['Tax deadline 2027','/tax-deadline-2027/'],gst:['GST payment dates 2027','/gst-payment-dates-2027/'],ccb:['CCB payment dates 2027','/ccb-payment-dates-2027/'],cppoas:['CPP and OAS dates 2027','/cpp-oas-payment-dates-2027/'],otb:['Trillium dates 2027','/ontario-trillium-benefit-payment-dates-2027/'],rrspdl:['RRSP deadline 2027','/rrsp-deadline-2027/'],boc:['Bank of Canada dates','/bank-of-canada-rate-announcement-dates/']};
+const QI_STATIC={'/security/':'Security','/year-end-money-deadlines-2026/':'Year-end deadlines 2026','/download-bank-transactions-csv/':'Download bank CSV guide','/ai-money-coach/':'AI money coach','/about/':'About','/how-we-check/':'How we check','/privacy/':'Privacy policy','/terms/':'Terms'};
 const QI_FEATURES=[['bm_quickstart','Started a budget'],['bm_log','Logged spending'],['imp_done','Imported a bank paste'],['debt_try','Tried an extra debt payment'],['mc_done','Did a monthly check-in'],
   ['mc_email','Turned on the monthly email',p=>p.on],['sw_setup','Set up This week'],['dq_done','Finished a daily quest'],['iv_planted','Added an investment'],['grove_tl','Fast-forwarded the grove'],
   ['hg_tab','Used the home guide'],['ai_ask','Asked the AI coach'],['wrapped_open','Opened Money Wrapped'],['challenge_send','Sent a challenge'],['cal_add','Added a calendar check-in'],['bank_signup','Joined the bank results list'],['bank_ics','Saved a bank earnings date'],['ye_ics','Saved the year-end deadlines'],
@@ -19584,6 +19584,54 @@ function qiWideReport(W){
   return t;
 }
 
+// Trend, search-page hand-offs and each new account, all from anonymous events. No personal data is read.
+const QI_PLAN={pay:'Payment-date pages',tfsa27:'TFSA limit 2027',rrspdl:'RRSP deadline',brk27:'Tax brackets 2027',calc:'Debt calculator',home:'Down payment calculator',budget:'Budget calculator',lookup:'Bank and stock pages',hero:'Home page number box'};
+function qiExtra(rows, prev, days){
+  const real=qiRealSet(rows), realPrev=qiRealSet(prev);
+  const day=r=>new Date(r.created_at).toLocaleDateString('en-CA',{timeZone:'America/Toronto'});
+  const per=new Map(); for(let i=days-1;i>=0;i--){ per.set(new Date(Date.now()-i*864e5).toLocaleDateString('en-CA',{timeZone:'America/Toronto'}),new Set()); }
+  rows.forEach(r=>{ if(real.has(r.vid)&&per.has(day(r))) per.get(day(r)).add(r.vid); });
+  const trend=[...per.entries()].map(([d,s])=>({d,n:s.size}));
+  const by=new Map(); rows.forEach(r=>{ let v=by.get(r.vid); if(!v){ v=[]; by.set(r.vid,v);} v.push(r); });
+  // search page to app: who arrived carrying a plan, and how far they got
+  const hand={}; by.forEach((ev,vid)=>{ const m=ev.find(e=>e.name==='lp_match'); if(!m) return; const k=(m.props||{}).src||'other';
+    const g=hand[k]||(hand[k]={k,label:QI_PLAN[k]||k,arr:0,open:0,acct:0,imp:0}); g.arr++;
+    if(ev.some(e=>e.name==='signup_open')) g.open++;
+    if(ev.some(e=>e.name==='signup_done')) g.acct++;
+    if(ev.some(e=>e.name==='onb_import')) g.imp++; });
+  // each new account: where from, what they did, whether they came back
+  const firstSrc=ev=>{ const v=ev.find(e=>e.name==='visit'||e.name==='pg_view'||/_view$/.test(e.name)&&e.name!=='lp_view'); const p=(v&&v.props)||{}; return qiChannel(p.src||p.ref); };
+  const accts=[]; by.forEach((ev,vid)=>{ const su=ev.find(e=>e.name==='signup_done'); if(!su) return;
+    const t0=new Date(su.created_at), pick=(ev.find(e=>e.name==='onb_pick')||{}).props;
+    const days=new Set(ev.map(day)), later=[...days].filter(d=>d>day(su)).length;
+    accts.push({when:t0, from:firstSrc(ev), quest:ev.some(e=>e.name==='onb_import')?'plan from a free page':pick&&pick.q?pick.q:(ev.some(e=>e.name==='onb_skip')?'skipped':'none'),
+      own:ev.some(e=>e.name==='first_data'), coach:ev.some(e=>e.name==='ai_ask'), paywall:ev.some(e=>e.name==='paywall'||e.name==='paywall_view'),
+      checkout:ev.some(e=>e.name==='checkout'), back:later, mins:Math.max(1,Math.round((new Date(ev[ev.length-1].created_at)-t0)/6e4)) }); });
+  accts.sort((a,b)=>b.when-a.when);
+  return {trend, real:real.size, realPrev:realPrev.size, hand:Object.values(hand).sort((a,b)=>b.arr-a.arr), accts, days};
+}
+function qiExtraHtml(X){
+  const max=Math.max(1,...X.trend.map(t=>t.n)), w=100/X.trend.length;
+  const bars=X.trend.map((t,i)=>`<rect x="${(i*w+w*0.12).toFixed(2)}" y="${(40-36*t.n/max).toFixed(2)}" width="${(w*0.76).toFixed(2)}" height="${Math.max(0.6,36*t.n/max).toFixed(2)}" rx="0.6" fill="${t.n?'#4ade80':'#1e2833'}"><title>${t.d}: ${t.n} real ${t.n===1?'person':'people'}</title></rect>`).join('');
+  const ch=X.realPrev?Math.round((X.real-X.realPrev)/X.realPrev*100):null;
+  const trend=`<div class="qi-h">Real people per day</div><div class="qi-sm">${X.real} real people in the last ${X.days} days${X.realPrev?`, ${ch>=0?'up':'down'} ${Math.abs(ch)}% from ${X.realPrev} the ${X.days} days before`:''}. Tap or hover a bar for the day.</div>
+    <svg viewBox="0 0 100 42" preserveAspectRatio="none" style="width:100%;height:90px;display:block;margin:0.4rem 0 0.2rem">${bars}</svg>
+    <div class="qi-sm" style="display:flex;justify-content:space-between"><span>${X.trend[0].d}</span><span>${X.trend[X.trend.length-1].d}</span></div>`;
+  const t=(rows,cols,mw)=>`<div style="overflow-x:auto;max-width:100%;min-width:0;-webkit-overflow-scrolling:touch"><table class="qi-t"${mw?` style="min-width:${mw}px"`:''}><tr>${cols.map(c=>`<th>${c}</th>`).join('')}</tr>${rows.join('')}</table></div>`;
+  const hand=X.hand.length?t(X.hand.map(h=>`<tr><td>${escHtml(h.label)}</td><td>${h.arr}</td><td>${h.open}</td><td>${h.acct}</td><td>${h.imp}</td></tr>`),['Arrived from','People','Opened sign-up','Made an account','Brought their plan in'])
+    :'<div class="qi-empty small">Nobody has arrived from a free page with a saved plan in this range yet.</div>';
+  const yes=b=>b?'<span style="color:var(--green)">Yes</span>':'No';
+  const acc=X.accts.length?t(X.accts.map(a=>`<tr><td>${a.when.toLocaleDateString('en-CA',{month:'short',day:'numeric'})} ${a.when.toLocaleTimeString('en-CA',{hour:'numeric',minute:'2-digit'})}</td><td>${escHtml(a.from)}</td><td>${escHtml(a.quest)}</td><td>${yes(a.own)}</td><td>${yes(a.coach)}</td><td>${a.back?`<span style="color:var(--green)">${a.back} day${a.back===1?'':'s'}</span>`:'Not yet'}</td><td>${a.checkout?'Opened checkout':a.paywall?'Saw it':''}</td></tr>`),['Signed up','Came from','Picked','Own numbers','Asked the coach','Came back','Paywall'],620)
+    :'<div class="qi-empty small">No new accounts in this range.</div>';
+  return `${trend}<div class="qi-h">New accounts, one row each</div><div class="qi-sm">From anonymous events only: no names, emails or amounts. Came back counts later days with any visit. A note from you in the first day helps most.</div>${acc}
+    <div class="qi-h">Free pages that hand people to the app</div><div class="qi-sm">People who tapped a button on a free page and arrived with their plan saved, and how far they got.</div>${hand}`;
+}
+function qiExtraReport(X){
+  let t=`\nReal people: ${X.real} in ${X.days} days (previous ${X.days} days: ${X.realPrev})\nPer day: ${X.trend.map(d=>d.n).join(' ')}\n\nNew accounts:\n`;
+  X.accts.forEach(a=>t+=`- ${a.when.toISOString().slice(0,16)} from ${a.from}, picked ${a.quest}, own numbers ${a.own?'yes':'no'}, coach ${a.coach?'yes':'no'}, came back ${a.back} days, paywall ${a.checkout?'checkout':a.paywall?'seen':'no'}\n`);
+  t+=`\nFree page hand-offs (arrived / opened sign-up / account / imported):\n`; X.hand.forEach(h=>t+=`- ${h.label}: ${h.arr} / ${h.open} / ${h.acct} / ${h.imp}\n`);
+  return t;
+}
 function qiEnsure(){
   if($q('qi-overlay')) return;
   const el=document.createElement('div'); el.id='qi-overlay'; el.className='qi-overlay';
@@ -19601,9 +19649,9 @@ function qiClose(){ $q('qi-overlay')?.classList.remove('open'); }
 async function qiLoad(days){
   QI.days=days; document.querySelectorAll('#qi-range button').forEach(b=>b.classList.toggle('on', +b.dataset.d===days));
   const body=$q('qi-body'); body.innerHTML='<div class="qi-empty">Loading…</div>';
-  try{ QI.rows=await qiFetch(days); QI.fb=await qiFetchFb(days).catch(()=>[]); QI.list=await sb.from('email_list').select('list,created_at,unsubscribed_at').then(r=>r.data||[],()=>[]); }catch(e){ body.innerHTML=`<div class="qi-empty">Couldn't load events: ${escHtml(e.message||String(e))}. Make sure you ran analytics_setup.sql in Supabase and you're signed in with the owner account.</div>`; return; }
+  try{ const both=await qiFetch(days*2), cut=new Date(Date.now()-days*864e5).toISOString(); QI.prev=both.filter(r=>r.created_at<cut); QI.rows=both.filter(r=>r.created_at>=cut); QI.fb=await qiFetchFb(days).catch(()=>[]); QI.list=await sb.from('email_list').select('list,created_at,unsubscribed_at').then(r=>r.data||[],()=>[]); }catch(e){ body.innerHTML=`<div class="qi-empty">Couldn't load events: ${escHtml(e.message||String(e))}. Make sure you ran analytics_setup.sql in Supabase and you're signed in with the owner account.</div>`; return; }
   if(!QI.rows.length && !(QI.fb||[]).length){ body.innerHTML='<div class="qi-empty">No visits recorded yet in this range. Tracking starts once the update is live, so check back after some traffic comes in.</div>'; QI.A=null; return; }
-  const A=QI.A=qiAnalyse(QI.rows); const W=QI.W=qiWide(QI.rows,QI.fb,A);
+  const A=QI.A=qiAnalyse(QI.rows); const W=QI.W=qiWide(QI.rows,QI.fb,A); const X=QI.X=qiExtra(QI.rows,QI.prev||[],days);
   const P=x=>Math.round(x*100)+'%';
   const top=A.steps[0].count;
   const small = top<30 ? `<div class="qi-note">Only ${top} visitor${top===1?'':'s'} so far, so treat these numbers as early hints. They get reliable after about 100.</div>` : '';
@@ -19624,6 +19672,7 @@ async function qiLoad(days){
   const errs=A.errors.slice(0,5).map(e=>`<tr><td>${escHtml(e.m)}</td><td>${e.people}</td></tr>`);
   body.innerHTML=`${small}
     <div class="qi-kpis"><div><span>Real people</span><b>${W.real}</b></div><div><span>All visits, bots included</span><b>${W.all}</b></div><div><span>From AI tools</span><b>${W.ai}</b></div><div><span>Email list</span><b>${(QI.list||[]).filter(x=>!x.unsubscribed_at).length}</b></div><div><span>Homepage visitors</span><b>${top}</b></div><div><span>New accounts</span><b>${A.steps[4].count}</b></div><div><span>Visitor to account</span><b>${top?P(A.steps[4].count/top):'0%'}</b></div><div><span>Typical bounce</span><b>${A.bounceSecs!=null?A.bounceSecs+'s':'n/a'}</b></div></div>
+    ${qiExtraHtml(X)}
     <div class="qi-h">What's driving people away</div>${fixes}
     <div class="qi-h">The funnel</div><div class="qi-funnel">${funnel}</div>
     ${qiWideHtml(W)}
@@ -19645,6 +19694,7 @@ function qiReport(){
   t+=`\nApp pages opened:\n`; Object.entries(A.pages).sort((a,b)=>b[1]-a[1]).slice(0,12).forEach(([k,c])=>t+=`- ${k}: ${c}\n`);
   if(A.errors.length){ t+=`\nErrors:\n`; A.errors.slice(0,8).forEach(e=>t+=`- ${e.m} (${e.people} people)\n`); }
   if(A.signupErrors.length){ t+=`\nSign-up form messages:\n`; A.signupErrors.slice(0,5).forEach(([m,c])=>t+=`- ${m} (${c})\n`); }
+  if(QI.X) t+=qiExtraReport(QI.X);
   if(QI.W) t+=qiWideReport(QI.W);
   if(QI.list) t+=`\nEmail list (bank earnings recap): ${QI.list.filter(x=>!x.unsubscribed_at).length} subscribed, ${QI.list.filter(x=>x.unsubscribed_at).length} unsubscribed\n`;
   t+=`\nProblems found:\n`; A.F.forEach((f,i)=>t+=`${i+1}. ${f.title}. ${f.why}\n`);
