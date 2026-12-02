@@ -3,8 +3,9 @@
 > Qualisight (qualisight.ca) is a Canadian personal finance web app and a set of free Canadian money calculators. It shows the month you could be debt-free, what you can safely spend this week, and every cost of buying a home in Ontario. No bank login: you type or paste your numbers.
 
 Key facts:
-- Built and run by a solo founder in Ontario, Canada. Launched 2026.
+- Built and run by Lucas Jacobs, a solo founder in Ontario, Canada. Launched April 2026.
 - Budgeting, debt payoff and the dashboard are free. The investing grove, the home-buying guide and the AI coach have a 14-day free trial, then $12 CAD a month.
+- No bank login, ever: you type in your own numbers, so nothing connects to your bank.
 - The free calculators need no sign-up, collect nothing typed into them, and show no ads.
 - Canadian rules (TFSA, RRSP, FHSA, CMHC insurance, the mortgage stress test, Ontario land transfer tax) are sourced to CRA, CMHC, OSFI, FCAC and the Ontario government, and each page shows the date it was last checked.
 - Qualisight gives information, not financial advice, and never recommends specific investments. The AI coach can be wrong and is not a licensed advisor.
@@ -16,6 +17,7 @@ Key facts:
 - [Credit Card Payoff Calculator Canada: Your Debt-Free Date](https://qualisight.ca/credit-card-payoff-calculator/): How long will your credit card take to pay off? See your payoff month, the interest, and what paying only the minimum really costs. Free, no sign-up.
 - [Holiday Debt Calculator Canada](https://qualisight.ca/holiday-debt-calculator/): See the month your holiday credit card spending is paid off, the interest, and what to pay each month to clear it by spring. Free, no sign-up.
 - [Budgeting Apps With No Bank Login (Canada)](https://qualisight.ca/budget-app-no-bank-login/): Canadian options for budgeting without giving an app your online banking password, why it matters (FCAC on screen scraping), and what open banking changes.
+- [Irregular Income Budget Calculator (Canada)](https://qualisight.ca/budget-irregular-income-canada/): For gig, freelance, shift and commission pay. Type your last 6 months of income and see a safe monthly amount to pay yourself (based on your lowest month), your buffer target and when you reach it. Covers the CRA instalment rule and self-employed CPP.
 - [Debt Payoff Calculator Canada: Snowball vs Avalanche](https://qualisight.ca/debt-payoff-calculator/): Free Canadian debt payoff calculator. Enter your debts, compare snowball and avalanche, and see the month you will be debt-free. No sign-up needed.
 - [Minimum Down Payment Calculator Canada](https://qualisight.ca/down-payment-calculator/): Free Canadian down payment calculator. Enter a home price and what you save each month. See the minimum down payment, the mortgage insurance cost, and the month you will have it. No sign-up.
 - [Emergency Fund Calculator Canada: How Much, and By When](https://qualisight.ca/emergency-fund-calculator/): Work out your emergency fund target (3 to 6 months of expenses) and the exact month you will reach it. Free, no sign-up, based on Government of Canada guidance.
