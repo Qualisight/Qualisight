@@ -12723,7 +12723,7 @@ function groveTLFrame(F,t){
     if(el) el.innerHTML=`<span class="tl-yr">${new Date().getFullYear()+Math.floor(y)}</span><span>Put in <b>${groveFmt(d.contrib)}</b></span><span>Worth about <b>${groveFmt(d.value)}</b></span><span>${escHtml(groveLvlName(F.def,d.contrib))}</span>`;
     const lv=groveLvlOf(F.def,d.contrib); if(T.lvl!=null && lv>T.lvl){ F.pulse=1; F.flash=0.6; groveBanner(`<b>${escHtml(groveLvlName(F.def,d.contrib))}</b><span>${new Date().getFullYear()+Math.floor(y)}</span>`,'lvl',1300); } T.lvl=lv;
   }
-  if(!T.done && y>=GROVE_TL_YEARS){ T.done=true; T.end=d; groveTLPanel(); try{ QA.log('grove_tl_done',{plot:F.def.id, plan:T.plan}); }catch(e){} }
+  if(!T.done && y>=GROVE_TL_YEARS){ T.done=true; T.end=d; groveTLPanel(); try{ QA.log('grove_tl_done',{plot:F.def.id, plan:T.plan>0}); }catch(e){} }
   return d;
 }
 function groveTLStart(monthly){
@@ -12731,7 +12731,7 @@ function groveTLStart(monthly){
   const tot=(_grove.tot||{})[F.def.id]||{contrib:0,value:0}, g=state.grove||{};
   const plan=monthly!=null?monthly:((g.plan&&g.plan[F.def.id]!=null)?g.plan[F.def.id]:F.def.defPlan);
   F.tl={c0:tot.contrib, v0:Math.max(0,tot.value), plan:Math.max(0,+plan||0), t0:null, done:false, lvl:null};
-  try{ QA.log('grove_tl',{plot:F.def.id, plan:F.tl.plan}); }catch(e){}
+  try{ QA.log('grove_tl',{plot:F.def.id, plan:F.tl.plan>0}); }catch(e){}
   groveTLPanel();
 }
 function groveTLStop(){ const F=_grove.focusP; if(F){ F.tl=null; F.slow=true; } _grove.tlMonth=null; groveTLPanel(); }
