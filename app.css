@@ -4334,3 +4334,16 @@ body.wr-lock{overflow:hidden}
 #landing-page .lp-hero h1 .grad{white-space:normal}
 #landing-page .lp-hero h1 .nw{white-space:nowrap}
 #landing-page .lp-hero h1{overflow-wrap:break-word;max-width:100%}
+
+/* Onboarding: the debt-free date is the recommended first step */
+.ob2-quest-main{grid-column:1/-1;border-color:rgba(74,222,128,0.55);box-shadow:0 0 0 1px rgba(74,222,128,0.18)}
+.ob2-quest-main .ob2-quest-art{aspect-ratio:21/8}
+.ob2-quest-main .ob2-quest-txt b{font-size:1.15rem}
+.ob2-rec{display:block;font-style:normal;color:#4ade80;font-size:0.76rem;font-weight:700;margin-bottom:0.2rem}
+.ob2-or{width:100%;color:var(--muted);font-size:0.84rem;margin:0.1rem 0 0.55rem}
+.ob2-quests.ob2-more{grid-template-columns:repeat(3,minmax(0,1fr))}
+.ob2-more .ob2-quest-txt i{display:none}
+.ob2-pay{width:100%;margin:0.2rem 0 0.9rem;text-align:left}
+.dt-hero-assume{color:var(--muted);font-size:0.8rem;line-height:1.4;margin-top:0.45rem;max-width:34rem}
+@media(max-width:560px){ .ob2-more .ob2-quest-txt b{font-size:0.8rem} .ob2-quest-main .ob2-quest-art{aspect-ratio:16/7} }
+.ob2-assume{margin:-0.3rem 0 0.6rem;max-width:30rem}

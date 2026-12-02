@@ -29,7 +29,7 @@
 <script>/* returning visitors with a saved login: keep the landing page out of sight until the app decides (fail-safe 4 s) */
 try{ if(localStorage.getItem('sb-bsjyqecneeptlfrsyesf-auth-token')){ document.documentElement.classList.add('qs-returning'); setTimeout(function(){ document.documentElement.classList.remove('qs-returning'); },4000); } }catch(e){}</script>
 <style>.qs-returning #landing-page{visibility:hidden}</style>
-<link rel="stylesheet" href="/app.css?v=141">
+<link rel="stylesheet" href="/app.css?v=142">
   <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#4ade80">
   <meta name="mobile-web-app-capable" content="yes">
@@ -2084,11 +2084,15 @@ function obRender(){
   if(_ob.step===1){
     box.innerHTML=`<div class="ob2">${obDots()}
       <div class="ob2-kicker">Welcome${first?', '+escHtml(first):''}</div>
-      <h2 class="ob2-title">What do you want to win first?</h2>
-      <p class="ob2-sub">Pick one. You can do all four later. This just decides where we start.</p>
+      <h2 class="ob2-title">Start with your debt-free date</h2>
+      <p class="ob2-sub">Two quick numbers and you see the month your debt could be gone. No debt? Pick another place to start below.</p>
       ${(()=>{ const pp=obPagePlan(); return pp?`<button type="button" class="ob2-go ob2-import" onclick="obImportPage()">${obPageLabel(pp).replace(/<\/?b>/g,'')}</button><div class="ob2-safe" style="margin:-0.2rem 0 0.9rem">Or pick a different place to start below.</div>`:''; })()}
       ${(()=>{ const cp=(!(state.debts||[]).length && !obPagePlan() && obCalcPlan()); return cp?`<button type="button" class="ob2-go ob2-import" onclick="obImportCalc()">Use the ${cp.debts.length===1?'debt':cp.debts.length+' debts'} I already typed in</button><div class="ob2-safe" style="margin:-0.2rem 0 0.9rem">Or pick a different place to start below.</div>`:(()=>{ const hp=(!(state.homeFund&&state.homeFund.price) && obHomePlan()); return hp?`<button type="button" class="ob2-go ob2-import" onclick="obImportHome()">Use my ${obMoney(hp.price)} home plan</button><div class="ob2-safe" style="margin:-0.2rem 0 0.9rem">Or pick a different place to start below.</div>`:(()=>{ const bp=(!(state.expenses||[]).length && obBudgetPlan()); return bp?`<button type="button" class="ob2-go ob2-import" onclick="obImportBudget()">Use my ${obMoney(bp.income)} a month budget</button><div class="ob2-safe" style="margin:-0.2rem 0 0.9rem">Or pick a different place to start below.</div>`:''; })(); })(); })()}
-      <div class="ob2-quests">${OB_QUESTS.map(q=>`<button type="button" class="ob2-quest" onclick="obPick('${q.id}')">
+      <div class="ob2-quests">${OB_QUESTS.filter(q=>q.id==='debt').map(q=>`<button type="button" class="ob2-quest ob2-quest-main" onclick="obPick('${q.id}')">
+        <span class="ob2-quest-art"><canvas id="obq-${q.id}"></canvas></span>
+        <span class="ob2-quest-txt"><em class="ob2-rec">Recommended, about 2 minutes</em><b>See my debt-free date</b><i>${q.sub}</i></span></button>`).join('')}</div>
+      <div class="ob2-or">Or start somewhere else</div>
+      <div class="ob2-quests ob2-more">${OB_QUESTS.filter(q=>q.id!=='debt').map(q=>`<button type="button" class="ob2-quest" onclick="obPick('${q.id}')">
         <span class="ob2-quest-art"><canvas id="obq-${q.id}"></canvas></span>
         <span class="ob2-quest-txt"><b>${q.title}</b><i>${q.sub}</i></span></button>`).join('')}</div>
       <button type="button" class="ob2-skip" onclick="obSkip()">Skip for now</button></div>`;
@@ -2133,12 +2137,15 @@ function obRender(){
       <span class="ob2-arrow" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg></span>
       <figure><div class="ob2-pic"><canvas id="ob-then"></canvas></div><figcaption>${R.thenLabel}</figcaption></figure>
     </div>
+    ${R.proj&&R.note?`<div class="ob2-safe ob2-assume" id="ob-assume">${R.note}</div>`:''}
     <p class="ob2-sub ob2-boost">${R.boost}</p>
     <div class="ob2-plan"><b>Your first three steps</b>${R.steps.map((t,i)=>`<div><i>${i+1}</i>${t}</div>`).join('')}</div>
+    ${q.id==='debt' && !(state.income||[]).length ? `<label class="ob2-field ob2-pay" for="ob-pay"><span>One more number, optional: what lands in your bank each month after tax?</span><div class="ob2-input"><em>$</em><input id="ob-pay" type="text" inputmode="decimal" placeholder="3,500" autocomplete="off"></div><small>We split it into coin jars, so your budget is ready too. Leave it blank to skip.</small></label>` : ''}
     <button type="button" class="ob2-go" onclick="obFinish()">Start my quest</button>
     <button type="button" class="ob2-cal" id="ob-cal" onclick="calCheckin();this.textContent='Added. See you on the 1st';this.disabled=true">Remind me monthly: add a check-in to my calendar</button>
-    ${R.note?`<div class="ob2-safe">${R.note}</div>`:''}</div>`;
+    ${R.note&&!R.proj?`<div class="ob2-safe">${R.note}</div>`:''}</div>`;
   setTimeout(()=>{ obDraw(q.world, document.getElementById('ob-now'), R.now); obDraw(q.world, document.getElementById('ob-then'), R.then); }, 60);
+  if(R.proj && typeof qaProjWatch==='function') qaProjWatch(document.getElementById('ob-assume'),'onboarding');
 }
 // A plan built on the public calculator page waits in this browser until sign-up.
 function obCalcPlan(){
@@ -2361,7 +2368,7 @@ function obSubmit(){
       now:{debts:JSON.parse(JSON.stringify(state.debts)), debtStrategy:state.debtStrategy||'snowball'}, then:{debts:[], debtStrategy:'snowball'},
       boost: sooner>0?`Add just $100 a month and you finish <b>${sooner} month${sooner===1?'':'s'} sooner</b>, keeping about <b>${obMoney(saved)}</b> that would have gone to interest.`:`You are already on a fast plan. Every extra dollar clears the storm sooner.`,
       steps:['Log your next payment and watch the storm calm','Add any other debts so the date is exact','Set up your coin jars to find extra money'],
-      note:`We assumed about ${T[2]}% interest, a typical rate for a ${T[1].toLowerCase()}. Fix it on the Debt page for an exact date.` };
+      note:`This is an estimate. It assumes about ${T[2]}% interest (typical for a ${T[1].toLowerCase()}), your ${obMoney(min)} a month payment, and no new borrowing. Fix the rate on the Debt page for an exact date.`, proj:true };
   }
   if(q==='budget'){
     if(!(a>0)) return obErr('Type roughly what you take home each month.');
@@ -2411,6 +2418,8 @@ function obSubmit(){
 }
 function obFinish(){
   const q=OB_QUESTS.find(x=>x.id===_ob.quest);
+  const pay=obNum('ob-pay');
+  if(pay>0 && pay<1000000 && !(state.income||[]).length){ obFillJars(pay); try{ QA.log('bm_quickstart',{src:'onb'}); }catch(e){} save(); }
   dismissOnboarding(true);
   try{ QA.log('onb_done',{q:_ob.quest}); }catch(e){}
   renderAll(); showPage(q?q.page:'dashboard'); window.scrollTo(0,0);
@@ -5114,7 +5123,7 @@ function impGo(){
   const on=(_imp&&_imp.rows||[]).filter(x=>x.on); if(!on.length){ impClose(); return; }
   const snap=bmSnap();
   on.forEach(x=>{ state.expenses.push({cat:x.cat, name:x.name, actual:x.amt, d:x.d, imp:true}); qlRemember(x.name,x.cat,x.amt); });
-  try{ QA.log('imp_done',{n:on.length}); }catch(e){}
+  try{ QA.log('imp_done',{n:on.length}); qaAct('c','csv_import_done'); }catch(e){}
   recordActivity(); impClose(); save(); renderMonthly(); try{ renderDashboard(); }catch(e){}
   bmUndoOffer(`<strong>Imported ${on.length} purchase${on.length===1?'':'s'}</strong> (${fmt(on.reduce((t,x)=>t+x.amt,0))}).`, snap);
 }
@@ -6391,6 +6400,7 @@ function renderDebt(){
             <div class="dt-hero-sub">${canFinish
               ? `That's ${monthsToDuration(sim.months)} away at your current payments.`
               : `Your payments don't cover the interest yet. Increase a payment below to make progress.`}</div>
+            ${canFinish?`<div class="dt-hero-assume" id="dt-assume">An estimate. It assumes your current payments, today's interest rates and no new borrowing.</div>`:''}
           </div>
           <div class="dt-hero-stat">
             <div class="dt-hero-stat-label">Total owed</div>
@@ -6407,6 +6417,7 @@ function renderDebt(){
     }
   }
 
+  if(canFinish && typeof qaProjWatch==='function') qaProjWatch(document.getElementById('dt-assume'),'debt');
   // ── DIG-OUT PIT ──
   try{ renderDebtPit(); }catch(e){ console.warn('pit', e); }
   try{ renderDebtHelp(sim, totalDebt); }catch(e){ console.warn('debt help', e); }
@@ -14930,6 +14941,32 @@ window.addEventListener('resize', ()=>{
 // Open the report at qualisight.ca/?insights=1 while signed in as the owner.
 // ══════════════════════════════════════════
 function QA_user(){ try{ return (typeof currentUser!=='undefined' && currentUser) || null; }catch(e){ return null; } }
+// ── Activation: budget made + a debt added + the debt-free date seen with its assumptions ──
+// Stored on the account (state.act) so it holds across devices. Events carry flags and counts only.
+try{ if(/[?&]setup=1\b/.test(location.search)) localStorage.setItem('qs_assist','1'); }catch(e){}
+function qaAssisted(){ try{ return localStorage.getItem('qs_assist')==='1' || !!(state.onb&&state.onb.assisted); }catch(e){ return false; } }
+function qaAct(k, ev, fire, extra){
+  const u=QA_user(); if(!u || u.isDemo || typeof state!=='object' || !state) return;
+  if(!state.act) state.act={};
+  if(!state.act[k]){ state.act[k]=new Date().toISOString(); if(fire!==false) try{ QA.log(ev,Object.assign({assist:qaAssisted()},extra||{})); }catch(e){} }
+  const A=state.act;
+  if(A.b && A.d && A.p && !A.done){
+    A.done=new Date().toISOString();
+    const t0=Date.parse((state.onb&&state.onb.at)||A.b)||Date.now(), mins=Math.max(0,Math.round((Date.now()-t0)/60000));
+    try{ QA.log('activation_done',{assist:qaAssisted(), mins:Math.min(mins,100000), csv:!!A.c}); QA.reach('activated'); }catch(e){}
+  }
+}
+// Fires once per account, only when the date and its assumptions line are actually on screen for a moment.
+function qaProjWatch(el, src){
+  try{
+    const u=QA_user(); if(!el || !u || u.isDemo || (state.act&&state.act.p)) return;
+    if(!(state.debts||[]).length || typeof IntersectionObserver!=='function') return;
+    const io=new IntersectionObserver(es=>{ es.forEach(e=>{ if(!e.isIntersecting) return;
+      setTimeout(()=>{ const r=el.getBoundingClientRect(); if(!el.isConnected || document.visibilityState!=='visible' || r.bottom<=0 || r.top>=innerHeight) return;
+        io.disconnect(); if(state.act&&state.act.p) return; qaAct('p','debt_projection_viewed',true,{src:String(src).slice(0,12)}); save(); }, 900); }); }, {threshold:0.9});
+    io.observe(el);
+  }catch(e){}
+}
 const QA = (function(){
   const q=[]; let sent=0, errs=0, flushT=null;
   const store=(k,v)=>{ try{ if(v===undefined) return localStorage.getItem(k); localStorage.setItem(k,v); }catch(e){ return null; } };
@@ -15033,6 +15070,8 @@ const QA = (function(){
   wrap('save', ()=>{
     const u=QA_user(); if(!u || u.isDemo || !window._qaBase) return;
     const c=qaCounts();
+    // Activation steps. A step already done before this session is recorded silently, so old accounts are not counted as new events.
+    try{ if(c.income>0) qaAct('b','budget_created', !(window._qaBase.income>0)); if(c.debts>0) qaAct('d','debt_added', !(window._qaBase.debts>0)); }catch(e){}
     Object.keys(c).forEach(k=>{
       const key='qs_fd_'+u.id.slice(0,8)+'_'+k;
       if(c[k]>0 && !(window._qaBase[k]>0) && !localStorage.getItem(key)){ try{ localStorage.setItem(key,'1'); }catch(e){} window._qaBase[k]=c[k]; QA.reach('activated'); QA.log('first_data',{k}); }
