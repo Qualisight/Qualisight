@@ -15187,6 +15187,9 @@ function qiAnalyse(rows){
     ['Opened the sign-up form', list.filter(v=>v.signupOpen)],
     ['Created an account', list.filter(v=>v.signedUp)],
     ['Added their own data', list.filter(v=>v.activated)],
+    ['Added a debt', list.filter(v=>has(v,'debt_added'))],
+    ['Saw their debt-free date', list.filter(v=>has(v,'debt_projection_viewed'))],
+    [(()=>{ const h=list.filter(v=>has(v,'activation_done',p=>p.assist)).length; return 'Activated: budget, debt and date'+(h?` (${h} with your help)`:''); })(), list.filter(v=>has(v,'activation_done'))],
     ['Came back another day', list.filter(v=>v.returned)],
   ].map(([label,a])=>({label,count:n(a)}));
   steps.forEach((s,i)=>{ s.ofPrev = i? pct(s.count, steps[i-1].count) : 1; s.ofTop = pct(s.count, steps[0].count); });
