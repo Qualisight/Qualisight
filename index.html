@@ -602,7 +602,7 @@ header{
 .bg-h-tight{color:#fde68a;border-color:rgba(251,191,36,0.45);background:rgba(251,191,36,0.08)}
 .bg-h-over{color:#fca5a5;border-color:rgba(248,113,113,0.45);background:rgba(248,113,113,0.1)}
 .bg-h-setup{color:var(--muted);border-color:var(--border2)}
-.bg-stage{position:relative;height:340px;background:#141d19}
+.bg-stage{position:relative;height:390px;background:#101820}
 .bg-stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .bg-body{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:1.4rem;padding:1rem 1.2rem 1.15rem}
 .bg-h{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:0.6rem}
@@ -635,7 +635,7 @@ header{
 .bg-stage{cursor:pointer}.bg-stage:focus{outline:none}.bg-stage:focus-visible{box-shadow:inset 0 0 0 2px rgba(74,222,128,0.6)}
 .bg-bnext b{color:var(--text)} .bg-bnext span{color:#fbbf24;font-weight:600}
 @media(max-width:760px){.bg-body{grid-template-columns:1fr;gap:1.1rem}}
-@media(max-width:520px){.bg-stage{height:560px}.bg-lvl{min-width:210px}.bg-head{padding:0.9rem 1rem;flex-wrap:wrap}.bg-body{padding:1rem}.bg-badges{display:grid;grid-template-columns:repeat(4,1fr);justify-items:center}.bg-badge{width:38px;height:38px}}
+@media(max-width:520px){.bg-stage{height:600px}.bg-lvl{min-width:210px}.bg-head{padding:0.9rem 1rem;flex-wrap:wrap}.bg-body{padding:1rem}.bg-badges{display:grid;grid-template-columns:repeat(4,1fr);justify-items:center}.bg-badge{width:38px;height:38px}}
 @media (prefers-reduced-motion: reduce){.bg-badge,.bg-xpbar i,.bg-q-bar i{transition:none}}
 .sw{margin-top:0.9rem;border:1px solid rgba(74,222,128,0.35);background:rgba(74,222,128,0.06);border-radius:14px;padding:0.85rem}
 .sw-done{font-size:0.9rem}.sw-h{font-size:0.9rem;line-height:1.45}.swp-row{display:flex;flex-wrap:wrap;gap:0.45rem;margin-top:0.6rem}
@@ -8151,14 +8151,14 @@ function bgCoin(ctx,x,y,r,shade,toonie){
 
 function bgDraw(dt){
   const ctx=_bg.ctx, S=_bg.S; if(!ctx||!S||!_bg.W) return;
-  const W=_bg.W, H=_bg.H, still=bgReduce||!!_bg.still, small=W<560;
+  const W=_bg.W, H=_bg.H, still=bgReduce||!!_bg.still, small=W<560 && H>420; // short previews use the wide layout
   const k=Math.max(0.8,Math.min(1.3,H/330)), t=still?5:performance.now()/1000;
   ctx.clearRect(0,0,W,H); _bg.hits=[];
   const happy = S.health==='thriving'||S.health==='track', bad=S.health==='over'||S.health==='tight';
-  const lvl=bgLevel((_bg.game||{}).xp||0), aL=small?0:68*k;
+  const lvl=bgLevel((_bg.game||{}).xp||0), mid=!small&&W<760, aL=small?0:mid?(lvl>=3?52*k:0):68*k;
 
   // ── Room: wall, window, lamp glow, floor ──
-  const wall=ctx.createLinearGradient(0,0,0,H); wall.addColorStop(0,'#1a3128'); wall.addColorStop(0.7,'#14211b'); wall.addColorStop(1,'#111a16');
+  const wall=ctx.createLinearGradient(0,0,0,H); wall.addColorStop(0,'#1a2833'); wall.addColorStop(0.7,'#121c24'); wall.addColorStop(1,'#0e151b');
   ctx.fillStyle=wall; ctx.fillRect(0,0,W,H);
   if(!_bg.pat){ try{ const pc=document.createElement('canvas'); pc.width=pc.height=96; const px=pc.getContext('2d');
     for(let q=0;q<420;q++){ px.fillStyle=`rgba(255,255,255,${(pitRand(q)*0.035).toFixed(3)})`; px.fillRect(pitRand(q+1000)*96,pitRand(q+2000)*96,1,1); }
@@ -8169,10 +8169,17 @@ function bgDraw(dt){
   ctx.fillStyle=key; ctx.fillRect(0,0,W,H);
   const floorY=H-44*k;
   // window
-  const chestW0=small?84*k:128*k, chestX0=W-chestW0-(small?12*k:26*k);
+  const chestW0=small?84*k:mid?92*k:128*k, chestX0=W-chestW0-(small?12*k:26*k);
   const ww=small?58*k:84*k, wh=small?48*k:70*k, wx=chestX0+chestW0/2-ww/2, wy=small?-100:16*k;
   if(!small) bgWindow(ctx,wx,wy,ww,wh,k,t,still);
   const lamp=ctx.createRadialGradient(W*0.45,0,10,W*0.45,0,W*0.7); lamp.addColorStop(0,'rgba(255,214,150,0.16)'); lamp.addColorStop(1,'rgba(255,214,150,0)'); ctx.fillStyle=lamp; ctx.fillRect(0,0,W,H);
+  { // a soft cone of warm light falling on the shelves, with dust drifting in it
+    const lx=small?W*0.5:W*0.4, tw0=W*0.05, bw=small?W*0.62:W*0.42, by=floorY;
+    const cg=ctx.createLinearGradient(0,0,0,by); cg.addColorStop(0,'rgba(255,222,170,0.13)'); cg.addColorStop(0.7,'rgba(255,222,170,0.04)'); cg.addColorStop(1,'rgba(255,222,170,0)');
+    ctx.fillStyle=cg; ctx.beginPath(); ctx.moveTo(lx-tw0,0); ctx.lineTo(lx+tw0,0); ctx.lineTo(lx+bw,by); ctx.lineTo(lx-bw,by); ctx.closePath(); ctx.fill();
+    for(let q=0;q<16;q++){ const u=pitRand(q*7+1), v=(pitRand(q*7+2)+(still?0:t*0.018*(0.5+pitRand(q*7+3))))%1;
+      const my=v*by, half=tw0+(bw-tw0)*(my/by), mx=lx+(u*2-1)*half*0.85+(still?0:Math.sin(t*0.6+q)*4*k);
+      ctx.fillStyle=`rgba(255,236,200,${(0.1+0.25*pitRand(q*7+4))*Math.sin(v*Math.PI)})`; ctx.beginPath(); ctx.arc(mx,my,(0.7+pitRand(q*7+5)*1.1)*k,0,Math.PI*2); ctx.fill(); } }
   const fl=ctx.createLinearGradient(0,floorY,0,H); fl.addColorStop(0,'#5a3e2b'); fl.addColorStop(1,'#3b281c'); ctx.fillStyle=fl; ctx.fillRect(0,floorY,W,H-floorY);
   ctx.fillStyle='rgba(0,0,0,0.25)'; ctx.fillRect(0,floorY,W,3*k);
   ctx.fillStyle='rgba(255,255,255,0.04)'; for(let x=-20;x<W;x+=70*k) ctx.fillRect(x+((floorY*0.3)%70),floorY+3*k,1.5*k,H-floorY);
@@ -8196,7 +8203,7 @@ function bgDraw(dt){
     const top=small?14*k:26*k, bottomShelf=small ? floorY-chestW*0.56*1.85-40*k : floorY-30*k;
     const rowH=(bottomShelf-top)/rows; _bg.shelfBot=bottomShelf;
     const slotW=(areaR-aL-14*k)/perRow;
-    const jw=Math.min((small?54:84)*k, slotW*(small?0.5:0.58)), jh=Math.min(rowH*(small?0.54:0.6), jw*1.2);
+    const jw=Math.min((small?58:96)*k, slotW*(small?0.52:0.62)), jh=Math.min(rowH*(small?0.54:0.6), jw*1.2);
     for(let r=0;r<rows;r++){
       const sy=top+rowH*(r+1)-18*k;
       const sx0=aL+10*k, sw0=areaR-aL-12*k;
@@ -8226,14 +8233,18 @@ function bgDraw(dt){
         const lift=_bg.lift[j.cat]*5*k;
         if(isCard){ const pulse=still?0.5:0.5+0.5*Math.sin(t*3); const gr=ctx.createRadialGradient(jx+jw/2,sy-jh*0.45,4,jx+jw/2,sy-jh*0.45,jw*1.1); gr.addColorStop(0,`rgba(74,222,128,${0.16+0.1*pulse})`); gr.addColorStop(1,'rgba(74,222,128,0)'); ctx.fillStyle=gr; ctx.fillRect(jx-jw*0.7,sy-jh*1.6,jw*2.4,jh*1.9);
           ctx.strokeStyle=`rgba(74,222,128,${0.55+0.3*pulse})`; ctx.lineWidth=2*k; ctx.beginPath(); ctx.ellipse(jx+jw/2,sy+1*k,jw*0.58,4*k,0,0,Math.PI*2); ctx.stroke(); }
+        { const fl=Math.max(0,_bg.fill[j.cat]||0), gcx=jx+jw/2, gcy=sy-lift-jh*0.42;
+          if(fl>0.03||j.over){ const gg=ctx.createRadialGradient(gcx,gcy,jw*0.1,gcx,gcy,jw*1.15); const col=j.over?'248,113,113':'255,196,90', a=j.over?0.2:0.08+0.34*fl;
+            gg.addColorStop(0,`rgba(${col},${a})`); gg.addColorStop(1,`rgba(${col},0)`); ctx.fillStyle=gg; ctx.fillRect(gcx-jw*1.3,gcy-jw*1.3,jw*2.6,jw*2.6);
+            const sg=ctx.createRadialGradient(gcx,sy+2*k,2,gcx,sy+2*k,jw*0.75); sg.addColorStop(0,`rgba(${col},${a*0.9})`); sg.addColorStop(1,`rgba(${col},0)`); ctx.fillStyle=sg; ctx.fillRect(gcx-jw*0.8,sy-2*k,jw*1.6,9*k); } }
         bgJar(ctx,jx+wob,sy-lift,jw,jh,_bg.fill[j.cat],j.over,BG_LIDS[j.idx%BG_LIDS.length],bgShort(j.cat),t,i,k,js.k,bgIconKey(j.cat));
         if(isKbd){ ctx.save(); ctx.setLineDash([5*k,4*k]); ctx.strokeStyle='#4ade80'; ctx.lineWidth=2*k; bgRR(ctx,jx-7*k,sy-lift-jh-8*k,jw+14*k,jh+(small?33:36)*k+lift,10*k); ctx.stroke(); ctx.restore(); }
         if(_bg.hover===j.cat && !_bg.touch && !isCard) _bg.tip={j,js,x:jx+jw/2,y:sy-lift-jh-10*k};
         if(burst>0.9 && !still && Math.random()<0.6){ _bg.parts.push({coin:1,x:jx+jw/2,y:sy-jh-4*k,vx:(Math.random()-0.5)*90*k,vy:-(120+Math.random()*80)*k,life:1,s:4*k}); }
         // amount under the shelf
         { const PC={good:'74,222,128',ok:'74,222,128',paid:'74,222,128',fast:'251,191,36',over:'248,113,113',due:'148,163,184'}[js.k];
-          ctx.font=`700 ${(small?9.5:10.5)*k}px ${BG_FONT}`; ctx.textAlign='center';
-          const tw=ctx.measureText(js.short).width, ph=(small?16:19)*k, pw=tw+(small?22:25)*k, px=jx+jw/2-pw/2, py=sy+(small?17:18)*k;
+          ctx.font=`700 ${(small||mid?9.5:10.5)*k}px ${BG_FONT}`; ctx.textAlign='center';
+          const tw=ctx.measureText(js.short).width, ph=(small||mid?16:19)*k, pw=tw+(small||mid?22:25)*k, px=jx+jw/2-pw/2, py=sy+(small?17:18)*k;
           ctx.fillStyle='rgba(8,14,12,0.78)'; bgRR(ctx,px,py,pw,ph,ph/2); ctx.fill();
           ctx.strokeStyle=`rgba(${PC},0.45)`; ctx.lineWidth=1*k; bgRR(ctx,px+0.5*k,py+0.5*k,pw-1*k,ph-1*k,ph/2); ctx.stroke();
           ctx.fillStyle=`rgb(${PC})`; ctx.beginPath(); ctx.arc(px+(small?8.5:9.5)*k,py+ph/2,2.6*k,0,Math.PI*2); ctx.fill();
@@ -8275,7 +8286,7 @@ function bgDraw(dt){
     ctx.fillStyle=S.net>0?'rgba(6,20,11,0.85)':'rgba(60,10,10,0.85)'; bgRR(ctx,lx,ly,tw,20*k,10*k); ctx.fill();
     ctx.fillStyle=S.net>0?'#fde68a':'#fca5a5'; ctx.textAlign='left'; ctx.textBaseline='middle'; ctx.fillText(lbl,lx+8*k,ly+10.5*k); ctx.textBaseline='alphabetic';
     // you, next to the chest
-    const home=small?cx-22*k:cx-26*k, ps=k*(small?1.45:1.8);
+    const home=small?cx-22*k:cx-26*k, ps=k*(small||mid?1.45:1.8);
     let px=home, face=1, walk=0, reach=false;
     if(_bg.walkTo){ const jp=(_bg.jarPos||{})[_bg.walkTo]; if(jp && !still && !bgReduce) _bg.trip={cat:_bg.walkTo, amt:_bg.walkAmt||0, x:(_bg.trip&&_bg.trip.x)||home, stage:'go', t:0}; _bg.walkTo=null; }
     const T=_bg.trip, jp=T&&(_bg.jarPos||{})[T.cat];
@@ -8536,6 +8547,9 @@ function bgJar(ctx,x,shelfY,w,h,frac,over,lid,label,t,i,k,st,ic){
       for(let xx=x+cr*0.8-off; xx<x+w; xx+=cr*1.8){ const rr=pitRand(row*13+Math.round(xx)); bgCoin(ctx,xx+(rr-0.5)*2*k,yy,cr,row%2,pitRand(row*29+Math.round(xx*3))>0.7); }
       row++;
     }
+    { const sy0=shelfY-3*k-fillH; ctx.save(); ctx.globalCompositeOperation='lighter';
+      const ig=ctx.createRadialGradient(cx,sy0+fillH*0.35,2,cx,sy0+fillH*0.35,Math.max(w,fillH)*0.85); ig.addColorStop(0,`rgba(255,196,80,${0.16+0.34*Math.min(1,frac)})`); ig.addColorStop(1,'rgba(255,200,90,0)');
+      ctx.fillStyle=ig; ctx.fillRect(x,bodyY,w,bodyH); ctx.restore(); }
     const sy=shelfY-3*k-fillH; const gl=ctx.createLinearGradient(0,sy-cr,0,sy+cr*1.5); gl.addColorStop(0,'rgba(255,236,170,0)'); gl.addColorStop(0.5,'rgba(255,236,170,0.28)'); gl.addColorStop(1,'rgba(255,236,170,0)'); ctx.fillStyle=gl; ctx.fillRect(x,sy-cr,w,cr*2.5);
   }
   // glass depth: darker edges, warm bounce from the shelf at the base
@@ -8571,16 +8585,18 @@ function bgJar(ctx,x,shelfY,w,h,frac,over,lid,label,t,i,k,st,ic){
     ctx.moveTo(x+w*0.5,bodyY+bodyH*0.3); ctx.lineTo(x+w*0.36,bodyY+bodyH*0.36); ctx.stroke(); }
   // apothecary label: icon over the name, paper that wraps round the glass
   if(label){
-    let fsz=Math.min(10.5*k,w*0.18); ctx.font=`700 ${fsz}px ${BG_FONT}`; const maxW=w*1.04;
-    while(fsz>7.2*k && ctx.measureText(label).width>maxW-10*k){ fsz-=0.4; ctx.font=`700 ${fsz}px ${BG_FONT}`; }
-    let txt=label; while(txt.length>2 && ctx.measureText(txt).width>maxW-8*k) txt=txt.slice(0,-1); if(txt!==label) txt=txt.replace(/\s+$/,'')+'…';
-    const lw=Math.min(maxW,Math.max(ctx.measureText(txt).width+14*k,w*0.62)), lh=ic?(w<60*k?23:30)*k:15*k, lx=cx-lw/2, ly=bodyY+bodyH*0.44-lh/2;
+    let fsz=Math.min(10.5*k,w*0.18); ctx.font=`700 ${fsz}px ${BG_FONT}`; const maxW=w*(w<64*k?1.16:1.04);
+    if(ic && w<64*k){ ctx.font=`700 ${Math.min(10.5*k,w*0.18)}px ${BG_FONT}`; if(ctx.measureText(label).width>maxW-22*k) ic=null; ctx.font=`700 ${fsz}px ${BG_FONT}`; }
+    const pad=ic?(w<64*k?22:25)*k:12*k;
+    while(fsz>7*k && ctx.measureText(label).width>maxW-pad){ fsz-=0.4; ctx.font=`700 ${fsz}px ${BG_FONT}`; }
+    let txt=label; while(txt.length>2 && ctx.measureText(txt).width>maxW-pad) txt=txt.slice(0,-1); if(txt!==label) txt=txt.replace(/\s+$/,'')+'…';
+    const isz=ic?(w<64*k?3.6:4.4)*k:0, lw=Math.min(maxW,ctx.measureText(txt).width+(ic?isz*2+15*k:12*k)), lh=(w<64*k?14:16.5)*k, lx=cx-lw/2, ly=bodyY+bodyH*0.13;
     ctx.fillStyle='rgba(0,0,0,0.22)'; bgRR(ctx,lx+0.6*k,ly+1.2*k,lw,lh,2.5*k); ctx.fill();
     const pg=ctx.createLinearGradient(lx,0,lx+lw,0); pg.addColorStop(0,'#cdbb93'); pg.addColorStop(0.2,'#f4e9d0'); pg.addColorStop(0.8,'#f4e9d0'); pg.addColorStop(1,'#c9b68c');
     ctx.fillStyle=pg; bgRR(ctx,lx,ly,lw,lh,2.5*k); ctx.fill();
     ctx.strokeStyle='rgba(110,80,40,0.38)'; ctx.lineWidth=0.7*k; bgRR(ctx,lx+2*k,ly+2*k,lw-4*k,lh-4*k,1.5*k); ctx.stroke();
-    if(ic) bgIcon(ctx,ic,cx,ly+(w<60*k?7.6:9)*k,(w<60*k?4.4:5.6)*k,bgShade(lid,-0.5));
-    ctx.fillStyle='#3b2a1a'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(txt,cx,ic?ly+lh-(w<60*k?6.8:8)*k:ly+lh/2+0.5); ctx.textBaseline='alphabetic';
+    if(ic) bgIcon(ctx,ic,lx+5*k+isz,ly+lh/2,isz,bgShade(lid,-0.5));
+    ctx.fillStyle='#3b2a1a'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(txt,ic?lx+(isz*2+5*k)+(lw-isz*2-5*k)/2:cx,ly+lh/2+0.5); ctx.textBaseline='alphabetic';
   }
   // status badge on the shoulder
   if(st==='paid'||st==='fast'||st==='over'){
@@ -9209,11 +9225,11 @@ function bgSumRender(S){
   el.innerHTML=`<div class="bg-sum-t">${head}<span>${sub}</span></div>`+care.map(x=>`<button type="button" class="bg-chip ${x.s.k}" onclick="bgCardOpen(${x.j.idx},'sum')"><i aria-hidden="true"></i>${escHtml(bgShort(x.j.cat))}: ${x.s.k==='over'?escHtml(x.s.short):'slow down'}</button>`).join('')
     + (S.ti>0 && S.net-swDone(S.mk)>=1 ? `<button type="button" class="bg-chip chest" onclick="bgChestOpen()"><i aria-hidden="true"></i>Chest: ${fmtW(S.net-swDone(S.mk))} free to set aside</button>` : '');
 }
-function bgKbdJars(){ const S=_bg.S; return S? S.jars.slice(0, (_bg.W||999)<560?9:10) : []; }
+function bgKbdJars(){ const S=_bg.S; return S? S.jars.slice(0, ((_bg.W||999)<560&&(_bg.H||0)>420)?9:10) : []; }
 function bgKbdSay(){ const js=bgKbdJars(), j=js[_bg.kbd]; const el=document.getElementById('bg-live'); if(!j||!el) return; const s=bgJarState(j,_bg.S); el.textContent=`${j.cat}, ${s.pill}, ${s.short}. Press Enter to open.`; }
 function bgKey(e){
   const js=bgKbdJars(); if(!js.length) return;
-  const per=(_bg.W||999)<560?3:Math.max(3,Math.ceil(js.length/2));
+  const per=((_bg.W||999)<560&&(_bg.H||0)>420)?3:Math.max(3,Math.ceil(js.length/2));
   let i=_bg.kbd==null?0:_bg.kbd;
   if(e.key==='ArrowRight') i=Math.min(js.length-1,i+1); else if(e.key==='ArrowLeft') i=Math.max(0,i-1);
   else if(e.key==='ArrowDown') i=Math.min(js.length-1,i+per); else if(e.key==='ArrowUp') i=Math.max(0,i-per);
