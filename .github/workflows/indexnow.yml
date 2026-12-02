@@ -11,13 +11,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 0
       - name: Wait for GitHub Pages to publish
         run: sleep 90
       - name: Ping IndexNow with changed pages
         run: |
           set -e
-          CHANGED=$(git diff --name-only HEAD~1 HEAD || true)
+          # Every commit in this push, not only the last one (several commits are often pushed together).
+          BEFORE="${{ github.event.before }}"
+          if git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then CHANGED=$(git diff --name-only "$BEFORE" "${{ github.sha }}" || true); else CHANGED=$(git diff --name-only HEAD~1 HEAD || true); fi
           URLS=$(python3 - "$CHANGED" <<'PY'
           import sys, re, json
           changed = sys.argv[1].split()
