@@ -8842,33 +8842,62 @@ function groveTree(P,t){
     if(season==='winter' && sg.d<=Math.ceil(depth/2)){ ctx.strokeStyle='rgba(232,237,248,0.75)'; ctx.lineWidth=Math.max(0.8,sg.d*0.6); ctx.beginPath(); ctx.moveTo(sg.x,sg.y-1.2); ctx.quadraticCurveTo(sg.mx,sg.my-1.2,sg.x2,sg.y2-1.2); ctx.stroke(); }
   });
 
-  // foliage: shadow layer, body, then light from the upper left
-  const pal = isOther
-    ? {summer:['#b45309','#d97706','#f59e0b'], spring:['#d97706','#f59e0b','#fcd34d'], autumn:['#9a3412','#c2410c','#ea580c'], winter:null}[season]
-    : {summer:['#14532d','#1f7a45','#3cc472'], spring:['#1f7a45','#2fa760','#6ee7a0'], autumn:['#9a3412','#d9480f','#f59e0b'], winter:null}[season];
+  // foliage: a full crown body first, then clumps with shade, edges and light from the upper left
+  const snow = season==='winter';
+  const pal = snow ? ['#26323f','#3f5064','#eef4fb']
+    : isOther
+    ? {summer:['#b45309','#d97706','#f59e0b'], spring:['#d97706','#f59e0b','#fcd34d'], autumn:['#9a3412','#c2410c','#ea580c']}[season]
+    : {summer:['#14532d','#1f7a45','#3cc472'], spring:['#1f7a45','#2fa760','#6ee7a0'], autumn:['#9a3412','#d9480f','#f59e0b']}[season];
   const leafR=(6+s*10)*Math.pow(P.treeK||1,0.6);
   const clumps = tips.concat(depth>=4 ? nodes : []);
-  if(pal){
-    const bob=(id)=>groveReduce?0:Math.sin(t*1.5+id)*1.1;
-    // each layer is one path and one fill (much cheaper than a fill per clump)
-    const layer=(col,fn)=>{ ctx.fillStyle=col; ctx.beginPath(); clumps.forEach(q=>{ const c=fn(q); if(c){ ctx.moveTo(c[0]+c[2],c[1]); ctx.arc(c[0],c[1],c[2],0,Math.PI*2); } }); ctx.fill(); };
-    layer(pal[0],([x,y,id,k])=>[x-L*leafR*0.25,y+leafR*0.3+bob(id),leafR*(0.95+groveRand(id)*0.4)*(k??1)]);
-    layer(pal[1],([x,y,id,k])=>[x,y+bob(id),leafR*(0.8+groveRand(id+1)*0.35)*(k??1)]);
-    groveLeafEdges(ctx,clumps,pal,leafR,t);
-    ctx.globalAlpha=0.85; layer(pal[2],([x,y,id,k])=>groveRand(id+2)<0.7?[x+L*leafR*0.3,y-leafR*0.3+bob(id),leafR*(0.38+groveRand(id+3)*0.2)*(k??1)]:null); ctx.globalAlpha=1;
-    if(season==='spring'){ tips.forEach(([x,y,id])=>{ if(groveRand(id+40)<0.6){ ctx.fillStyle=groveRand(id+41)<0.5?'#f9a8d4':'#fce7f3'; ctx.beginPath(); ctx.arc(x+(groveRand(id+42)-0.5)*leafR*1.4,y+(groveRand(id+43)-0.5)*leafR*1.2,1.8+s*1.2,0,Math.PI*2); ctx.fill(); } }); }
-  } else {
-    // winter: a few hardy leaves and snow resting in the crown
-    tips.forEach(([x,y,id])=>{ if(groveRand(id+21)<0.35){ ctx.fillStyle='rgba(232,237,248,0.9)'; ctx.beginPath(); ctx.arc(x,y,leafR*0.35,0,Math.PI*2); ctx.fill(); } });
+  const bob=(id)=>groveReduce?0:Math.sin(t*1.5+id)*1.1;
+  // crown body: a smooth outline around every leaf clump, so a grown tree reads as one full, rounded crown
+  if(depth>=4 && tips.length>6){
+    let ax=0, ay=0; tips.forEach(([x,y])=>{ ax+=x; ay+=y; }); ax/=tips.length; ay/=tips.length;
+    let lowY=-1e9; tips.forEach(([,y])=>{ if(y>lowY) lowY=y; });
+    const N=40, rad=new Array(N).fill(0);
+    clumps.forEach(([x,y,id,k])=>{ const dx=x-ax, dy=y-ay, a=Math.atan2(dy,dx), r=Math.hypot(dx,dy)+leafR*0.75*(k??1);
+      for(let q=-1;q<=1;q++){ const b=((Math.round((a/(Math.PI*2))*N)+q)%N+N)%N; rad[b]=Math.max(rad[b], r*(q?0.92:1)); } });
+    let sm=rad.map((r,b)=>Math.max(r*0.5,(rad[(b+N-1)%N]+r*2+rad[(b+1)%N])/4)); sm=sm.map((r,b)=>(sm[(b+N-2)%N]+sm[(b+N-1)%N]*2+r*3+sm[(b+1)%N]*2+sm[(b+2)%N])/9); const pts=sm.map((r,b)=>{ const a=b/N*Math.PI*2+(groveReduce?0:Math.sin(t*1.2+b)*0.006);
+      let y=ay+Math.sin(a)*r; if(y>lowY+leafR*0.35) y=lowY+leafR*0.35+(y-lowY-leafR*0.35)*0.25;
+      if(Math.sin(a)>0.15) y=Math.max(y, ay+(lowY-ay)*(0.3+0.3*Math.sin(a))*Math.min(1,Math.sin(a)*2)); return [ax+Math.cos(a)*r, y]; });
+    const outline=(dx,dy,sc)=>{ ctx.beginPath(); for(let b=0;b<=N;b++){ const p0=pts[b%N], p1=pts[(b+1)%N], mx=(p0[0]+p1[0])/2, my=(p0[1]+p1[1])/2, X=v=>ax+(v-ax)*sc+dx, Y=v=>ay+(v-ay)*sc+dy;
+      if(b===0) ctx.moveTo(X(mx),Y(my)); else ctx.quadraticCurveTo(X(p0[0]),Y(p0[1]),X(mx),Y(my)); } ctx.closePath(); };
+    const g=ctx.createLinearGradient(ax-L*leafR*4,ay-leafR*5,ax+L*leafR*3,lowY+leafR);
+    g.addColorStop(0,groveMix(pal[1],'#05070b',0.1+nn*0.35)); g.addColorStop(0.55,groveMix(pal[0],'#05070b',0.05+nn*0.35)); g.addColorStop(1,groveMix(pal[0],'#05070b',0.35+nn*0.35));
+    ctx.fillStyle=g; outline(0,0,0.9); ctx.fill();
+    // inner clumps give the body texture, darker toward the bottom and away from the light
+    ctx.save(); outline(0,0,0.9); ctx.clip();
+    ctx.globalAlpha=0.3; ctx.fillStyle=groveMix(pal[0],'#05070b',0.25+nn*0.35); ctx.beginPath();
+    segs.forEach(q=>{ if(q.d>=2 && q.d<=depth-2){ const r=leafR*(0.9+groveRand(q.id+70)*0.5); ctx.moveTo(q.x2+r,q.y2+leafR*0.4); ctx.arc(q.x2,q.y2+leafR*0.4,r,0,Math.PI*2); } }); ctx.fill();
+    ctx.globalAlpha=snow?0.12:0.2; ctx.fillStyle=groveMix(pal[1],'#05070b',nn*0.3); ctx.beginPath();
+    segs.forEach(q=>{ if(q.d>=2 && q.d<=depth-2 && groveRand(q.id+71)<0.6){ const r=leafR*(0.6+groveRand(q.id+72)*0.3); ctx.moveTo(q.x2+L*r*0.4+r,q.y2-r*0.3); ctx.arc(q.x2+L*r*0.4,q.y2-r*0.3,r,0,Math.PI*2); } }); ctx.fill();
+    ctx.globalAlpha=1; ctx.restore();
+    // a few branches still show through the lower crown
+    segs.forEach(q=>{ if(q.d>=depth-2 && q.d<depth && q.y2>ay){ ctx.strokeStyle=groveMix('#4a3626','#05070b',0.2+nn*0.3); ctx.lineCap='round'; ctx.lineWidth=Math.max(1.1,q.d*(0.7+s*1.1));
+      ctx.beginPath(); ctx.moveTo(q.x,q.y); ctx.quadraticCurveTo(q.mx,q.my,(q.x2+q.mx)/2,(q.y2+q.my)/2); ctx.stroke(); } });
   }
-  if(season==='autumn'&&!groveReduce&&pal){
+  // each layer is one path and one fill (much cheaper than a fill per clump)
+  const layer=(col,fn)=>{ ctx.fillStyle=col; ctx.beginPath(); clumps.forEach(q=>{ const c=fn(q); if(c){ ctx.moveTo(c[0]+c[2],c[1]); ctx.arc(c[0],c[1],c[2],0,Math.PI*2); } }); ctx.fill(); };
+  layer(pal[0],([x,y,id,k])=>[x-L*leafR*0.25,y+leafR*0.3+bob(id),leafR*(0.95+groveRand(id)*0.4)*(k??1)]);
+  layer(pal[1],([x,y,id,k])=>[x,y+bob(id),leafR*(0.8+groveRand(id+1)*0.35)*(k??1)]);
+  if(!snow) groveLeafEdges(ctx,clumps,pal,leafR,t);
+  if(snow){ ctx.fillStyle=pal[2]; ctx.beginPath(); clumps.forEach(([x,y,id,k])=>{ if(groveRand(id+2)<0.9){ const r=leafR*(0.72+groveRand(id+3)*0.25)*(k??1), cy=y-r*0.38+bob(id);
+      ctx.moveTo(x+r,cy); ctx.ellipse(x+L*r*0.1,cy,r,r*0.55,0,Math.PI,0); ctx.closePath(); } }); ctx.fill();
+    ctx.fillStyle='rgba(255,255,255,0.9)'; ctx.beginPath(); clumps.forEach(([x,y,id,k])=>{ if(groveRand(id+4)<0.5){ const r=leafR*0.3*(k??1), cy=y-leafR*0.62*(k??1)+bob(id); ctx.moveTo(x+L*r+r,cy); ctx.arc(x+L*r,cy,r,0,Math.PI*2); } }); ctx.fill(); }
+  else { ctx.globalAlpha=0.85; layer(pal[2],([x,y,id,k])=>groveRand(id+2)<0.7?[x+L*leafR*0.3,y-leafR*0.3+bob(id),leafR*(0.38+groveRand(id+3)*0.2)*(k??1)]:null); ctx.globalAlpha=1; }
+  if(season==='spring'){ tips.forEach(([x,y,id])=>{ if(groveRand(id+40)<0.6){ ctx.fillStyle=groveRand(id+41)<0.5?'#f9a8d4':'#fce7f3'; ctx.beginPath(); ctx.arc(x+(groveRand(id+42)-0.5)*leafR*1.4,y+(groveRand(id+43)-0.5)*leafR*1.2,1.8+s*1.2,0,Math.PI*2); ctx.fill(); } }); }
+  if(snow && !groveReduce){ ctx.fillStyle='rgba(232,240,250,0.85)'; // a little snow sifting off the crown
+    for(let i=0;i<6;i++){ const k=(t*0.12+groveRand(i+60))%1, tp=tips[Math.floor(groveRand(i+61)*tips.length)]; if(!tp) break;
+      ctx.globalAlpha=1-k; ctx.beginPath(); ctx.arc(tp[0]+Math.sin(t+i)*6,tp[1]+leafR*0.6+k*(base-tp[1])*0.6,1.3,0,Math.PI*2); ctx.fill(); } ctx.globalAlpha=1; }
+  if(season==='autumn'&&!groveReduce){
     for(let i=0;i<7;i++){ const k=(t*0.16+groveRand(i))%1, tp=tips[Math.floor(groveRand(i+50)*tips.length)]; if(!tp) break;
       ctx.fillStyle=pal[1+(i%2)]; ctx.globalAlpha=1-k; ctx.beginPath(); ctx.ellipse(tp[0]+Math.sin(t*1.3+i)*16,tp[1]+k*(base-tp[1]),3.2,1.8,t*2+i,0,Math.PI*2); ctx.fill(); ctx.globalAlpha=1; }
   }
 
-  // gold fruit for market gains, each with a stem and a highlight
-  const fruit=Math.min(tips.length,Math.round(gainRatio*tips.length*0.6));
-  P.geo={tips:tips.map(q=>[q[0],q[1]]), leaf:pal?pal[1]:'#cbd5e1', leaf2:pal?pal[2]:'#e2e8f0', fruit:fruit>0};
+  // gold fruit for market gains (in winter, warm gold lights): enough to see the gain, never so many they hide the tree
+  const fruit=Math.min(tips.length,Math.round(gainRatio*tips.length*0.3),18);
+  P.geo={tips:tips.map(q=>[q[0],q[1]]), leaf:snow?'#cbd5e1':pal[1], leaf2:snow?'#e2e8f0':pal[2], fruit:fruit>0};
   for(let i=0;i<fruit;i++){
     const tp=tips[Math.floor(groveRand(i*13+5)*tips.length)], bob=groveReduce?0:Math.sin(t*2+i)*1.4;
     const fx=tp[0]+(groveRand(i)-0.5)*leafR, fy=tp[1]+leafR*0.6+bob, fr=2.6+s*1.8;
