@@ -19334,7 +19334,8 @@ const QA = (function(){
 
   // ── JavaScript errors (capped) ──
   let jsErr=0;
-  window.addEventListener('error', e=>{ if(++jsErr>8) return; QA.log('js_error',{m:String(e.message||'').slice(0,120), l:e.lineno||0}); });
+  const jsNoise=m=>/ResizeObserver loop|^Script error\.?$/i.test(String(m||''));
+  window.addEventListener('error', e=>{ if(jsNoise(e.message)) return; if(++jsErr>8) return; QA.log('js_error',{m:String(e.message||'').slice(0,120), l:e.lineno||0}); });
   window.addEventListener('unhandledrejection', e=>{ if(++jsErr>8) return; QA.log('js_error',{m:('promise: '+String(e.reason&&e.reason.message||e.reason||'')).slice(0,120)}); });
 
   // ── Leaving: how long they stayed and how far they got ──
@@ -19395,7 +19396,7 @@ function qiAnalyse(rows){
     if(r.name==='visit' && !v.src){ v.src=(p.src||'direct').toLowerCase(); v.dev=p.dev; v.camp=p.camp||''; }
     if(r.name==='lp_view' && !v.dev) v.dev=p.dev;
     if(r.name==='lp_section') v.sec.add(p.s);
-    if(r.name==='js_error') v.errs.push(p.m);
+    if(r.name==='js_error'&&!/ResizeObserver loop|^Script error\.?$/i.test(p.m||'')) v.errs.push(p.m);
     if(r.name==='leave' && !v.leave) v.leave=p;
   });
   const has=(v,n,f)=>v.ev.some(e=>e.name===n && (!f||f(e.props||{})));
@@ -19437,7 +19438,7 @@ function qiAnalyse(rows){
   const bounceSecs=med(bounced.map(v=>v.leave.secs||0));
   const stopAt={}; L.filter(v=>!v.tapped).forEach(v=>{ stopAt[v.lastSec]=(stopAt[v.lastSec]||0)+1; });
   const ctaAt={}; rows.filter(r=>r.name==='cta').forEach(r=>{ const k=((r.props||{}).w||'')+' · '+((r.props||{}).at||''); ctaAt[k]=(ctaAt[k]||0)+1; });
-  const errMap={}; rows.filter(r=>r.name==='js_error').forEach(r=>{ const m=(r.props||{}).m||'?'; errMap[m]=errMap[m]||new Set(); errMap[m].add(r.vid); });
+  const errMap={}; rows.filter(r=>r.name==='js_error'&&!/ResizeObserver loop|^Script error\.?$/i.test((r.props||{}).m||'')).forEach(r=>{ const m=(r.props||{}).m||'?'; errMap[m]=errMap[m]||new Set(); errMap[m].add(r.vid); });
   const errors=Object.entries(errMap).map(([m,s])=>({m,people:s.size})).sort((a,b)=>b.people-a.people);
   const suErr={}; list.forEach(v=>v.signupErr.forEach(m=>{ suErr[m]=(suErr[m]||0)+1; }));
   const signupErrors=Object.entries(suErr).sort((a,b)=>b[1]-a[1]);
