@@ -57,3 +57,6 @@ Key facts:
 - [Terms of service](https://qualisight.ca/terms/): what is free, what the $12 CAD plan includes, how to cancel. Qualisight is an educational tool, not financial advice.
 - [About Qualisight](https://qualisight.ca/about/): who builds it, how the tools work, and where the rules come from.
 - [The app](https://qualisight.ca/): try the no-sign-up demo.
+
+## Video
+- [2-minute walkthrough on YouTube](https://www.youtube.com/watch?v=ZHDuCZr5Fv8): debt-free date, snowball vs avalanche, coin jar budget, TFSA money grove, AI coach and free calculators. Sample data, not advice.
