@@ -4367,3 +4367,21 @@ body.wr-lock{overflow:hidden}
 #landing-page .lp-footer-yt{display:inline-flex;align-items:center;text-decoration:none;font-weight:600}
 #landing-page .lp-footer-yt svg{color:#ff3b30}
 #landing-page .lp-footer-yt:hover{color:#4ade80}
+
+.dt-hero .pay-cal{margin:1rem 0 0}
+.pay-cal{margin:0.9rem 0 0;padding:0.85rem 1rem;border:1px solid rgba(74,222,128,0.35);border-radius:14px;background:rgba(74,222,128,0.06);text-align:left}
+.pay-cal.done{color:var(--muted);font-size:0.85rem;border-style:dashed}
+.pay-cal-t b{display:block;font-size:0.95rem}
+.pay-cal-t span{display:block;color:var(--muted);font-size:0.82rem;margin-top:0.15rem;line-height:1.4}
+.pay-cal-row{display:flex;flex-wrap:wrap;gap:0.6rem;align-items:flex-end;margin-top:0.7rem}
+.pay-cal-row label{display:flex;flex-direction:column;gap:0.25rem;font-size:0.75rem;color:var(--muted);flex:1 1 9rem;min-width:0}
+.pay-cal-row select,.pay-cal-row input{min-height:44px;border-radius:10px;border:1px solid var(--border2,rgba(255,255,255,0.14));background:var(--bg2,#0f1512);color:var(--text);padding:0 0.6rem;font:inherit;font-size:0.9rem;width:100%;box-sizing:border-box}
+.pay-cal-go{min-height:44px;flex:1 1 12rem;border:0;border-radius:10px;background:#4ade80;color:#06120a;font-weight:700;font-size:0.9rem;cursor:pointer;padding:0 1rem}
+.wb-card{display:flex;align-items:center;gap:0.8rem;margin:0 0 1rem;padding:0.9rem 1rem;border:1px solid rgba(74,222,128,0.4);border-radius:16px;background:linear-gradient(135deg,rgba(74,222,128,0.12),rgba(74,222,128,0.03))}
+.wb-txt{flex:1;min-width:0}
+.wb-txt b{display:block;font-size:1rem}
+.wb-txt span{display:block;color:var(--muted);font-size:0.85rem;margin-top:0.15rem;line-height:1.4}
+.wb-go{min-height:44px;border:0;border-radius:10px;background:#4ade80;color:#06120a;font-weight:700;padding:0 1rem;cursor:pointer;white-space:nowrap}
+.wb-x{min-width:36px;min-height:36px;border:0;background:transparent;color:var(--muted);font-size:1.4rem;cursor:pointer}
+@media (max-width:520px){.wb-card{flex-wrap:wrap}.wb-txt{flex:1 1 calc(100% - 50px)}.wb-go{flex:1 1 100%;order:3}}
+@media(min-width:681px){.dt-hero:has(.pay-cal) .dt-count{top:1.4rem;transform:none}.dt-hero .pay-cal{margin-right:0}}

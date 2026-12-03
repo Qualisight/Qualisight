@@ -30,7 +30,7 @@
 <script>/* returning visitors with a saved login: keep the landing page out of sight until the app decides (fail-safe 4 s) */
 try{ if(localStorage.getItem('sb-bsjyqecneeptlfrsyesf-auth-token')){ document.documentElement.classList.add('qs-returning'); setTimeout(function(){ document.documentElement.classList.remove('qs-returning'); },4000); } }catch(e){}</script>
 <style>.qs-returning #landing-page{visibility:hidden}</style>
-<link rel="stylesheet" href="/app.css?v=145">
+<link rel="stylesheet" href="/app.css?v=146">
   <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#4ade80">
   <meta name="mobile-web-app-capable" content="yes">
@@ -2150,7 +2150,7 @@ function obRender(){
     <div class="ob2-plan"><b>Your first three steps</b>${R.steps.map((t,i)=>`<div><i>${i+1}</i>${t}</div>`).join('')}</div>
     ${q.id==='debt' && !(state.income||[]).length ? `<label class="ob2-field ob2-pay" for="ob-pay"><span>One more number, optional: what lands in your bank each month after tax?</span><div class="ob2-input"><em>$</em><input id="ob-pay" type="text" inputmode="decimal" placeholder="3,500" autocomplete="off"></div><small>We split it into coin jars, so your budget is ready too. Leave it blank to skip.</small></label>` : ''}
     <button type="button" class="ob2-go" onclick="obFinish()">Start my quest</button>
-    <button type="button" class="ob2-cal" id="ob-cal" onclick="calCheckin();this.textContent='Added. See you on the 1st';this.disabled=true">Remind me monthly: add a check-in to my calendar</button>
+    ${q.id==='debt' && R.proj ? payCalHtml('ob') : `<button type="button" class="ob2-cal" id="ob-cal" onclick="calCheckin();this.textContent='Added. See you on the 1st';this.disabled=true">Remind me monthly: add a check-in to my calendar</button>`}
     ${R.note&&!R.proj?`<div class="ob2-safe">${R.note}</div>`:''}</div>`;
   setTimeout(()=>{ obDraw(q.world, document.getElementById('ob-now'), R.now); obDraw(q.world, document.getElementById('ob-then'), R.then); }, 60);
   if(R.proj && typeof qaProjWatch==='function') qaProjWatch(document.getElementById('ob-assume'),'onboarding');
@@ -2304,6 +2304,80 @@ function obImportCalc(){
   try{ QA.log('onb_import',{n}); }catch(e){}
   save(); _ob.step=3; obRender();
 }
+
+// ── Payday reminder: a repeating event in the person's own calendar, set when they first see their date ──
+function payNextFriday(){ const d=new Date(); d.setDate(d.getDate()+((5-d.getDay()+7)%7||7)); return d.toISOString().slice(0,10); }
+function payCalHtml(where){
+  if(typeof currentUser==='undefined' || !currentUser || currentUser.isDemo) return '';
+  if(state.onb && state.onb.payCal) return `<div class="pay-cal done">Payday reminder is in your calendar. Log each payment and watch your date move.</div>`;
+  try{ if(!window._payOffer){ window._payOffer=1; QA.log('pay_cal_offer',{w:where}); } }catch(e){}
+  return `<div class="pay-cal" id="pay-cal-${where}">
+    <div class="pay-cal-t"><b>Get a reminder on payday</b><span>Log the payment and see your date move. It goes in your own calendar, no email.</span></div>
+    <div class="pay-cal-row">
+      <label><span>How often</span><select id="pay-f-${where}" onchange="payFreqChange('${where}')"><option value="2w">Every 2 weeks</option><option value="sm">Twice a month (1st and 15th)</option><option value="m">Once a month</option></select></label>
+      <label id="pay-dl-${where}"><span>Next payday</span><input type="date" id="pay-d-${where}" value="${payNextFriday()}"></label>
+      <button type="button" class="pay-cal-go" onclick="payCalAdd('${where}')">Add to my calendar</button>
+    </div></div>`;
+}
+function payFreqChange(w){ const f=document.getElementById('pay-f-'+w), dl=document.getElementById('pay-dl-'+w); if(f&&dl) dl.style.display=f.value==='sm'?'none':''; }
+function payCalAdd(where){
+  try{
+    const f=(document.getElementById('pay-f-'+where)||{}).value||'2w';
+    let ds=(document.getElementById('pay-d-'+where)||{}).value||payNextFriday();
+    const pad=n=>String(n).padStart(2,'0'); let start=new Date(ds+'T12:00:00'); if(isNaN(start)) start=new Date(payNextFriday()+'T12:00:00');
+    let rule;
+    if(f==='sm'){ const t=new Date(); start=new Date(t.getFullYear(), t.getMonth()+(t.getDate()>=15?1:0), t.getDate()>=15?1:15, 12); rule='RRULE:FREQ=MONTHLY;BYMONTHDAY=1,15'; }
+    else if(f==='m'){ rule='RRULE:FREQ=MONTHLY;BYMONTHDAY='+start.getDate(); }
+    else { rule='RRULE:FREQ=WEEKLY;INTERVAL=2'; }
+    const day=`${start.getFullYear()}${pad(start.getMonth()+1)}${pad(start.getDate())}`, now=new Date().toISOString().replace(/[-:]|\.\d+/g,'');
+    let dateTxt=''; try{ const sm=simulateAllDebts(0); if(sm && sm.canFinish && (state.debts||[]).length) dateTxt=' Right now your debt-free date is '+monthsToDateLabel(sm.months)+'.'; }catch(e){}
+    const link='https://qualisight.ca/?utm_source=calendar&utm_campaign=payday';
+    const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Qualisight//Payday//EN','CALSCALE:GREGORIAN','BEGIN:VEVENT',
+      'UID:payday-'+Date.now()+'@qualisight.ca','DTSTAMP:'+now,'DTSTART:'+day+'T090000','DURATION:PT10M',rule,
+      'SUMMARY:Payday: log a debt payment (Qualisight)','DESCRIPTION:Two minutes. Log what you paid and see your debt-free date move.'+dateTxt.replace(/,/g,'\\,')+' '+link,'URL:'+link,
+      'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:Payday: log a debt payment','TRIGGER:PT0M','END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n');
+    const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([ics],{type:'text/calendar'})); a.download='qualisight-payday-reminder.ics'; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },1500);
+    if(!state.onb) state.onb={}; state.onb.payCal=f; state.onb.cal=true; save();
+    try{ QA.log('pay_cal_add',{f, w:where}); QA.log('cal_add',{kind:'payday'}); }catch(e){}
+    const box=document.getElementById('pay-cal-'+where); if(box) box.outerHTML=payCalHtml(where);
+    if(typeof showToast==='function') showToast('<strong>Payday reminder downloaded.</strong> Open the file to add it to your calendar.');
+  }catch(e){ console.warn('payday reminder',e); }
+}
+// ── Welcome back: on a return visit, show what moved since last time ──
+function wbSnap(){ try{ const sm=simulateAllDebts(0); const owed=(state.debts||[]).reduce((t,d)=>t+Math.max(0,d.balance||0),0);
+  const dt=new Date(); dt.setMonth(dt.getMonth()+(sm.canFinish?sm.months:0));
+  return {t:Date.now(), owed:Math.round(owed), ym:sm.canFinish&&(state.debts||[]).length?dt.getFullYear()*12+dt.getMonth():null, label:sm.canFinish&&(state.debts||[]).length?monthsToDateLabel(sm.months):null}; }catch(e){ return null; } }
+function wbCheck(){
+  try{
+    if(typeof currentUser==='undefined' || !currentUser || currentUser.isDemo || window._lpSandbox) return;
+    const prev=state.wb, cur=wbSnap(); if(!cur) return;
+    const sameDay=prev && new Date(prev.t).toDateString()===new Date().toDateString();
+    if(!prev){ state.wb=cur; save(); return; }
+    if(sameDay) return;
+    const days=Math.max(1,Math.round((Date.now()-prev.t)/864e5));
+    const paid=Math.max(0,(prev.owed||0)-(cur.owed||0));
+    const moved=(prev.ym!=null && cur.ym!=null)? prev.ym-cur.ym : 0;
+    const when=days===1?'since yesterday':`in the last ${days} days`;
+    let head, sub;
+    if(moved>0){ head=`Your debt-free date moved ${moved} month${moved===1?'':'s'} closer`; sub=`It is now ${cur.label}.${paid>0?` You paid off ${fmt(paid)} ${when}.`:''}`; }
+    else if(paid>0){ head=`You paid off ${fmt(paid)} ${when}`; sub=cur.label?`Your debt-free date is ${cur.label}. Keep going and it moves closer.`:'Keep going.'; }
+    else if(cur.label){ head=`Welcome back. Your debt-free date is ${cur.label}`; sub='Log this month\'s payment and watch it move closer.'; }
+    else { head='Welcome back'; sub='Log what you spent today to keep your jars and streak up to date.'; }
+    window._wb={head,sub,debt:!!cur.label};
+    state.wb=cur; save();
+    QA.log('wb_shown',{d:days, moved, paid:paid>0});
+    wbRender();
+  }catch(e){ console.warn('welcome back',e); }
+}
+function wbRender(){
+  const W=window._wb; const pg=document.getElementById('page-dashboard'); if(!W||!pg) return;
+  let el=document.getElementById('wb-card'); if(!el){ el=document.createElement('div'); el.id='wb-card'; el.className='wb-card'; pg.insertBefore(el, pg.firstElementChild); }
+  el.innerHTML=`<div class="wb-txt"><b>${W.head}</b><span>${W.sub}</span></div>
+    <button type="button" class="wb-go" onclick="wbGo()">${W.debt?'Log a payment':'Log spending'}</button>
+    <button type="button" class="wb-x" aria-label="Close" onclick="document.getElementById('wb-card').remove();window._wb=null">×</button>`;
+}
+function wbGo(){ try{ QA.log('wb_click',{}); }catch(e){} const W=window._wb; const el=document.getElementById('wb-card'); if(el) el.remove(); window._wb=null; showPage(W&&W.debt?'debt':'monthly'); }
+
 // A monthly check-in that lives in the person's own calendar. No email system needed.
 function nudgeCheckin(what){
   try{
@@ -6435,6 +6509,7 @@ function renderDebt(){
     }
   }
 
+  if(canFinish && order.length){ try{ heroEl.insertAdjacentHTML('beforeend', payCalHtml('debt')); }catch(e){} }
   if(canFinish && typeof qaProjWatch==='function') qaProjWatch(document.getElementById('dt-assume'),'debt');
   // ── DIG-OUT PIT ──
   try{ renderDebtPit(); }catch(e){ console.warn('pit', e); }
@@ -12354,6 +12429,7 @@ function dbStartHtml(name){
     <div class="db-start-foot"><span>Free. No bank login. Nothing you type is sold.</span><button type="button" onclick="dbStartGo('invest')">I want to track my TFSA or RRSP</button></div></div>`;
 }
 function renderDashboardPlus(){
+  try{ wbRender(); }catch(e){}
   const hero=document.getElementById('db-hero'); if(!hero) return;
   const fresh=dbFresh(), pg=document.getElementById('page-dashboard'); if(pg) pg.classList.toggle('db-fresh',fresh);
   try{ wrEntryRender(fresh); }catch(e){ console.warn('wrapped entry',e); }
@@ -15081,7 +15157,7 @@ const QA = (function(){
     try{ d=Math.floor((Date.now()-new Date(u.createdAt).getTime())/864e5); }catch(e){}
     try{ tl=getTrialDaysLeft(); }catch(e){}
     try{ pd=!!isPremium(); }catch(e){}
-    QA.log('signin',{fresh:!!fresh, d, tl, pd}); window._qaBase=qaCounts(); };
+    QA.log('signin',{fresh:!!fresh, d, tl, pd}); window._qaBase=qaCounts(); if(!fresh) setTimeout(()=>{ try{ wbCheck(); }catch(e){} },1200); else setTimeout(()=>{ try{ if(!state.wb){ state.wb=wbSnap(); save(); } }catch(e){} },1500); };
   wrap('handleSignedInUser', null, onUser);
   let polls=0; const poll=setInterval(()=>{ onUser(); if(++polls>40) clearInterval(poll); },750);
   wrap('showOnboarding', ()=>QA.log('onboard_open',{}));
