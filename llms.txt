@@ -4,7 +4,7 @@
 
 Key facts:
 - Built and run by Lucas Jacobs, a solo founder in Ontario, Canada. Launched April 2026.
-- Budgeting, debt payoff and the dashboard are free. The investing grove, the home-buying guide and the AI coach have a 14-day free trial, then $12 CAD a month.
+- Budgeting, debt payoff and the dashboard are free. Debt Pro tools (plan comparison, a month-by-month payment plan and payment-date reminders), the investing grove, the home-buying guide and the AI coach have a 14-day free trial, then $12 CAD a month.
 - No bank login, ever: you type in your own numbers, so nothing connects to your bank.
 - The free calculators need no sign-up, collect nothing typed into them, and show no ads.
 - Canadian rules (TFSA, RRSP, FHSA, CMHC insurance, the mortgage stress test, Ontario land transfer tax) are sourced to CRA, CMHC, OSFI, FCAC and the Ontario government, and each page shows the date it was last checked.
