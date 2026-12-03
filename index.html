@@ -15077,7 +15077,11 @@ const QA = (function(){
   let seenUser=null;
   const onUser=()=>{ const u=QA_user(); if(!u || u.isDemo || seenUser===u.id) return; seenUser=u.id;
     const fresh = typeof isNewAccount==='function' && isNewAccount();
-    QA.log('signin',{fresh:!!fresh}); window._qaBase=qaCounts(); };
+    let d=null, tl=null, pd=false;
+    try{ d=Math.floor((Date.now()-new Date(u.createdAt).getTime())/864e5); }catch(e){}
+    try{ tl=getTrialDaysLeft(); }catch(e){}
+    try{ pd=!!isPremium(); }catch(e){}
+    QA.log('signin',{fresh:!!fresh, d, tl, pd}); window._qaBase=qaCounts(); };
   wrap('handleSignedInUser', null, onUser);
   let polls=0; const poll=setInterval(()=>{ onUser(); if(++polls>40) clearInterval(poll); },750);
   wrap('showOnboarding', ()=>QA.log('onboard_open',{}));
@@ -15086,6 +15090,11 @@ const QA = (function(){
   wrap('startCheckout', ()=>{ QA.log('checkout',{}); QA.flush(); });
   let lastPage='';
   wrap('showPage', (id)=>{ if(id===lastPage) return; lastPage=id; QA.log('page',{p:String(id).slice(0,20),demo:!!(QA_user()&&QA_user().isDemo)}); });
+  const premUsed={}; const premUse=f=>{ try{ const u=QA_user(); if(!u||u.isDemo||premUsed[f]) return; premUsed[f]=1;
+      let tl=null, pd=false; try{ tl=getTrialDaysLeft(); pd=!!isPremium(); }catch(e){}
+      QA.log('premium_use',{f, tl, pd}); }catch(e){} };
+  wrap('showPage', (id)=>{ if(id==='investments') premUse('grove'); else if(id==='rental') premUse('home'); });
+  wrap('toggleAI', ()=>{ premUse('coach'); });
 
   // ── First real data a user adds (counts only, never amounts) ──
   function qaCounts(){ try{ return {income:(state.income||[]).length, expenses:(state.expenses||[]).length, debts:(state.debts||[]).length, holdings:(state.portfolio||[]).length, accounts:(state.accounts||[]).length}; }catch(e){ return {}; } }
@@ -15265,7 +15274,18 @@ function qiAnalyse(rows){
     `${pw.length} people saw the subscribe screen and none tapped subscribe.`,
     'Show what they get for $12 in their own numbers right on the paywall, and remind them the free tools stay free.');
   F.sort((a,b)=>b.impact-a.impact);
-  return { list, L, steps, worst, sources, devices, bounceSecs, stopAt, ctaAt, errors, signupErrors, pages, F, total:rows.length };
+  const back7=v=>has(v,'signin',p=>p.d!=null && p.d>=1 && p.d<=7);
+  const acc=list.filter(v=>v.signedUp);
+  const rev=[
+    ['Real visitors', list],
+    ['Created an account', acc],
+    ['Activated: added a debt and saw their date', list.filter(v=>has(v,'activation_done'))],
+    ['Came back within 7 days', list.filter(back7)],
+    ['Used premium in their trial (grove, home or coach)', list.filter(v=>has(v,'premium_use',p=>!p.pd))],
+    ['Saw the subscribe screen', list.filter(v=>v.paywall)],
+    ['Started checkout', list.filter(v=>v.checkout)],
+  ].map(([label,a])=>({label,count:n(a)}));
+  return { list, L, steps, rev, worst, sources, devices, bounceSecs, stopAt, ctaAt, errors, signupErrors, pages, F, total:rows.length };
 }
 
 // ── Insights, the wider view: every page, every source (AI included), what people use, and what they told us ──
@@ -15436,6 +15456,7 @@ async function qiLoad(days){
   const body=$q('qi-body'); body.innerHTML='<div class="qi-empty">Loading…</div>';
   try{ const both=await qiFetch(days*2), cut=new Date(Date.now()-days*864e5).toISOString(); QI.prev=both.filter(r=>r.created_at<cut); QI.rows=both.filter(r=>r.created_at>=cut); QI.fb=await qiFetchFb(days).catch(()=>[]); QI.list=await sb.from('email_list').select('list,created_at,unsubscribed_at').then(r=>r.data||[],()=>[]); }catch(e){ body.innerHTML=`<div class="qi-empty">Couldn't load events: ${escHtml(e.message||String(e))}. Make sure you ran analytics_setup.sql in Supabase and you're signed in with the owner account.</div>`; return; }
   if(!QI.rows.length && !(QI.fb||[]).length){ body.innerHTML='<div class="qi-empty">No visits recorded yet in this range. Tracking starts once the update is live, so check back after some traffic comes in.</div>'; QI.A=null; return; }
+  QI.paying=null; try{ const r=await sb.rpc('qi_revenue'); if(!r.error) QI.paying=r.data; }catch(e){}
   const A=QI.A=qiAnalyse(QI.rows); const W=QI.W=qiWide(QI.rows,QI.fb,A); const X=QI.X=qiExtra(QI.rows,QI.prev||[],days);
   const P=x=>Math.round(x*100)+'%';
   const top=A.steps[0].count;
@@ -15460,12 +15481,20 @@ async function qiLoad(days){
     ${qiExtraHtml(X)}
     <div class="qi-h">What's driving people away</div>${fixes}
     <div class="qi-h">The funnel</div><div class="qi-funnel">${funnel}</div>
+    ${qiRevHtml(A, QI.paying)}
     ${qiWideHtml(W)}
     <div class="qi-grid"><div><div class="qi-h">Where people stopped scrolling</div><div class="qi-sm">People who left without tapping anything, by the furthest section they reached.</div>${stop}</div>
       <div><div class="qi-h">Buttons tapped</div>${ctas.length?table(ctas,['Button · where','Taps']):'<div class="qi-empty small">None yet.</div>'}</div></div>
     <div class="qi-grid"><div><div class="qi-h">Traffic sources</div>${src}</div><div><div class="qi-h">Phone vs computer</div>${dev}</div></div>
     ${errs.length?`<div class="qi-h">Errors visitors hit</div>${table(errs,['Error','People'])}`:''}
     ${A.signupErrors.length?`<div class="qi-h">Messages shown on the sign-up form</div>${table(A.signupErrors.slice(0,5).map(([m,c])=>`<tr><td>${escHtml(m)}</td><td>${c}</td></tr>`),['Message','Times'])}`:''}`;
+}
+function qiRevHtml(A,paying){
+  const steps=[...A.rev, {label:'Paying now (all time, from Stripe)', count:(paying&&paying.paying!=null)?paying.paying:null}];
+  const maxC=Math.max(1,steps[0].count); let prev=null;
+  const rows=steps.map((s,i)=>{ const c=s.count; const sub=(i&&prev)? `<div class="qi-step-sub">${c==null?'':Math.round((c/prev)*100)+'% of the step before'}</div>`:''; if(c!=null) prev=c||prev;
+    return `<div class="qi-step"><div class="qi-step-top"><span>${s.label}</span><b>${c==null?'n/a':c}</b></div><div class="qi-step-bar"><i style="width:${c==null?0:Math.max(2,c/maxC*100)}%"></i></div>${i&&c!=null&&steps[i-1].count?`<div class="qi-step-sub">${Math.round(c/steps[i-1].count*100)}% of the step before</div>`:''}</div>`; }).join('');
+  return `<div class="qi-h">Revenue path</div><div class="qi-sm">Every account gets a 14-day premium trial. This shows where people drop between visiting and paying. Steps are counted in this date range; paying counts all time. Your team is never counted.</div><div class="qi-funnel">${rows}</div>`;
 }
 function qiReport(){
   const A=QI.A; if(!A) return 'No data yet.';
