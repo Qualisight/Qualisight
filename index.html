@@ -15113,19 +15113,21 @@ const QA = (function(){
 
 // ── Owner account: Insights button, all grove invite upgrades, never tracked ──
 const QS_OWNER_HASH='43fa04184cca01f1be098a24745eba0e4f229cb763d78691efecf73d02ad608c';
-window._qsOwner=false; let _qsOwnerFor=null;
+// Team members who may open Insights (hashed emails). The database enforces the same list (site_events read policy).
+const QS_TEAM_HASHES=[QS_OWNER_HASH,'2ea70dde5629911dc5797e4cea09745309ecbc4ebc0322e06e159411a2ce6ffd'];
+window._qsOwner=false; window._qsTeam=false; let _qsOwnerFor=null;
 async function qsCheckOwner(){
   const u=QA_user(), key=u ? (u.isDemo?'demo':u.id) : 'none';
   if(key===_qsOwnerFor) return; _qsOwnerFor=key;
-  let owner=false;
+  let owner=false, team=false;
   if(u && !u.isDemo && u.email && window.crypto && crypto.subtle){
     try{ const buf=await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(u.email).trim().toLowerCase()));
-      owner=[...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('')===QS_OWNER_HASH; }catch(e){}
+      const h=[...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join(''); owner=h===QS_OWNER_HASH; team=QS_TEAM_HASHES.includes(h); }catch(e){}
   }
-  window._qsOwner=owner;
+  window._qsOwner=owner; window._qsTeam=team;
   const hb=document.getElementById('qi-head-btn'), mb=document.getElementById('qi-menu-btn');
-  if(hb) hb.style.display=owner?'inline-flex':'none'; if(mb) mb.style.display=owner?'flex':'none';
-  if(owner){ try{ localStorage.setItem('qs_notrack','1'); }catch(e){} }
+  if(hb) hb.style.display=team?'inline-flex':'none'; if(mb) mb.style.display=team?'flex':'none';
+  if(team){ try{ localStorage.setItem('qs_notrack','1'); }catch(e){} }
   try{ if(typeof groveRefRender==='function') groveRefRender(); }catch(e){}
 }
 setInterval(qsCheckOwner, 1200); setTimeout(qsCheckOwner, 300);
