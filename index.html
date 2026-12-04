@@ -57,7 +57,7 @@ try{ if(localStorage.getItem('sb-bsjyqecneeptlfrsyesf-auth-token')){ document.do
 .shot-acts .btn{min-height:44px;flex:1}
 .shot-fine{margin:0.7rem 0 0;font-size:0.75rem;color:#8a948e;text-align:center}
 </style>
-<link rel="stylesheet" href="/app.css?v=147">
+<link rel="stylesheet" href="/app.css?v=148">
   <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#4ade80">
   <meta name="mobile-web-app-capable" content="yes">
@@ -6701,8 +6701,7 @@ function dpDraw(){
   const stale = _dp.stale ? `<p class="dp-note dp-warn">We could not refresh your plan just now, so this is the last one we worked out. <button type="button" class="dp-link" onclick="dpRetry()">Try again</button></p>` : '';
 
   // Extra amount
-  const xs=[0,25,50,100,200];
-  const extra = `<div class="dp-extra" role="group" aria-label="Extra each month"><span>Extra each month</span>${xs.map(x=>`<button type="button" class="${D.extra===x?'on':''}" aria-pressed="${D.extra===x}" onclick="dpExtra(${x})">${x?'+$'+x:'$0'}</button>`).join('')}${xs.includes(D.extra)?'':`<button type="button" class="on" aria-pressed="true">+$${Number(D.extra).toLocaleString('en-CA')}</button>`}</div>`;
+  const extra = `<p class="dp-using">${D.extra>0?`Using <b>+$${Number(D.extra).toLocaleString('en-CA')} a month</b> from the slider above.`:'Using minimums plus no extra. Move the slider above to add an extra amount.'} <button type="button" class="dp-link" onclick="dpToSlider()">Change</button></p>`;
 
   // Compare cards
   // With one debt, snowball and avalanche are the same thing, so show one plan card instead of two.
@@ -6764,11 +6763,19 @@ function dpDraw(){
 
   el.innerHTML = `<section class="dp" aria-labelledby="dp-title">${head(tag, 'Compare plans, see what to pay each month, and get a reminder for each payment.')}
     ${note}${stale}${extra}
-    <h4>Compare plans</h4><div class="dp-cards ${one?'dp-two':''}">${cards}</div>${same}${saved}
-    ${month}${sched}${miles}${dates}${coach}${worth}
+    ${month}${saved}
+    ${dpSec('cmp','Compare plans side by side',`<div class="dp-cards ${one?'dp-two':''}">${cards}</div>${same}`)}
+    ${dpSec('due','Payment dates and reminders',dates.replace('<h4>Payment dates</h4>',''))}
+    ${miles?dpSec('mile','Milestones ahead',miles.replace('<h4>Milestones ahead</h4>','')):''}
+    ${sched}${coach}${worth}
     <p class="dp-fine">These are estimates. They assume your payments stay the same, today's interest rates and no new borrowing. This is not financial advice.</p></section>`;
   dpSeen(demo ? 'demo' : D.why);
 }
+function dpSec(k,title,body){
+  if(!_dp.open) _dp.open={};
+  return `<details class="dp-sec" ${_dp.open[k]?'open':''} ontoggle="_dp.open['${k}']=this.open;if(this.open)dpLog('dp_sec',{k:'${k}'})"><summary>${title}</summary><div class="dp-sec-body">${body}</div></details>`;
+}
+function dpToSlider(){ const r=document.getElementById('pit-extra'); if(r){ r.scrollIntoView({behavior:'smooth',block:'center'}); setTimeout(()=>{ try{ r.focus({preventScroll:true}); }catch(e){} },400); } }
 function dpSeen(st){ if(_dp.seen===st || !dpOnDebtPage()) return; _dp.seen=st; dpLog('dp_view',{ st, n:(state.debts||[]).filter(d=>d.balance>0).length }); }
 function dpExtra(x){ const r=document.getElementById('pit-extra'); _pit.extra=x; if(r){ r.value=String(x); r.dispatchEvent(new Event('input')); } else renderDebtPro(); dpLog('dp_extra',{x}); }
 function dpUse(s){ dpLog('dp_strategy',{s}); setDebtStrategy(s); }
