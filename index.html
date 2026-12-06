@@ -14446,7 +14446,10 @@ function hgStep(id,on){ const G=hgG(); const was=!!G.steps[id]; G.steps[id]=on?t
   hgSave(); hgRender(true); }
 // ── Renewal: for people who already own. What the payment does at renewal, and the ways to soften it. ──
 function hgPay(L,rate,yrs){ const r=Math.pow(1+rate/200,1/6)-1, n=Math.round(yrs*12); if(!(L>0)||n<=0) return 0; return r===0?L/n:L*r*Math.pow(1+r,n)/(Math.pow(1+r,n)-1); }
-function hgOwn(){ const G=hgG(); if(!G.own||typeof G.own!=='object') G.own={bal:0,rate:0,years:0,renew:'',newRate:0}; return G.own; }
+function hgOwn(){ const G=hgG(); if(!G.own||typeof G.own!=='object'){
+    if(hqIsDemo()){ const d=new Date(); d.setMonth(d.getMonth()+7); G.own={bal:385000,rate:2.29,years:21,renew:d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'),newRate:4.19,demo:1}; }
+    else G.own={bal:0,rate:0,years:0,renew:'',newRate:0}; }
+  return G.own; }
 function hgOwnSet(k,id){ const el=document.getElementById(id); const O=hgOwn();
   if(k==='renew'){ O.renew=String(el&&el.value||'').slice(0,7); }
   else { const v=parseFloat(String(el&&el.value||'').replace(/[, $%]/g,'')); O[k]=isFinite(v)&&v>=0?v:0; }
@@ -14473,7 +14476,7 @@ function hgRenewSummary(){ try{ const O=(state.homeGuide||{}).own; if(!O||!(O.ba
 function hgRenew(G){
   const O=hgOwn(), m=v=>fmtW(Math.round(v));
   const inp=(id,k,label,ph,step,suf)=>`<div class="hg-f"><label for="${id}">${label}</label><div class="hg-in"><input id="${id}" type="number" inputmode="decimal" min="0" step="${step}" value="${O[k]||''}" placeholder="${ph}" onchange="hgOwnSet('${k}','${id}')">${suf?`<i>${suf}</i>`:''}</div></div>`;
-  const form=`<div class="hg-card"><div class="hg-h">Your mortgage renewal</div><p class="hg-p">Already own? See what your payment does when your term ends, and the ways to keep it down. Find these numbers on your mortgage statement or your lender's app.</p>
+  const form=`<div class="hg-card"><div class="hg-h">Your mortgage renewal</div>${O.demo&&hqIsDemo()?'<p class="hg-p"><b>Sample numbers.</b> Change any of them to try your own.</p>':''}<p class="hg-p">Already own? See what your payment does when your term ends, and the ways to keep it down. Find these numbers on your mortgage statement or your lender's app.</p>
     <div class="hg-grid">${inp('hr-bal','bal','Balance left','e.g. 420000',1000)}${inp('hr-rate','rate','Your rate now (%)','e.g. 2.39',0.05)}
     ${inp('hr-years','years','Years left to pay it off','e.g. 22',1)}
     <div class="hg-f"><label for="hr-renew">Term ends (renewal)</label><div class="hg-in"><input id="hr-renew" type="month" value="${escHtml(O.renew||'')}" onchange="hgOwnSet('renew','hr-renew')"></div></div>
