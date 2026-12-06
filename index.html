@@ -56,6 +56,7 @@ try{ if(localStorage.getItem('sb-bsjyqecneeptlfrsyesf-auth-token')){ document.do
 .shot-acts{display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.4rem}
 .shot-acts .btn{min-height:44px;flex:1}
 .shot-fine{margin:0.7rem 0 0;font-size:0.75rem;color:#8a948e;text-align:center}
+.cn-card .cn-t{font-size:15px;line-height:1.5;margin:6px 0 10px}.cn-card .cn-t p{margin:0 0 8px}
 </style>
 <link rel="stylesheet" href="/app.css?v=148">
   <link rel="manifest" href="/manifest.json">
@@ -876,6 +877,7 @@ window.QS_HERO_SPLIT=null;
   <div id="ob-checklist"></div>
   <div id="mc-card"></div>
   <div id="ask-card"></div>
+  <div id="cn-card"></div>
   <div id="sw-card"></div>
   <div class="db-hero" id="db-hero"></div>
   <div id="dq-card"></div>
@@ -8230,6 +8232,54 @@ function aiShowReply(reply, info){
   if(typeof info.left==='number' && info.left>=0 && info.left<=5){ const l=document.createElement('div'); l.className='ai-left'; l.textContent=info.left===0?'That was your last question for today. More tomorrow.':`${info.left} question${info.left===1?'':'s'} left today.`; m.appendChild(l); }
   const el=document.getElementById('ai-messages'); if(el) el.scrollTop=el.scrollHeight;
 }
+// ── Coach's note: the coach comes to you. One short note a week on the dashboard, written from the person's own numbers. ──
+let _cnBusy=false;
+function cnHasData(){ return (state.expenses||[]).length>0 || (state.debts||[]).some(d=>(d.balance||0)>0) || (state.income||[]).length>0 || !!(state.homeFund&&state.homeFund.price>0); }
+function cnRender(fresh){
+  const el=document.getElementById('cn-card'); if(!el) return;
+  if(window._lpSandbox || fresh===true || typeof currentUser==='undefined' || !currentUser || currentUser.isDemo || !cnHasData() || !coachAllowed()){ el.innerHTML=''; return; }
+  const N=state.coachNote||null;
+  if(!N || !N.at || Date.now()-N.at>7*864e5) cnFetch();
+  if(!N || !N.text){ el.innerHTML=_cnBusy?'<div class="mc-card cn-card"><div class="mc-k">From your coach</div><p class="mc-p">Reading your numbers...</p></div>':''; return; }
+  if(N.hidden){ el.innerHTML=''; return; }
+  const {text,act}=aiAction(N.text);
+  const when=new Date(N.at).toLocaleDateString('en-CA',{month:'long',day:'numeric'});
+  el.innerHTML=`<div class="mc-card cn-card"><div class="mc-k">From your coach, ${escHtml(when)}</div><div class="cn-t">${parseMarkdownFull(text)}</div>
+    <div class="mc-acts">${act?`<button type="button" class="mc-go" onclick="cnAct()">${escHtml(act.label)}</button>`:''}<button type="button" class="mc-x" onclick="cnAsk()">Ask about this</button><button type="button" class="mc-x" onclick="cnHide()">Hide</button></div></div>`;
+}
+async function cnFetch(){
+  if(_cnBusy || typeof sb==='undefined' || !currentUser || currentUser.isDemo) return;
+  const N=state.coachNote||{};
+  if(N.tried && Date.now()-N.tried<6*36e5) return; // after a failed try, wait a few hours
+  _cnBusy=true; state.coachNote=Object.assign({},N,{tried:Date.now()});
+  try{
+    const { data:{ session } } = await sb.auth.getSession(); if(!session) return;
+    const res=await fetch(`${SUPABASE_URL}/functions/v1/ai-advisor`,{method:'POST',
+      headers:{'Content-Type':'application/json','Authorization':`Bearer ${session.access_token}`,'apikey':SUPABASE_ANON},
+      body:JSON.stringify({mode:'note', name:currentUser.name||'', strategy:state.debtStrategy||'snowball', context:buildContext()})});
+    const d=await res.json().catch(()=>({}));
+    const t=d&&d.content&&d.content[0]&&d.content[0].text;
+    if(res.ok && t){ state.coachNote={text:t, at:Date.now()}; try{ QA.log('cn_new',{}); }catch(e){} }
+    else { try{ QA.log('cn_fail',{status:res.status}); }catch(e){} }
+    try{ save(); }catch(e){}
+  }catch(e){ console.warn('coach note',e); }
+  finally{ _cnBusy=false; try{ cnRender(); }catch(e){} }
+}
+function cnAct(){ const N=state.coachNote; if(!N||!N.text) return; const {act}=aiAction(N.text); try{ QA.log('cn_act',{k:act?act.k:''}); }catch(e){} aiRunAct(act); }
+function cnHide(){ if(state.coachNote){ state.coachNote.hidden=true; try{ QA.log('cn_hide',{}); }catch(e){} save(); } cnRender(); }
+async function cnAsk(){
+  const N=state.coachNote; if(!N||!N.text) return;
+  try{ QA.log('cn_ask',{}); }catch(e){}
+  const p=document.getElementById('ai-panel');
+  if(p && !p.classList.contains('open')) await toggleAI('note');
+  if(!chatHistory.length){
+    const {text}=aiAction(N.text);
+    chatHistory.push({role:'user',content:'What is my coach note this week?'},{role:'assistant',content:text});
+    const sug=document.getElementById('ai-suggestions'); if(sug) sug.style.display='none';
+    appendMsg(text,'bot');
+  }
+  const i=document.getElementById('ai-input'); if(i){ i.placeholder='Ask about this note...'; i.focus(); }
+}
 // ── Coach entry points: a question on each page that fits the numbers there ──
 function coachAllowed(){ return !!(currentUser && (currentUser.isDemo || canUseCoach())); }
 function renderCoachAsk(){
@@ -12816,6 +12866,7 @@ function renderDashboardPlus(){
   try{ mcRender(fresh); }catch(e){ console.warn('check-in',e); }
   try{ askRender(fresh); }catch(e){ console.warn('ask',e); }
   try{ swRender(fresh); }catch(e){ console.warn('this week',e); }
+  try{ cnRender(fresh); }catch(e){ console.warn('coach note',e); }
   try{ dqRender(fresh); }catch(e){ console.warn('daily quest',e); }
   if(fresh){
     const nm=(typeof currentUser!=='undefined'&&currentUser&&currentUser.name)?String(currentUser.name).split(' ')[0]:'';
@@ -14461,7 +14512,7 @@ function mcRender(fresh){
       <div class="mc-acts"><button type="button" class="mc-go" onclick="mcOpen('card')">Start my check-in</button><button type="button" class="mc-x" onclick="mcLater()">Not now</button></div></div>`; return;
   }
   const hasData=mcHasPlan() || (state.expenses||[]).length>0;
-  if(mcReal() && hasData && !S.email && !S.noRemind){
+  if(mcReal() && hasData && !S.email && !S.noRemind && _mcReady){
     el.innerHTML=`<div class="mc-card"><div class="mc-k">Stay on track</div><div class="mc-q">Want a reminder on the 1st?</div>
       <p class="mc-p">One short email a month with your debt-free date and a link to update it. No dollar amounts in the email. Stop any time.</p>
       <div class="mc-acts"><button type="button" class="mc-go" onclick="mcEmail(true,'card')">Yes, email me</button><button type="button" class="mc-x" onclick="mcNoRemind()">No thanks</button></div>
@@ -14527,7 +14578,7 @@ function mcSave(){
   else if(after){ big='Not yet'; line='At the minimum payments the balance is not going down. Raise a payment on the Debt page to get a date.'; }
   else { big=afterHome&&afterHome.t?afterHome.t:'Saved'; line=afterHome&&afterHome.t?'is when you could have the minimum down payment.':'Your numbers are up to date.'; }
   const homeLine=after&&afterHome&&afterHome.t?`<p>Down payment: <b>${escHtml(afterHome.t==='reached'?'you have it':afterHome.t)}</b></p>`:'';
-  const opt=mcReal()&&!S.email?`<div class="mc-opt"><p>Want this reminder on the 1st of each month? One short email with your date and a link back. No dollar amounts. Stop any time.</p>
+  const opt=mcReal()&&!S.email&&_mcReady?`<div class="mc-opt"><p>Want this reminder on the 1st of each month? One short email with your date and a link back. No dollar amounts. Stop any time.</p>
     <div class="mc-acts"><button type="button" class="mc-go" onclick="mcEmail(true,'checkin')">Yes, email me</button></div><div class="mc-err" id="mc-opt-err" aria-live="polite"></div></div>`:'';
   const body=document.getElementById('mc-body'), foot=document.getElementById('mc-foot');
   if(body) body.innerHTML=`<div class="mc-res"><span>${nowClear?'You are':(after?'Debt-free by':'Down payment by')}</span><b>${escHtml(big)}</b><p>${escHtml(line)}</p>${homeLine}</div>${opt}`;
