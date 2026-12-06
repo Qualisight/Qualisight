@@ -634,6 +634,7 @@ window.QS_HERO_SPLIT=null;
         <a class="lp-footer-link" href="/sp500-heatmap/" style="text-decoration:none">S&amp;P 500 heatmap</a>
         <a class="lp-footer-link" href="/down-payment-calculator/" style="text-decoration:none">Down payment calculator</a>
         <a class="lp-footer-link" href="/mortgage-affordability-calculator/" style="text-decoration:none">Mortgage affordability calculator</a>
+        <a class="lp-footer-link" href="/mortgage-renewal-calculator/" style="text-decoration:none">Mortgage renewal calculator</a>
         <a class="lp-footer-link" href="/year-end-money-deadlines-2026/" style="text-decoration:none">Year-end deadlines 2026</a>
         <a class="lp-footer-link" href="/ai-money-coach/" style="text-decoration:none">AI money coach</a>
         <a class="lp-footer-link" href="/ontario-land-transfer-tax-calculator/" style="text-decoration:none">Land transfer tax calculator</a>
@@ -14491,6 +14492,7 @@ function hgRenew(G){
   ways.push(['Shop around before you sign',`Your lender's first renewal offer is not always its best. You can switch to another lender at renewal, and since November 2024 switching without borrowing more does not need the stress test again. ${hgSrc('osfi')||''}`]);
   h+=`<div class="hg-card"><div class="hg-h2">${up?'Ways to soften it':'Ways to save more'}</div>${ways.map(([t,d])=>`<div class="hr-way"><b>${t}</b><p>${d}</p></div>`).join('')}</div>`;
   h+=`<div class="hg-card hg-note"><b>Next step:</b> about four months before your term ends, ask your lender for its renewal offer in writing, then compare it with at least one other lender. <button type="button" class="hg-lnk" onclick="askCoach('My mortgage renews soon. What should I do before renewal?','renew')">Ask the coach about my renewal</button></div>
+    <p class="hg-p">Want to share this with someone? The free <a href="/mortgage-renewal-calculator/" target="_blank" rel="noopener">mortgage renewal calculator</a> works without an account.</p>
     <p class="hg-src">Estimates. Payments use Canadian half-yearly compounding. Your lender's numbers are the real ones. Not financial advice.</p>`;
   return form+h;
 }
