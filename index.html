@@ -56,6 +56,8 @@ try{ if(localStorage.getItem('sb-bsjyqecneeptlfrsyesf-auth-token')){ document.do
 .shot-acts{display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.4rem}
 .shot-acts .btn{min-height:44px;flex:1}
 .shot-fine{margin:0.7rem 0 0;font-size:0.75rem;color:#8a948e;text-align:center}
+@media(max-width:430px){#hg-tabs{gap:.2rem}#hg-tabs button{padding:0 .42rem;font-size:.78rem}}
+.hr-way{padding:10px 0;border-top:1px solid rgba(255,255,255,.08)}.hr-way:first-of-type{border-top:0}.hr-way p{margin:4px 0 0;font-size:.92rem;line-height:1.5;opacity:.9}
 .ai-notes{background:none;border:1px solid rgba(255,255,255,.18);color:inherit;border-radius:8px;padding:5px 10px;font-size:12px;cursor:pointer;margin-left:auto;margin-right:8px;min-height:32px}
 .ai-mem{margin-top:8px;font-size:12.5px;opacity:.85;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.ai-mem button,.ai-earlier button,.cm-list button{background:none;border:1px solid rgba(255,255,255,.18);color:inherit;border-radius:8px;padding:4px 9px;font-size:12px;cursor:pointer;min-height:30px}.ai-earlier{display:flex;justify-content:space-between;align-items:center;font-size:12px;opacity:.7;margin:6px 2px 8px}.cm-list{padding-left:18px;margin:6px 0}.cm-list li{margin:6px 0}.cm-small{font-size:12px;opacity:.7}
 .cn-card .cn-t{font-size:15px;line-height:1.5;margin:6px 0 10px}.cn-card .cn-t p{margin:0 0 8px}
@@ -1316,7 +1318,7 @@ window.QS_HERO_SPLIT=null;
 <div id="page-rental" class="page">
   <div style="margin-bottom:1.2rem">
     <div class="hero-title" style="font-size:1.3rem">Housing</div>
-    <div class="hero-sub" style="margin:0">Everything for buying your first home in Ontario: what you can afford, every cost, the programs that help, and each step to the keys.</div>
+    <div class="hero-sub" style="margin:0">Everything for buying your first home in Ontario: what you can afford, every cost, the programs that help, and each step to the keys. Already own? See what your renewal will cost.</div>
   </div>
 
   <!-- Housing game: the road home -->
@@ -1326,6 +1328,7 @@ window.QS_HERO_SPLIT=null;
     <button type="button" role="tab" data-t="costs" onclick="hgTab('costs')">Costs</button>
     <button type="button" role="tab" data-t="help" onclick="hgTab('help')">Programs</button>
     <button type="button" role="tab" data-t="steps" onclick="hgTab('steps')">Steps</button>
+    <button type="button" role="tab" data-t="renew" onclick="hgTab('renew')">Renew</button>
   </div>
   <div id="hg-panel" class="hg-panel" role="tabpanel"></div>
   <div id="hq-mount"></div>
@@ -8153,7 +8156,7 @@ async function sendAI(){
       body: JSON.stringify({
         name: currentUser?.name || '',
         strategy: state.debtStrategy || 'snowball',
-        context: buildContext()+cmContext(),
+        context: buildContext()+hgRenewSummary()+cmContext(),
         messages: chatHistory.slice(-12),
         cv: 2
       })
@@ -8312,7 +8315,7 @@ async function cnFetch(){
     const { data:{ session } } = await sb.auth.getSession(); if(!session) return;
     const res=await fetch(`${SUPABASE_URL}/functions/v1/ai-advisor`,{method:'POST',
       headers:{'Content-Type':'application/json','Authorization':`Bearer ${session.access_token}`,'apikey':SUPABASE_ANON},
-      body:JSON.stringify({mode:'note', name:currentUser.name||'', strategy:state.debtStrategy||'snowball', context:buildContext()+cmContext(), cv:2})});
+      body:JSON.stringify({mode:'note', name:currentUser.name||'', strategy:state.debtStrategy||'snowball', context:buildContext()+hgRenewSummary()+cmContext(), cv:2})});
     const d=await res.json().catch(()=>({}));
     const t=d&&d.content&&d.content[0]&&d.content[0].text;
     if(res.ok && t){ state.coachNote={text:t, at:Date.now()}; try{ QA.log('cn_new',{}); }catch(e){} }
@@ -14440,12 +14443,63 @@ function hgSteps(G){
 function hgStep(id,on){ const G=hgG(); const was=!!G.steps[id]; G.steps[id]=on?todayStr():0; if(!on) delete G.steps[id];
   if(on && !was){ try{ dqAddXp(20); }catch(e){} try{ QA.log('hg_step',{id}); }catch(e){} showToast(`<strong>Step done.</strong> +20 XP for your budget game.`); }
   hgSave(); hgRender(true); }
+// ── Renewal: for people who already own. What the payment does at renewal, and the ways to soften it. ──
+function hgPay(L,rate,yrs){ const r=Math.pow(1+rate/200,1/6)-1, n=Math.round(yrs*12); if(!(L>0)||n<=0) return 0; return r===0?L/n:L*r*Math.pow(1+r,n)/(Math.pow(1+r,n)-1); }
+function hgOwn(){ const G=hgG(); if(!G.own||typeof G.own!=='object') G.own={bal:0,rate:0,years:0,renew:'',newRate:0}; return G.own; }
+function hgOwnSet(k,id){ const el=document.getElementById(id); const O=hgOwn();
+  if(k==='renew'){ O.renew=String(el&&el.value||'').slice(0,7); }
+  else { const v=parseFloat(String(el&&el.value||'').replace(/[, $%]/g,'')); O[k]=isFinite(v)&&v>=0?v:0; }
+  hgSave(); try{ if(!O.logged&&O.bal>0&&O.rate>0&&O.newRate>0){ O.logged=1; QA.log('hg_renew',{}); } }catch(e){} hgRender(true); }
+function hgRenewCalc(O){
+  const now=new Date(), p=String(O.renew||'').split('-').map(Number);
+  const mTo=p[0]?Math.max(0,(p[0]-now.getFullYear())*12+(p[1]-1-now.getMonth())):0;
+  const r=Math.pow(1+O.rate/200,1/6)-1, payNow=hgPay(O.bal,O.rate,O.years);
+  let balR=O.bal; for(let i=0;i<mTo && balR>0;i++) balR=balR*(1+r)-payNow; balR=Math.max(0,balR);
+  const yrsLeft=Math.max(1,O.years-mTo/12), payNew=hgPay(balR,O.newRate,yrsLeft);
+  const keepBal=payNow/hgPay(1,O.newRate,yrsLeft), lump=Math.max(0,balR-keepBal);
+  let S=0; for(let k=0;k<mTo;k++) S+=Math.pow(1+r,k); let extra=mTo>0?lump/S:null; if(extra!==null && extra>payNow*0.5) extra=null; // only when it is a realistic amount
+  const quarter=hgPay(balR,O.newRate+0.25,yrsLeft)-payNew;
+  // Accelerated bi-weekly after renewal: half the monthly payment every two weeks
+  const rb=Math.pow(1+O.newRate/200,1/13)-1, half=payNew/2; let b=balR, n=0, I=0;
+  if(half>balR*rb){ while(b>0.01 && n<26*40){ const i=b*rb; I+=i; b=b+i-half; n++; } }
+  const rm=Math.pow(1+O.newRate/200,1/6)-1; let bm=balR, nm=0, Im=0; while(bm>0.01 && nm<12*40){ const i=bm*rm; Im+=i; bm=bm+i-payNew; nm++; }
+  return {mTo,payNow,balR,yrsLeft,payNew,diff:payNew-payNow,lump,extra,quarter,bwYears:n/26,bwSaved:Math.max(0,Im-I),mYears:nm/12};
+}
+function hgRenewSummary(){ try{ const O=(state.homeGuide||{}).own; if(!O||!(O.bal>0&&O.rate>0&&O.years>0&&O.newRate>0)) return '';
+  const R=hgRenewCalc(O), m=v=>'$'+Math.round(v).toLocaleString('en-CA');
+  return `\n\nMORTGAGE RENEWAL (entered by the user on the Housing page; worked out by the app):\n  Balance now ${m(O.bal)} at ${O.rate}% | ${O.years} years left | renews ${O.renew||'date not set'}${R.mTo?` (in ${R.mTo} months)`:''}\n  Payment now ${m(R.payNow)} a month | at ${O.newRate}% after renewal: ${m(R.payNew)} a month (${R.diff>=0?'up':'down'} ${m(Math.abs(R.diff))})\n  Balance at renewal about ${m(R.balR)} | each 0.25% on the new rate changes the payment by about ${m(R.quarter)}`+
+    (R.diff>0?`\n  To keep the same payment: a lump sum of about ${m(R.lump)} at renewal${R.extra?`, or about ${m(R.extra)} extra a month until then`:''}`:''); }catch(e){ return ''; } }
+function hgRenew(G){
+  const O=hgOwn(), m=v=>fmtW(Math.round(v));
+  const inp=(id,k,label,ph,step,suf)=>`<div class="hg-f"><label for="${id}">${label}</label><div class="hg-in"><input id="${id}" type="number" inputmode="decimal" min="0" step="${step}" value="${O[k]||''}" placeholder="${ph}" onchange="hgOwnSet('${k}','${id}')">${suf?`<i>${suf}</i>`:''}</div></div>`;
+  const form=`<div class="hg-card"><div class="hg-h">Your mortgage renewal</div><p class="hg-p">Already own? See what your payment does when your term ends, and the ways to keep it down. Find these numbers on your mortgage statement or your lender's app.</p>
+    <div class="hg-grid">${inp('hr-bal','bal','Balance left','e.g. 420000',1000)}${inp('hr-rate','rate','Your rate now (%)','e.g. 2.39',0.05)}
+    ${inp('hr-years','years','Years left to pay it off','e.g. 22',1)}
+    <div class="hg-f"><label for="hr-renew">Term ends (renewal)</label><div class="hg-in"><input id="hr-renew" type="month" value="${escHtml(O.renew||'')}" onchange="hgOwnSet('renew','hr-renew')"></div></div>
+    ${inp('hr-new','newRate','Rate you expect at renewal (%)','e.g. 4.2',0.05)}</div>
+    <p class="hg-p" style="margin-top:6px">For the renewal rate, use the offer from your lender if you have it, or a posted rate for the term you want. Rates change, so check before you sign.</p></div>`;
+  if(!(O.bal>0&&O.rate>0&&O.years>0&&O.newRate>0)) return form+`<div class="hg-card hg-empty">Add your balance, both rates and the years left to see your renewal payment.</div>`;
+  const R=hgRenewCalc(O), up=R.diff>0.5, down=R.diff<-0.5;
+  let h=`<div class="hg-card hg-hero"><div class="hg-kick">At renewal${R.mTo?`, in ${R.mTo} month${R.mTo===1?'':'s'}`:''}</div><span>Your payment goes from ${m(R.payNow)} to</span><b>${m(R.payNew)}<small> a month</small></b>
+    <p>${up?`That is <b>${m(R.diff)} more a month</b>, or ${m(R.diff*12)} a year.`:down?`That is <b>${m(-R.diff)} less a month</b>.`:'About the same as now.'} About ${m(R.balR)} will be left to renew at ${O.newRate}% over the ${R.yrsLeft.toFixed(R.yrsLeft%1?1:0)} years left. Each 0.25% on the new rate changes it by about <b>${m(R.quarter)}</b> a month.</p></div>`;
+  const ways=[];
+  if(up){
+    if(R.extra) ways.push(['Pay a little extra until then',`About <b>${m(R.extra)} a month</b> on top of your payment from now until renewal brings the balance down enough that your new payment stays at ${m(R.payNow)}. Most mortgages allow some prepayment each year without a penalty. Check your limit.`]);
+    ways.push(['Pay a lump sum at renewal',`About <b>${m(R.lump)}</b> put down when you renew keeps the payment at ${m(R.payNow)}. Lenders usually let you pay down any amount at renewal without a penalty. Ask yours.`]);
+  }
+  ways.push(['Switch to accelerated bi-weekly',R.bwYears>0?`Pay half of ${m(R.payNew)} every two weeks instead of monthly. That adds up to one extra monthly payment a year, so it would be paid off in about <b>${R.bwYears.toFixed(1)} years</b> instead of ${R.mYears.toFixed(1)}, saving about <b>${m(R.bwSaved)}</b> in interest.`:'Pay half your monthly payment every two weeks to make one extra payment a year.']);
+  ways.push(['Shop around before you sign',`Your lender's first renewal offer is not always its best. You can switch to another lender at renewal, and since November 2024 switching without borrowing more does not need the stress test again. ${hgSrc('osfi')||''}`]);
+  h+=`<div class="hg-card"><div class="hg-h2">${up?'Ways to soften it':'Ways to save more'}</div>${ways.map(([t,d])=>`<div class="hr-way"><b>${t}</b><p>${d}</p></div>`).join('')}</div>`;
+  h+=`<div class="hg-card hg-note"><b>Next step:</b> about four months before your term ends, ask your lender for its renewal offer in writing, then compare it with at least one other lender. <button type="button" class="hg-lnk" onclick="askCoach('My mortgage renews soon. What should I do before renewal?','renew')">Ask the coach about my renewal</button></div>
+    <p class="hg-src">Estimates. Payments use Canadian half-yearly compounding. Your lender's numbers are the real ones. Not financial advice.</p>`;
+  return form+h;
+}
 function hgRender(keepFocus){
   const panel=document.getElementById('hg-panel'), page=document.getElementById('page-rental'); if(!panel||!page) return;
   const G=hgG(), t=G.tab||'road', act=keepFocus&&document.activeElement&&document.activeElement.id;
   document.querySelectorAll('#hg-tabs button').forEach(b=>{ const on=b.dataset.t===t; b.classList.toggle('on',on); b.setAttribute('aria-selected',on); });
   page.classList.toggle('hg-guide',t!=='road');
-  panel.innerHTML = t==='afford'?hgAfford(G):t==='costs'?hgCosts(G):t==='help'?hgHelp(G):t==='steps'?hgSteps(G):'';
+  panel.innerHTML = t==='renew'?hgRenew(G):t==='afford'?hgAfford(G):t==='costs'?hgCosts(G):t==='help'?hgHelp(G):t==='steps'?hgSteps(G):'';
   if(act){ const el=document.getElementById(act); if(el) try{ el.focus({preventScroll:true}); }catch(e){} }
 }
 
