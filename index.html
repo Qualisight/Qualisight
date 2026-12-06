@@ -2421,7 +2421,7 @@ function nudgeCheckin(what){
     if(!state.onb) state.onb={};
     if(state.onb.cal || state.onb.calAsked) return false;
     state.onb.calAsked=true; save();
-    setTimeout(()=>{ if(typeof showToast==='function') showToast(`<strong>${what} That is how it starts.</strong><br>Want a nudge to come back each month?<br><button type="button" class="toast-btn" onclick="calCheckin()">Add a monthly check-in</button>`); try{ QA.log('cal_nudge',{}); }catch(e){} }, 1200);
+    setTimeout(()=>{ if(typeof showToast==='function') showToast(`<strong>${what} That is how it starts.</strong><br>Want a nudge to come back each month?<br>${_mcReady?`<button type="button" class="toast-btn" onclick="mcEmail(true,'toast')">Email me on the 1st</button> `:''}<button type="button" class="toast-btn" onclick="calCheckin()">${_mcReady?'Use my calendar':'Add a monthly check-in'}</button>`); try{ QA.log('cal_nudge',{}); }catch(e){} }, 1200);
     return true;
   }catch(e){ return false; }
 }
@@ -2557,10 +2557,16 @@ function obChecklist(){
   items.push({t:'Fill your coin jars', done:hasJars, go:"showPage('monthly')"});
   items.push({t:'Log something you bought', done:(state.expenses||[]).length>0, go:"showPage('monthly')", alt:["Bring in from my bank","showPage('monthly');bringOpen('checklist')"]});
   if(q!=='debt') items.push({t:'Add a debt, or say you have none', done:(state.debts||[]).length>0 || !!o.noDebt, go:"showPage('debt')", alt:["I have none","obMark('noDebt')"]});
-  items.push({t:'Put a monthly check-in in your calendar', done:!!o.cal, go:"calCheckin()"});
+  const mcOn=typeof mcS==='function'&&!!mcS().email;
+  if(_mcReady && !o.cal) items.push({t:'Get a check-in email on the 1st', done:mcOn, go:"mcEmail(true,'checklist')", alt:['Use my calendar','calCheckin()'], hint:'One short email a month with your date and a link back. No dollar amounts. Stop any time.'});
+  else items.push({t:'Put a monthly check-in in your calendar', done:!!o.cal||mcOn, go:"calCheckin()"});
   items.push({t:'Come back tomorrow', done:(state.longestStreak||0)>=2, hint:'Open the app two days in a row to start a streak'});
   return items;
 }
+// Is the monthly check-in email set up on the server? Until it is, the app offers the calendar instead, so no one is promised an email that will not come.
+let _mcReady=false, _mcReadyAsked=false;
+function mcReadyCheck(){ if(_mcReadyAsked || typeof sb==='undefined') return; _mcReadyAsked=true;
+  try{ sb.rpc('checkin_ready').then(({data})=>{ if(data===true){ _mcReady=true; try{ renderDashboardPlus(); }catch(e){} } },()=>{}); }catch(e){} }
 function obMark(k){ if(!state.onb) state.onb={}; state.onb[k]=true; save(); renderDashboardPlus(); }
 function obChecklistHtml(){
   const o=state.onb; if(!o || o.hidden || (typeof currentUser!=='undefined'&&currentUser&&currentUser.isDemo)) return '';
@@ -12819,7 +12825,7 @@ function renderDashboardPlus(){
     dbRenderWorlds(true); return;
   }
   hero.style.display='';
-  try{ const oc=document.getElementById('ob-checklist'); if(oc) oc.innerHTML=obChecklistHtml(); }catch(e){ console.warn('starter quests', e); }
+  try{ mcReadyCheck(); const oc=document.getElementById('ob-checklist'); if(oc) oc.innerHTML=obChecklistHtml(); }catch(e){ console.warn('starter quests', e); }
   const N=dbNetWorth(), hist=dbHistory(N.nw), sc=dbScore();
   // Someone who owes more than they own sees their finish line first, not a negative number
   let lead=null; try{ if(N.nw<0 && (state.debts||[]).some(d=>(d.balance||0)>0)){ const P=pitSim(0); if(P && P.canFinish!==false && P.months>0) lead={months:P.months}; } }catch(e){}
@@ -14431,7 +14437,7 @@ function swRender(fresh){
 // MONTHLY CHECK-IN: once a month, update balances in one screen and see the date move.
 // People can opt in to one email on the 1st. The email only ever holds their debt-free month, never dollar amounts.
 // ══════════════════════════════════════════
-const MC_CONSENT='Email me a short check-in on the 1st of each month with my debt-free date and a link to update it. I can stop any time.';
+const MC_CONSENT='Email me a short check-in on the 1st of each month with my debt-free date or plan and a link to update it. I can stop any time.';
 function mcMonth(d){ d=d||new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); }
 function mcS(){ if(!state.mc||typeof state.mc!=='object') state.mc={}; return state.mc; }
 function mcReal(){ return typeof currentUser!=='undefined' && currentUser && !currentUser.isDemo && currentUser.id; }
@@ -14554,6 +14560,7 @@ async function mcEmail(on, from){
   else if(from==='settings'){ mcSettings(); }
   else showToast(on?'Done. Look for your check-in on the 1st.':'Monthly emails are off.');
   mcRender();
+  try{ renderDashboardPlus(); }catch(e){}
 }
 let _mcRefreshed=false;
 function mcRefresh(){ if(_mcRefreshed || !mcReal() || typeof sb==='undefined') return; _mcRefreshed=true;
