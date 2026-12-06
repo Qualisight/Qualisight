@@ -15536,6 +15536,8 @@ const QA = (function(){
   // init() can sign someone in before this script runs, so also poll for a little while.
   let seenUser=null;
   const onUser=()=>{ const u=QA_user(); if(!u || u.isDemo || seenUser===u.id) return; seenUser=u.id; QA.ownerMark();
+    // the owner's own accounts switch tracking off on this device by themselves, no special link needed
+    try{ if(typeof sb!=='undefined' && sb.rpc) sb.rpc('am_i_internal').then(r=>{ try{ if(r && r.data===true){ localStorage.setItem('qs_notrack','1'); QA.ownerMark(); } }catch(e){} }).catch(()=>{}); }catch(e){}
     const fresh = typeof isNewAccount==='function' && isNewAccount();
     let d=null, tl=null, pd=false;
     try{ d=Math.floor((Date.now()-new Date(u.createdAt).getTime())/864e5); }catch(e){}
