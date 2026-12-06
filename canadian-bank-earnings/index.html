@@ -60,6 +60,13 @@ p{margin:0.5rem 0;color:#c4ccdb}.lead{color:var(--muted);font-size:1.05rem;max-w
 .bk-go{display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:12px;border:1px solid rgba(74,222,128,0.45);color:var(--green);font-weight:700;text-decoration:none;font-size:0.92rem;text-align:center;padding:0 0.6rem}
 .bk-go:hover{background:rgba(74,222,128,0.08)}
 .bk-src{font-size:0.74rem;color:var(--muted)}
+.dv{margin:1.2rem 0;padding:1rem;border:1px solid rgba(74,222,128,0.35);border-radius:16px;background:var(--surface)}.dv h2{margin:0 0 0.2rem;font-size:1.25rem}.dv-sub{color:var(--muted);margin:0 0 0.7rem;font-size:0.92rem}
+.dv-grid{display:grid;grid-template-columns:1fr;gap:0.5rem}@media(min-width:520px){.dv-grid{grid-template-columns:1fr 1fr}}.dv-row,.dv-grid>*{min-width:0}@media(min-width:760px){.dv-grid{grid-template-columns:repeat(3,1fr)}}
+.dv-row{display:flex;align-items:center;justify-content:space-between;gap:0.5rem;border:1px solid var(--border);border-radius:12px;padding:0.45rem 0.55rem;background:var(--bg)}.dv-row span{min-width:0}.dv-row b{display:block;font-size:0.9rem}.dv-row small{display:block;color:var(--muted);font-size:0.74rem}
+.dv-row input{width:4.6rem;min-height:44px;border-radius:10px;border:1px solid var(--border);background:#0f131b;color:var(--text);font-size:1rem;text-align:right;padding:0 0.5rem}.dv-row input:focus-visible{outline:2px solid var(--green);outline-offset:1px}
+.dv-out{display:grid;grid-template-columns:repeat(3,1fr);gap:0.5rem;margin-top:0.8rem}.dv-out div{background:var(--bg);border-radius:12px;padding:0.6rem}.dv-out span{display:block;color:var(--muted);font-size:0.76rem}.dv-out b{display:block;font-size:1.25rem;color:var(--green);font-variant-numeric:tabular-nums}#dv-up{font-size:1rem;color:var(--text)}
+.dv-note{font-size:0.78rem;color:var(--muted)}.dv-cta{display:flex;flex-wrap:wrap;align-items:center;gap:0.6rem 1rem;margin-top:0.4rem}.dv-cta small{color:var(--muted);font-size:0.8rem;flex:1 1 240px}
+@media(max-width:420px){.dv-out{grid-template-columns:1fr 1fr}.dv-out div:last-child{grid-column:1/3}}
 .bk-r4{margin-top:0.7rem;border:1px solid rgba(74,222,128,0.4);background:rgba(74,222,128,0.06);border-radius:12px;padding:0.6rem 0.75rem}
 .bk-r4 h4{margin:0 0 0.3rem;font-size:0.92rem;color:var(--green)}
 .bk-r4 table{margin-top:0;font-size:0.84rem}.bk-r4 td{padding:0.3rem 0.3rem}.bk-r4 td:not(:first-child),.bk-r4 th:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
@@ -97,6 +104,15 @@ footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);
 </div>
 <div class="follow"><a class="btn" id="bk-all" href="/?src=bank-earnings&amp;lookup=RY.TO,TD.TO,BNS.TO,BMO.TO,CM.TO,NA.TO&amp;utm_source=organic&amp;utm_campaign=bank_earnings">Follow all six banks in one place</a><p>Charts, earnings and news for RBC, TD, Scotiabank, BMO, CIBC and National Bank, one tap apart. Free, no sign-up.</p></div>
 <div class="soon"><button type="button" class="bk-cal all" data-t="ALL">Add all six dates to my calendar</button><p>Results are in for all six banks: RBC, TD, CIBC, Scotiabank, BMO and National Bank.</p></div>
+<section class="dv" id="dividend-calculator" aria-labelledby="dv-h">
+<h2 id="dv-h">What do your bank shares pay you now?</h2>
+<p class="dv-sub">Type how many shares you own. Uses the new dividends announced with Q4 2026 results.</p>
+<div class="dv-grid"><label class="dv-row"><span><b>RBC</b><small>$1.89 a quarter</small></span><input type="number" inputmode="numeric" min="0" step="1" data-t="RY" value="100" aria-label="RBC shares you own"></label><label class="dv-row"><span><b>TD</b><small>$1.16 a quarter</small></span><input type="number" inputmode="numeric" min="0" step="1" data-t="TD" value="0" aria-label="TD shares you own"></label><label class="dv-row"><span><b>Scotiabank</b><small>$1.14 a quarter</small></span><input type="number" inputmode="numeric" min="0" step="1" data-t="BNS" value="0" aria-label="Scotiabank shares you own"></label><label class="dv-row"><span><b>BMO</b><small>$1.77 a quarter</small></span><input type="number" inputmode="numeric" min="0" step="1" data-t="BMO" value="0" aria-label="BMO shares you own"></label><label class="dv-row"><span><b>CIBC</b><small>$1.27 a quarter</small></span><input type="number" inputmode="numeric" min="0" step="1" data-t="CM" value="0" aria-label="CIBC shares you own"></label><label class="dv-row"><span><b>National Bank</b><small>$1.43 a quarter</small></span><input type="number" inputmode="numeric" min="0" step="1" data-t="NA" value="0" aria-label="National Bank shares you own"></label></div>
+<div class="dv-out" aria-live="polite"><div><span>Per year</span><b id="dv-yr">$0</b></div><div><span>Per quarter</span><b id="dv-q">$0</b></div><div><span>Raise this season adds</span><b id="dv-up">$0 a year</b></div></div>
+<p class="dv-note">Before tax. Inside a TFSA, these dividends are not taxed. Dividends can change; each bank's board sets them every quarter. Not financial advice.</p>
+<div class="dv-cta"><a class="btn" id="dv-go" href="/?src=bank-earnings&amp;lookup=RY.TO&amp;utm_source=organic&amp;utm_campaign=bank_dividend">Track my bank shares</a><small>Add these shares to your Qualisight money grove and watch the dividends come in. 14-day free trial, then $12 a month. Budgeting and debt payoff are free forever. No bank login.</small></div>
+</section>
+
 
 <form class="rl" id="rl" novalidate>
   <b>Get the Big Six results in one email</b>
@@ -266,6 +282,16 @@ footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);
   get('fundamentals?symbol=in.(RY.TO,TD.TO,BNS.TO,BMO.TO,CM.TO)&select=symbol,data').then(function(rows){
     rows.forEach(function(r){ var d=r.data; if(d && !d.unsupported && d.quarterly) qs[r.symbol.split('.')[0]]=d.quarterly; }); draw(); }).catch(function(){});
   var ba=document.getElementById('bk-all'); if(ba) ba.addEventListener('click',function(){ track('bank_all'); });
+  // dividend calculator: the share counts typed here never leave the page
+  (function(){ var D={RY:[1.89,0.13],TD:[1.16,0.04],BNS:[1.14,0.0],BMO:[1.77,0.06],CM:[1.27,0.2],NA:[1.43,0.11]}, ins=document.querySelectorAll('.dv-row input'), edited=false, go=document.getElementById('dv-go');
+    function m(x){ return '$'+x.toLocaleString('en-CA',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+    function calc(){ var y=0,up=0,held=[]; for(var i=0;i<ins.length;i++){ var t=ins[i].getAttribute('data-t'), n=Math.max(0,Math.floor(+ins[i].value||0)); if(n>1e7) n=1e7; if(n>0) held.push(t+'.TO'); y+=n*D[t][0]*4; up+=n*D[t][1]*4; }
+      document.getElementById('dv-yr').textContent=m(y); document.getElementById('dv-q').textContent=m(y/4); document.getElementById('dv-up').textContent=m(up)+' a year';
+      if(go){ var q=new URLSearchParams(go.getAttribute('href').slice(2)); q.set('lookup',(held.length?held:['RY.TO']).join(',')); go.setAttribute('href','/?'+q.toString()); } }
+    for(var i=0;i<ins.length;i++) ins[i].addEventListener('input',function(){ if(!edited){ edited=true; try{ track('bank_div_edit'); }catch(e){} } calc(); });
+    if(go) go.addEventListener('click',function(){ try{ track('bank_div_cta'); }catch(e){} });
+    calc(); })();
+
   document.querySelectorAll('.bk-go').forEach(function(a){ a.addEventListener('click',function(){ track('bank_open',{t:a.dataset.t}); }); });
   var c=document.getElementById('cta'); if(c) c.addEventListener('click',function(){ track('bank_cta'); });
   var tt=document.getElementById('tfsa-tie'); if(tt) tt.addEventListener('click',function(){ track('bank_tfsa'); });
