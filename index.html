@@ -15451,10 +15451,21 @@ const QA = (function(){
   let stage='landed';
   const RANK={landed:0,scrolled:1,tapped:2,demo:3,signup_open:4,signed_up:5,activated:6};
   function reach(s){ if((RANK[s]??-1)>(RANK[stage]??-1)) stage=s; }
+  // signed-in user id on every event, so a sign-up can be traced back to how they found the site
+  const uidNow=()=>{ try{ const u=QA_user(); return (u && !u.isDemo && u.id) ? String(u.id) : ''; }catch(e){ return ''; } };
+  let ownerMarked='';
+  function ownerMark(){ // owner devices (?notrack=1) send nothing, except this one row so their accounts drop out of reports
+    try{ const u=uidNow(); if(!u || store('qs_notrack')!=='1' || ownerMarked===u) return; ownerMarked=u;
+      if(typeof SUPABASE_URL==='undefined') return;
+      fetch(SUPABASE_URL+'/rest/v1/site_events',{method:'POST',keepalive:true,headers:{'apikey':SUPABASE_ANON,'Authorization':'Bearer '+SUPABASE_ANON,'Content-Type':'application/json','Prefer':'return=minimal'},
+        body:JSON.stringify([{vid, sid, name:'owner_mark', props:{u}}])}).catch(()=>{});
+    }catch(e){}
+  }
   function log(name, props){
     if(off() || sent>300) return;
     sent++;
-    q.push({vid, sid, name:String(name).slice(0,40), props:props||{}});
+    props=props||{}; const u=uidNow(); if(u && !props.u) props.u=u;
+    q.push({vid, sid, name:String(name).slice(0,40), props});
     clearTimeout(flushT); flushT=setTimeout(flush, 4000);
   }
   function flush(){
@@ -15466,7 +15477,7 @@ const QA = (function(){
         body:JSON.stringify(batch)}).catch(()=>{});
     }catch(e){}
   }
-  return { log, flush, reach, get stage(){return stage;}, t0, newSession, vid, off };
+  return { log, flush, reach, ownerMark, get stage(){return stage;}, t0, newSession, vid, off };
 })();
 
 (function(){
@@ -15524,7 +15535,7 @@ const QA = (function(){
   // A signed-in user: log once, and remember which kinds of data were empty so we can spot their first real entry.
   // init() can sign someone in before this script runs, so also poll for a little while.
   let seenUser=null;
-  const onUser=()=>{ const u=QA_user(); if(!u || u.isDemo || seenUser===u.id) return; seenUser=u.id;
+  const onUser=()=>{ const u=QA_user(); if(!u || u.isDemo || seenUser===u.id) return; seenUser=u.id; QA.ownerMark();
     const fresh = typeof isNewAccount==='function' && isNewAccount();
     let d=null, tl=null, pd=false;
     try{ d=Math.floor((Date.now()-new Date(u.createdAt).getTime())/864e5); }catch(e){}
