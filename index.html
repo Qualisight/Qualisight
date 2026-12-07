@@ -58,6 +58,7 @@ try{ if(localStorage.getItem('sb-bsjyqecneeptlfrsyesf-auth-token')){ document.do
 .shot-fine{margin:0.7rem 0 0;font-size:0.75rem;color:#8a948e;text-align:center}
 @media(max-width:430px){#hg-tabs{gap:.2rem}#hg-tabs button{padding:0 .42rem;font-size:.78rem}}
 .hr-way{padding:10px 0;border-top:1px solid rgba(255,255,255,.08)}.hr-way:first-of-type{border-top:0}.hr-way p{margin:4px 0 0;font-size:.92rem;line-height:1.5;opacity:.9}
+.ai-tone{margin-left:0;white-space:nowrap}
 .ai-notes{background:none;border:1px solid rgba(255,255,255,.18);color:inherit;border-radius:8px;padding:5px 10px;font-size:12px;cursor:pointer;margin-left:auto;margin-right:8px;min-height:32px}
 .ai-mem{margin-top:8px;font-size:12.5px;opacity:.85;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.ai-mem button,.ai-earlier button,.cm-list button{background:none;border:1px solid rgba(255,255,255,.18);color:inherit;border-radius:8px;padding:4px 9px;font-size:12px;cursor:pointer;min-height:30px}.ai-earlier{display:flex;justify-content:space-between;align-items:center;font-size:12px;opacity:.7;margin:6px 2px 8px}.cm-list{padding-left:18px;margin:6px 0}.cm-list li{margin:6px 0}.cm-small{font-size:12px;opacity:.7}
 .cn-card .cn-t{font-size:15px;line-height:1.5;margin:6px 0 10px}.cn-card .cn-t p{margin:0 0 8px}
@@ -1509,6 +1510,7 @@ window.QS_HERO_SPLIT=null;
       </div>
     </div>
     <button type="button" class="ai-notes" onclick="cmShow()" title="What the coach remembers about you">Memory</button>
+    <button type="button" class="ai-notes ai-tone" id="ai-tone" onclick="aiToneCycle()" title="Change how the coach talks to you">Tone: normal</button>
     <button class="ai-close" onclick="toggleAI()">✕</button>
   </div>
   <div class="ai-messages" id="ai-messages">
@@ -7842,6 +7844,7 @@ async function toggleAI(src){
   }
   p.classList.toggle('open');
   if(!opening) return;
+  try{ aiToneLabel(); }catch(e){}
 
   // Complete step 6 of walkthrough when AI panel is opened
   wtAutoAdvance(9);
@@ -8187,6 +8190,7 @@ async function sendAI(){
         strategy: state.debtStrategy || 'snowball',
         context: buildContext()+hgRenewSummary()+cmContext(),
         messages: chatHistory.slice(-12),
+        tone: aiTone(),
         cv: 2
       })
     });
@@ -8288,6 +8292,12 @@ function cmAdd(f){ const t=String(f||'').replace(/\[\[|\]\]/g,'').replace(/\s+/g
 function cmForget(t){ const L=cmList(), i=L.findIndex(m=>m.t===t); if(i>=0){ L.splice(i,1); try{ QA.log('cm_forget',{}); }catch(e){} try{ save(); }catch(e){} } }
 function cmContext(){ const L=cmList(); if(!L.length) return '';
   return '\n\nWHAT THEY TOLD THE COACH BEFORE (saved from earlier chats; they can see and delete these):\n'+L.map(m=>`  ${m.d}: ${String(m.t).replace(/[<>]/g,'')}`).join('\n'); }
+// Coach tone: normal, hype (cheers) or roast (light teasing about spending). Same facts either way.
+const AI_TONES=[['','normal','Back to normal. Straight, friendly answers.'],['hype','hype','Hype mode on. Your coach is now your biggest fan.'],['roast','roast','Roast mode on. Your spending gets teased, never you. Switch back any time.']];
+function aiTone(){ const t=(state&&state.coachTone)||''; return t==='hype'||t==='roast'?t:''; }
+function aiToneLabel(){ const b=document.getElementById('ai-tone'); if(!b) return; const t=AI_TONES.find(x=>x[0]===aiTone())||AI_TONES[0]; b.textContent='Tone: '+t[1]; b.setAttribute('aria-label','Coach tone: '+t[1]+'. Tap to change.'); }
+function aiToneCycle(){ const i=AI_TONES.findIndex(x=>x[0]===aiTone()), n=AI_TONES[(i+1)%AI_TONES.length]; state.coachTone=n[0]; aiToneLabel();
+  try{ QA.log('ai_tone',{t:n[0]||'normal'}); }catch(e){} try{ save(); }catch(e){} if(typeof showToast==='function') showToast(n[2]); }
 function cmShow(){
   const L=cmList(), el=document.getElementById('ai-messages'); if(!el) return;
   document.getElementById('cm-box')?.remove();
@@ -8344,7 +8354,7 @@ async function cnFetch(){
     const { data:{ session } } = await sb.auth.getSession(); if(!session) return;
     const res=await fetch(`${SUPABASE_URL}/functions/v1/ai-advisor`,{method:'POST',
       headers:{'Content-Type':'application/json','Authorization':`Bearer ${session.access_token}`,'apikey':SUPABASE_ANON},
-      body:JSON.stringify({mode:'note', name:currentUser.name||'', strategy:state.debtStrategy||'snowball', context:buildContext()+hgRenewSummary()+cmContext(), cv:2})});
+      body:JSON.stringify({mode:'note', name:currentUser.name||'', strategy:state.debtStrategy||'snowball', context:buildContext()+hgRenewSummary()+cmContext(), tone:aiTone(), cv:2})});
     const d=await res.json().catch(()=>({}));
     const t=d&&d.content&&d.content[0]&&d.content[0].text;
     if(res.ok && t){ state.coachNote={text:t, at:Date.now()}; try{ QA.log('cn_new',{}); }catch(e){} }
