@@ -194,7 +194,9 @@ details.more{margin-top:0.8rem}details.more summary{cursor:pointer;min-height:44
   var t; function changed(){ if(!edited){ edited=true; track('renew_edit'); } clearTimeout(t); t=setTimeout(render,80); }
   ['bal','rate','years','months','newrate'].forEach(function(id){ $(id).addEventListener('input',changed); });
   var links=document.querySelectorAll('a[href*="utm_campaign=home_renewal"]');
-  for(var i=0;i<links.length;i++) links[i].addEventListener('click',function(){ track('renew_cta',{edited:edited}); });
+  // Only a plan the visitor typed is kept, in this browser only, so the app can open their Renew tab after sign-up.
+  for(var i=0;i<links.length;i++) links[i].addEventListener('click',function(){ track('renew_cta',{edited:edited});
+    if(edited){ try{ localStorage.setItem('qs_renew_plan',JSON.stringify({bal:num('bal'),rate:num('rate'),years:num('years'),months:Math.min(60,Math.round(num('months'))),newrate:num('newrate'),at:Date.now()})); }catch(e){} } });
   var src=''; try{ src=(new URLSearchParams(location.search).get('utm_source')||'').slice(0,20); }catch(e){}
   render(); track('renew_view',{ref:(document.referrer||'').split('/')[2]||'', src:src});
 })();

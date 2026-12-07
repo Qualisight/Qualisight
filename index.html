@@ -1835,6 +1835,7 @@ function showCreate(){
     let t='';
     if(typeof _lpm!=='undefined' && _lpm.when && document.querySelector('.lp-hero.mine-on')) t=`Save your debt-free date: <b>${escHtml(_lpm.when)}</b>`;
     else if(typeof obPagePlan==='function' && obPagePlan()) t=obPageLabel(obPagePlan());
+    else if(typeof obRenewPlan==='function' && obRenewPlan()) t='Save your mortgage renewal plan';
     else if(typeof obCalcPlan==='function' && obCalcPlan()) t='Save the debt plan you just made';
     else if(typeof obHomePlan==='function' && obHomePlan()) t=`Save your <b>${obMoney(obHomePlan().price)}</b> home plan`;
     else if(typeof obBudgetPlan==='function' && obBudgetPlan()) t='Save the budget you just made';
@@ -2138,7 +2139,7 @@ function obRender(){
       <h2 class="ob2-title">Start with your debt-free date</h2>
       <p class="ob2-sub">Two quick numbers and you see the month your debt could be gone. No debt? Pick another place to start below.</p>
       ${(()=>{ const pp=obPagePlan(); return pp?`<button type="button" class="ob2-go ob2-import" onclick="obImportPage()">${obPageLabel(pp).replace(/<\/?b>/g,'')}</button><div class="ob2-safe" style="margin:-0.2rem 0 0.9rem">Or pick a different place to start below.</div>`:''; })()}
-      ${(()=>{ const cp=(!(state.debts||[]).length && !obPagePlan() && obCalcPlan()); return cp?`<button type="button" class="ob2-go ob2-import" onclick="obImportCalc()">Use the ${cp.debts.length===1?'debt':cp.debts.length+' debts'} I already typed in</button><div class="ob2-safe" style="margin:-0.2rem 0 0.9rem">Or pick a different place to start below.</div>`:(()=>{ const hp=(!(state.homeFund&&state.homeFund.price) && obHomePlan()); return hp?`<button type="button" class="ob2-go ob2-import" onclick="obImportHome()">Use my ${obMoney(hp.price)} home plan</button><div class="ob2-safe" style="margin:-0.2rem 0 0.9rem">Or pick a different place to start below.</div>`:(()=>{ const bp=(!(state.expenses||[]).length && obBudgetPlan()); return bp?`<button type="button" class="ob2-go ob2-import" onclick="obImportBudget()">Use my ${obMoney(bp.income)} a month budget</button><div class="ob2-safe" style="margin:-0.2rem 0 0.9rem">Or pick a different place to start below.</div>`:''; })(); })(); })()}
+      ${(()=>{ const rp=obRenewPlan(); if(rp && !((state.homeGuide||{}).own||{}).bal) return `<button type="button" class="ob2-go ob2-import" onclick="obImportRenew()">Use my mortgage renewal plan</button><div class="ob2-safe" style="margin:-0.2rem 0 0.9rem">Or pick a different place to start below.</div>`; const cp=(!(state.debts||[]).length && !obPagePlan() && obCalcPlan()); return cp?`<button type="button" class="ob2-go ob2-import" onclick="obImportCalc()">Use the ${cp.debts.length===1?'debt':cp.debts.length+' debts'} I already typed in</button><div class="ob2-safe" style="margin:-0.2rem 0 0.9rem">Or pick a different place to start below.</div>`:(()=>{ const hp=(!(state.homeFund&&state.homeFund.price) && obHomePlan()); return hp?`<button type="button" class="ob2-go ob2-import" onclick="obImportHome()">Use my ${obMoney(hp.price)} home plan</button><div class="ob2-safe" style="margin:-0.2rem 0 0.9rem">Or pick a different place to start below.</div>`:(()=>{ const bp=(!(state.expenses||[]).length && obBudgetPlan()); return bp?`<button type="button" class="ob2-go ob2-import" onclick="obImportBudget()">Use my ${obMoney(bp.income)} a month budget</button><div class="ob2-safe" style="margin:-0.2rem 0 0.9rem">Or pick a different place to start below.</div>`:''; })(); })(); })()}
       <div class="ob2-quests">${OB_QUESTS.filter(q=>q.id==='debt').map(q=>`<button type="button" class="ob2-quest ob2-quest-main" onclick="obPick('${q.id}')">
         <span class="ob2-quest-art"><canvas id="obq-${q.id}"></canvas></span>
         <span class="ob2-quest-txt"><em class="ob2-rec">Recommended, about 2 minutes</em><b>See my debt-free date</b><i>${q.sub}</i></span></button>`).join('')}</div>
@@ -2268,6 +2269,26 @@ function obImportBudget(){
   if(!state.onb) state.onb={}; state.onb.fromBudgetCalc=true;
   obSubmit();
 }
+// A renewal worked out on /mortgage-renewal-calculator/ waits in this browser until sign-up, then fills the Housing Renew tab.
+function obRenewPlan(){
+  try{ const p=JSON.parse(localStorage.getItem('qs_renew_plan')||'null');
+    if(!p || Date.now()-(p.at||0) > 30*864e5) return null;
+    const bal=+p.bal, rate=+p.rate, years=+p.years, months=Math.round(+p.months||0), newRate=+p.newrate;
+    if(!(bal>=1000&&bal<=5e6&&rate>0&&rate<=25&&years>=1&&years<=40&&months>=0&&months<=60&&newRate>0&&newRate<=25)) return null;
+    return {bal:Math.round(bal), rate, years, months, newRate};
+  }catch(e){ return null; }
+}
+function obImportRenew(){
+  const rp=obRenewPlan(); if(!rp) return;
+  const G=hgG(), d=new Date(); d.setDate(1); d.setMonth(d.getMonth()+rp.months);
+  G.own={bal:rp.bal, rate:rp.rate, years:rp.years, renew:d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'), newRate:rp.newRate, logged:1};
+  G.tab='renew';
+  try{ localStorage.removeItem('qs_renew_plan'); }catch(e){}
+  try{ QA.log('onb_import',{src:'renew'}); }catch(e){}
+  if(!state.onb) state.onb={}; if(!state.onb.quest) state.onb.quest='home'; state.onb.fromRenewCalc=true;
+  dismissOnboarding(true); renderAll(); showPage('rental'); window.scrollTo(0,0);
+  if(typeof showToast==='function') showToast(`<strong>Your renewal plan is saved.</strong> Your new payment, what keeps it steady, and a countdown to your renewal are all here.${(_mcReady && typeof mcReal==='function' && mcReal() && !mcS().email)?`<br><button type="button" class="toast-btn" onclick="mcEmail(true,'onboard')">Email me a Monday money note</button>`:''}`);
+}
 function obImportHome(){
   const hp=obHomePlan(); if(!hp) return;
   _ob.quest='home'; _ob.step=2; obRender();
@@ -2303,6 +2324,13 @@ function lpMatchCalc(){
       else { h.innerHTML=(pp.saved>0?`You pay ${obMoney(pp.saved)} less tax in 2027.`:'Your 2027 budget.')+' <span class="grad">Give it a job.</span>'; sub.textContent='Turn your pay into coin jars so the money you keep goes somewhere on purpose. Budgeting is free forever. No bank login. No card.'; if(btn) btn.textContent='Plan my 2027 budget free'; }
       try{ QA.log('lp_match',{src:pp.src}); }catch(e){}
     }
+    return; }
+  const rp=obRenewPlan();
+  if(rp){ const h=document.getElementById('lp-h1'), sub=document.getElementById('lp-sub'), btn=document.querySelector('.lp-hero-actions .lp-btn-primary');
+    if(h&&sub){ h.innerHTML='Your renewal, planned. <span class="grad">Save it free.</span>';
+      sub.textContent='Keep your new payment, the lump sum that holds it steady, and a countdown to your renewal date. Housing tools are free for 14 days. Budgeting and debt stay free forever. No bank login. No card.';
+      if(btn) btn.textContent='Save my renewal plan';
+      try{ QA.log('lp_match',{src:'renew'}); }catch(e){} }
     return; }
   const plan=obCalcPlan();
   if(!plan){ const hp=obHomePlan();
@@ -2430,7 +2458,7 @@ function nudgeCheckin(what){
     if(!state.onb) state.onb={};
     if(state.onb.cal || state.onb.calAsked) return false;
     state.onb.calAsked=true; save();
-    setTimeout(()=>{ if(typeof showToast==='function') showToast(`<strong>${what} That is how it starts.</strong><br>Want a nudge to come back each month?<br>${_mcReady?`<button type="button" class="toast-btn" onclick="mcEmail(true,'toast')">Email me on the 1st</button> `:''}<button type="button" class="toast-btn" onclick="calCheckin()">${_mcReady?'Use my calendar':'Add a monthly check-in'}</button>`); try{ QA.log('cal_nudge',{}); }catch(e){} }, 1200);
+    setTimeout(()=>{ if(typeof showToast==='function') showToast(`<strong>${what} That is how it starts.</strong><br>Want a nudge to come back?<br>${_mcReady?`<button type="button" class="toast-btn" onclick="mcEmail(true,'toast')">Email me Mondays</button> `:''}<button type="button" class="toast-btn" onclick="calCheckin()">${_mcReady?'Use my calendar':'Add a monthly check-in'}</button>`); try{ QA.log('cal_nudge',{}); }catch(e){} }, 1200);
     return true;
   }catch(e){ return false; }
 }
@@ -2551,7 +2579,7 @@ function obFinish(){
   try{ QA.log('onb_done',{q:_ob.quest}); }catch(e){}
   renderAll(); showPage(q?q.page:'dashboard'); window.scrollTo(0,0);
   const first=(_ob.reveal&&_ob.reveal.steps&&_ob.reveal.steps[0])||'';
-  if(typeof showToast==='function') showToast(`<strong>Your quest has started.</strong>${first?` First step: ${first.charAt(0).toLowerCase()+first.slice(1)}.`:''} Your full checklist is on the Dashboard.`);
+  if(typeof showToast==='function') showToast(`<strong>Your quest has started.</strong>${first?` First step: ${first.charAt(0).toLowerCase()+first.slice(1)}.`:''} Your full checklist is on the Dashboard.${(_mcReady && typeof mcReal==='function' && mcReal() && !mcS().email)?`<br><button type="button" class="toast-btn" onclick="mcEmail(true,'onboard')">Email me a Monday money note</button>`:''}`);
 }
 function obSkip(){ try{ QA.log('onb_skip',{step:_ob.step}); }catch(e){} if(!state.onb) state.onb={skipped:true}; dismissOnboarding(true); renderAll(); }
 
@@ -2567,7 +2595,7 @@ function obChecklist(){
   items.push({t:'Log something you bought', done:(state.expenses||[]).length>0, go:"showPage('monthly')", alt:["Bring in from my bank","showPage('monthly');bringOpen('checklist')"]});
   if(q!=='debt') items.push({t:'Add a debt, or say you have none', done:(state.debts||[]).length>0 || !!o.noDebt, go:"showPage('debt')", alt:["I have none","obMark('noDebt')"]});
   const mcOn=typeof mcS==='function'&&!!mcS().email;
-  if(_mcReady && !o.cal) items.push({t:'Get a check-in email on the 1st', done:mcOn, go:"mcEmail(true,'checklist')", alt:['Use my calendar','calCheckin()'], hint:'One short email a month with your date and a link back. No dollar amounts. Stop any time.'});
+  if(_mcReady && !o.cal) items.push({t:'Get a Monday money note', done:mcOn, go:"mcEmail(true,'checklist')", alt:['Use my calendar','calCheckin()'], hint:'A short email each Monday with your streak and dates, plus a check-in on the 1st. No dollar amounts. Stop any time.'});
   else items.push({t:'Put a monthly check-in in your calendar', done:!!o.cal||mcOn, go:"calCheckin()"});
   items.push({t:'Come back tomorrow', done:(state.longestStreak||0)>=2, hint:'Open the app two days in a row to start a streak'});
   return items;
@@ -14601,9 +14629,9 @@ function swRender(fresh){
 }
 // ══════════════════════════════════════════
 // MONTHLY CHECK-IN: once a month, update balances in one screen and see the date move.
-// People can opt in to one email on the 1st. The email only ever holds their debt-free month, never dollar amounts.
+// People can opt in to a Monday note and a check-in on the 1st. The emails hold dates, a streak count and a pace word, never dollar amounts.
 // ══════════════════════════════════════════
-const MC_CONSENT='Email me a short check-in on the 1st of each month with my debt-free date or plan and a link to update it. I can stop any time.';
+const MC_CONSENT='Email me a short note every Monday about my week (streak, spending pace, dates) and a check-in on the 1st of each month, with a link back. No dollar amounts. I can stop any time.';
 function mcMonth(d){ d=d||new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); }
 function mcS(){ if(!state.mc||typeof state.mc!=='object') state.mc={}; return state.mc; }
 function mcReal(){ return typeof currentUser!=='undefined' && currentUser && !currentUser.isDemo && currentUser.id; }
@@ -14628,8 +14656,8 @@ function mcRender(fresh){
   }
   const hasData=mcHasPlan() || (state.expenses||[]).length>0;
   if(mcReal() && hasData && !S.email && !S.noRemind && _mcReady){
-    el.innerHTML=`<div class="mc-card"><div class="mc-k">Stay on track</div><div class="mc-q">Want a reminder on the 1st?</div>
-      <p class="mc-p">One short email a month with your debt-free date and a link to update it. No dollar amounts in the email. Stop any time.</p>
+    el.innerHTML=`<div class="mc-card"><div class="mc-k">Stay on track</div><div class="mc-q">Get a Monday money note?</div>
+      <p class="mc-p">A short email each Monday with your streak, how your spending is pacing, and your dates, plus a check-in on the 1st. No dollar amounts. Stop any time.</p>
       <div class="mc-acts"><button type="button" class="mc-go" onclick="mcEmail(true,'card')">Yes, email me</button><button type="button" class="mc-x" onclick="mcNoRemind()">No thanks</button></div>
       <div class="mc-err" id="mc-card-err" aria-live="polite"></div></div>`; return;
   }
@@ -14693,7 +14721,7 @@ function mcSave(){
   else if(after){ big='Not yet'; line='At the minimum payments the balance is not going down. Raise a payment on the Debt page to get a date.'; }
   else { big=afterHome&&afterHome.t?afterHome.t:'Saved'; line=afterHome&&afterHome.t?'is when you could have the minimum down payment.':'Your numbers are up to date.'; }
   const homeLine=after&&afterHome&&afterHome.t?`<p>Down payment: <b>${escHtml(afterHome.t==='reached'?'you have it':afterHome.t)}</b></p>`:'';
-  const opt=mcReal()&&!S.email&&_mcReady?`<div class="mc-opt"><p>Want this reminder on the 1st of each month? One short email with your date and a link back. No dollar amounts. Stop any time.</p>
+  const opt=mcReal()&&!S.email&&_mcReady?`<div class="mc-opt"><p>Want a short email each Monday with your streak and dates, plus this check-in on the 1st? No dollar amounts. Stop any time.</p>
     <div class="mc-acts"><button type="button" class="mc-go" onclick="mcEmail(true,'checkin')">Yes, email me</button></div><div class="mc-err" id="mc-opt-err" aria-live="polite"></div></div>`:'';
   const body=document.getElementById('mc-body'), foot=document.getElementById('mc-foot');
   if(body) body.innerHTML=`<div class="mc-res"><span>${nowClear?'You are':(after?'Debt-free by':'Down payment by')}</span><b>${escHtml(big)}</b><p>${escHtml(line)}</p>${homeLine}</div>${opt}`;
@@ -14702,7 +14730,10 @@ function mcSave(){
 }
 function mcSummary(){
   const d=mcDebt(), h=mcHome(), S=mcS();
-  return {first:String((currentUser&&currentUser.name)||'').split(' ')[0].slice(0,30), date:d&&d.t?d.t:null, sooner:S.sooner||0, cleared:!!S.cleared&&!d, homeDate:h&&h.t&&h.t!=='reached'?h.t:null};
+  let streak=0, pace=''; try{ streak=typeof currentStreak==='function'?(currentStreak()||0):0; }catch(e){}
+  try{ const W=swData(); if(W.goal>0){ const now=new Date(), dim=new Date(now.getFullYear(),now.getMonth()+1,0).getDate(), used=1-W.remain/W.goal, due=now.getDate()/dim;
+    pace=W.remain<=0?'over':(used>due+0.1?'tight':'ok'); } }catch(e){}
+  return {first:String((currentUser&&currentUser.name)||'').split(' ')[0].slice(0,30), date:d&&d.t?d.t:null, sooner:S.sooner||0, cleared:!!S.cleared&&!d, homeDate:h&&h.t&&h.t!=='reached'?h.t:null, streak, pace};
 }
 let _mcPushAt=0;
 function mcPush(force){
@@ -14712,7 +14743,7 @@ function mcPush(force){
 }
 async function mcEmail(on, from){
   const errId=from==='card'?'mc-card-err':from==='checkin'?'mc-opt-err':'mc-set-err', err=document.getElementById(errId);
-  if(!mcReal()){ showToast('Create a free account to get the monthly email.'); return; }
+  if(!mcReal()){ showToast('Create a free account to get the Monday money note.'); return; }
   try{
     const row=on?{user_id:currentUser.id, opted_in_at:new Date().toISOString(), consent_text:MC_CONSENT, unsubscribed_at:null, summary:mcSummary(), summary_at:new Date().toISOString()}
               :{user_id:currentUser.id, unsubscribed_at:new Date().toISOString()};
@@ -14722,9 +14753,9 @@ async function mcEmail(on, from){
   const S=mcS(); S.email=!!on; if(on) S.noRemind=false;
   try{ QA.log('mc_email',{on:!!on, from:from||''}); }catch(e){}
   try{ save(); }catch(e){}
-  if(from==='checkin'){ const o=document.querySelector('#mc-body .mc-opt'); if(o) o.innerHTML='<p style="margin:0">Done. Look for it on the 1st. You can stop it any time in Settings.</p>'; }
+  if(from==='checkin'){ const o=document.querySelector('#mc-body .mc-opt'); if(o) o.innerHTML='<p style="margin:0">Done. Your first note comes Monday. You can stop it any time in Settings.</p>'; }
   else if(from==='settings'){ mcSettings(); }
-  else showToast(on?'Done. Look for your check-in on the 1st.':'Monthly emails are off.');
+  else showToast(on?'Done. Your first money note comes Monday.':'Qualisight emails are off.');
   mcRender();
   try{ renderDashboardPlus(); }catch(e){}
 }
@@ -14735,11 +14766,11 @@ function mcRefresh(){ if(_mcRefreshed || !mcReal() || typeof sb==='undefined') r
     if(S.email!==on){ S.email=on; try{ save(); }catch(e){} mcRender(); }
   },()=>{}); }
 function mcSettings(){
-  if(!mcReal()){ showToast('Create a free account to get the monthly email.'); return; }
+  if(!mcReal()){ showToast('Create a free account to get the Monday money note.'); return; }
   document.getElementById('mc-ov')?.remove();
   const on=!!mcS().email, ov=document.createElement('div'); ov.id='mc-ov'; ov.className='imp-ov';
-  ov.innerHTML=`<div class="imp-box" role="dialog" aria-modal="true" aria-labelledby="mc-st"><div class="imp-head"><h3 id="mc-st">Monthly email check-in</h3>
-    <p>${on?'On. On the 1st of each month you get one short email with your debt-free date and a link to update it. It never includes dollar amounts.':'Off. Turn it on to get one short email on the 1st of each month with your debt-free date and a link to update it. It never includes dollar amounts.'}</p></div>
+  ov.innerHTML=`<div class="imp-box" role="dialog" aria-modal="true" aria-labelledby="mc-st"><div class="imp-head"><h3 id="mc-st">Money emails</h3>
+    <p>${on?'On. Every Monday you get a short note about your week, and on the 1st a check-in with your debt-free date. They never include dollar amounts.':'Off. Turn it on to get a short note every Monday about your week (streak, spending pace, dates) and a check-in on the 1st. They never include dollar amounts.'}</p></div>
     <div class="mc-body"><div class="mc-err" id="mc-set-err" aria-live="polite"></div></div>
     <div class="imp-foot"><button type="button" class="x" onclick="mcClose()">Close</button><button type="button" class="go" onclick="mcEmail(${!on},'settings')">${on?'Turn it off':'Turn it on'}</button></div></div>`;
   ov.addEventListener('click',e=>{ if(e.target===ov) mcClose(); });
@@ -15932,7 +15963,7 @@ const QI_PAGES={calc:['Debt payoff calculator','/debt-payoff-calculator/'],card:
   brk27:['Tax brackets 2027','/tax-brackets-2027/'],taxdl:['Tax deadline 2027','/tax-deadline-2027/'],gst:['GST payment dates 2027','/gst-payment-dates-2027/'],ccb:['CCB payment dates 2027','/ccb-payment-dates-2027/'],cppoas:['CPP and OAS dates 2027','/cpp-oas-payment-dates-2027/'],otb:['Trillium dates 2027','/ontario-trillium-benefit-payment-dates-2027/'],nd:['Pay off debt or invest','/pay-off-debt-or-invest-calculator/'],nbl:['No bank login budgeting','/budget-app-no-bank-login/'],irr:['Irregular income budget','/budget-irregular-income-canada/'],cp:['Consumer proposal calculator','/consumer-proposal-calculator/'],loc:['Line of credit calculator','/line-of-credit-calculator/'],yal:['YNAB alternatives','/ynab-alternatives-canada/'],cmp:['Budgeting apps compared','/canadian-budgeting-apps-compared/'],tr:['Tax refund calculator','/tax-refund-calculator-ontario/'],rrspdl:['RRSP deadline 2027','/rrsp-deadline-2027/'],boc:['Bank of Canada dates','/bank-of-canada-rate-announcement-dates/']};
 const QI_STATIC={'/security/':'Security','/year-end-money-deadlines-2026/':'Year-end deadlines 2026','/download-bank-transactions-csv/':'Download bank CSV guide','/ai-money-coach/':'AI money coach','/about/':'About','/how-we-check/':'How we check','/privacy/':'Privacy policy','/terms/':'Terms'};
 const QI_FEATURES=[['bm_quickstart','Started a budget'],['bm_log','Logged spending'],['imp_done','Imported a bank paste'],['debt_try','Tried an extra debt payment'],['mc_done','Did a monthly check-in'],
-  ['mc_email','Turned on the monthly email',p=>p.on],['sw_setup','Set up This week'],['dq_done','Finished a daily quest'],['iv_planted','Added an investment'],['grove_tl','Fast-forwarded the grove'],
+  ['mc_email','Turned on money emails',p=>p.on],['sw_setup','Set up This week'],['dq_done','Finished a daily quest'],['iv_planted','Added an investment'],['grove_tl','Fast-forwarded the grove'],
   ['hg_tab','Used the home guide'],['ai_ask','Asked the AI coach'],['wrapped_open','Opened Money Wrapped'],['challenge_send','Sent a challenge'],['cal_add','Added a calendar check-in'],['bank_signup','Joined the bank results list'],['bank_ics','Saved a bank earnings date'],['ye_ics','Saved the year-end deadlines'],
   ['paywall','Saw the paywall'],['checkout','Started checkout']];
 const QI_HEARD={google:'Google search',ai:'ChatGPT or another AI',instagram:'Instagram',tiktok:'TikTok',facebook:'Facebook',friend:'A friend',campus:'Campus or a poster',other:'Somewhere else'};
@@ -16207,7 +16238,7 @@ async function qiCopy(){ const b=$q('qi-copy'); try{ await navigator.clipboard.w
           <li>Generate calculations, projections, and AI coach responses based on the figures you enter;</li>
           <li>Process your subscription and trial through our payment processor;</li>
           <li>Respond to your support requests and communicate with you about your account;</li>
-          <li>Send you the optional monthly check-in email, only if you turn it on. It shows your debt-free month, never dollar amounts, and you can stop it any time from the email or in Settings;</li>
+          <li>Send you the optional Monday money note and check-in on the 1st, only if you turn them on. They show dates, your streak and whether spending is on pace, never dollar amounts, and you can stop them any time from the email or in Settings;</li>
           <li>Send the emails you sign up for on our public pages, such as the bank earnings results recap. That email address is kept for that list only, never shared, and every email has a one-click unsubscribe;</li>
           <li>Maintain the security of the service and meet our legal obligations.</li>
         </ul>
