@@ -5,7 +5,7 @@ Money pages cite canada.ca, the Bank of Canada, CMHC and others. Government page
 and a page full of dead sources looks less trustworthy to people and to search engines.
 This lists every outside link on the public pages, checks each one, and reports the ones
 that are really gone (404, 410, or the site cannot be reached twice in a row). Sites that
-refuse robots (401, 403, 429) are listed as "could not check", not as broken.
+refuse robots (401, 403, 429) or time out are listed as "could not check", not as broken.
 It changes nothing. Exit code 1 means at least one link is broken, so GitHub emails the owner.
 
 Usage: python3 scripts/check_links.py [--report report.md]
@@ -23,7 +23,7 @@ def links():
         if 'noindex' in s[:6000]: continue
         page = '/' + str(Path(p).parent.relative_to(ROOT)).strip('.') + '/'
         page = page.replace('//', '/')
-        for u in re.findall(r'href="(https?://[^"#\s]+)"', s):
+        for u in re.findall(r'<a\s[^>]*?href="(https?://[^"#\s]+)"', s):
             u = u.replace('&amp;', '&')
             if 'qualisight.ca' in u: continue
             out[u].add(page)
@@ -54,8 +54,9 @@ def main():
     broken, blocked, moved = [], [], []
     for u, pages in sorted(L.items()):
         code, info = check(u)
-        if code in (404, 410) or code == 0: broken.append((u, code, info, pages))
-        elif code in (401, 403, 429): blocked.append((u, code, pages))
+        dead_domain = code == 0 and info and re.search(r'Name or service not known|nodename nor servname|No address associated|getaddrinfo failed', info)
+        if code in (404, 410) or dead_domain: broken.append((u, code, info, pages))
+        elif code in (0, 401, 403, 429): blocked.append((u, code or 'no answer', pages))
         elif info and info.rstrip('/') != u.rstrip('/') and re.sub(r'^https?://(www\.)?', '', info).split('/')[0] != re.sub(r'^https?://(www\.)?', '', u).split('/')[0]:
             moved.append((u, info, pages))
     lines = [f'# Source link check', '', f'{len(L)} outside links checked. {len(broken)} broken, {len(blocked)} could not be checked, {len(moved)} now redirect to another site.', '']
