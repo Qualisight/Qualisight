@@ -1,0 +1,65 @@
+# Every morning, moves the "next payment" date forward on the benefit date pages once it has passed,
+# so titles in Google never show a date that is already gone. No Claude needed.
+# The script only changes text that matches a fixed template; if anything looks wrong it changes
+# nothing on that page and this run fails, and GitHub emails the repo owner.
+name: Roll next payment dates
+on:
+  schedule:
+    - cron: '41 10 * * *'   # 5:41 a.m. Toronto in winter, 6:41 a.m. in summer
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+concurrency:
+  group: roll-next-dates
+  cancel-in-progress: false
+jobs:
+  roll:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Roll passed dates
+        id: roll
+        run: |
+          set +e
+          python3 scripts/roll_next_dates.py
+          echo "status=$?" >> "$GITHUB_OUTPUT"
+          echo "count=$(grep -c . changed_urls.txt || true)" >> "$GITHUB_OUTPUT"
+      - name: Publish changed pages
+        if: steps.roll.outputs.count != '0'
+        run: |
+          set -e
+          git config user.name "qualisight-bot"
+          git config user.email "qualisight-bot@users.noreply.github.com"
+          git add -- '*/index.html' sitemap.xml
+          git commit -m "Roll next payment dates ($(date -u +%Y-%m-%d))"
+          git push
+          # pushes made by this workflow do not trigger other workflows, so ask Pages to build
+          curl -sS -o /dev/null -w "Pages build request HTTP %{http_code}\n" -X POST \
+            -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/pages/builds" || true
+      - name: Check the live pages and tell IndexNow
+        if: steps.roll.outputs.count != '0'
+        run: |
+          set -e
+          ok=0
+          for i in $(seq 1 20); do
+            sleep 30
+            ok=1
+            for u in $(cat changed_urls.txt); do
+              p=${u#https://qualisight.ca/}
+              want=$(grep -o '<title>[^<]*' "${p}index.html")
+              curl -s "${u}?v=$(date +%s)" | grep -qF "$want" || ok=0
+            done
+            [ "$ok" = 1 ] && break
+          done
+          [ "$ok" = 1 ] || { echo "Live pages did not update within 10 minutes"; exit 1; }
+          urls=$(python3 -c "import json;print(json.dumps([l.strip() for l in open('changed_urls.txt') if l.strip()]))")
+          curl -sS -o /dev/null -w "IndexNow HTTP %{http_code}\n" -X POST "https://api.indexnow.org/IndexNow" \
+            -H "Content-Type: application/json; charset=utf-8" \
+            -d "{\"host\":\"qualisight.ca\",\"key\":\"242173af72bfee6af584053b76b3b1b9\",\"keyLocation\":\"https://qualisight.ca/242173af72bfee6af584053b76b3b1b9.txt\",\"urlList\":$urls}"
+      - name: Fail if a page needs a person
+        if: steps.roll.outputs.status != '0'
+        run: |
+          echo "A date page needs a manual update. See the 'Roll passed dates' step above for the reason."
+          exit 1
