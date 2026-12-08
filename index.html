@@ -63,7 +63,7 @@ try{ if(localStorage.getItem('sb-bsjyqecneeptlfrsyesf-auth-token')){ document.do
 .ai-mem{margin-top:8px;font-size:12.5px;opacity:.85;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.ai-mem button,.ai-earlier button,.cm-list button{background:none;border:1px solid rgba(255,255,255,.18);color:inherit;border-radius:8px;padding:4px 9px;font-size:12px;cursor:pointer;min-height:30px}.ai-earlier{display:flex;justify-content:space-between;align-items:center;font-size:12px;opacity:.7;margin:6px 2px 8px}.cm-list{padding-left:18px;margin:6px 0}.cm-list li{margin:6px 0}.cm-small{font-size:12px;opacity:.7}
 .cn-card .cn-t{font-size:15px;line-height:1.5;margin:6px 0 10px}.cn-card .cn-t p{margin:0 0 8px}
 </style>
-<link rel="stylesheet" href="/app.css?v=149">
+<link rel="stylesheet" href="/app.css?v=150">
   <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#4ade80">
   <meta name="mobile-web-app-capable" content="yes">
@@ -2900,7 +2900,30 @@ function startDemo(){
       const dd=new Date(t.getFullYear(),t.getMonth(),day); e.d=dd.getFullYear()+'-'+String(dd.getMonth()+1).padStart(2,'0')+'-'+String(dd.getDate()).padStart(2,'0'); }); }catch(e){}
   document.getElementById('trial-banner').style.display='none';
   showApp(); renderAll();
+  try{ demoNudgeArm(); }catch(e){}
 }
+// Demo: the nudge to start your own shows after 25 seconds or after 3 pages, worded for the page you are on. Once per visit.
+var _dn={pages:{}, n:0, t0:0};
+function demoNudgeArm(){ _dn.pages={}; _dn.n=0; _dn.t0=Date.now(); }
+function demoNudgeSeen(id){ if(!(typeof currentUser!=='undefined' && currentUser && currentUser.isDemo)) return; if(!_dn.pages[id]){ _dn.pages[id]=1; _dn.n++; } if(_dn.n>=3) setTimeout(()=>demoNudge('pages'),1500); }
+function demoNudge(why){
+  if(!(typeof currentUser!=='undefined' && currentUser && currentUser.isDemo)) return;
+  try{ if(sessionStorage.getItem('qs_nudged')) return; sessionStorage.setItem('qs_nudged','1'); }catch(e){}
+  clearTimeout(window._qsNudgeT);
+  const pg=((document.querySelector('.page.active')||{}).id||'').replace('page-','');
+  const copy={debt:['Want your own debt-free month?','Type in your real debts. Free forever, no card, no bank login.'],
+    monthly:['Want coin jars for your own money?','Set them up in about a minute. Free forever, no card, no bank login.'],
+    investments:['Track what you really own','Free for 14 days, then $12 a month. Budget and debt tools stay free.'],
+    rental:['Plan your own road home','Put in your real price and savings. Free for 14 days, then $12 a month.']}[pg]
+    ||['Like it? Set up your own in about a minute.','Free forever for budgeting and debt. No card, no bank login.'];
+  let n=document.getElementById('demo-nudge');
+  if(!n){ n=document.createElement('div'); n.id='demo-nudge'; n.className='demo-nudge'; n.setAttribute('role','status'); document.body.appendChild(n); }
+  n.innerHTML=`<div><b>${copy[0]}</b><span>${copy[1]}</span></div><button class="demo-btn" onclick="demoNudgeGo()">Start free</button><button class="demo-nudge-x" aria-label="Dismiss" onclick="demoNudgeClose()">×</button>`;
+  requestAnimationFrame(()=>n.classList.add('show'));
+  try{ QA.log('demo_nudge',{why, pg, secs:Math.round((Date.now()-(_dn.t0||Date.now()))/1000)}); }catch(e){}
+}
+function demoNudgeClose(){ const n=document.getElementById('demo-nudge'); if(n) n.classList.remove('show'); try{ QA.log('demo_nudge_close',{}); }catch(e){} }
+function demoNudgeGo(){ const n=document.getElementById('demo-nudge'); if(n) n.classList.remove('show'); try{ QA.log('demo_nudge_tap',{}); }catch(e){} exitDemo(); }
 
 function escHtml(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function load(){ /* replaced by Supabase */ }
@@ -3098,6 +3121,7 @@ function showPrivacy(){ document.getElementById('privacy-overlay').classList.add
 function closePrivacy(){ document.getElementById('privacy-overlay').classList.remove('open'); }
 
 function showPage(id){
+  try{ demoNudgeSeen(id); }catch(e){}
   if(id==='yearly') id='monthly';
   // Gate check for premium pages
   if(!currentUser?.isDemo && !gateCheck(id)) return;
@@ -15296,14 +15320,7 @@ function lpOpenWorld(id){
   startDemo=function(){
     const r=_start.apply(this,arguments);
     clearTimeout(window._qsNudgeT);
-    window._qsNudgeT=setTimeout(()=>{
-      if(!currentUser || !currentUser.isDemo) return;
-      try{ if(sessionStorage.getItem('qs_nudged')) return; sessionStorage.setItem('qs_nudged','1'); }catch(e){}
-      let n=document.getElementById('demo-nudge');
-      if(!n){ n=document.createElement('div'); n.id='demo-nudge'; n.className='demo-nudge'; n.setAttribute('role','status');
-        n.innerHTML='<div><b>Like it? Set up your own in 2 minutes.</b><span>Free forever for budgeting. No card, no bank login.</span></div><button class="demo-btn" onclick="document.getElementById(\'demo-nudge\').classList.remove(\'show\');if(typeof qsEvent===\'function\')qsEvent(\'signup_open\');exitDemo()">Start for free</button><button class="demo-nudge-x" aria-label="Dismiss" onclick="document.getElementById(\'demo-nudge\').classList.remove(\'show\')">×</button>';
-        document.body.appendChild(n); }
-      n.classList.add('show');
+    window._qsNudgeT=setTimeout(()=>{ try{ demoNudge('time'); }catch(e){}
     },25000);
     return r;
   };
