@@ -4479,3 +4479,26 @@ body.wr-lock{overflow:hidden}
 .dp-sec[open]>summary::after{content:'\2212'}
 .dp-sec>summary:focus-visible{outline:2px solid var(--green);outline-offset:2px;border-radius:14px}
 .dp-sec-body{padding:0 1rem 1rem}
+
+/* Landing v5: the number box lives inside the storm card, in the first screen */
+#landing-page .lpp-mine{padding:0.75rem 1rem 0.2rem;border-top:1px solid var(--border);text-align:left;scroll-margin-top:90px}
+#landing-page .lpp-mine *{box-sizing:border-box}
+#landing-page .lpp-mine .lp-mine-lead{font-size:0.88rem;margin:0 0 0.45rem}
+#landing-page .lpp-mine .lp-mine-f span{font-size:0.74rem}
+#landing-page .lpp-mine .lp-mine-in{min-height:46px;background:#0b0f18}
+#landing-page .lpp-mine .lp-mine-in:focus-within{box-shadow:0 0 0 3px rgba(74,222,128,0.18)}
+#landing-page .lpp-mine .lp-mine-types{display:none;margin-top:0.5rem}
+#landing-page .lpp-mine #lp-mine.typed .lp-mine-types{display:flex}
+#landing-page .lpp-mine .lp-mine-out{margin-top:0.55rem;font-size:0.86rem}
+#landing-page .lpp-mine .lp-mine-out:empty{display:none}
+#landing-page .lpp-mine .lpm-50,#landing-page .lpp-mine .lpm-date,#landing-page .lpp-mine .lpm-save,#landing-page .lpp-mine .lpm-safe{display:none}
+#landing-page .lp-hero--v4 .lp-play-ctl{padding-top:0.7rem}
+#landing-page .lp-hero.lp-hero--v4 .lp-alt{font-size:0.85rem;color:var(--muted);margin:0 0 0.4rem}
+@media(max-width:999px){
+  #landing-page .lp-hero--v4 .lp-play-stage{height:140px}
+  #landing-page .lpp-mine{padding:0.65rem 0.85rem 0.1rem}
+  #landing-page .lp-hero.lp-hero--v4 .lp-alt{margin:0.2rem 0 0.3rem}
+}
+@media(min-width:1000px){
+  #landing-page .lp-hero--v4 .lp-play-stage{height:230px}
+}

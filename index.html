@@ -63,7 +63,7 @@ try{ if(localStorage.getItem('sb-bsjyqecneeptlfrsyesf-auth-token')){ document.do
 .ai-mem{margin-top:8px;font-size:12.5px;opacity:.85;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.ai-mem button,.ai-earlier button,.cm-list button{background:none;border:1px solid rgba(255,255,255,.18);color:inherit;border-radius:8px;padding:4px 9px;font-size:12px;cursor:pointer;min-height:30px}.ai-earlier{display:flex;justify-content:space-between;align-items:center;font-size:12px;opacity:.7;margin:6px 2px 8px}.cm-list{padding-left:18px;margin:6px 0}.cm-list li{margin:6px 0}.cm-small{font-size:12px;opacity:.7}
 .cn-card .cn-t{font-size:15px;line-height:1.5;margin:6px 0 10px}.cn-card .cn-t p{margin:0 0 8px}
 </style>
-<link rel="stylesheet" href="/app.css?v=148">
+<link rel="stylesheet" href="/app.css?v=149">
   <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#4ade80">
   <meta name="mobile-web-app-capable" content="yes">
@@ -116,6 +116,17 @@ try{ if(localStorage.getItem('sb-bsjyqecneeptlfrsyesf-auth-token')){ document.do
     <div class="lp-play" id="lp-play">
       <div class="lp-play-top"><b id="lpp-title">Sample plan: $25,500 owed</b><span class="lp-play-live"><i></i>Live</span></div>
       <div class="lp-play-stage"><canvas id="lpp-cv" aria-label="Animated debt storm clearing as the sample debts are paid off"></canvas></div>
+      <div class="lpp-mine" id="lp-mine-wrap">
+        <div id="lp-mine">
+          <p class="lp-mine-lead">Now try yours. It stays on your device.</p>
+          <div class="lp-mine-row">
+            <label class="lp-mine-f"><span>I owe</span><div class="lp-mine-in"><em>$</em><input id="lpm-owe" type="text" inputmode="decimal" placeholder="5,000" autocomplete="off" aria-label="How much you owe"></div></label>
+            <label class="lp-mine-f"><span>I pay each month</span><div class="lp-mine-in"><em>$</em><input id="lpm-pay" type="text" inputmode="decimal" placeholder="150" autocomplete="off" aria-label="What you pay each month"></div></label>
+          </div>
+          <div class="lp-mine-types" id="lpm-types" role="group" aria-label="Type of debt"></div>
+          <div class="lp-mine-out" id="lpm-out" aria-live="polite"></div>
+        </div>
+      </div>
       <div class="lp-play-ctl">
         <div class="lpp-row"><span id="lpp-lbl">Fast-forward</span><b id="lpp-val">Today</b></div>
         <input type="range" id="lpp-range" min="0" max="60" step="1" value="0" aria-label="Fast-forward">
@@ -129,6 +140,7 @@ try{ if(localStorage.getItem('sb-bsjyqecneeptlfrsyesf-auth-token')){ document.do
       <button class="lp-btn-secondary" id="lp-hero-secondary" onclick="heroSecondary()">Create a free account</button>
     </div>
     <p class="lp-hero-note">Budget and debt tools are free forever. No card, no bank login.</p>
+    <p class="lp-alt">No debt? Try the free <a href="/budget-calculator/">budget calculator</a>, the <a href="/emergency-fund-calculator/">emergency fund calculator</a> or your <a href="/tfsa-limit-2027/">TFSA room for 2027</a>.</p>
     <div id="lp-ph" style="display:none;margin:0.8rem 0 0"><a href="https://www.producthunt.com/posts/qualisight?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-qualisight" target="_blank" rel="noopener" aria-label="Qualisight on Product Hunt"><img src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1331447&amp;theme=dark" alt="Qualisight on Product Hunt" width="200" height="43" loading="lazy" style="display:block;width:200px;height:43px"></a></div>
     <script>try{ if(new Date().toLocaleDateString('en-CA',{timeZone:'America/Toronto'})<='2026-12-02') document.getElementById('lp-ph').style.display='block'; }catch(e){}</script>
     <button type="button" class="lp-scroll-hint" id="lp-scroll-hint" onclick="heroScrollHint()">See how it works<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
@@ -155,20 +167,6 @@ window.QS_HERO_SPLIT=null;
 })();
 </script>
 
-    <div class="lp-mine-wrap" id="lp-mine-wrap">
-      <p class="lp-mine-lead">Try your own number. It stays on your device.</p>
-    <div class="lp-mine" id="lp-mine">
-      <div class="lp-mine-row">
-        <label class="lp-mine-f"><span>I owe</span><div class="lp-mine-in"><em>$</em><input id="lpm-owe" type="text" inputmode="decimal" placeholder="5,000" autocomplete="off" aria-label="How much you owe"></div></label>
-        <label class="lp-mine-f"><span>I pay each month</span><div class="lp-mine-in"><em>$</em><input id="lpm-pay" type="text" inputmode="decimal" placeholder="150" autocomplete="off" aria-label="What you pay each month"></div></label>
-      </div>
-      <div class="lp-mine-types" id="lpm-types" role="group" aria-label="Type of debt"></div>
-      <div class="lp-mine-out" id="lpm-out" aria-live="polite">Type a number and your debt-free month appears here.</div>
-    </div>
-    <p class="lp-alt">No debt? Try the free <a href="/budget-calculator/">budget calculator</a> or check your <a href="/tfsa-limit-2027/">TFSA room for 2027</a>.</p>
-
-      <p class="lp-alt">No debt? Try the free <a href="/budget-calculator/">budget calculator</a> or the <a href="/emergency-fund-calculator/">emergency fund calculator</a>.</p>
-    </div>
 
     <!-- PRODUCT PREVIEW -->
     <div class="lp-preview-wrap">
@@ -15183,7 +15181,7 @@ function heroSecondary(){
 }
 function heroScrollHint(){
   try{ QA.log('hero_scroll_hint',{v:window.QS_HV||''}); }catch(e){}
-  const m=document.getElementById('lp-mine-wrap'), t=(m&&m.offsetHeight)?m:document.getElementById('lp-tour');
+  const t=document.getElementById('lp-tour')||document.getElementById('lp-features');
   try{ t.scrollIntoView({behavior:'smooth',block:'start'}); }catch(e){}
 }
 // keep the second button sensible when the main one turns into a Save button
@@ -15211,14 +15209,14 @@ function lpMineUpdate(){
   const apply=(debts)=>{ _lpp.debts=debts; _lpp.extra=0; _lpp.base=lpPath(0,debts); _lpp.path=_lpp.base; _lpp.m=0; _lpp.prevBals=null; _lpp.tick=0;
     if(range){ range.max=_lpp.base.length-1; range.value=0; } if(!pitReduce) _lpp.auto=true; try{ lppUpdate(); if(pitReduce) lppStart(); }catch(e){} };
   const unstash=()=>{ try{ const p=JSON.parse(localStorage.getItem('qs_calc_plan')||'null'); if(p&&p.src==='hero') localStorage.removeItem('qs_calc_plan'); }catch(e){} };
-  if(!(owe>0)){ out.innerHTML='Type a number and your debt-free month appears here.'; out.classList.remove('has'); document.querySelector('.lp-hero')?.classList.remove('mine-on'); if(_lpp.debts){ apply(null); if(title) title.textContent='Sample plan: $25,500 owed'; } unstash(); if(btn&&btn.dataset.mine){ btn.textContent=btn.dataset.base||'Try it free, no sign-up'; delete btn.dataset.mine; } return; }
+  if(!(owe>0)){ out.innerHTML=''; out.classList.remove('has'); document.querySelector('.lp-hero')?.classList.remove('mine-on'); if(_lpp.debts){ apply(null); if(title) title.textContent='Sample plan: $25,500 owed'; } unstash(); if(btn&&btn.dataset.mine){ btn.textContent=btn.dataset.base||'Try it free, no sign-up'; delete btn.dataset.mine; } return; }
   const interest=owe*T[2]/1200, pay=payIn>0?payIn:Math.max(25,Math.round(owe*0.03));
   if(pay<=interest+1){ out.innerHTML=`At about ${T[2]}% interest, ${obMoney(owe)} grows by ${obMoney(interest)} a month. Type a payment above that and the plan can finish.`; out.classList.remove('has'); document.querySelector('.lp-hero')?.classList.remove('mine-on'); unstash(); return; }
   const debts=[{name:T[1], type:T[0]==='car_loan'?'auto':T[0], balance:owe, origBalance:owe, min:pay, rate:T[2], transactions:[]}];
   apply(debts); if(title) title.textContent='Your storm';
   const months=_lpp.base.length-1, m50=lpPath(50,debts).length-1, capped=months>=240;
   out.innerHTML = capped ? `<strong>More than 20 years</strong>At ${obMoney(pay)} a month this takes a very long time. Try a bigger payment and watch the date move.`
-    : `<strong class="lpm-date">Debt-free by <b>${obMonthOut(months)}</b></strong>${months-m50>0?`Add $50 a month and it becomes <b>${obMonthOut(m50)}</b>, ${months-m50} month${months-m50===1?'':'s'} sooner.`:'You are on a fast plan already.'}<small>Estimate at about ${T[2]}% interest${payIn>0?'':`, paying ${obMoney(pay)} a month`}. Change it any time.</small>`;
+    : `<strong class="lpm-date">Debt-free by <b>${obMonthOut(months)}</b></strong><span class="lpm-50">${months-m50>0?`Add $50 a month and it becomes <b>${obMonthOut(m50)}</b>, ${months-m50} month${months-m50===1?'':'s'} sooner.`:'You are on a fast plan already.'}</span><small>Estimate at about ${T[2]}% interest${payIn>0?'':`, paying ${obMoney(pay)} a month`}. Change it any time.</small>`;
   try{ localStorage.setItem('qs_calc_plan', JSON.stringify({debts:[{n:T[1], b:owe, r:T[2], m:pay}], extra:0, method:'snow', at:Date.now(), src:'hero'})); }catch(e){}
   try{ if(window._qsBeat) lpChalLine(out, months, debts, capped); }catch(e){ console.warn('challenge',e); }
   if(!capped){ out.insertAdjacentHTML('beforeend',`<button type="button" class="lpm-save" onclick="lpMineSave()">Save my ${obMonthOut(months)} plan free</button><span class="lpm-safe">No card. No bank login.</span>`);
@@ -15231,7 +15229,10 @@ function lpMineUpdate(){
   const box=document.getElementById('lpm-types'); if(!box) return;
   box.innerHTML=OB_DEBT_TYPES.map((t,i)=>`<button type="button" data-i="${i}" class="${i===0?'on':''}" aria-pressed="${i===0}">${t[1]}</button>`).join('');
   box.addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; _lpm.type=+b.dataset.i; box.querySelectorAll('button').forEach(x=>{ const on=x===b; x.classList.toggle('on',on); x.setAttribute('aria-pressed',on); }); lpMineUpdate(); });
-  ['lpm-owe','lpm-pay'].forEach(id=>{ const i=document.getElementById(id); if(!i) return; let t; i.addEventListener('input',()=>{ clearTimeout(t); t=setTimeout(lpMineUpdate,180); });
+  const mineBox=document.getElementById('lp-mine');
+  ['lpm-owe','lpm-pay'].forEach(id=>{ const i=document.getElementById(id); if(!i) return; let t;
+    i.addEventListener('focus',()=>{ if(_lpm.focused) return; _lpm.focused=true; try{ QA.log('hero_mine_focus',{f:id==='lpm-owe'?'owe':'pay'}); }catch(e){} });
+    i.addEventListener('input',()=>{ try{ const o=document.getElementById('lpm-owe'), p=document.getElementById('lpm-pay'); mineBox&&mineBox.classList.toggle('typed', !!(o.value.trim()||p.value.trim())); }catch(e){} clearTimeout(t); t=setTimeout(lpMineUpdate,180); });
     i.addEventListener('blur',()=>{ const v=parseFloat(String(i.value).replace(/[, $]/g,'')); if(v>0) i.value=Math.round(v).toLocaleString('en-CA'); }); });
 })();
 
