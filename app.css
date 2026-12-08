@@ -4503,3 +4503,37 @@ body.wr-lock{overflow:hidden}
   #landing-page .lp-hero--v4 .lp-play-stage{height:230px}
 }
 
+
+/* Debt Pro: on track, where the payment goes, what-ifs, spreadsheet */
+.dp-track{margin:0 0 0.9rem;padding:0.85rem 0.95rem;border:1px solid var(--border);border-radius:var(--r-md);background:rgba(255,255,255,0.02)}
+.dp-track.good{border-color:rgba(74,222,128,0.5);background:rgba(74,222,128,0.07)}
+.dp-track.behind,.dp-track.warn{border-color:rgba(251,191,36,0.5);background:rgba(251,191,36,0.06)}
+.dp-track-k{display:block;font-size:0.74rem;font-weight:700;color:var(--muted);margin-bottom:0.15rem}
+.dp-track>b{display:block;font-size:1.05rem;color:var(--text)}
+.dp-track.good>b{color:var(--accent)}
+.dp-track.behind>b,.dp-track.warn>b{color:#fbbf24}
+.dp-track p{margin:0.3rem 0 0;font-size:0.86rem;line-height:1.5;color:var(--muted)}
+.dp-track .dp-btn{margin-top:0.6rem}
+.dp-split{margin:0.7rem 0 0}
+.dp-split-bar{height:10px;border-radius:999px;background:rgba(74,222,128,0.55);overflow:hidden}
+.dp-split-bar i{display:block;height:100%;background:#f87171}
+.dp-split p{margin:0.45rem 0 0;font-size:0.86rem;line-height:1.5;color:var(--muted)}
+.dp-split b{color:var(--text)}
+.dp b.neg,.dp-wi-out b.neg{color:#f87171}
+.dp-wi{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0.7rem}
+.dp-wi-f{display:flex;flex-direction:column;gap:0.45rem;padding:0.85rem;border:1px solid var(--border);border-radius:var(--r-md);min-width:0}
+.dp-wi-f>b{font-size:0.95rem;color:var(--text)}
+.dp-wi-f>span{font-size:0.78rem;color:var(--muted);line-height:1.4}
+.dp-wi-f select,.dp-wi-in{min-height:44px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text);font:inherit;font-size:0.9rem}
+.dp-wi-f select{padding:0 0.6rem;width:100%}
+.dp-wi-in{display:flex;align-items:center;padding:0 0.6rem;gap:0.3rem}
+.dp-wi-in:focus-within{border-color:var(--accent)}
+.dp-wi-in em{font-style:normal;color:var(--muted)}
+.dp-wi-in input{flex:1;min-width:0;background:transparent;border:0;outline:0;color:var(--text);font:inherit;font-size:0.95rem}
+.dp-wi-out{font-size:0.86rem;line-height:1.5;color:var(--text)}
+.dp-wi-out:empty{display:none}
+.dp-wi-out b{color:var(--accent)}
+.dp-wi-err{color:#f87171}
+.dp-wi-wait{color:var(--muted)}
+.dp-csv{margin-top:0.8rem}
+@media(max-width:760px){.dp-wi{grid-template-columns:1fr}}
