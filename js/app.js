@@ -6637,6 +6637,8 @@ ${(()=>{ try{ const S=snS(), E=snEf(); if(!S.cash.length && !S.goals.length && !
   return [`  Cash in accounts: $${snCashTotal().toFixed(0)}`, E.base?`  Emergency fund: $${E.have.toFixed(0)} of a $${E.target} target (${E.months} months of $${E.base.toFixed(0)}), covers ${E.cov.toFixed(1)} months${E.monthly?`, adding $${E.monthly} a month`:''}`:'  Emergency fund target: not set',
     ...S.goals.map(g=>`  Goal ${String(g.name).slice(0,40)}: $${(+g.saved).toFixed(0)} of $${(+g.target).toFixed(0)}${g.by?` by ${g.by}`:''}`)].join('\n'); }catch(e){ return '  Not available'; } })()}
 
+BUDGET CATEGORIES (use these exact names when recording spending): ${(state.budgets||[]).map(b=>b.cat).join(' | ')||'none'}
+
 MONTHLY INCOME: $${totalIncome.toFixed(2)}
 ${state.income.map(x=>`  ${x.name}: $${x.actual.toFixed(2)}`).join('\n') || '  None entered'}
 
@@ -6804,7 +6806,7 @@ async function sendAI(){
         context: buildContext()+hgRenewSummary()+cmContext(),
         messages: chatHistory.slice(-12),
         tone: aiTone(),
-        cv: 2
+        cv: 3
       })
     });
     const data = await res.json().catch(()=>({}));
@@ -6822,7 +6824,7 @@ async function sendAI(){
       return;
     }
     const reply = data.content?.[0]?.text || 'Sorry, I had trouble generating a response.';
-    aiShowReply(reply, {demo:false, ms:Date.now()-_t0, left:data.remaining, follow:data.followups, remember:data.remember});
+    aiShowReply(reply, {demo:false, ms:Date.now()-_t0, left:data.remaining, follow:data.followups, remember:data.remember, sources:data.sources, searched:data.searched});
   }catch(e){
     loading.remove();
     try{ QA.log('ai_reply',{ok:false, status:0, ms:Date.now()-_t0}); }catch(_){}
@@ -6870,12 +6872,64 @@ function aiRunAct(act){
   }
   if(act.k==='page') showPage(act.page);
 }
+// ── Talk to enter data: the coach can record spending, debt payments, income and new debts the person tells it about ──
+// Tags: [[log:spend:CAT:AMT:NAME]] [[log:pay:DEBT:AMT]] [[log:income:AMT:NAME]] [[log:debt:NAME:BAL:RATE:MIN]]
+function aiNum(v){ const n=Math.round(parseFloat(String(v||'').replace(/[$,\s]/g,''))*100)/100; return isFinite(n)?n:NaN; }
+function aiLogParse(text){
+  const out=[];
+  const clean=String(text||'').replace(/\[\[\s*log\s*:\s*([a-z]+)\s*:([^\]]{1,160})\]\]/gi,(m,k,rest)=>{ if(out.length<5) out.push({k:String(k).toLowerCase(), p:String(rest).split(':').map(x=>x.trim())}); return ''; }).replace(/\n{3,}/g,'\n\n').trim();
+  return {clean, logs:out};
+}
+function aiCat(c){ const L=state.budgets||[]; const t=String(c||'').toLowerCase(); return (L.find(b=>String(b.cat).toLowerCase()===t)||L.find(b=>/^other$/i.test(b.cat))||{}).cat||null; }
+function aiDebt(n){ const t=String(n||'').toLowerCase(); const D=(state.debts||[]).filter(d=>d.balance>0);
+  return D.find(d=>String(d.name).toLowerCase()===t) || (D.filter(d=>String(d.name).toLowerCase().includes(t)||t.includes(String(d.name).toLowerCase())).length===1 ? D.find(d=>String(d.name).toLowerCase().includes(t)||t.includes(String(d.name).toLowerCase())) : null); }
+function aiLogApply(logs){
+  const done=[], undo=[], skipped=[];
+  logs.forEach(L=>{ try{
+    if(L.k==='spend'){ const cat=aiCat(L.p[0]), amt=aiNum(L.p[1]), name=String(L.p.slice(2).join(':')||'').slice(0,40)||cat;
+      if(!cat || !(amt>0 && amt<100000) || /debt payment/i.test(cat)){ skipped.push(L); return; }
+      const e={cat, name, actual:amt, d:bmToday(), ai:true}; state.expenses.push(e); try{ qlRemember(name,cat,amt); }catch(_){}
+      done.push(`${fmt(amt)} for ${escHtml(name)} (${escHtml(cat)})`); undo.push(()=>{ const i=state.expenses.indexOf(e); if(i>=0) state.expenses.splice(i,1); }); }
+    else if(L.k==='pay'){ const d=aiDebt(L.p[0]), amt=aiNum(L.p[1]);
+      if(!d || !(amt>0)){ skipped.push(L); return; }
+      const pay=Math.min(amt,d.balance), before=d.balance, beforeOrig=d.origBalance;
+      d.balance=Math.max(0,parseFloat((d.balance-pay).toFixed(2))); if(!d.origBalance) d.origBalance=before;
+      if(!d.transactions) d.transactions=[]; const tx={type:'payment', amount:pay, date:new Date().toISOString().slice(0,10), note:'Logged by coach', balance:d.balance};
+      d.transactions.unshift(tx); if(d.transactions.length>20) d.transactions=d.transactions.slice(0,20);
+      const pc=(state.budgets||[]).find(b=>/debt payment/i.test(b.cat)); let e=null;
+      if(pc){ e={cat:pc.cat, name:`${d.name} payment`, actual:pay, d:bmToday(), ai:true, debtPay:{name:d.name, amt:pay}}; state.expenses.push(e); }
+      done.push(`${fmt(pay)} paid on ${escHtml(d.name)}${d.balance===0?' (paid off!)':`, ${fmt(d.balance)} left`}`);
+      undo.push(()=>{ d.balance=before; d.origBalance=beforeOrig; const j=(d.transactions||[]).indexOf(tx); if(j>=0) d.transactions.splice(j,1); if(e){ const i=state.expenses.indexOf(e); if(i>=0) state.expenses.splice(i,1); } }); }
+    else if(L.k==='income'){ const amt=aiNum(L.p[0]), name=String(L.p.slice(1).join(':')||'').slice(0,40)||'Income';
+      if(!(amt>0 && amt<1000000)){ skipped.push(L); return; }
+      const x={name, actual:amt, ai:true}; state.income.push(x);
+      done.push(`${fmt(amt)} income: ${escHtml(name)}`); undo.push(()=>{ const i=state.income.indexOf(x); if(i>=0) state.income.splice(i,1); }); }
+    else if(L.k==='debt'){ const name=String(L.p[0]||'').slice(0,40), bal=aiNum(L.p[1]), rate=aiNum(L.p[2]), min=aiNum(L.p[3]);
+      if(!name || !(bal>0 && bal<10000000) || (state.debts||[]).some(d=>String(d.name).toLowerCase()===name.toLowerCase())){ skipped.push(L); return; }
+      const typeOf=n=>/card|visa|master|amex/i.test(n)?'credit_card':/line/i.test(n)?'loc':/student|osap/i.test(n)?'student_loan':/car|auto|truck/i.test(n)?'car_loan':'other';
+      const d={name, type:typeOf(name), balance:bal, origBalance:bal, min:min>0?min:0, rate:Math.min(60,Math.max(0,rate>0?rate:0)), ai:true}; state.debts.push(d);
+      done.push(`New debt: ${escHtml(name)}, ${fmt(bal)}${d.rate?` at ${d.rate}%`:''}`); undo.push(()=>{ const i=state.debts.indexOf(d); if(i>=0) state.debts.splice(i,1); }); }
+    else skipped.push(L);
+  }catch(e){ skipped.push(L); } });
+  if(done.length){ try{ save(); renderAll(); }catch(e){} }
+  return {done, undo, skipped};
+}
 function aiShowReply(reply, info){
+  const _lg=aiLogParse(reply); reply=_lg.clean;
+  const _ap=(!info.demo && _lg.logs.length) ? aiLogApply(_lg.logs) : {done:[],undo:[],skipped:[]};
   const {text, act}=aiAction(reply);
   const m=appendMsg(text,'bot');
   if(info.demo){ const tg=document.createElement('div'); tg.className='ai-demo-tag'; tg.textContent='Sample answer from the demo'; m.prepend(tg); }
   chatHistory.push({role:'assistant', content:text});
   try{ QA.log('ai_reply',{ok:true, demo:!!info.demo, ms:info.ms, act:act?act.k:''}); }catch(e){}
+  if(_ap.done.length){ const r=document.createElement('div'); r.className='ai-logged';
+    r.innerHTML=`<b>Added to your account</b><ul>${_ap.done.map(x=>`<li>${x}</li>`).join('')}</ul><button type="button">Undo</button>`;
+    r.querySelector('button').onclick=()=>{ _ap.undo.slice().reverse().forEach(f=>{ try{ f(); }catch(_){} }); try{ save(); renderAll(); }catch(_){} r.innerHTML='<span>Undone. Nothing was added.</span>'; try{ QA.log('ai_log_undo',{n:_ap.done.length}); }catch(_){} };
+    m.appendChild(r); try{ QA.log('ai_log',{n:_ap.done.length, skip:_ap.skipped.length}); }catch(_){} }
+  else if(_ap.skipped.length){ const r=document.createElement('div'); r.className='ai-logged'; r.innerHTML='<span>I could not match that to your categories or debts, so nothing was added. You can add it on the Budget or Debt page.</span>'; m.appendChild(r); }
+  if(Array.isArray(info.sources) && info.sources.length){ const s=document.createElement('div'); s.className='ai-src';
+    s.innerHTML='Sources: '+info.sources.slice(0,3).map(x=>{ let h=''; try{ h=new URL(x.url).hostname.replace(/^www\./,''); }catch(_){ return ''; } return `<a href="${escHtml(x.url)}" target="_blank" rel="noopener">${escHtml(h)}</a>`; }).filter(Boolean).join(', ');
+    m.appendChild(s); }
   if(act){ const b=document.createElement('button'); b.type='button'; b.className='ai-act'; b.textContent=act.label; b.onclick=()=>aiRunAct(act); m.appendChild(b); }
   try{ (Array.isArray(info.remember)?info.remember:[]).slice(0,1).forEach(f=>{ const t=cmAdd(f); if(!t) return;
     const r=document.createElement('div'); r.className='ai-mem';

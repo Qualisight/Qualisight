@@ -60,7 +60,7 @@ try{ if(localStorage.getItem('sb-bsjyqecneeptlfrsyesf-auth-token')){ document.do
 .hr-way{padding:10px 0;border-top:1px solid rgba(255,255,255,.08)}.hr-way:first-of-type{border-top:0}.hr-way p{margin:4px 0 0;font-size:.92rem;line-height:1.5;opacity:.9}
 .ai-tone{margin-left:0;white-space:nowrap}
 .ai-notes{background:none;border:1px solid rgba(255,255,255,.18);color:inherit;border-radius:8px;padding:5px 10px;font-size:12px;cursor:pointer;margin-left:auto;margin-right:8px;min-height:32px}
-.ai-mem{margin-top:8px;font-size:12.5px;opacity:.85;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.ai-mem button,.ai-earlier button,.cm-list button{background:none;border:1px solid rgba(255,255,255,.18);color:inherit;border-radius:8px;padding:4px 9px;font-size:12px;cursor:pointer;min-height:30px}.ai-earlier{display:flex;justify-content:space-between;align-items:center;font-size:12px;opacity:.7;margin:6px 2px 8px}.cm-list{padding-left:18px;margin:6px 0}.cm-list li{margin:6px 0}.cm-small{font-size:12px;opacity:.7}
+.ai-logged{margin-top:10px;padding:10px 12px;border:1px solid rgba(74,222,128,.35);background:rgba(74,222,128,.08);border-radius:12px;font-size:13px}.ai-logged ul{margin:6px 0 8px;padding-left:18px}.ai-logged li{margin:3px 0}.ai-logged button{background:none;border:1px solid rgba(255,255,255,.22);color:inherit;border-radius:8px;padding:6px 12px;font-size:12.5px;cursor:pointer;min-height:36px}.ai-src{margin-top:8px;font-size:12px;opacity:.75}.ai-src a{color:#4ade80}.ai-mem{margin-top:8px;font-size:12.5px;opacity:.85;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.ai-mem button,.ai-earlier button,.cm-list button{background:none;border:1px solid rgba(255,255,255,.18);color:inherit;border-radius:8px;padding:4px 9px;font-size:12px;cursor:pointer;min-height:30px}.ai-earlier{display:flex;justify-content:space-between;align-items:center;font-size:12px;opacity:.7;margin:6px 2px 8px}.cm-list{padding-left:18px;margin:6px 0}.cm-list li{margin:6px 0}.cm-small{font-size:12px;opacity:.7}
 .cn-card .cn-t{font-size:15px;line-height:1.5;margin:6px 0 10px}.cn-card .cn-t p{margin:0 0 8px}
 </style>
 <link rel="stylesheet" href="/app.css?v=151">
@@ -74,7 +74,7 @@ try{ if(localStorage.getItem('sb-bsjyqecneeptlfrsyesf-auth-token')){ document.do
   <link rel="icon" href="/favicon.ico" sizes="48x48">
   <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96.png">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2214%22 fill=%22%234ade80%22/%3E%3Cpath transform=%22translate%2816.64 42.48%29 scale%280.0423 -0.0423%29%22 fill=%22%2308140c%22 d=%22M681 -157Q606 -172 553.5 -176.0Q501 -180 460.5 -176.0Q420 -172 382.0 -164.0Q344 -156 300.0 -148.0Q256 -140 196.0 -136.0Q136 -132 49 -136V-5Q76 -7 116.5 -6.5Q157 -6 203.5 -2.5Q250 1 296.0 7.0Q342 13 380.5 22.5Q419 32 441 45V58Q359 34 294.5 35.0Q230 36 182.5 58.0Q135 80 105.0 120.0Q75 160 60.0 214.0Q45 268 45 332Q45 405 65.0 467.5Q85 530 125.0 576.0Q165 622 225.0 648.0Q285 674 366 674Q466 674 536.5 633.0Q607 592 644.5 516.0Q682 440 682 334Q682 238 655.0 173.5Q628 109 580.5 69.0Q533 29 468.5 7.5Q404 -14 329 -23V-37Q384 -43 429.0 -47.0Q474 -51 515.0 -51.0Q556 -51 596.0 -46.0Q636 -41 681 -29ZM367 111Q419 111 453.0 134.5Q487 158 503.5 205.0Q520 252 520 323Q520 396 502.5 445.0Q485 494 449.5 519.5Q414 545 361 545Q311 545 276.5 520.5Q242 496 225.0 448.0Q208 400 208 328Q208 256 225.5 207.5Q243 159 279.0 135.0Q315 111 367 111Z%22/%3E%3C/svg%3E">
-<link rel="preload" href="/js/app.js?v=1" as="script">
+<link rel="preload" href="/js/app.js?v=2" as="script">
 <link rel="preload" href="/js/landing.js?v=1" as="script">
 <link rel="preload" href="/js/events.js?v=1" as="script">
 </head>
@@ -1534,7 +1534,7 @@ window.QS_HERO_SPLIT=null;
 <!-- Pinned to one checked version. The integrity hash makes the browser refuse the file if it is ever changed. -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js" integrity="sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O" crossorigin="anonymous"></script>
 <script>/* if the CDN is blocked or down, load the identical copy from this site */ window.supabase||document.write('<script src="/vendor/supabase-2.119.0.js" integrity="sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O"><\/script>')</script>
-<script src="/js/app.js?v=1"></script>
+<script src="/js/app.js?v=2"></script>
 <script src="/js/landing.js?v=1"></script>
 <!-- ═══════════ WALKTHROUGH ═══════════ -->
 <nav id="mobile-nav">
