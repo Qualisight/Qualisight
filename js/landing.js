@@ -1,0 +1,2324 @@
+// Qualisight landing.js: moved out of index.html on 2026-12-08 so the page HTML stays small for search crawlers.
+// Loaded with a normal (blocking) <script src> at the same spot, so it runs in exactly the same order as before.
+
+// ── LANDING PAGE ──
+function lpShowSignup(){
+  document.getElementById('landing-page').classList.add('hidden');
+  document.getElementById('auth-screen').style.display='flex';
+  showCreate();
+}
+// ── Investments page: tabs and the grove-at-a-glance strip ──
+function ivTab(t, quiet){
+  const pg=document.getElementById('page-investments'); if(!pg) return;
+  if(!['grove','holdings','analysis','trades'].includes(t)) t='grove';
+  pg.dataset.ivtab=t; try{ sessionStorage.setItem('qs_ivtab',t); }catch(e){}
+  pg.querySelectorAll('.iv-tabs button').forEach(b=>{ const on=b.dataset.t===t; b.classList.toggle('on',on); b.setAttribute('aria-selected',on); });
+  if(t==='trades') document.getElementById('iv-trades')?.classList.add('open');
+  if(t==='grove'){ try{ groveSize(); groveStart(); }catch(e){} }
+  if(t==='analysis'){ try{ ivAnalysisRender(); if(currentUser && !currentUser.isDemo && Date.now()-(_grove.priceSyncedAt||0)>4.5*60e3) groveSyncPrices().then(()=>ivAnalysisRender()).catch(()=>{}); }catch(e){ console.warn('analysis', e); } }
+  if(!quiet){ const bar=pg.querySelector('.iv-tabs'); if(bar && bar.getBoundingClientRect().top<0) window.scrollTo({top:bar.getBoundingClientRect().top+window.scrollY-70}); try{ if(typeof QA!=='undefined') QA.log('iv_tab',{t}); }catch(e){} }
+}
+// ── Live: today's move, market hours, and new prices while the page is open ──
+function ivToday(){
+  const day=groveMarketDay(); let base=0, now=0, n=0;
+  (state.portfolio||[]).forEach(h=>{ const sh=+h.shares||0, p=+h.price||0; if(!(sh>0)||!(p>0)) return;
+    const m=h.marks||[]; let prev=null; for(let i=m.length-1;i>=0;i--){ if(m[i][0]<day){ prev=m[i][1]; break; } }
+    if(!(prev>0)) return; base+=sh*prev; now+=sh*p; n++; });
+  return n ? {chg:now-base, pct:base>0?(now-base)/base*100:0, n} : null;
+}
+function ivMarketOpen(){
+  try{ const p=new Intl.DateTimeFormat('en-US',{timeZone:'America/Toronto',weekday:'short',hour:'numeric',minute:'numeric',hourCycle:'h23'}).formatToParts(new Date());
+    const g=k=>(p.find(x=>x.type===k)||{}).value; const mins=(+g('hour'))*60+(+g('minute'));
+    return !['Sat','Sun'].includes(g('weekday')) && mins>=570 && mins<960; }catch(e){ return false; }
+}
+function ivLastPriceTime(){ let t=0; (state.portfolio||[]).forEach(h=>{ const x=Date.parse(h.lastRefreshed||''); if(x>t) t=x; }); return t; }
+function ivTodayRender(){
+  const el=document.getElementById('iv-today'); if(!el) return;
+  if(!(state.portfolio||[]).some(h=>+h.shares>0)){ el.innerHTML=''; return; }
+  const T=ivToday(), demo=!!currentUser?.isDemo;
+  let live;
+  if(demo) live='<span><i class="iv-live-dot on"></i>Demo market: simulated prices. A pretend trading day passes every 3 seconds</span>';
+  else {
+    const open=ivMarketOpen(), lt=ivLastPriceTime(), d=lt?new Date(lt):null;
+    const when=d ? d.toLocaleTimeString('en-CA',{hour:'numeric',minute:'2-digit'})+(d.toDateString()===new Date().toDateString()?'':', '+d.toLocaleDateString('en-CA',{month:'short',day:'numeric'})) : '';
+    live = open ? `<span><i class="iv-live-dot on"></i>Markets open. Prices update about every 20 minutes${when?`, last at ${when}`:''}</span>`
+                : `<span><i class="iv-live-dot"></i>Markets closed${when?`. Last prices ${when}`:''}. Prices update again when markets open</span>`;
+  }
+  el.innerHTML=(T?`<b class="${T.chg>=0?'up':'down'}">${T.chg>=0?'+':'-'}${fmt(Math.abs(T.chg))} (${T.chg>=0?'+':''}${T.pct.toFixed(2)}%) today</b>`:'')+live;
+}
+// trees answer a price move: a little gold when an account rose, a few leaves when it dipped
+function ivGroveMoveFx(tot){
+  const last=_grove.lastV, now={};
+  Object.keys(_grove.plots||{}).forEach(id=>{ now[id]=(tot[id]||{}).value||0; });
+  _grove.lastV=now;
+  if(!last || typeof groveReduce!=='undefined' && groveReduce) return;
+  Object.values(_grove.plots||{}).forEach(P=>{
+    const id=P.def.id, a=last[id], b=now[id]; if(!(a>0) || !P.w || P.visible===false) return;
+    const d=b-a; if(Math.abs(d) < Math.max(1, a*0.0004)) return;
+    if(d>0){ for(let i=0;i<4;i++) groveSpawn(P,{type:'spark',x:P.w*(0.3+Math.random()*0.4),y:P.h*(0.25+Math.random()*0.3),vx:(Math.random()-0.5)*1.4,vy:-0.6-Math.random(),r:3,col:'#fde68a'}); }
+    else { for(let i=0;i<3;i++) groveSpawn(P,{type:'leaf',x:P.w*(0.35+Math.random()*0.3),y:P.h*(0.3+Math.random()*0.2),vx:(Math.random()-0.5)*0.8,vy:0.2,seed:Math.random()*6,col:'#b45309'}); }
+  });
+}
+// while the investing page is open, pick up new prices as the server stores them
+setInterval(()=>{
+  try{
+    if(!currentUser || currentUser.isDemo || document.hidden) return;
+    const pg=document.getElementById('page-investments'); if(!pg || pg.offsetParent===null) return;
+    if(Date.now()-(_grove.priceSyncedAt||0) < 4.5*60e3){ ivTodayRender(); return; }
+    groveSyncPrices().then(()=>ivTodayRender()).catch(()=>{});
+  }catch(e){}
+}, 60e3);
+document.addEventListener('visibilitychange',()=>{ try{ if(!document.hidden && currentUser && !currentUser.isDemo && Date.now()-(_grove.priceSyncedAt||0) > 4.5*60e3 && document.getElementById('page-investments')?.offsetParent) groveSyncPrices().then(()=>ivTodayRender()).catch(()=>{}); }catch(e){} });
+
+// ── Planting: after new money goes in, the grove shows it growing ──
+function ivPlotContribs(){ const o={}; try{ const t=groveTotals(); Object.keys(t).forEach(k=>{ o[k]=t[k].contrib||0; }); }catch(e){} return o; }
+function ivAfterAdd(before){
+  let best=null;
+  const after=groveTotals();
+  Object.keys(after).forEach(id=>{ const d=(after[id].contrib||0)-(before[id]||0); if(d>0.5 && (!best || d>best.d)) best={id, d}; });
+  if(!best) return;
+  try{ QA.log('iv_planted',{plot:best.id, demo:!!currentUser?.isDemo}); }catch(e){}
+  _grove.celebrate={id:best.id, amt:best.d, from:before[best.id]||0};
+  ivGlancePick(best.id);
+  if(!groveReduce && document.getElementById('page-investments')?.offsetParent!==null && (_grove.plots||{})[best.id]) setTimeout(groveCelebrateBig, 450);
+  else setTimeout(groveCelebrate, 500);
+}
+function groveCelebrate(){
+  const c=_grove.celebrate; _grove.celebrate=null; if(!c) return;
+  const P=(_grove.plots||{})[c.id]; if(!P || !P.cv) return;
+  P.disp=c.from; P.pulse=1; P.flash=1; P.visible=true;
+  const reduce=typeof groveReduce!=='undefined' && groveReduce;
+  if(!reduce && P.w){
+    for(let i=0;i<22;i++) groveSpawn(P,{type:'coin',x:P.w*(0.22+Math.random()*0.56),y:-8-Math.random()*50,vx:(Math.random()-0.5)*1.1,vy:Math.random()*1.4,floor:P.h-24-Math.random()*10,life:1.7});
+    for(let i=0;i<3;i++) setTimeout(()=>groveSpawn(P,{type:'ring',x:P.w/2,y:P.h*0.62,r:6+i*2,col:'rgba(74,222,128,0.75)'}), i*180);
+  }
+  const host=P.cv.parentElement;
+  if(host){
+    if(getComputedStyle(host).position==='static') host.style.position='relative';
+    const d=document.createElement('div'); d.className='grove-plant';
+    d.textContent='+$'+Math.round(c.amt).toLocaleString('en-CA')+' planted';
+    host.appendChild(d); setTimeout(()=>d.remove(), 2700);
+  }
+}
+
+// ── Planting, full screen: the new money grows the scene in front of you, and a level up gets its own moment ──
+function groveLvlName(def,c){ return def.kind==='house' ? def.stages[groveStage(def,c)][1] : def.levels[groveLevel(c)]; }
+function groveBanner(html,cls,ms){
+  const b=document.getElementById('gf-banner'); if(!b) return;
+  b.className='gf-banner'+(cls?' '+cls:''); b.innerHTML=html; requestAnimationFrame(()=>b.classList.add('on'));
+  clearTimeout(_grove.bannerT); _grove.bannerT=setTimeout(()=>b.classList.remove('on'), ms||3600);
+}
+function groveCelebrateBig(){
+  const c=_grove.celebrate; _grove.celebrate=null; if(!c) return;
+  groveFocus(c.id); const F=_grove.focusP; if(!F) return;
+  const def=F.def, to=c.from+c.amt, l0=groveLvlOf(def,c.from), l1=groveLvlOf(def,to);
+  F.disp=c.from; F.slow=true; F.pulse=1; F.flash=1;
+  setTimeout(()=>{ if(_grove.focusP!==F || !F.w) return;
+    for(let i=0;i<28;i++) groveSpawn(F,{type:'coin',x:F.w*(0.25+Math.random()*0.5),y:-8-Math.random()*60,vx:(Math.random()-0.5)*1.2,vy:Math.random()*1.4,floor:F.h-24-Math.random()*10,life:1.9});
+    for(let i=0;i<3;i++) setTimeout(()=>groveSpawn(F,{type:'ring',x:F.w/2,y:F.h*0.62,r:6+i*2,col:'rgba(74,222,128,0.75)'}), i*200);
+  },120);
+  const amt='+$'+Math.round(c.amt).toLocaleString('en-CA')+' planted';
+  let line;
+  if(def.kind==='house'){ const nx=def.stages[l1+1]; line=nx?`${groveFmt(Math.max(0,nx[0]*GROVE_FHSA_GOAL-to))} to "${nx[1].toLowerCase()}"`:'Down payment ready'; }
+  else { const hi=GROVE_MILESTONES[l1], lo=l1?GROVE_MILESTONES[l1-1]:0; line=hi?`${Math.round((to-lo)/(hi-lo)*100)}% of the way to ${def.levels[l1+1].toLowerCase()}`:'Fully grown'; }
+  groveBanner(`<b>${amt}</b><span>${escHtml(line)}</span>`,'',3200);
+  if(l1>l0) setTimeout(()=>{ if(_grove.focusP!==F) return; F.pulse=1; F.flash=1;
+    for(let i=0;i<5;i++) setTimeout(()=>groveSpawn(F,{type:'ring',x:F.w/2,y:F.h*0.5,r:8+i*3,col:'rgba(251,191,36,0.8)'}), i*140);
+    groveBanner(`<b>Level up!</b><span>${escHtml(groveLvlName(def,c.from))} grew into ${escHtml(groveLvlName(def,to).toLowerCase())}</span>`,'lvl',4200);
+    try{ QA.log('grove_levelup',{plot:def.id, lvl:l1}); }catch(e){} }, 3400);
+}
+
+// ── Fast-forward: ten years in a few seconds, at the monthly amount you choose ──
+// An illustration at a fixed 5% a year, labelled as such. Never a prediction or advice.
+const GROVE_TL_PLOTS=['tfsa','rrsp','fhsa','taxable'], GROVE_TL_RATE=0.05, GROVE_TL_YEARS=10, GROVE_TL_SECS_PER_YEAR=0.65;
+function groveTLAt(F,y){
+  const n=Math.round(y*12), r=GROVE_TL_RATE/12, T=F.tl; let c=T.c0, v=T.v0;
+  for(let i=0;i<n;i++){ let add=T.plan; if(F.def.id==='fhsa') add=Math.max(0,Math.min(add,GROVE_FHSA_GOAL-c)); c+=add; v=(v+add)*(1+r); }
+  return {contrib:c, value:v};
+}
+function groveTLFrame(F,t){
+  const T=F.tl; if(T.t0==null) T.t0=t;
+  const y=Math.min(GROVE_TL_YEARS,(t-T.t0)/GROVE_TL_SECS_PER_YEAR), d=groveTLAt(F,y);
+  _grove.tlMonth=(new Date().getMonth()+Math.floor(y*12))%12;
+  if(!T.done && (t-(T.drawn||0)>0.08 || y>=GROVE_TL_YEARS)){ T.drawn=t;
+    const el=document.getElementById('gf-tl-now');
+    if(el) el.innerHTML=`<span class="tl-yr">${new Date().getFullYear()+Math.floor(y)}</span><span>Put in <b>${groveFmt(d.contrib)}</b></span><span>Worth about <b>${groveFmt(d.value)}</b></span><span>${escHtml(groveLvlName(F.def,d.contrib))}</span>`;
+    const lv=groveLvlOf(F.def,d.contrib); if(T.lvl!=null && lv>T.lvl){ F.pulse=1; F.flash=0.6; groveBanner(`<b>${escHtml(groveLvlName(F.def,d.contrib))}</b><span>${new Date().getFullYear()+Math.floor(y)}</span>`,'lvl',1300); } T.lvl=lv;
+  }
+  if(!T.done && y>=GROVE_TL_YEARS){ T.done=true; T.end=d; groveTLPanel(); try{ QA.log('grove_tl_done',{plot:F.def.id, plan:T.plan>0}); }catch(e){} }
+  return d;
+}
+function groveTLStart(monthly){
+  const F=_grove.focusP; if(!F) return;
+  const tot=(_grove.tot||{})[F.def.id]||{contrib:0,value:0}, g=state.grove||{};
+  const plan=monthly!=null?monthly:((g.plan&&g.plan[F.def.id]!=null)?g.plan[F.def.id]:F.def.defPlan);
+  F.tl={c0:tot.contrib, v0:Math.max(0,tot.value), plan:Math.max(0,+plan||0), t0:null, done:false, lvl:null};
+  try{ QA.log('grove_tl',{plot:F.def.id, plan:F.tl.plan>0}); }catch(e){}
+  groveTLPanel();
+}
+function groveTLStop(){ const F=_grove.focusP; if(F){ F.tl=null; F.slow=true; } _grove.tlMonth=null; groveTLPanel(); }
+function groveTLPanel(){
+  const el=document.getElementById('gf-tl'), F=_grove.focusP; if(!el) return;
+  if(!F || !GROVE_TL_PLOTS.includes(F.def.id)){ el.innerHTML=''; return; }
+  const g=state.grove||{}, plan=(g.plan&&g.plan[F.def.id]!=null)?g.plan[F.def.id]:F.def.defPlan, T=F.tl;
+  const note=`<small>An example at 5% a year, every year. Real returns go up and down, and some years lose money. This is not a prediction or advice.${F.def.id==='tfsa'?' Stay within your TFSA room.':''}${F.def.id==='fhsa'?' Stops at the $40,000 FHSA lifetime limit.':''}</small>`;
+  if(!T){ el.innerHTML=`<button type="button" class="tl-go" onclick="groveTLStart()">Fast-forward 10 years</button><small>Watch ${groveFmt(plan)} a month grow for ten years, seasons and all.</small>`; return; }
+  if(!T.done){ el.innerHTML=`<div class="tl-now" id="gf-tl-now"></div>${note}`; return; }
+  const e=T.end, growth=Math.max(0,e.value-e.contrib);
+  const chips=[100,300,500].map(a=>`<button type="button" class="${Math.abs(T.plan-a)<1?'on':''}" onclick="groveTLStart(${a})">${groveFmt(a)} a month</button>`).join('');
+  el.innerHTML=`<p class="tl-sum">In ${GROVE_TL_YEARS} years at ${groveFmt(T.plan)} a month: put in <b>${groveFmt(e.contrib)}</b>, worth about <b>${groveFmt(e.value)}</b>. About <b>${groveFmt(growth)}</b> of that is growth, not money you put in. That is why growth looks slow at first and fast later.</p>
+    <div class="tl-acts">${chips}<button type="button" onclick="groveTLStop()">Back to today</button></div>${note}`;
+}
+
+// ── Analysis tab: plain facts about what you hold. Never advice on what to buy or sell. ──
+const _iva={range:30};
+const IVA_TYPE_COLORS={'ETFs':'#4ade80','Stocks':'#60a5fa','Bonds':'#a78bfa','Crypto':'#f59e0b','Metals':'#fbbf24','Other':'#64748b'};
+function ivaType(h,byId){
+  try{ if(groveHoldingPlot(h,byId)==='metals') return 'Metals'; }catch(e){}
+  return {ETF:'ETFs',Stocks:'Stocks',Stock:'Stocks',Bond:'Bonds',Crypto:'Crypto',Gold:'Metals',Metal:'Metals'}[h.type] || 'Other';
+}
+function ivaHoldings(){ return (state.portfolio||[]).filter(h=>h && +h.shares>0 && +h.price>0 && (state.accounts||[]).some(a=>a.id===h.accountId)); }
+function ivaSeries(H,days){
+  const day=groveMarketDay();
+  const first=Math.min(...H.map(h=>(h.marks&&h.marks.length)?h.marks[0][0]:day));
+  const start=Math.max(first, day-days), pts=[];
+  for(let d=start; d<=day; d++){
+    let v=0; H.forEach(h=>{ let p=d===day?+h.price:grovePriceOn(h,d); if(!(p>0)){ const f=(h.marks||[])[0]; p=f?f[1]:+h.price; } v+=p*(+h.shares); });
+    pts.push([d,v]);
+  }
+  return pts;
+}
+function ivaLabel(d){ const n=groveMarketDay()-d; return n<=0?'Today':n===1?'Yesterday':`${n} days ago`; }
+function ivaDraw(){
+  const box=document.getElementById('iva-chart'); if(!box) return;
+  const cv=box.querySelector('canvas'), pts=_iva.pts||[]; if(!cv || pts.length<2) return;
+  const dpr=Math.min(2,window.devicePixelRatio||1), W=box.clientWidth, Hh=box.clientHeight; if(!W) return;
+  cv.width=W*dpr; cv.height=Hh*dpr; const x=cv.getContext('2d'); x.setTransform(dpr,0,0,dpr,0,0); x.clearRect(0,0,W,Hh);
+  const vs=pts.map(p=>p[1]), lo=Math.min(...vs), hi=Math.max(...vs), pad=(hi-lo)*0.12||hi*0.01||1, y0=lo-pad, y1=hi+pad;
+  const top=22, bot=Hh-20, X=i=>8+i*(W-16)/(pts.length-1), Y=v=>bot-(v-y0)/(y1-y0)*(bot-top);
+  const up=vs[vs.length-1]>=vs[0], col=up?'#4ade80':'#f87171';
+  const g=x.createLinearGradient(0,top,0,bot); g.addColorStop(0,up?'rgba(74,222,128,0.28)':'rgba(248,113,113,0.25)'); g.addColorStop(1,'rgba(0,0,0,0)');
+  x.beginPath(); pts.forEach((p,i)=>{ i?x.lineTo(X(i),Y(p[1])):x.moveTo(X(i),Y(p[1])); }); x.lineTo(X(pts.length-1),bot); x.lineTo(X(0),bot); x.closePath(); x.fillStyle=g; x.fill();
+  x.beginPath(); pts.forEach((p,i)=>{ i?x.lineTo(X(i),Y(p[1])):x.moveTo(X(i),Y(p[1])); }); x.strokeStyle=col; x.lineWidth=2; x.lineJoin='round'; x.stroke();
+  x.fillStyle='rgba(148,163,184,0.9)'; x.font='11px system-ui,sans-serif'; x.textAlign='left'; x.fillText(ivaLabel(pts[0][0]),8,Hh-5); x.textAlign='right'; x.fillText('Today',W-8,Hh-5);
+  if(_iva.hover!=null){ const i=_iva.hover, px=X(i), py=Y(pts[i][1]); x.strokeStyle='rgba(148,163,184,0.4)'; x.lineWidth=1; x.beginPath(); x.moveTo(px,top-6); x.lineTo(px,bot); x.stroke(); x.fillStyle=col; x.beginPath(); x.arc(px,py,4,0,7); x.fill(); }
+  else { const i=pts.length-1; x.fillStyle=col; x.beginPath(); x.arc(X(i),Y(pts[i][1]),3.5,0,7); x.fill(); }
+}
+function ivaHover(e){
+  const box=document.getElementById('iva-chart'), pts=_iva.pts||[]; if(!box || pts.length<2) return;
+  const r=box.getBoundingClientRect(), cx=(e.touches?e.touches[0].clientX:e.clientX)-r.left;
+  const i=Math.max(0,Math.min(pts.length-1,Math.round((cx-8)/((r.width-16)/(pts.length-1)))));
+  _iva.hover=i; _iva.hoverAt=Date.now(); ivaDraw();
+  const tip=document.getElementById('iva-tip'); if(tip){ tip.hidden=false; tip.style.left=Math.max(60,Math.min(r.width-60,8+i*(r.width-16)/(pts.length-1)))+'px'; tip.innerHTML=`${ivaLabel(pts[i][0])}: <b>$${Math.round(pts[i][1]).toLocaleString('en-CA')}</b>`; }
+}
+function ivaLeave(){ _iva.hover=null; const tip=document.getElementById('iva-tip'); if(tip) tip.hidden=true; ivaDraw(); }
+function ivaRange(n){ _iva.range=n; _iva.hover=null; try{ QA.log('iva_range',{n}); }catch(e){} ivAnalysisRender(); }
+function ivAnalysisRender(){
+  const el=document.getElementById('iv-analysis'); if(!el) return;
+  const H=ivaHoldings();
+  if(!H.length){ el.innerHTML=`<div class="iva-card"><div class="iva-h">Your analysis shows up here</div><div class="iva-sub" style="margin-bottom:0.9rem">Add a holding and you will see how your money is spread out, how it has moved, and what is moving it.</div><button class="btn" type="button" onclick="addPortfolioEntry()">+ Add holding</button></div>`; return; }
+  const byId=Object.fromEntries((state.accounts||[]).map(a=>[a.id,a]));
+  const val=h=>(+h.price)*(+h.shares), total=H.reduce((s,h)=>s+val(h),0)||1;
+  // value over time
+  const day=groveMarketDay(), span=day-Math.min(...H.map(h=>(h.marks&&h.marks.length)?h.marks[0][0]:day));
+  const ranges=[[7,'1W'],[30,'1M'],[90,'3M'],[120,'All']].filter(([n],i)=>i===0 || span>[7,30,90,120][i-1]);
+  if(!ranges.some(r=>r[0]===_iva.range)) _iva.range=ranges[ranges.length-1][0];
+  const pts=ivaSeries(H,_iva.range); _iva.pts=pts; if(_iva.hover!=null && _iva.hover>=pts.length) _iva.hover=null;
+  const ch=pts.length>1 ? pts[pts.length-1][1]-pts[0][1] : 0, chp=pts.length>1 && pts[0][1]>0 ? ch/pts[0][1]*100 : 0;
+  const rangeName={7:'week',30:'month',90:'3 months',120:'4 months'}[_iva.range];
+  // groups
+  const group=(keyFn,colorFn)=>{ const m={}; H.forEach(h=>{ const k=keyFn(h); m[k]=(m[k]||0)+val(h); }); return Object.entries(m).sort((a,b)=>b[1]-a[1]).map(([k,v])=>({k,v,c:colorFn(k)})); };
+  const types=group(h=>ivaType(h,byId), k=>IVA_TYPE_COLORS[k]||'#64748b');
+  const accts=group(h=>byId[h.accountId]?.type||'Other', k=>(typeof ACCOUNT_COLORS!=='undefined'&&ACCOUNT_COLORS[k])||'#94a3b8');
+  const rows=list=>`<div class="iva-bar">${list.map(g=>`<span style="width:${(g.v/total*100).toFixed(2)}%;background:${g.c}" title="${escHtml(g.k)}"></span>`).join('')}</div>`+list.map(g=>`<div class="iva-row"><i class="iva-sw" style="background:${g.c}"></i><span>${escHtml(g.k)}</span><span class="v">$${Math.round(g.v).toLocaleString('en-CA')}</span><span class="p">${(g.v/total*100).toFixed(1)}%</span></div>`).join('');
+  // movers, with the same ticker in two accounts counted once
+  const byT={}; H.forEach(h=>{ const k=String(h.ticker||h.name||'').toUpperCase(); const o=byT[k]||(byT[k]={t:h.ticker||h.name||'',v:0,b:0,prev:0,now:0,hasPrev:false}); o.v+=val(h); o.b+=(+h.cost||0)*(+h.shares);
+    const m=h.marks||[]; let pv=null; for(let i=m.length-1;i>=0;i--){ if(m[i][0]<day){ pv=m[i][1]; break; } } if(pv>0){ o.prev+=pv*(+h.shares); o.now+=val(h); o.hasPrev=true; } });
+  const T=Object.values(byT);
+  const since=T.filter(o=>o.b>0).map(o=>({t:o.t, r:(o.v-o.b)/o.b*100, d:o.v-o.b})).sort((a,b)=>b.r-a.r);
+  const today=T.filter(o=>o.hasPrev && o.prev>0).map(o=>({t:o.t, r:(o.now-o.prev)/o.prev*100, d:o.now-o.prev})).sort((a,b)=>b.r-a.r);
+  const mrow=o=>`<div class="iva-m"><span>${escHtml(o.t)}</span><span class="${o.r>=0?'up':'down'}">${o.r>=0?'+':''}${o.r.toFixed(1)}% <small style="display:inline">(${o.d>=0?'+':'-'}$${Math.round(Math.abs(o.d)).toLocaleString('en-CA')})</small></span></div>`;
+  const best=since.slice(0,3), worst=since.slice(Math.max(3,since.length-3)).reverse(); // never repeats a holding from the gains list
+  const todayList=today.length?[...today.slice(0,2),...(today.length>2?today.slice(-2).reverse():[])].filter((o,i,a)=>a.findIndex(x=>x.t===o.t)===i):[];
+  // facts
+  const sorted=[...T].sort((a,b)=>b.v-a.v), top=sorted[0], top3=sorted.slice(0,3).reduce((s,o)=>s+o.v,0);
+  const nAcc=new Set(H.map(h=>h.accountId)).size;
+  const facts=[
+    `Your largest holding is <b>${escHtml(top.t)}</b>, at <b>${(top.v/total*100).toFixed(0)}%</b> of everything you hold.`,
+    sorted.length>3?`Your top 3 holdings make up <b>${(top3/total*100).toFixed(0)}%</b>.`:'',
+    `You hold <b>${sorted.length}</b> investment${sorted.length===1?'':'s'} across <b>${nAcc}</b> account${nAcc===1?'':'s'}.`,
+    types[0]?`The biggest share of your money is in <b>${escHtml(types[0].k==='Other'?'other investments':types[0].k)}</b> (${(types[0].v/total*100).toFixed(0)}%).`:''
+  ].filter(Boolean);
+  const coach = (typeof coachAllowed==='function' && coachAllowed()) ? `<div class="coach-ask" style="margin:0.7rem 0 0"><span class="ca-label">Ask the coach</span><button type="button" onclick="askCoach('In plain words, how is my portfolio spread across accounts and types, and what stands out? Facts only, no buy or sell advice.','analysis')">What stands out in my portfolio?</button></div>` : '';
+  const html=`
+    <div class="iva-card" data-k="move">
+      <div class="iva-h">How your holdings moved</div>
+      <div class="iva-big ${ch>=0?'up':'down'}">${pts.length>1?`${ch>=0?'+':'-'}$${Math.round(Math.abs(ch)).toLocaleString('en-CA')} (${ch>=0?'+':''}${chp.toFixed(2)}%)`:'$'+Math.round(total).toLocaleString('en-CA')}</div>
+      <div class="iva-sub">${pts.length>1?`over the past ${rangeName}`:'The chart fills in as daily prices come in.'}<span class="iva-asof">${ivaAsOf()}</span></div>
+      ${ranges.length>1?`<div class="iva-range" role="group" aria-label="Time range">${ranges.map(([n,l])=>`<button type="button" class="${n===_iva.range?'on':''}" onclick="ivaRange(${n})" aria-pressed="${n===_iva.range}">${l}</button>`).join('')}</div>`:''}
+      ${pts.length>1?`<div class="iva-chart" id="iva-chart" onpointermove="ivaHover(event)" onpointerdown="ivaHover(event)" onpointerleave="ivaLeave()" onpointerup="if(event.pointerType!=='mouse') ivaLeave()" onpointercancel="ivaLeave()"><canvas aria-label="Value of your holdings over the past ${rangeName}" role="img"></canvas><div class="iva-tip" id="iva-tip" hidden></div></div>`:''}
+      <div class="iva-note">What the investments you hold today were worth each day. Money you added or took out is not part of this line.</div>
+    </div>
+    ${ivaEarningsHtml()}
+    <div class="iva-two" data-k="mix">
+      <div class="iva-card"><div class="iva-h">What you own</div><div class="iva-sub">By type of investment</div>${rows(types)}</div>
+      <div class="iva-card"><div class="iva-h">Where it is held</div><div class="iva-sub">By account</div>${rows(accts)}</div>
+    </div>
+    <div class="iva-card" data-k="movers">
+      <div class="iva-h">What is moving</div>
+      <div class="iva-two" style="margin-top:0.6rem">
+        <div><div class="iva-lab">Since you bought</div><div class="iva-sub" style="margin:0 0 0.1rem">Biggest gains</div>${best.map(mrow).join('')}${worst.length?`<div class="iva-sub" style="margin:0.7rem 0 0.1rem">${worst[0].r<0?'Biggest drops':'Smallest gains'}</div>${worst.map(mrow).join('')}`:''}</div>
+        <div><div class="iva-lab">Today</div>${todayList.length?'<div class="iva-sub" style="margin:0 0 0.1rem">Up and down the most</div>':''}${todayList.length?todayList.map(mrow).join(''):'<div class="iva-fact" style="color:var(--muted)">Shows up after the first full day of prices.</div>'}</div>
+      </div>
+    </div>
+    <div class="iva-card" data-k="facts">
+      <div class="iva-h">Quick facts</div>
+      ${facts.map(f=>`<div class="iva-fact">${f}</div>`).join('')}
+      ${coach}
+      <div class="iva-note">Facts about what you hold, not advice on what to buy or sell.</div>
+    </div>`;
+  ivaPatch(el, html);
+  requestAnimationFrame(ivaDraw);
+  ivaEarnLoad();
+}
+// Update only the parts that changed, so a price tick never rebuilds the tab, the chart or what you are touching
+function ivaPatch(el, html){
+  const tmp=document.createElement('div'); tmp.innerHTML=html;
+  const nw=[...tmp.children], old=[...el.children];
+  const same=old.length===nw.length && nw.every((n,i)=>old[i].dataset.k===n.dataset.k);
+  if(!same){ el.replaceChildren(...nw); return; }
+  nw.forEach((n,i)=>{ const o=old[i]; if(o.isEqualNode(n)) return;
+    if(n.dataset.k==='move' && !!o.querySelector('#iva-chart')===!!n.querySelector('#iva-chart')){
+      ['.iva-big','.iva-sub','.iva-range'].forEach(sel=>{ const a=o.querySelector(sel), b=n.querySelector(sel);
+        if(a&&b){ if(!a.isEqualNode(b)) a.replaceWith(b); } else if(a||b){ o.replaceWith(n); } });
+      return; }
+    o.replaceWith(n); });
+}
+function ivaAsOf(){
+  if(currentUser?.isDemo) return 'Demo prices';
+  const t=ivLastPriceTime(); if(!t) return '';
+  const d=new Date(t), today=d.toDateString()===new Date().toDateString();
+  return 'Prices as of '+d.toLocaleTimeString('en-CA',{hour:'numeric',minute:'2-digit'})+(today?'':', '+d.toLocaleDateString('en-CA',{month:'short',day:'numeric'}));
+}
+// ── Earnings: when each stock you hold reports next, and what it reported last. Facts only. ──
+const _ivaE={rows:{}, at:0, sig:'', busy:false, failed:false};
+function ivaEarnTargets(){
+  // key (as the check-up uses) -> symbol on the US earnings calendar, or null when we cannot match it safely
+  const owned=(typeof ckOwned==='function')?ckOwned():{}, out=[];
+  Object.keys(owned).forEach(k=>{
+    const m=k.match(/^(.*)\.(TO|NE|V|CN)$/);
+    let sym=null;
+    if(!m) sym=k;
+    else { const f=_ck.rows[k]; if(f && f.data && !f.data.unsupported && !f.data.receipt) sym=m[1]; } // a Toronto listing of a company that files with the SEC
+    out.push({key:k, ticker:owned[k].ticker, sym, us:!m});
+  });
+  return out;
+}
+async function ivaEarnLoad(force){
+  const T=ivaEarnTargets(); if(!T.length) return;
+  const keys=T.map(t=>t.key), syms=[...new Set(T.map(t=>t.sym).filter(Boolean))];
+  const missing=keys.filter(k=>!_ck.rows[k]);
+  if(missing.length && !_ck.loading && !_ivaE.ckAsked){ _ivaE.ckAsked=1; try{ await ckLoad(keys); }catch(e){} return ivaEarnLoad(force); }
+  const sig=syms.sort().join(',');
+  if(_ivaE.busy || (!force && sig===_ivaE.sig && Date.now()-_ivaE.at<30*60e3)) return;
+  _ivaE.busy=true;
+  try{
+    if(syms.length){
+      const from=new Date(Date.now()-10*864e5).toISOString().slice(0,10);
+      const r=await sb.from('earnings_calendar').select('symbol,report_date,time,fiscal_quarter,eps_forecast,n_ests,eps_actual,surprise_pct,last_year_eps').in('symbol',syms).gte('report_date',from).order('report_date');
+      if(r.error) throw r.error;
+      const rows={}; (r.data||[]).forEach(x=>{ (rows[x.symbol]=rows[x.symbol]||[]).push(x); });
+      _ivaE.rows=rows;
+    }
+    _ivaE.sig=sig; _ivaE.at=Date.now(); _ivaE.failed=false;
+  }catch(e){ console.warn('earnings', e); _ivaE.failed=true; _ivaE.sig=sig; _ivaE.at=Date.now(); }
+  _ivaE.busy=false;
+  try{ if(document.getElementById('page-investments')?.dataset.ivtab==='analysis') ivAnalysisRender(); }catch(e){}
+}
+function ivaDay(d){ return new Date(d+'T12:00:00').toLocaleDateString('en-CA',{weekday:'short',month:'short',day:'numeric'}); }
+function ivaEps(n,c){ return n==null?'n/a':(n<0?'-':'')+(c==='CAD'?'CA$':c==='US'?'US$':'$')+Math.abs(n).toFixed(2); }
+function ivaLastQuarter(key){
+  const f=_ck.rows[key], q=f&&f.data&&f.data.quarterly; if(!q||!q.length) return null;
+  const last=q[q.length-1], yr=+last.end.slice(0,4), mo=last.end.slice(5,7);
+  const prev=q.find(x=>+x.end.slice(0,4)===yr-1 && Math.abs(+x.end.slice(5,7)-+mo)<=1);
+  const c=f.data.currency||'USD';
+  const chg=(a,b)=>a!=null&&b!=null&&b!==0?(a-b)/Math.abs(b)*100:null;
+  return {label:last.label, eps:last.eps, rev:last.revenue, epsChg:chg(last.eps,prev&&prev.eps), revChg:chg(last.revenue,prev&&prev.revenue), cur:c, end:last.end};
+}
+function ivaEarningsHtml(){
+  const T=ivaEarnTargets();
+  const note='<div class="iva-note">Dates and analyst estimates from the Nasdaq earnings calendar. Results from company filings with the U.S. SEC. Dates can move. Facts only, not advice.</div>';
+  if(!T.length) return `<div class="iva-card" data-k="earn"><div class="iva-h">Earnings</div><div class="iva-sub">Companies report their results every three months. ETFs, funds and crypto do not, so earnings show up here once you hold a company stock.</div></div>`;
+  const _d=new Date(), today=`${_d.getFullYear()}-${String(_d.getMonth()+1).padStart(2,'0')}-${String(_d.getDate()).padStart(2,'0')}`, soon=[], just=[], none=[];
+  T.forEach(t=>{
+    const list=(t.sym&&_ivaE.rows[t.sym])||[];
+    const next=list.find(x=>x.report_date>=today || (x.eps_actual==null && x.report_date>=today.slice(0,8)+'00' && Date.parse(x.report_date)>=Date.now()-2*864e5)), past=[...list].reverse().find(x=>x.report_date<today && x.eps_actual!=null);
+    if(next) soon.push({t,x:next}); if(past) just.push({t,x:past});
+    if(!next && !past) none.push(t);
+  });
+  soon.sort((a,b)=>a.x.report_date<b.x.report_date?-1:1);
+  const when=x=>{ const n=Math.round((Date.parse(x.report_date+'T12:00:00')-Date.parse(today+'T12:00:00'))/864e5);
+    return n<0?'Results coming':n===0?'Today':n===1?'Tomorrow':`In ${n} days`; };
+  const tm={before_open:'before the market opens',after_close:'after the market closes'};
+  const soonHtml=soon.map(({t,x})=>`<div class="iva-e"><div class="iva-e-top"><b>${escHtml(t.ticker)}</b><span class="iva-e-when">${when(x)}</span></div>
+      <div class="iva-e-l">${x.report_date<today?'Reported':'Reports'} ${ivaDay(x.report_date)}${tm[x.time]?', '+tm[x.time]:''}${x.fiscal_quarter?` (quarter ending ${escHtml(x.fiscal_quarter.replace('/',' '))})`:''}.</div>
+      ${x.eps_forecast!=null?`<div class="iva-e-s">Analysts expect ${ivaEps(x.eps_forecast,t.us?'':'US')} a share${x.n_ests?` (${x.n_ests} estimate${x.n_ests===1?'':'s'})`:''}${x.last_year_eps!=null?`. A year ago it was ${ivaEps(x.last_year_eps,t.us?'':'US')}`:''}.</div>`:''}</div>`).join('');
+  const justHtml=just.map(({t,x})=>{ const beat=x.eps_forecast!=null?(x.eps_actual>=x.eps_forecast):null;
+    return `<div class="iva-e"><div class="iva-e-top"><b>${escHtml(t.ticker)}</b><span class="iva-e-when ${beat==null?'':beat?'up':'down'}">${beat==null?'Reported':beat?'Above estimate':'Below estimate'}</span></div>
+      <div class="iva-e-l">Reported ${ivaDay(x.report_date)}: ${ivaEps(x.eps_actual,t.us?'':'US')} a share${x.eps_forecast!=null?` vs ${ivaEps(x.eps_forecast,t.us?'':'US')} expected`:''}.</div></div>`; }).join('');
+  const lastHtml=T.map(t=>{ const q=ivaLastQuarter(t.key); if(!q) return '';
+    const ch=(v,w)=>v==null?'':`<span class="${v>=0?'up':'down'}">${v>=0?'up':'down'} ${Math.abs(v).toFixed(Math.abs(v)<10?1:0)}%</span>${w?' '+w:''}`;
+    return `<div class="iva-e"><div class="iva-e-top"><b>${escHtml(t.ticker)}</b><span class="iva-e-when">${escHtml(q.label)} quarter</span></div>
+      <div class="iva-e-l">Earned ${ivaEps(q.eps,q.cur)} a share${q.epsChg!=null?`, ${ch(q.epsChg,'from a year earlier')}`:''}.${q.rev!=null?` Sales ${ckBig(q.rev,q.cur)}${q.revChg!=null?`, ${ch(q.revChg,'')}`:''}.`:''}</div></div>`; }).filter(Boolean).join('');
+  const loading=_ivaE.busy && !_ivaE.at;
+  const missing=none.filter(t=>!t.sym || !_ivaE.at ? true : !(_ivaE.rows[t.sym]||[]).length);
+  return `<div class="iva-card" data-k="earn"><div class="iva-h">Earnings</div>
+    <div class="iva-sub">When the companies you hold report next, and what they reported last.</div>
+    ${loading?'<div class="iva-fact" style="color:var(--muted)">Loading earnings dates…</div>':''}
+    ${_ivaE.failed?'<div class="iva-fact" style="color:var(--muted)">Could not load earnings dates right now. They will show up next time.</div>':''}
+    ${soon.length?`<div class="iva-lab" style="margin-top:0.8rem">Coming up</div>${soonHtml}`:''}
+    ${just.length?`<div class="iva-lab" style="margin-top:0.8rem">Just reported</div>${justHtml}`:''}
+    ${lastHtml?`<div class="iva-lab" style="margin-top:0.8rem">Latest results on file</div>${lastHtml}`:''}
+    ${_ivaE.at&&missing.length?`<div class="iva-fact" style="color:var(--muted);font-size:0.84rem">No date on file yet for ${missing.map(t=>escHtml(t.ticker)).join(', ')}. ${missing.some(t=>!t.sym)?'Toronto-only companies are not on the US calendar we use.':'Dates usually appear a few weeks before a report.'}</div>`:''}
+    ${note}</div>`;
+}
+window.addEventListener('resize',()=>{ try{ if(document.getElementById('page-investments')?.dataset.ivtab==='analysis') ivaDraw(); }catch(e){} });
+
+function ivJump(id){ ivTab({grove:'grove','alloc-accounts':'holdings','ck-mount':'holdings','iv-trades':'trades'}[id]||'grove'); }
+function ivGlancePick(id){
+  ivTab('grove');
+  setTimeout(()=>{ const el=document.getElementById('gp-'+id); if(!el) return;
+    const row=el.parentElement; if(row && row.scrollWidth>row.clientWidth) row.scrollLeft=el.offsetLeft-row.offsetLeft-12;
+    window.scrollTo({top:Math.max(0,el.getBoundingClientRect().top+window.scrollY-130), behavior:pitReduce?'auto':'smooth'}); },60);
+}
+// one small live picture per plot, so the top of the page shows the whole grove
+function ivGlance(){
+  const m=document.getElementById('iv-glance'); if(!m || typeof groveShareStats!=='function') return;
+  let S; try{ S=groveShareStats(); }catch(e){ return; }
+  const plots=S.plots.filter(p=>!p.optional || S.tot[p.id].has);
+  if(!plots.length){ m.innerHTML=''; return; }
+  const sig=plots.map(p=>p.id+':'+Math.round(S.tot[p.id].contrib/50)+':'+Math.round(S.tot[p.id].value/50)).join('|')+'|'+(_grove.ph||'')+'|'+_grove.offset;
+  if(m.dataset.sig===sig) return; m.dataset.sig=sig;
+  m.innerHTML=plots.map(p=>{ const t=S.tot[p.id], gain=t.value-t.contrib;
+    return `<button type="button" class="iv-g" onclick="ivGlancePick('${p.id}')" aria-label="${p.name}: $${Math.round(t.value).toLocaleString('en-CA')}">
+      <span class="iv-g-art" id="ivg-${p.id}"></span>
+      <span class="iv-g-txt"><i style="background:${p.color}">${p.tag}</i><b>${t.has||t.value>0?fmt(t.value):'Not started'}</b>
+      <em class="${gain>=0?'up':'down'}">${t.contrib>0?(gain>=0?'+':'')+fmt(gain):groveLevelText(p,t.contrib)}</em></span></button>`; }).join('');
+  plots.forEach((p,i)=>setTimeout(()=>{ try{ const host=document.getElementById('ivg-'+p.id); if(!host) return;
+    const cv=groveShareTile(p,200,124,{scale:Math.min(2,window.devicePixelRatio||1)}); host.appendChild(cv); }catch(e){ console.warn('glance',p.id,e); } }, 30+i*40));
+}
+function lpBackHome(){
+  document.getElementById('auth-screen').style.display='none';
+  const lp=document.getElementById('landing-page'); lp.classList.remove('hidden'); lp.scrollTop=0;
+}
+function lpTryDemo(){
+  document.getElementById('landing-page').classList.add('hidden');
+  startDemo();
+  // came from a tool page link to a company: go straight to it
+  try{ if(sessionStorage.getItem('qs_lookup')) setTimeout(()=>{ try{ showPage('investments'); }catch(e){} },350); }catch(e){}
+}
+function lpScrollTo(id){
+  const el=document.getElementById(id);
+  if(el) el.scrollIntoView({behavior:'smooth',block:'start'});
+}
+function lpToggleFaq(btn){
+  const item=btn.closest('.lp-faq-item');
+  const wasOpen=item.classList.contains('open');
+  document.querySelectorAll('#landing-page .lp-faq-item').forEach(i=>i.classList.remove('open'));
+  if(!wasOpen) item.classList.add('open');
+}
+function lpFmt(n){return '$'+Math.round(n).toLocaleString('en-CA');}
+
+
+
+// ══════════════════════════════════════════
+// COMPANY CHECK-UP: real figures and news for the stocks you own
+// ══════════════════════════════════════════
+// A stock can only be opened here if it is in your holdings. Numbers come from the fundamentals table,
+// which a server job fills from each company's own SEC filings (and which checks ownership again
+// before fetching anything new). This shows facts only. It never says whether to buy or sell.
+const _ck={ rows:{}, sig:null, loading:false, failed:false, sel:null, open:null, metric:'revenue', period:'annual', news:{}, asked:{} };
+// one key per stock, the same rule the server uses (stockKey)
+function ckKey(raw){
+  let t=String(raw||'').toUpperCase().replace(/\s+/g,''), suf='';
+  const pre=t.match(/^(TSX|TSXV|NEO|CSE|NYSE|NASDAQ|AMEX|ARCA|BATS):(.+)$/);
+  if(pre){ t=pre[2]; suf=({TSX:'TO',TSXV:'V',NEO:'NE',CSE:'CN'})[pre[1]]||''; }
+  const m=t.match(/^(.*)\.(TO|NE|V|CN|TRT|TSX|TSXV|US)$/);
+  if(m){ t=m[1]; const map={TRT:'TO',TSX:'TO',TSXV:'V',US:''}; suf=(m[2] in map)?map[m[2]]:m[2]; }
+  t=t.replace(/\./g,'-');
+  const key=suf?`${t}.${suf}`:t;
+  return /^[A-Z][A-Z0-9\-]{0,9}(\.(TO|NE|V|CN))?$/.test(key) ? key : null;
+}
+// the stocks this person holds: key -> { shares, ticker }
+function ckOwned(){
+  const out={};
+  (state.portfolio||[]).forEach(h=>{
+    if(!h || !(Number(h.shares)>0) || h.type!=='Stocks') return;
+    const k=ckKey(h.ticker); if(!k) return;
+    const o=out[k]||(out[k]={shares:0,ticker:String(h.ticker).toUpperCase(),px:0}); o.shares+=Number(h.shares); if(Number(h.price)>0) o.px=Number(h.price);
+  });
+  return out;
+}
+function ckCur(c){ return c==='CAD'?'CA$':c==='USD'?'$':(c||'')+' '; }
+function ckBig(n,c){ if(n==null||!isFinite(n)) return 'n/a'; const a=Math.abs(n), sg=n<0?'-':'', u=ckCur(c);
+  return a>=1e12? sg+u+(a/1e12).toFixed(2)+'T' : a>=1e9? sg+u+(a/1e9).toFixed(1)+'B' : a>=1e6? sg+u+(a/1e6).toFixed(0)+'M' : sg+u+a.toLocaleString('en-CA',{maximumFractionDigits:0}); }
+function ckAmt(n,c){ return n==null||!isFinite(n) ? 'n/a' : (n<0?'-':'')+ckCur(c)+Math.abs(n).toLocaleString('en-CA',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function ckPct(a,b){ if(a==null||b==null||!(b>0)) return null; return (a-b)/b*100; }
+function ckChange(p){ if(p==null) return ''; const up=p>=0; return `<em class="${up?'up':'down'}">${up?'▲':'▼'} ${Math.abs(p).toFixed(Math.abs(p)<10?1:0)}% vs the year before</em>`; }
+async function ckLoad(keys){
+  if(_ck.loading) return; _ck.loading=true; _ck.failed=false;
+  try{
+    const r=await sb.from('fundamentals').select('symbol,name,data,updated_at').in('symbol',keys);
+    if(r.error || !Array.isArray(r.data)) throw new Error(r.error?r.error.message:'no data');
+    r.data.forEach(x=>{ if(x && x.data && keys.includes(x.symbol)) _ck.rows[x.symbol]=x; });
+    // anything not on file yet: ask the server, which checks these are really in your saved holdings
+    const missing=keys.filter(k=>!_ck.rows[k] && !_ck.asked[k]);
+    if(missing.length && currentUser && !currentUser.isDemo){
+      missing.forEach(k=>_ck.asked[k]=1);
+      for(let i=0;i<missing.length;i+=6){
+        const f=await sb.functions.invoke('refresh-fundamentals',{ body:{ symbols:missing.slice(i,i+6) } });
+        ((f.data&&f.data.rows)||[]).forEach(x=>{ if(x && x.data) _ck.rows[x.symbol]=x; });
+      }
+    }
+  }catch(e){ console.warn('check-up load', e); _ck.failed=true; }
+  _ck.loading=false; ckRender();
+}
+function ckToggle(key, acc){
+  const same=_ck.open && _ck.open.key===key && _ck.open.acc===acc;
+  _ck.open = same ? null : {key, acc}; _ck.sel = same ? null : key; _ck.sig=null;
+  if(!same){ _ivOpen[acc]=true; try{ if(typeof QA!=='undefined') QA.log('stock_check',{s:key}); }catch(e){} }
+  renderAllocator(); ckRender();
+  if(!same) ckNews(key);
+  if(!same) setTimeout(()=>{ const m=document.getElementById('ck-mount'); if(m){ const top=m.getBoundingClientRect().top; if(top<110 || top>window.innerHeight*0.7) window.scrollTo({top:Math.max(0,top+window.scrollY-170), behavior:pitReduce?'auto':'smooth'}); } },60);
+}
+function ckPick(key){ _ck.sel=key; ckRender(); }
+function ckSet(k,v){ _ck[k]=v; ckRender(); }
+// News loads by itself when a check-up opens. Headlines are kept for six hours so reopening costs nothing.
+async function ckNews(key, force){
+  const own=ckOwned(); if(!own[key]) return;                      // news is for stocks you own
+  if(_ck.news[key] && !force) return;
+  try{ const c=JSON.parse(sessionStorage.getItem('qs_news_'+key)||'null'); if(!force && c && Date.now()-c.t<6*3600e3 && Array.isArray(c.list) && c.list.length){ _ck.news[key]={list:c.list}; ckRender(); return; } }catch(e){}
+  _ck.news[key]={loading:true}; ckRender();
+  const sym=key.split('.')[0].replace(/-/g,'.');
+  let list=[]; try{ list=await fetchNewsForTicker(sym) || []; }catch(e){ list=[]; }
+  list=list.slice(0,4).map(a=>{ const ts=(a.ticker_sentiment||[]).find(t=>t.ticker===sym);
+    return { title:String(a.title||'Untitled'), url:String(a.url||''), source:String(a.source||''), time:a.time_published||'', score: ts?ts.ticker_sentiment_score:a.overall_sentiment_score }; });
+  _ck.news[key]={list};
+  try{ if(list.length) sessionStorage.setItem('qs_news_'+key, JSON.stringify({t:Date.now(), list})); }catch(e){}
+  ckRender();
+}
+function ckNewsHtml(key){
+  const n=_ck.news[key];
+  if(!n || n.loading) return `<div class="ck-wait" style="padding:0.4rem 0">Finding the latest headlines…</div>`;
+  if(!n.list.length) return `<div class="ck-fact">No recent headlines found right now. <button type="button" class="ck-link" onclick="ckNews('${key}',true)">Try again</button></div>`;
+  return n.list.map(a=>{ let tag=''; try{ if(a.score!=null && a.score!==''){ const [txt,cls]=sentimentLabel(a.score); tag=`<i class="sentiment-badge sent-${cls}">${txt}</i>`; } }catch(e){}
+    const safe=/^https?:\/\//i.test(a.url)?a.url:'#';
+    return `<a class="ck-news" href="${escHtml(safe)}" target="_blank" rel="noopener"><b>${escHtml(a.title)}</b><span>${tag}${escHtml(a.source)}${a.time?' · '+formatNewsDate(a.time):''}</span></a>`; }).join('');
+}
+function ckRender(){
+  const m=document.getElementById('ck-mount'); if(!m) return;
+  const own=ckOwned();
+  if(!_ck.open || !own[_ck.open.key]){ _ck.open=null; m.remove(); return; }
+  _ck.sel=_ck.open.key;
+  const keys=[_ck.sel];
+  const head=`<div class="ck-head"><div class="ck-title">Company check-up</div><button type="button" class="ck-x" onclick="ckToggle('${_ck.sel}','${_ck.open.acc}')" aria-label="Close check-up">×</button></div>`;
+  const sig=keys.join(',');
+  if(_ck.sig!==sig){ _ck.sig=sig; _ck.failed=false; if(!_ck.rows[_ck.sel]) ckLoad(keys); }
+  const key=_ck.sel, row=_ck.rows[key], o=own[key];
+  const shell=inner=>{ m.innerHTML=`<div class="ck">${head}${inner}</div>`; };
+  const newsBlock=`<div class="ck-newswrap"><div class="ck-newshead">Latest news on ${escHtml(o.ticker)}</div>${ckNewsHtml(key)}</div>`;
+  if(!row){
+    const msg=_ck.loading?'Loading company numbers…'
+      : _ck.failed?`Couldn't load company numbers right now. <button type="button" class="ck-link" onclick="_ck.sig=null;_ck.asked={};ckRender()">Try again</button>`
+      : (currentUser&&currentUser.isDemo)?'This one loads once you have your own account. In the demo, try a stock that already shows a company name.'
+      : 'Loading company numbers…';
+    return shell(`<div class="ck-wait">${msg}</div>${newsBlock}`);
+  }
+  const d=row.data;
+  if(d.unsupported){
+    const why=d.reason==='different_company'?'That ticker in Canada is a different company from the one filing under the same letters in the US, so we can\'t match its reports.'
+      : d.reason==='no_figures'?'This company files in the US, but not in a format we can read sales and profit from.'
+      : 'It doesn\'t file company reports with the U.S. regulator. That is normal for funds, ETFs and many companies listed only in Canada.';
+    return shell(`<div class="ck-name"><b>${escHtml(String(row.name||o.ticker))}</b><span>${escHtml(o.ticker)}</span></div><div class="ck-note">We don't have filed figures for this one. ${why}</div>${newsBlock}`);
+  }
+  const A=d.annual, Q=d.quarterly||[], cur=d.currency||'USD', curName=cur==='CAD'?'Canadian':'US';
+  const last=A[A.length-1], prev=A[A.length-2];
+  const price=d.price ? {amount:d.price.amount??d.price.usd, day:d.price.day} : null;
+  const ttm=Q.length>=4 && Q.slice(-4).every(q=>q.eps!=null) ? Q.slice(-4).reduce((s,q)=>s+q.eps,0) : last.eps;
+  const pe=price&&price.amount>0&&ttm>0 ? price.amount/ttm : null;
+  const margin=last.revenue>0&&last.netIncome!=null ? last.netIncome/last.revenue*100 : null;
+  const yieldPct=price&&last.dps>0 ? last.dps/price.amount*100 : null;
+  const sh=(+o.shares.toFixed(4)).toLocaleString('en-CA');
+  // a Canadian listing priced far below the US share is a CDR (a small fraction of one share), whatever its name says
+  const isCdr = !!d.receipt || (key.includes('.') && cur==='USD' && price && o.px>0 && o.px < price.amount*0.6);
+  const ownLine = isCdr
+    ? `<div class="ck-own"><b>You own ${sh} of the Canadian CDR.</b> It tracks this same company, but one CDR is a small fraction of one US share, so the per-share figures here don't apply one-for-one.</div>`
+    : `<div class="ck-own"><b>You own ${sh} share${o.shares===1?'':'s'}.</b> Your slice of ${last.label} profit was about ${ckAmt(o.shares*last.eps,cur)} (${ckAmt(last.eps,cur)} per share).${price?` Worth about ${ckAmt(o.shares*price.amount,cur)} today.`:''}</div>`;
+  const oneOff=last.opIncome>0 && last.netIncome>last.opIncome*1.08;
+  const tile=(lbl,val,sub)=>`<div class="ck-tile"><span>${lbl}</span><b>${val}</b>${sub||''}</div>`;
+  const tiles=[
+    tile('Sales (revenue)', ckBig(last.revenue,cur), ckChange(ckPct(last.revenue,prev.revenue))),
+    tile('Profit (net income)', ckBig(last.netIncome,cur), ckChange(ckPct(last.netIncome,prev.netIncome))),
+    tile('Earnings per share', ckAmt(last.eps,cur), ckChange(ckPct(last.eps,prev.eps))),
+    tile('Profit margin', margin==null?'n/a':margin.toFixed(1)+'%', '<em>of each sales dollar kept as profit</em>'),
+    tile('Price to earnings', pe==null?'n/a':pe.toFixed(1), '<em>share price ÷ last 12 months of EPS</em>'),
+    tile('Dividend per share', last.dps>0?ckAmt(last.dps,cur):(last.dps===0||cur==='USD'?'None':'n/a'), yieldPct?`<em>about ${yieldPct.toFixed(1)}% of the share price a year</em>`:'<em>paid over the year</em>'),
+  ].join('');
+  const hasQ=Q.length>=2; if(!hasQ && _ck.period==='quarterly') _ck.period='annual';
+  const rows=(_ck.period==='annual'?A:Q), fkey=_ck.metric==='profit'?'netIncome':_ck.metric;
+  const vals=rows.map(r=>r[fkey]), max=Math.max(1e-9,...vals.map(v=>Math.abs(v||0)));
+  const fmtV=v=>fkey==='eps'?ckAmt(v,cur):ckBig(v,cur);
+  const bars=rows.map((r,i)=>{ const v=vals[i], h=v==null?0:Math.max(3,Math.abs(v)/max*100);
+    return `<div class="ck-bar"><span class="ck-bar-v">${v==null?'n/a':fmtV(v)}</span><div class="ck-bar-fill${v<0?' neg':''}${i===rows.length-1?' cur':''}" style="height:${h}%"></div><span class="ck-bar-l">${_ck.period==='annual'?r.label.replace('FY20',"'"):r.label.replace(' 20'," '")}</span></div>`; }).join('');
+  const seg=(k,opts)=>`<div class="ck-seg" role="group">${opts.map(([v,l])=>`<button type="button" class="${_ck[k]===v?'on':''}" onclick="ckSet('${k}','${v}')" aria-pressed="${_ck[k]===v}">${l}</button>`).join('')}</div>`;
+  const revYears=A.slice(1).filter((r,i)=>r.revenue!=null&&A[i].revenue!=null);
+  const upYears=A.slice(1).filter((r,i)=>r.revenue!=null&&A[i].revenue!=null&&r.revenue>A[i].revenue).length;
+  const asOf=price?new Date(price.day+'T12:00:00').toLocaleDateString('en-CA',{month:'short',day:'numeric'}):'';
+  shell(`
+    <div class="ck-name"><b>${escHtml(String(row.name))}</b><span>${escHtml(o.ticker)}${price?` · ${ckAmt(price.amount,cur)} a share${asOf?' on '+asOf:''}`:''}</span></div>
+    ${ownLine}
+    <div class="ck-cap">Latest full year (${last.label}, ended ${new Date(last.end+'T12:00:00').toLocaleDateString('en-CA',{month:'short',year:'numeric'})})</div>
+    <div class="ck-tiles">${tiles}</div>
+    ${oneOff?`<div class="ck-note">Profit this year was higher than what the main business earned (${ckBig(last.opIncome,cur)}). The rest came from things like investment gains, which may not repeat.</div>`:''}
+    <div class="ck-chart-head">${seg('metric',[['revenue','Sales'],['profit','Profit'],['eps','EPS']])}${hasQ?seg('period',[['annual','Yearly'],['quarterly','Quarterly']]):''}</div>
+    <div class="ck-chart" role="img" aria-label="${_ck.metric} by ${_ck.period==='annual'?'year':'quarter'} for ${escHtml(String(row.name))}">${bars}</div>
+    ${revYears.length?`<div class="ck-fact">Sales grew in ${upYears} of the last ${revYears.length} year${revYears.length===1?'':'s'}.</div>`:''}
+    ${newsBlock}
+    <details class="ck-learn"><summary>What do these numbers mean?</summary>
+      <p><b>Sales (revenue)</b> is all the money the company took in from customers.</p>
+      <p><b>Profit (net income)</b> is what was left after every cost and tax.</p>
+      <p><b>Earnings per share (EPS)</b> is the profit divided by the number of shares. If you own one share, this is your slice of the year's profit.</p>
+      <p><b>Profit margin</b> is profit as a share of sales. Higher means the company keeps more of each dollar.</p>
+      <p><b>Price to earnings (P/E)</b> is how many dollars people pay today for each dollar of yearly profit. A higher number means buyers expect more growth. It is not a score for good or bad.</p>
+      <p><b>Dividend</b> is cash the company pays out to shareholders. Many growing companies pay little or none.</p>
+    </details>
+    <div class="ck-foot">Figures are in ${curName} dollars, from the company's filings with the U.S. Securities and Exchange Commission. Refreshed about weekly. Each company's year ends in a different month. This is information, not advice to buy or sell.</div>`);
+}
+
+// ── Landing: live mini heatmap (TSX 60 / S&P 500). Public market data only. ──
+const _lpmk={id:'tsx60',data:{},seen:false};
+function lpmCol(v){ if(v==null) return '#2a2f3a'; const k=Math.max(-1,Math.min(1,v/3)), mix=(a,b,t)=>{ const x=parseInt(a.slice(1),16), y=parseInt(b.slice(1),16), c=s=>Math.round(((x>>s)&255)+(((y>>s)&255)-((x>>s)&255))*t); return `rgb(${c(16)},${c(8)},${c(0)})`; };
+  if(k>=0) return k<0.5?mix('#414554','#35764e',k*2):mix('#35764e','#30cc5a',(k-0.5)*2); const n=-k; return n<0.5?mix('#414554','#8b444e',n*2):mix('#8b444e','#f63538',(n-0.5)*2); }
+function lpmSquarify(items,x,y,w,h){
+  const tot=items.reduce((s,i)=>s+i.v,0), out=[]; if(!(tot>0)) return out;
+  let rest=items.map(i=>({it:i,a:i.v*w*h/tot}));
+  const worst=(row,sh)=>{ let s=0,mx=0,mn=Infinity; row.forEach(r=>{s+=r.a;mx=Math.max(mx,r.a);mn=Math.min(mn,r.a);}); return Math.max(sh*sh*mx/(s*s),s*s/(sh*sh*mn)); };
+  while(rest.length){ const sh=Math.min(w,h); let row=[rest[0]], i=1;
+    while(i<rest.length){ const nr=row.concat([rest[i]]); if(worst(nr,sh)<=worst(row,sh)){row=nr;i++;} else break; }
+    const sum=row.reduce((s,r)=>s+r.a,0);
+    if(w>=h){ const cw=sum/h; let cy=y; row.forEach(r=>{ const rh=r.a/cw; out.push({it:r.it,x,y:cy,w:cw,h:rh}); cy+=rh; }); x+=cw; w-=cw; }
+    else { const rh=sum/w; let cx=x; row.forEach(r=>{ const rw=r.a/rh; out.push({it:r.it,x:cx,y,w:rw,h:rh}); cx+=rw; }); y+=rh; h-=rh; }
+    rest=rest.slice(row.length); }
+  return out;
+}
+function lpmDraw(){
+  const m=document.getElementById('lpm-map'), d=_lpmk.data[_lpmk.id]; if(!m||!d) return;
+  const W=m.clientWidth, H=m.clientHeight; let html='';
+  lpmSquarify(d.sectors.map(s=>({v:s.w,s})),0,0,W,H).forEach(S=>{
+    lpmSquarify(S.it.s.stocks.map(x=>({v:x.w,x})),S.x,S.y,S.w,S.h).forEach(T=>{
+      const x=T.it.x, fs=Math.max(8,Math.min(22,Math.min((T.w-4)/(Math.max(2.6,x.t.length)*0.74),T.h*0.32)));
+      const lab=T.w>x.t.length*6&&T.h>13?`${escHtml(x.t)}${T.h>fs*2.3&&T.w>fs*2.8?`<small style="font-size:${Math.max(8,fs*0.6).toFixed(1)}px">${x.d1==null?'':(x.d1>=0?'+':'')+x.d1.toFixed(2)+'%'}</small>`:''}`:'';
+      html+=`<i style="left:${T.x}px;top:${T.y}px;width:${T.w}px;height:${T.h}px;background:${lpmCol(x.d1)};font-size:${fs.toFixed(1)}px">${lab}</i>`;
+    });
+  });
+  m.innerHTML=html;
+  let tw=0,tv=0,up=0,dn=0; d.sectors.forEach(s=>s.stocks.forEach(x=>{ if(x.d1!=null){ tw+=x.w; tv+=x.w*x.d1; if(x.d1>0) up++; else if(x.d1<0) dn++; } }));
+  const idx=tw?tv/tw:0, nm=_lpmk.id==='tsx60'?'The TSX 60':'The S&P 500';
+  document.getElementById('lpm-sum').innerHTML=`${nm} <b class="${idx>=0?'up':'down'}">${idx>=0?'+':''}${idx.toFixed(2)}%</b> today, weighted. ${up} up, ${dn} down.`;
+}
+async function lpmLoad(id){
+  if(_lpmk.data[id]) return lpmDraw();
+  try{ const r=await fetch(`${SUPABASE_URL}/rest/v1/heatmaps?id=eq.${id}&select=data`,{headers:{apikey:SUPABASE_ANON,Authorization:'Bearer '+SUPABASE_ANON}});
+    const j=await r.json(); if(j&&j[0]){ _lpmk.data[id]=j[0].data; if(_lpmk.id===id) lpmDraw(); } }
+  catch(e){ const s=document.getElementById('lpm-sum'); if(s) s.textContent='Open the full heatmap to see today\'s market.'; }
+}
+function lpmPick(id){
+  _lpmk.id=id; const path=id==='tsx60'?'/tsx-heatmap/':'/sp500-heatmap/', nm=id==='tsx60'?'TSX 60':'S&P 500';
+  document.querySelectorAll('.lpm-seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.id===id?'true':'false'));
+  const m=document.getElementById('lpm-map'), g=document.getElementById('lpm-go');
+  if(m){ m.href=path; m.setAttribute('aria-label','Open the full '+nm+' heatmap'); } if(g){ g.href=path; g.textContent='Open the full '+nm+' heatmap'; }
+  try{ QA.log('lpm_pick',{id}); }catch(e){}
+  lpmLoad(id);
+}
+(function(){
+  const go=()=>{ const el=document.getElementById('lp-market'); if(!el) return;
+    if(!('IntersectionObserver' in window)){ lpmLoad('tsx60'); return; }
+    const io=new IntersectionObserver(es=>{ if(es.some(e=>e.isIntersecting)){ io.disconnect(); _lpmk.seen=true; lpmLoad('tsx60'); try{ QA.log('lp_section',{s:'market'}); }catch(e){} } },{rootMargin:'300px'});
+    io.observe(el); };
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',go); else go();
+  let t; window.addEventListener('resize',()=>{ clearTimeout(t); t=setTimeout(()=>{ if(_lpmk.data[_lpmk.id]) lpmDraw(); },200); });
+})();
+
+// ══════════════════════════════════════════
+// LOOK UP ANY ASSET: search, price history, analysis and company figures
+// Data: the company-lookup function (Yahoo prices and search, SEC filings). Information only, never advice.
+// ══════════════════════════════════════════
+const AS_POPULAR=[['RY.TO','Royal Bank'],['XEQT.TO','XEQT'],['VFV.TO','VFV'],['SHOP.TO','Shopify'],['AAPL','Apple'],['BTC-CAD','Bitcoin']];
+let _as={q:'',t:null,res:[],sel:-1,seq:0,view:null,range:'1y',busy:false};
+// a heatmap tile's "Track it in Qualisight" link carries ?lookup=TICKER: open it once the Investments page shows
+try{ const lk=new URLSearchParams(location.search).get('lookup');
+  if(lk && /^[A-Za-z0-9.\-]{1,12}$/.test(lk)) sessionStorage.setItem('qs_lookup', lk.toUpperCase());
+  else if(lk && /^([A-Za-z0-9.\-]{1,12},){1,7}[A-Za-z0-9.\-]{1,12}$/.test(lk)){ const set=lk.toUpperCase().split(','); sessionStorage.setItem('qs_lookup', set[0]); sessionStorage.setItem('qs_lookup_set', set.join(',')); }
+}catch(e){}
+const AS_NAMES={'RY.TO':'RBC','TD.TO':'TD','BNS.TO':'Scotiabank','BMO.TO':'BMO','CM.TO':'CIBC','NA.TO':'National Bank'};
+// already signed in: once the app is showing, go to Investments so the company opens
+(function(){ let n=0; const t=setInterval(()=>{ n++; try{
+  const lk=sessionStorage.getItem('qs_lookup'), lp=document.getElementById('landing-page');
+  if(!lk || n>24){ clearInterval(t); return; }
+  if(typeof currentUser!=='undefined' && currentUser && !currentUser.isDemo && lp && lp.classList.contains('hidden')){ clearInterval(t); showPage('investments'); }
+}catch(e){ clearInterval(t); } },500); })();
+function asInit(){
+  try{ const lk=sessionStorage.getItem('qs_lookup'); const pg=document.getElementById('page-investments');
+    if(lk && pg && pg.classList.contains('active') && typeof currentUser!=='undefined' && currentUser){ sessionStorage.removeItem('qs_lookup');
+      setTimeout(()=>asOpen(lk),300); } }catch(e){}
+  const c=document.getElementById('as-chips'); if(!c) return;
+  let set=[]; try{ set=(sessionStorage.getItem('qs_lookup_set')||'').split(',').filter(x=>/^[A-Z0-9.\-]{1,12}$/.test(x)); }catch(e){}
+  if(set.length>1){ if(c.dataset.done==='set') return; c.dataset.done='set';
+    const big=set.every(x=>/^(RY|TD|BNS|BMO|CM|NA)\.TO$/.test(x));
+    c.innerHTML=`<span>${big?'The Big Six:':'Your list:'}</span>`+set.map(x=>`<button type="button" onclick="asOpen('${x}')">${escHtml(AS_NAMES[x]||x)}</button>`).join('');
+    return; }
+  if(c.dataset.done) return; c.dataset.done='1';
+  c.innerHTML='<span>Popular:</span>'+AS_POPULAR.map(([s,n])=>`<button type="button" onclick="asOpen('${s}')">${escHtml(n)}</button>`).join('');
+}
+async function asCall(body){
+  if(typeof sb==='undefined' || !sb.functions) throw new Error('offline');
+  const r=await sb.functions.invoke('company-lookup',{ body });
+  if(r.error) throw r.error; return r.data||{};
+}
+function asType(v){
+  _as.q=v.trim(); clearTimeout(_as.t);
+  const list=document.getElementById('as-list');
+  if(_as.q.length<1){ list.hidden=true; list.innerHTML=''; return; }
+  list.hidden=false; list.innerHTML='<div class="as-msg">Searching…</div>';
+  _as.t=setTimeout(()=>asSearch(_as.q),280);
+}
+async function asSearch(q){
+  const my=++_as.seq, list=document.getElementById('as-list');
+  let res=[];
+  try{ res=(await asCall({action:'search',q})).results||[]; }catch(e){ if(my===_as.seq) list.innerHTML='<div class="as-msg">Search is not reachable right now. Check your connection and try again.</div>'; return; }
+  if(my!==_as.seq) return;
+  // Canadian listings first: this is a Canadian app
+  res.sort((a,b)=>(b.canadian?1:0)-(a.canadian?1:0));
+  _as.res=res; _as.sel=-1;
+  try{ QA.log('as_search',{n:res.length}); }catch(e){}
+  if(!res.length){ list.innerHTML=`<div class="as-msg">Nothing found for "${escHtml(q)}". Try the ticker, like RY.TO or AAPL.</div>`; return; }
+  const kind={EQUITY:'Stock',ETF:'ETF',CRYPTOCURRENCY:'Crypto',MUTUALFUND:'Fund',INDEX:'Index'};
+  list.innerHTML=res.map((r,i)=>`<button type="button" class="as-opt" role="option" id="as-o${i}" onclick="asOpen('${escHtml(r.symbol)}')"><b>${escHtml(r.symbol)}</b><span>${escHtml(r.name)}</span><i class="${r.canadian?'ca':''}">${r.canadian?'Canada':escHtml(r.exchange||'')}${kind[r.type]?' · '+kind[r.type]:''}</i></button>`).join('');
+}
+function asKey(e){
+  const n=_as.res.length; if(document.getElementById('as-list').hidden) return;
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){ e.preventDefault(); if(!n) return; _as.sel=(_as.sel+(e.key==='ArrowDown'?1:-1)+n)%n;
+    document.querySelectorAll('.as-opt').forEach((o,i)=>o.classList.toggle('on',i===_as.sel)); return; }
+  if(e.key==='Enter'){ e.preventDefault(); const r=_as.res[_as.sel<0?0:_as.sel]; if(r) asOpen(r.symbol); else if(/^[A-Za-z0-9.\-]{1,12}$/.test(_as.q)) asOpen(_as.q.toUpperCase()); }
+  if(e.key==='Escape'){ document.getElementById('as-list').hidden=true; }
+}
+async function asOpen(sym){
+  sym=String(sym||'').toUpperCase(); if(!sym) return;
+  const list=document.getElementById('as-list'); if(list){ list.hidden=true; }
+  const inp=document.getElementById('as-in'); if(inp) inp.value='';
+  const v=document.getElementById('as-view'); if(!v) return;
+  _as.view={sym, loading:true}; _as.range='1y';
+  v.innerHTML=`<div class="av"><div class="av-wait">Loading ${escHtml(sym)}…</div></div>`;
+  v.scrollIntoView({block:'nearest',behavior:pitReduce?'auto':'smooth'});
+  try{ QA.log('as_open',{s:sym}); }catch(e){}
+  let d;
+  try{ d=await asCall({action:'lookup',symbol:sym}); }catch(e){ d={error:'down'}; }
+  if(_as.view.sym!==sym) return;
+  if(d.error){
+    const msg=d.error==='signin'?`${escHtml(d.message)} <button type="button" class="ck-link" onclick="exitDemo()">Make a free account</button>`
+      : d.error==='not_found'?'No prices found for that ticker. Canadian listings end in .TO, like RY.TO.'
+      : 'Couldn\'t reach the market data right now. Try again in a minute.';
+    v.innerHTML=`<div class="av"><div class="av-top"><div class="av-name"><h3>${escHtml(sym)}</h3></div><button type="button" class="av-x" onclick="asClose()" aria-label="Close">×</button></div><div class="av-wait">${msg}</div></div>`;
+    return;
+  }
+  _as.view={sym, a:d.asset, f:d.fund};
+  asRender();
+  asExtrasLoad(sym);
+}
+// ── Earnings and news for any company you look up ──
+const _asx={};   // sym -> {earn:[...]|null, news:[...]|null, earnErr, newsErr}
+function asCalSym(){
+  const v=_as.view; if(!v||!v.a) return null;
+  const a=v.a, sym=(a.symbol||v.sym).toUpperCase(), fd=v.f&&v.f.data;
+  const m=sym.match(/^(.*)\.(TO|NE|V|CN)$/);
+  if(!m) return sym.replace(/\./g,'-');
+  return fd && !fd.unsupported && !fd.receipt ? m[1].replace(/\./g,'-') : null;   // a Toronto listing of a company that also files in the US
+}
+async function asExtrasLoad(sym){
+  const v=_as.view; if(!v||!v.a) return;
+  const x=_asx[sym]=_asx[sym]&&Date.now()-_asx[sym].at<15*60e3?_asx[sym]:{at:Date.now(), earn:null, news:null};
+  const done=()=>{ if(_as.view&&_as.view.sym===sym){ const el=document.getElementById('av-extra'); if(el) el.innerHTML=asExtrasHtml(); } };
+  const jobs=[];
+  if(v.a.type==='EQUITY' && x.earn===null){
+    const cs=asCalSym();
+    if(!cs) x.earn=[];
+    else jobs.push((async()=>{ try{ const from=new Date(Date.now()-10*864e5).toISOString().slice(0,10);
+      const r=await sb.from('earnings_calendar').select('report_date,time,fiscal_quarter,eps_forecast,n_ests,eps_actual,last_year_eps').eq('symbol',cs).gte('report_date',from).order('report_date');
+      if(r.error) throw r.error; x.earn=r.data||[]; }catch(e){ x.earn=[]; x.earnErr=true; } done(); })());
+  }
+  if(x.news===null) jobs.push((async()=>{ try{ const r=await asCall({action:'news', symbol:(v.a.symbol||sym), name:v.a.name||''});
+      const seen=new Set(); x.news=(r.news||[]).filter(n=>{ const k=String(n.title||'').toLowerCase(); if(!k||seen.has(k)) return false; seen.add(k); return true; }); }
+    catch(e){ x.news=[]; x.newsErr=true; } done(); })());
+  done(); await Promise.all(jobs);
+}
+function asAgo(t){ if(!t) return ''; const s=Date.now()/1000-t; if(s<3600) return Math.max(1,Math.round(s/60))+' min ago'; if(s<86400) return Math.round(s/3600)+' h ago'; if(s<7*86400) return Math.round(s/86400)+' d ago';
+  return new Date(t*1000).toLocaleDateString('en-CA',{month:'short',day:'numeric'}); }
+function asExtrasHtml(){
+  const v=_as.view; if(!v||!v.a) return '';
+  const a=v.a, sym=(a.symbol||v.sym).toUpperCase(), x=_asx[v.sym]||{}, fd=v.f&&v.f.data;
+  let out='';
+  if(a.type==='EQUITY'){
+    const _d=new Date(), today=`${_d.getFullYear()}-${String(_d.getMonth()+1).padStart(2,'0')}-${String(_d.getDate()).padStart(2,'0')}`;
+    const ca=/\.(TO|NE|V|CN)$/.test(sym), usd=ca?'US':'';
+    const E=x.earn||[], next=E.find(r=>r.report_date>=today), past=[...E].reverse().find(r=>r.report_date<today && r.eps_actual!=null);
+    const pendingToday=!next && [...E].reverse().find(r=>r.report_date<today && r.eps_actual==null && Date.parse(r.report_date)>=Date.now()-2*864e5);
+    const tm={before_open:'before the market opens',after_close:'after the market closes'};
+    const days=d=>Math.round((Date.parse(d+'T12:00:00')-Date.parse(today+'T12:00:00'))/864e5);
+    let cal='';
+    if(x.earn===null) cal='<div class="av-wait" style="padding:0.3rem 0">Checking the earnings calendar…</div>';
+    else {
+      if(next){ const n=days(next.report_date);
+        cal+=`<div class="ax-next"><span class="ax-pill">${n===0?'Today':n===1?'Tomorrow':'In '+n+' days'}</span><div><b>Next report: ${ivaDay(next.report_date)}</b>${tm[next.time]?`, ${tm[next.time]}`:''}.${next.fiscal_quarter?` Quarter ending ${escHtml(next.fiscal_quarter.replace('/',' '))}.`:''}
+          ${next.eps_forecast!=null?`<small>Analysts expect ${ivaEps(next.eps_forecast,usd)} a share${next.n_ests?` (${next.n_ests} estimate${next.n_ests===1?'':'s'})`:''}${next.last_year_eps!=null?`. Same quarter last year: ${ivaEps(next.last_year_eps,usd)}`:''}.</small>`:''}</div></div>`; }
+      if(pendingToday) cal+=`<div class="ax-next"><span class="ax-pill">Just out</span><div><b>Reported ${ivaDay(pendingToday.report_date)}</b>. The result shows here within a day.${pendingToday.eps_forecast!=null?`<small>Analysts expected ${ivaEps(pendingToday.eps_forecast,usd)} a share.</small>`:''}</div></div>`;
+      if(past){ const beat=past.eps_forecast!=null?past.eps_actual>=past.eps_forecast:null;
+        cal+=`<div class="ax-next"><span class="ax-pill ${beat==null?'':beat?'up':'down'}">${beat==null?'Reported':beat?'Above estimate':'Below estimate'}</span><div><b>Reported ${ivaDay(past.report_date)}: ${ivaEps(past.eps_actual,usd)} a share</b>${past.eps_forecast!=null?` vs ${ivaEps(past.eps_forecast,usd)} expected`:''}.</div></div>`; }
+      if(!next && !past && !pendingToday) cal+=`<p class="av-note" style="margin-top:0.2rem">${asCalSym()?'No report date on the calendar yet. Dates usually appear 4 to 8 weeks before a report.':'Report dates come from a US calendar, so Toronto-only companies do not have one here yet.'}</p>`;
+    }
+    // last quarters from the filings
+    let qs='';
+    const Q=(fd&&!fd.unsupported&&fd.quarterly)||[];
+    if(Q.length>=2){
+      const fc=fd.currency||'USD', last=Q.slice(-6);
+      const yoy=(r,key)=>{ const y=+r.end.slice(0,4), mo=+r.end.slice(5,7); const p=Q.find(q=>+q.end.slice(0,4)===y-1 && Math.abs(+q.end.slice(5,7)-mo)<=1); return p&&p[key]!=null&&r[key]!=null&&p[key]!==0?(r[key]-p[key])/Math.abs(p[key])*100:null; };
+      const mx=Math.max(1e-9,...last.map(r=>Math.abs(r.eps||0)));
+      const pc=v2=>v2==null?'<td></td>':`<td class="${v2>=0?'up':'down'}">${v2>=0?'+':''}${v2.toFixed(Math.abs(v2)<10?1:0)}%</td>`;
+      qs=`<div class="av-bars ax-q" role="img" aria-label="Earnings per share by quarter">${last.map((r,i)=>{ const hh=r.eps==null?0:Math.max(3,Math.abs(r.eps)/mx*100); return `<div class="av-bar"><small>${r.eps==null?'':ckAmt(r.eps,fc)}</small><div class="${i===last.length-1?'cur':''}${r.eps<0?' neg':''}" style="height:${hh}%"></div><span>${escHtml(r.label.replace(' 20',"'"))}</span></div>`; }).join('')}</div>
+        <table class="ax-t"><thead><tr><th>Quarter</th><th>EPS</th><th>vs year before</th><th>Sales</th><th>vs year before</th></tr></thead><tbody>
+        ${last.slice().reverse().slice(0,4).map(r=>`<tr><td>${escHtml(r.label)}</td><td>${ckAmt(r.eps,fc)}</td>${pc(yoy(r,'eps'))}<td>${ckBig(r.revenue,fc)}</td>${pc(yoy(r,'revenue'))}</tr>`).join('')}</tbody></table>
+        <p class="av-note">Earnings per share (EPS) and sales by quarter, in ${fc==='CAD'?'Canadian':'US'} dollars, from the company's SEC filings.</p>`;
+    } else if(fd && fd.unsupported){ qs=''; }
+    else if(!fd){ qs=`<p class="av-note">${currentUser&&!currentUser.isDemo?'Quarterly results are not available for this one right now.':'Quarterly results load once you have a free account.'}</p>`; }
+    out+=`<div class="av-sec">Earnings</div>${cal}${qs}`;
+  }
+  // news
+  let nw;
+  if(x.news===null || x.news===undefined) nw='<div class="av-wait" style="padding:0.3rem 0">Finding the latest headlines…</div>';
+  else if(!x.news.length) nw=`<p class="av-note">${x.newsErr?'Could not reach the news feed right now. Try again in a minute.':a.type==='ETF'||a.type==='MUTUALFUND'?'Funds rarely make the news on their own. Check the news on the companies they hold.':'No recent headlines found for this one.'}</p>`;
+  else nw=x.news.slice(0,6).map(n=>`<a class="ck-news" href="${escHtml(/^https:\/\//.test(n.link)?n.link:'#')}" target="_blank" rel="noopener noreferrer"><b>${escHtml(n.title)}</b><span>${escHtml(n.publisher||'')}${n.time?', '+asAgo(n.time):''}</span></a>`).join('');
+  out+=`<div class="av-sec">Latest news</div><div class="ax-news">${nw}</div><p class="av-note">Headlines from Yahoo Finance's news feed. Opens the publisher's page.</p>`;
+  return out;
+}
+function asClose(){ _as.view=null; const v=document.getElementById('as-view'); if(v) v.innerHTML=''; }
+function asRange(r){ _as.range=r; asRender(); }
+try{ if(localStorage.getItem('qs_chart_mode')==='candle') _as.mode='candle'; }catch(e){}
+// numbers from a year of daily closes, in plain words
+function asStats(h){
+  const c=h.map(x=>x.c), n=c.length; if(n<2) return null;
+  const rets=[]; for(let i=1;i<n;i++) rets.push(Math.log(c[i]/c[i-1]));
+  const mean=rets.reduce((a,b)=>a+b,0)/rets.length, sd=Math.sqrt(rets.reduce((a,b)=>a+(b-mean)**2,0)/Math.max(1,rets.length-1));
+  let peak=c[0], dd=0, ddFrom=0, ddTo=0, pk=0; c.forEach((x,i)=>{ if(x>peak){peak=x;pk=i;} const d=(x-peak)/peak; if(d<dd){dd=d;ddFrom=pk;ddTo=i;} });
+  const up=rets.filter(r=>r>0).length;
+  return { yr:(c[n-1]-c[0])/c[0]*100, daily:sd*100, annVol:sd*Math.sqrt(252)*100, dd:dd*100, ddFrom:h[ddFrom].d, ddTo:h[ddTo].d, upDays:up/rets.length*100, days:n };
+}
+// Price chart: line or candles. Press and drag to read any day; two fingers (or click and drag
+// with a mouse) to see the change between two days. Information only, never advice.
+function asBars(h){
+  // a year of daily candles is too thin on a phone, so long ranges use one candle per week
+  if(h.length<=130) return {bars:h,weekly:false};
+  const out=[]; let cur=null, wk='';
+  h.forEach(x=>{ const d=new Date(x.d+'T12:00:00'), m=new Date(d); m.setDate(d.getDate()-((d.getDay()+6)%7)); const k=m.toISOString().slice(0,10);
+    const o=x.o??x.c, hi=x.h??x.c, lo=x.l??x.c;
+    if(k!==wk){ if(cur) out.push(cur); wk=k; cur={d:x.d,d0:x.d,o,h:hi,l:lo,c:x.c}; }
+    else { cur.h=Math.max(cur.h,hi); cur.l=Math.min(cur.l,lo); cur.c=x.c; cur.d=x.d; } });
+  if(cur) out.push(cur); return {bars:out,weekly:true};
+}
+function asChart(h,cur){
+  const W=640,H=200,P=6; if(h.length<2) return '';
+  const hasBars=h.every(x=>x.o!=null&&x.h!=null&&x.l!=null), candle=_as.mode==='candle'&&hasBars;
+  const B=candle?asBars(h):{bars:h,weekly:false}, bars=B.bars, n=bars.length;
+  const lo0=candle?Math.min(...bars.map(x=>x.l)):Math.min(...bars.map(x=>x.c)), hi0=candle?Math.max(...bars.map(x=>x.h)):Math.max(...bars.map(x=>x.c));
+  const pad=(hi0-lo0)*0.06||hi0*0.01||1, lo=lo0-pad, hi=hi0+pad, span=hi-lo;
+  const step=(W-2*P)/(candle?n:Math.max(1,n-1)), X=i=>candle?P+(i+0.5)*step:P+i*step, Y=x=>P+(1-(x-lo)/span)*(H-2*P);
+  const up=bars[n-1].c>=(candle?bars[0].o:bars[0].c), col=up?'#4ade80':'#f87171';
+  _as.ch={bars,n,X,Y,W,H,cur,candle,weekly:B.weekly};
+  // 3 price gridlines with labels
+  const nice=(()=>{ const raw=(hi0-lo0)/3||hi0*0.01||1, mag=Math.pow(10,Math.floor(Math.log10(raw))), st=[1,2,2.5,5,10].map(k=>k*mag).find(k=>k>=raw)||raw; const out=[]; for(let v=Math.ceil(lo0/st)*st; v<=hi0+1e-9; v+=st) out.push(v); return out.slice(0,5); })();
+  const grid=nice.map(v=>`<line x1="0" x2="${W}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="rgba(255,255,255,0.07)" stroke-width="1" vector-effect="non-scaling-stroke"/>`).join('');
+  const glab=nice.map(v=>`<span style="top:${(Y(v)/H*100).toFixed(2)}%">${ckAmt(v,cur).replace(/^CA\$|^US\$|^\$/,'$')}</span>`).join('');
+  let body;
+  if(candle){
+    const bw=Math.max(1,step*0.66);
+    body=bars.map((x,i)=>{ const c=x.c>=x.o?'#4ade80':'#f87171', cx=X(i), y1=Y(Math.max(x.o,x.c)), y2=Y(Math.min(x.o,x.c));
+      return `<line x1="${cx.toFixed(2)}" x2="${cx.toFixed(2)}" y1="${Y(x.h).toFixed(1)}" y2="${Y(x.l).toFixed(1)}" stroke="${c}" stroke-width="1" vector-effect="non-scaling-stroke"/><rect x="${(cx-bw/2).toFixed(2)}" y="${y1.toFixed(1)}" width="${bw.toFixed(2)}" height="${Math.max(0.8,y2-y1).toFixed(1)}" fill="${c}"/>`; }).join('');
+  } else {
+    const line=bars.map((x,i)=>`${i?'L':'M'}${X(i).toFixed(1)} ${Y(x.c).toFixed(1)}`).join('');
+    body=`<defs><linearGradient id="avg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity="0.28"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
+    <path d="${line}L${X(n-1)} ${H}L${X(0)} ${H}Z" fill="url(#avg)"/><path d="${line}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`;
+  }
+  const long=h.length>40, fmtD=d=>new Date(d+'T12:00:00').toLocaleDateString('en-CA',long?{month:'short',year:'numeric'}:{month:'short',day:'numeric'});
+  return `<div class="avc" id="avc" aria-label="Price chart. Press and drag to see the price on any day. Use the left and right arrow keys to step through days." tabindex="0" role="img">
+    <div class="avc-plot" id="avc-plot"><svg class="av-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${grid}${body}</svg>
+    <div class="avc-band" id="avc-band" hidden></div>
+    <div class="avc-x" id="avc-x1" hidden><i></i></div><div class="avc-x" id="avc-x2" hidden><i></i></div></div>
+    <div class="avc-y" aria-hidden="true">${glab}</div>
+  </div><div class="av-range-l avc-foot"><span>${fmtD(h[0].d)}</span><span class="avc-tip">${candle&&B.weekly?'Each candle is one week. ':''}Press and drag the chart to see any day</span><span>${fmtD(h[h.length-1].d)}</span></div>`;
+}
+function asChartMode(m){
+  const v=_as.view, ok=v&&v.a&&v.a.hist.every(x=>x.o!=null);
+  if(m==='candle'&&!ok){ showToast('Candles will show once this price data refreshes. Try again in a minute.'); return; }
+  _as.mode=m; try{ localStorage.setItem('qs_chart_mode',m); }catch(e){} try{ QA.log('as_chart',{mode:m}); }catch(e){} asRender();
+}
+// scrubbing
+function asScrubIdx(el,clientX){ const ch=_as.ch, r=(document.getElementById('avc-plot')||el).getBoundingClientRect(); const fx=(clientX-r.left)/r.width*ch.W;
+  let best=0,bd=Infinity; for(let i=0;i<ch.n;i++){ const d=Math.abs(ch.X(i)-fx); if(d<bd){bd=d;best=i;} } return best; }
+function asScrubShow(i1,i2){
+  const ch=_as.ch, el=document.getElementById('avc'); if(!ch||!el) return;
+  const pb=document.getElementById('av-pb'), pe=document.getElementById('av-pe'), ps=document.getElementById('av-ps'), ohlc=document.getElementById('av-ohlc');
+  const put=(id,i)=>{ const m=document.getElementById(id); if(i==null){ m.hidden=true; return; } const x=ch.bars[i]; m.hidden=false; m.style.left=(ch.X(i)/ch.W*100)+'%'; m.querySelector('i').style.top=(ch.Y(x.c)/ch.H*100)+'%'; };
+  put('avc-x1',i1); put('avc-x2',i2);
+  const band=document.getElementById('avc-band');
+  const dl=(x,yr)=>{ const o={month:'short',day:'numeric'}; if(yr) o.year='numeric'; return ch.weekly?'Week of '+new Date((x.d0||x.d)+'T12:00:00').toLocaleDateString('en-CA',o):new Date(x.d+'T12:00:00').toLocaleDateString('en-CA',o); };
+  const pct=(a,b)=>(b-a)/a*100;
+  if(i2==null){
+    band.hidden=true; const x=ch.bars[i1], base=ch.candle?ch.bars[0].o:ch.bars[0].c, c=pct(base,x.c);
+    pb.innerHTML=ckAmt(x.c,ch.cur); pe.className=c>=0?'up':'down'; pe.textContent=`${c>=0?'▲':'▼'} ${Math.abs(c).toFixed(2)}% vs start`; ps.textContent=dl(x,true);
+    if(ohlc){ if(x.o!=null){ ohlc.classList.add('on'); ohlc.innerHTML=`<span>Open <b>${ckAmt(x.o,ch.cur)}</b></span><span>High <b>${ckAmt(x.h,ch.cur)}</b></span><span>Low <b>${ckAmt(x.l,ch.cur)}</b></span><span>Close <b>${ckAmt(x.c,ch.cur)}</b></span>`; } else ohlc.classList.remove('on'); }
+  } else {
+    const a=Math.min(i1,i2), b=Math.max(i1,i2), A=ch.bars[a], Bx=ch.bars[b], c=pct(A.c,Bx.c), d=Bx.c-A.c;
+    band.hidden=false; band.style.left=(ch.X(a)/ch.W*100)+'%'; band.style.width=((ch.X(b)-ch.X(a))/ch.W*100)+'%'; band.className='avc-band '+(c>=0?'up':'down');
+    pb.innerHTML=(d>=0?'+':'-')+ckAmt(Math.abs(d),ch.cur); pe.className=c>=0?'up':'down'; pe.textContent=`${c>=0?'▲':'▼'} ${Math.abs(c).toFixed(2)}%`; ps.textContent=`${dl(A,false)} to ${dl(Bx,true)}`;
+    if(ohlc) ohlc.classList.remove('on');
+  }
+  document.querySelector('.av-price')?.classList.add('scrub');
+}
+function asScrubEnd(){
+  const ch=_as.ch; if(!ch) return; ['avc-x1','avc-x2','avc-band'].forEach(id=>{ const m=document.getElementById(id); if(m) m.hidden=true; });
+  const pb=document.getElementById('av-pb'), pe=document.getElementById('av-pe'), ps=document.getElementById('av-ps'), o=document.getElementById('av-ohlc');
+  if(pb&&_as.head){ pb.innerHTML=_as.head.b; pe.className=_as.head.ec; pe.textContent=_as.head.e; ps.textContent=_as.head.s; } if(o) o.classList.remove('on');
+  document.querySelector('.av-price')?.classList.remove('scrub');
+}
+function asScrubBind(){
+  const el=document.getElementById('avc'); if(!el||el.dataset.b) return; el.dataset.b='1';
+  const pts=new Map(); let anchor=null, logged=false, kbd=null;
+  const draw=()=>{ const v=[...pts.values()]; if(!v.length) return;
+    if(v.length>=2) asScrubShow(asScrubIdx(el,v[0]),asScrubIdx(el,v[1]));
+    else if(anchor!=null && Math.abs(v[0]-anchor)>6) asScrubShow(asScrubIdx(el,anchor),asScrubIdx(el,v[0]));
+    else asScrubShow(asScrubIdx(el,v[0]),null);
+    if(!logged){ logged=true; try{ QA.log('as_scrub',{n:v.length,mode:_as.ch.candle?'candle':'line'}); }catch(e){} } };
+  el.addEventListener('pointerdown',e=>{ pts.set(e.pointerId,e.clientX); if(e.pointerType==='mouse') anchor=e.clientX; try{ el.setPointerCapture(e.pointerId); }catch(_){} draw(); });
+  el.addEventListener('pointermove',e=>{
+    if(pts.has(e.pointerId)){ pts.set(e.pointerId,e.clientX); draw(); if(e.pointerType!=='mouse') e.preventDefault(); }
+    else if(e.pointerType==='mouse'&&!pts.size) asScrubShow(asScrubIdx(el,e.clientX),null); });
+  const up=e=>{ pts.delete(e.pointerId); if(e.pointerType==='mouse') anchor=null; if(!pts.size){ if(e.pointerType==='mouse'&&e.type==='pointerup'&&el.matches(':hover')) asScrubShow(asScrubIdx(el,e.clientX),null); else asScrubEnd(); } else draw(); };
+  el.addEventListener('pointerup',up); el.addEventListener('pointercancel',up);
+  el.addEventListener('pointerleave',e=>{ if(e.pointerType==='mouse'&&!pts.size) asScrubEnd(); });
+  el.addEventListener('keydown',e=>{ const n=_as.ch.n; if(e.key==='ArrowLeft'||e.key==='ArrowRight'){ e.preventDefault(); kbd=kbd==null?n-1:Math.max(0,Math.min(n-1,kbd+(e.key==='ArrowRight'?1:-1))); asScrubShow(kbd,null); } else if(e.key==='Escape'){ kbd=null; asScrubEnd(); } });
+  el.addEventListener('blur',()=>{ kbd=null; asScrubEnd(); });
+}
+function asRender(){ asRender0(); try{ const pb=document.getElementById('av-pb'), pe=document.getElementById('av-pe'), ps=document.getElementById('av-ps'); if(pb) _as.head={b:pb.innerHTML,e:pe.textContent,ec:pe.className,s:ps.textContent}; asScrubBind(); const o=document.getElementById('av-ohlc'), ch=_as.ch; if(o&&ch){ const x=ch.bars[ch.n-1]; o.innerHTML=x.o!=null?`<span>Open <b>${ckAmt(x.o,ch.cur)}</b></span><span>High <b>${ckAmt(x.h,ch.cur)}</b></span><span>Low <b>${ckAmt(x.l,ch.cur)}</b></span><span>Close <b>${ckAmt(x.c,ch.cur)}</b></span>`:''; } }catch(e){} }
+function asRender0(){
+  const v=document.getElementById('as-view'); if(!v || !_as.view || !_as.view.a) return;
+  const {a,f,sym}=_as.view, cur=a.currency||'', money=n=>ckAmt(n,cur);
+  const days={'1m':23,'3m':65,'6m':128,'1y':9999}[_as.range]||9999, h=a.hist.slice(-days);
+  const st=asStats(a.hist), stR=asStats(h);
+  const chg=a.prev?(a.price-a.prev)/a.prev*100:null;
+  const kind={EQUITY:'Stock',ETF:'ETF',CRYPTOCURRENCY:'Crypto',MUTUALFUND:'Fund',INDEX:'Index'}[a.type]||'';
+  const asOf=new Date(a.day+'T12:00:00').toLocaleDateString('en-CA',{month:'short',day:'numeric',year:'numeric'});
+  // owned?
+  const owned=(state.portfolio||[]).filter(x=>x && Number(x.shares)>0 && String(x.ticker||'').toUpperCase().replace(/-(CAD|USD)$/,'')===sym.replace(/-(CAD|USD)$/,''));
+  const ownSh=owned.reduce((s,x)=>s+Number(x.shares),0);
+  const hi=a.hi52||Math.max(...a.hist.map(x=>x.c)), lo=a.lo52||Math.min(...a.hist.map(x=>x.c));
+  const pos=hi>lo?Math.max(0,Math.min(100,(a.price-lo)/(hi-lo)*100)):50;
+  const bump=st?(st.annVol<20?['Calm','it moves less than most stocks']:st.annVol<35?['Medium','it is about as bumpy as a typical stock']:st.annVol<70?['Bumpy','it swings more than most stocks']:['Very bumpy','big swings are normal for it']):null;
+  const fmtD=d=>new Date(d+'T12:00:00').toLocaleDateString('en-CA',{month:'short',year:'numeric'});
+  const tile=(l,val,sub,cls)=>`<div class="av-tile"><span>${l}</span><b>${val}</b>${sub?`<em class="${cls||''}">${sub}</em>`:''}</div>`;
+  const pct=x=>(x>=0?'+':'')+x.toFixed(Math.abs(x)<10?1:0)+'%';
+  const says=[];
+  if(st){
+    says.push(`Over the last year the price ${st.yr>=0?'rose':'fell'} ${Math.abs(st.yr).toFixed(0)}%.`);
+    says.push(`On a typical day it moves about ${st.daily.toFixed(1)}% up or down, so ${bump[1]}.`);
+    if(st.dd<-5) says.push(`Its biggest drop in the last year was ${Math.abs(st.dd).toFixed(0)}%, from ${fmtD(st.ddFrom)} to ${fmtD(st.ddTo)}. Anyone holding it then saw that fall on paper.`);
+    says.push(`Today's price sits ${pos<33?'near the low':pos>67?'near the high':'in the middle'} of its range for the past year.`);
+  }
+  // company figures
+  let fundHtml='';
+  const fd=f&&f.data;
+  if(a.type==='EQUITY'){
+    if(!fd){ fundHtml=`<div class="av-sec">Company figures</div><p class="av-note">${currentUser&&!currentUser.isDemo?'Company figures are not available for this one right now.':'Company figures load for any company once you have a free account.'}</p>`; }
+    else if(fd.unsupported){
+      const why=fd.reason==='different_company'?'This Toronto ticker is a different company from the US one with the same letters, so its reports can\'t be matched.':fd.reason==='no_figures'?'It files in the US, but not in a format we can read sales and profit from.':'It doesn\'t file reports with the U.S. regulator, which is normal for many companies listed only in Canada.';
+      fundHtml=`<div class="av-sec">Company figures</div><p class="av-note">We don't have filed figures for this one. ${why}</p>`;
+    } else if(fd.annual && fd.annual.length>=2){
+      const A=fd.annual, Q=fd.quarterly||[], fc=fd.currency||'USD', last=A[A.length-1], prev=A[A.length-2];
+      const pr=fd.price?(fd.price.amount??fd.price.usd):null;
+      const ttm=Q.length>=4&&Q.slice(-4).every(q=>q.eps!=null)?Q.slice(-4).reduce((s2,q)=>s2+q.eps,0):last.eps;
+      const pe=pr>0&&ttm>0?pr/ttm:null, margin=last.revenue>0&&last.netIncome!=null?last.netIncome/last.revenue*100:null;
+      const yld=pr>0&&last.dps>0?last.dps/pr*100:null;
+      const g=(x,y)=>{ const p=ckPct(x,y); return p==null?'':`${p>=0?'▲':'▼'} ${Math.abs(p).toFixed(Math.abs(p)<10?1:0)}% vs the year before`; };
+      const gc=(x,y)=>{ const p=ckPct(x,y); return p==null?'':p>=0?'up':'down'; };
+      const max=Math.max(1e-9,...A.map(r=>Math.abs(r.revenue||0)));
+      const upYears=A.slice(1).filter((r,i)=>r.revenue!=null&&A[i].revenue!=null&&r.revenue>A[i].revenue).length, yrs=A.slice(1).filter((r,i)=>r.revenue!=null&&A[i].revenue!=null).length;
+      if(yrs) says.push(`Sales grew in ${upYears} of the last ${yrs} year${yrs===1?'':'s'}${margin!=null?`, and it kept about ${margin.toFixed(0)} cents of each sales dollar as profit last year`:''}.`);
+      if(pe) says.push(`Buyers pay about ${pe.toFixed(0)} dollars today for each dollar of yearly profit (P/E). A high number means people expect growth; it is not a score.`);
+      fundHtml=`<div class="av-sec">Company figures, ${escHtml(last.label)}</div>
+        <div class="av-tiles">
+          ${tile('Sales',ckBig(last.revenue,fc),g(last.revenue,prev.revenue),gc(last.revenue,prev.revenue))}
+          ${tile('Profit',ckBig(last.netIncome,fc),g(last.netIncome,prev.netIncome),gc(last.netIncome,prev.netIncome))}
+          ${tile('Earnings per share',ckAmt(last.eps,fc),g(last.eps,prev.eps),gc(last.eps,prev.eps))}
+          ${tile('Profit margin',margin==null?'n/a':margin.toFixed(1)+'%','of each sales dollar')}
+          ${tile('Price to earnings',pe==null?'n/a':pe.toFixed(1),'price ÷ last 12 months of EPS')}
+          ${tile('Dividend',last.dps>0?ckAmt(last.dps,fc):last.dps===0?'None':'Not reported',last.dps>0?(yld?`about ${yld.toFixed(1)}% a year`:'per share, last year'):last.dps===0?'per share, last year':'not in the filed figures we read')}
+        </div>
+        <div class="av-bars" role="img" aria-label="Sales by year">${A.map((r,i)=>{ const hh=r.revenue==null?0:Math.max(3,Math.abs(r.revenue)/max*100); return `<div class="av-bar"><small>${r.revenue==null?'':ckBig(r.revenue,fc)}</small><div class="${i===A.length-1?'cur':''}${r.revenue<0?' neg':''}" style="height:${hh}%"></div><span>${escHtml(r.label.replace('FY20',"'"))}</span></div>`; }).join('')}</div>
+        <p class="av-note">Sales by year, in ${fc==='CAD'?'Canadian':'US'} dollars, from the company's filings with the U.S. Securities and Exchange Commission.</p>`;
+    }
+  }
+  const canAdd=['EQUITY','ETF','CRYPTOCURRENCY','MUTUALFUND'].includes(a.type);
+  v.innerHTML=`<div class="av">
+    <div class="av-top"><div class="av-name"><h3>${escHtml(a.name||sym)}</h3><small>${escHtml(a.symbol||sym)}${a.exchange&&a.exchange!=='CCC'?' · '+escHtml(a.exchange):''}${kind?' · '+kind:''}${cur?' · '+cur:''}</small></div><button type="button" class="av-x" onclick="asClose()" aria-label="Close">×</button></div>
+    <div class="av-price"><b id="av-pb">${money(a.price)}</b><em id="av-pe" class="${chg==null?'':chg>=0?'up':'down'}">${chg!=null?`${chg>=0?'▲':'▼'} ${Math.abs(chg).toFixed(2)}% today`:''}</em><span id="av-ps">as of ${asOf}</span></div>
+    <div class="av-ohlc" id="av-ohlc" aria-live="off"></div>
+    <div class="av-ctl"><div class="av-seg" role="group" aria-label="Chart range">${[['1m','1M'],['3m','3M'],['6m','6M'],['1y','1Y']].map(([k,l])=>`<button type="button" class="${_as.range===k?'on':''}" aria-pressed="${_as.range===k}" onclick="asRange('${k}')">${l}</button>`).join('')}</div><div class="av-seg" role="group" aria-label="Chart type">${[['line','Line'],['candle','Candles']].map(([k,l])=>{ const eff=(_as.mode==='candle'&&h.every(x=>x.o!=null))?'candle':'line'; return `<button type="button" class="${eff===k?'on':''}" aria-pressed="${eff===k}" onclick="asChartMode('${k}')">${l}</button>`; }).join('')}</div></div>
+    ${asChart(h,cur)}
+    ${stR?`<div class="av-tiles">${tile(_as.range==='1y'?'Past year':_as.range==='6m'?'Past 6 months':'Past month',pct(stR.yr),'price change',stR.yr>=0?'up':'down')}${tile('How bumpy',bump?bump[0]:'n/a',st?`about ${st.daily.toFixed(1)}% on a typical day`:'')}${tile('Biggest drop',st?Math.abs(st.dd).toFixed(0)+'%':'n/a','from a high, past year')}</div>`:''}
+    <div class="av-sec">Where the price sits in its 1-year range</div>
+    <div class="av-range"><div class="av-range-bar"><i style="left:${pos}%"></i></div><div class="av-range-l"><span>Low ${money(lo)}</span><span>High ${money(hi)}</span></div></div>
+    ${says.length?`<div class="av-sec">What the numbers say</div><div class="av-says"><ul>${says.map(x=>`<li>${escHtml(x)}</li>`).join('')}</ul></div>`:''}
+    ${fundHtml}
+    <div id="av-extra">${asExtrasHtml()}</div>
+    ${ownSh>0?`<div class="av-own">You own ${(+ownSh.toFixed(4)).toLocaleString('en-CA')} of this, worth about ${money(ownSh*a.price)} at today's price.</div>`:''}
+    <div class="av-act">${canAdd?`<button type="button" class="btn" onclick="asAdd()">${ownSh>0?'Add another buy':'Add to my holdings'}</button>`:''}<button type="button" class="btn-ghost" onclick="asAsk()">Ask the coach about ${escHtml(a.symbol||sym)}</button></div>
+    <div class="av-foot">Prices from Yahoo Finance's public data, may be delayed. Company figures from SEC filings, refreshed daily. Earnings dates from the Nasdaq calendar. This is information to help you understand an investment, not advice to buy or sell it.</div>
+  </div>`;
+}
+function asAdd(){
+  const a=_as.view&&_as.view.a; if(!a) return;
+  const cls=a.type==='ETF'||a.type==='MUTUALFUND'?'ETF':a.type==='CRYPTOCURRENCY'?'Crypto':'Stocks';
+  const tk=cls==='Crypto'?a.symbol.replace(/-(CAD|USD)$/,''):a.symbol;
+  try{ QA.log('as_add',{s:a.symbol}); }catch(e){}
+  window._asPrefill={tk, name:a.name||'', price:a.price?+a.price.toFixed(2):null};
+  if(cls==='Crypto') openInvest({accType:'Crypto', cls});
+  else { const acc=(state.accounts||[]).find(x=>['TFSA','RRSP','FHSA','Cash'].includes(invTypeOf(x)));
+    openInvest(acc?{accountId:acc.id, cls}:{cls}); }
+  if(!acc_hasTicker()) showToast('Pick where you hold it, and the ticker is filled in for you.');
+}
+function acc_hasTicker(){ return !!document.getElementById('inv-ticker'); }
+// fill the add sheet from a looked-up asset as soon as its ticker box exists
+function asPrefill(){
+  const p=window._asPrefill, t=document.getElementById('inv-ticker'); if(!p || !t) return;
+  window._asPrefill=null; t.value=p.tk; t.dispatchEvent(new Event('input'));
+  const n=document.getElementById('inv-name'); if(n && !n.value) n.value=p.name;
+  const pr=document.getElementById('inv-price'); if(pr && !pr.value && p.price) pr.value=p.price;
+}
+function asAsk(){
+  const a=_as.view&&_as.view.a; if(!a) return;
+  try{ askCoach(`Explain ${a.name} (${a.symbol}) to me in plain words: what it is, what moves its price, and what someone should understand before owning it. No buy or sell advice.`,'investments'); }catch(e){ showToast('The coach is not available right now.'); }
+}
+
+// ══════════════════════════════════════════
+// LANDING: live hero demo, the four worlds, message match
+// ══════════════════════════════════════════
+// Runs the real debt storm on sample numbers. It borrows the app's drawing code by swapping
+// the global state and the storm's fields in for each frame, then puts everything back.
+const LP_DEBTS=[
+  {name:'Credit card',    type:'credit_card', balance:6800,  origBalance:6800,  min:200, rate:20.99, transactions:[]},
+  {name:'Line of credit', type:'loc',         balance:4200,  origBalance:4200,  min:110, rate:9.5,   transactions:[]},
+  {name:'Car loan',       type:'auto',        balance:14500, origBalance:14500, min:330, rate:7.9,   transactions:[]},
+];
+const LP_KEYS=['cv','ctx','W','H','D','share','r','rT','c','cT','flash','bolt','nextBolt','drops','parts','floats','banner','confetti','bx','extra','prevBal','outPct'];
+const _lpp={ extra:0, m:0, auto:true, touched:false, r:1, rT:1, c:1, cT:1, drops:[], parts:[], floats:[], banner:null, bolt:null, flash:0, nextBolt:2, confetti:0, bx:undefined, prevBal:null, share:false, visible:true, raf:null, last:0, tick:0, path:null, base:null, prevBals:null };
+function lpWithState(st, fn){ const keep=state; try{ state=st; return fn(); } finally{ state=keep; } }
+function lpWithPit(fn){
+  const keep={}; LP_KEYS.forEach(k=>keep[k]=_pit[k]);
+  try{ LP_KEYS.forEach(k=>_pit[k]=_lpp[k]); window._lpMonthOff=_lpp.m; return lpWithState(_lpp.state, fn); }
+  finally{ window._lpMonthOff=0; LP_KEYS.forEach(k=>_lpp[k]=_pit[k]); LP_KEYS.forEach(k=>_pit[k]=keep[k]); }
+}
+// month-by-month balances for each debt (smallest first, freed-up minimums roll forward)
+function lpPath(extra, debts){
+  const d=(debts||LP_DEBTS).map(x=>({...x})), out=[d.map(x=>x.balance)];
+  for(let m=0; m<240 && d.some(x=>x.balance>0.01); m++){
+    let pool=extra;
+    d.forEach(x=>{ if(x.balance<=0.01){ pool+=x.min; return; } x.balance+=x.balance*x.rate/1200; x.balance-=Math.min(x.min,x.balance); });
+    d.filter(x=>x.balance>0.01).sort((a,b)=>a.balance-b.balance).forEach(x=>{ if(pool<=0) return; const p=Math.min(pool,x.balance); x.balance-=p; pool-=p; });
+    out.push(d.map(x=>x.balance>0.01?x.balance:0));
+  }
+  return out;
+}
+function lppUpdate(){
+  const P=_lpp.path, m=Math.min(_lpp.m, P.length-1), bals=P[m];
+  const LD=_lpp.debts||LP_DEBTS;
+  _lpp.state={ debts:LD.map((d,i)=>({...d, balance:bals[i]})), debtStrategy:'snowball' };
+  lpWithPit(()=>{ const D=pitData(); _pit.D=D; _pit.rT=D.r; _pit.cT=D.chaos; if(pitReduce){ _pit.r=D.r; _pit.c=D.chaos; } });
+  if(_lpp.prevBals && m>0){
+    LD.forEach((d,i)=>{ if(_lpp.prevBals[i]>0.5 && bals[i]<=0.5){ _lpp.banner={txt: bals.every(b=>b<=0.5)?'Debt-free. Calm waters!':`${d.name} paid off!`, life:2.6}; _lpp.confetti=2; } });
+  }
+  _lpp.prevBals=bals;
+  const left=bals.reduce((s,b)=>s+b,0), months=P.length-1, sooner=(_lpp.base.length-1)-months;
+  const set=(id,h)=>{ const e=document.getElementById(id); if(e) e.innerHTML=h; };
+  set('lpp-val', m===0 ? 'Today' : pitShortDate(m));
+  set('lpp-read', `<div class="lpp-date"><span>Debt-free by</span><b>${pitShortDate(months)}</b>${sooner>0?`<em>${sooner} month${sooner===1?'':'s'} sooner</em>`:''}</div>
+    <div><span>Left to pay</span><b>${left<=0.5?'$0':lpFmt(left)}</b></div>
+    <div><span>Storm</span><b>${left<=0.5?'Calm':dsLevel(_lpp.D?_lpp.D.chaos:1)}</b></div>`);
+  document.querySelectorAll('#lpp-chips button').forEach(b=>{ const on=+b.dataset.x===_lpp.extra; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+}
+function lppTouch(){
+  if(_lpp.touched) return; _lpp.touched=true; _lpp.auto=false;
+  try{ if(typeof QA!=='undefined') QA.log('hero_play',{}); }catch(e){}
+}
+function lppSize(){
+  const cv=_lpp.cv; if(!cv) return; const st=cv.parentElement, dpr=Math.min(2,window.devicePixelRatio||1);
+  _lpp.W=st.clientWidth; _lpp.H=st.clientHeight; if(!_lpp.W) return;
+  cv.width=Math.round(_lpp.W*dpr); cv.height=Math.round(_lpp.H*dpr); _lpp.ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+function lppStart(){
+  if(pitReduce){ lpWithPit(()=>pitDraw(0)); return; }
+  if(_lpp.raf) return; _lpp.last=performance.now();
+  const loop=now=>{
+    if(!_lpp.visible || !_lpp.cv.offsetWidth){ _lpp.raf=null; return; }
+    const dt=Math.min(0.05,(now-_lpp.last)/1000); _lpp.last=now;
+    if(_lpp.auto){ // play the story on its own until the visitor takes over
+      _lpp.tick+=dt; const end=_lpp.path.length-1, step=_lpp.m>=end?3.2:0.42;
+      if(_lpp.tick>step){ _lpp.tick=0; _lpp.m = _lpp.m>=end ? 0 : _lpp.m+1; if(_lpp.m===0) _lpp.prevBals=null;
+        const r=document.getElementById('lpp-range'); if(r) r.value=_lpp.m; lppUpdate(); }
+    }
+    lpWithPit(()=>pitDraw(dt));
+    _lpp.raf=requestAnimationFrame(loop);
+  };
+  _lpp.raf=requestAnimationFrame(loop);
+}
+(function(){
+  const cv=document.getElementById('lpp-cv'); if(!cv) return;
+  _lpp.cv=cv; _lpp.ctx=cv.getContext('2d');
+  _lpp.base=lpPath(0); _lpp.path=_lpp.base;
+  const range=document.getElementById('lpp-range'); range.max=_lpp.base.length-1;
+  const chips=document.getElementById('lpp-chips');
+  const chipTxt=(window.QS_HERO&&window.QS_HERO[window.QS_HV]&&window.QS_HERO[window.QS_HV].chip)||'Pay $50 more a month';
+  chips.innerHTML=`<button type="button" class="lpp-one" data-x="50" aria-pressed="false">${chipTxt}</button>`;
+  chips.addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; lppTouch(); const x=+b.dataset.x; _lpp.extra=(_lpp.extra===x?0:x);
+    try{ QA.log('hero_extra_tap',{v:window.QS_HV||'',on:_lpp.extra>0}); QA.reach('tapped'); }catch(err){}
+    _lpp.path=lpPath(_lpp.extra,_lpp.debts); _lpp.m=0; _lpp.tick=0; _lpp.auto=!pitReduce; _lpp.prevBals=null; lppUpdate(); if(pitReduce) lppStart(); });
+  range.addEventListener('input',()=>{ lppTouch(); _lpp.m=+range.value; lppUpdate(); if(pitReduce) lppStart(); });
+  if(pitReduce) _lpp.auto=false;
+  lppSize(); lppUpdate();
+  lpWithPit(()=>{ _pit.r=_pit.rT; _pit.c=_pit.cT; });
+  if('ResizeObserver' in window) new ResizeObserver(()=>{ lppSize(); lpWithPit(()=>pitDraw(0)); }).observe(cv.parentElement);
+  if('IntersectionObserver' in window) new IntersectionObserver(en=>{ _lpp.visible=en[0].isIntersecting; if(_lpp.visible) lppStart(); }).observe(cv.parentElement);
+  lppStart();
+})();
+
+// Tour card: a silent loop of the four worlds plays while it is on screen; tapping opens the full tour
+(function(){
+  const v=document.getElementById('lp-tour-loop'); if(!v) return;
+  const still=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(still || !('IntersectionObserver' in window)) return;
+  new IntersectionObserver(en=>{ en.forEach(e=>{ if(e.isIntersecting){ if(v.preload!=='auto'){ v.preload='auto'; } const p=v.play(); if(p&&p.catch) p.catch(()=>{}); } else v.pause(); }); },{threshold:0.35}).observe(v);
+})();
+
+
+
+
+// ══════════════════════════════════════════
+// HOME BUYING GUIDE: what you can afford, every cost, programs, and the steps to the keys.
+// Rules checked November 23, 2026 against OSFI, CMHC, Finance Canada, the CRA, Ontario and Toronto.
+// Uses the same mortgage helpers as the road home: minDownPayment, cmhcPremium, monthlyMortgage, qualifyingRate.
+// ══════════════════════════════════════════
+const HG_CHECKED='November 23, 2026';
+const HG_SRC={
+  osfi:['OSFI, minimum qualifying rate','https://www.osfi-bsif.gc.ca/en/supervision/financial-institutions/banks/minimum-qualifying-rate-uninsured-mortgages'],
+  cmhcRatio:['CMHC, debt service ratios','https://www.cmhc-schl.gc.ca/en/consumers/home-buying/calculators/debt-service-calculator'],
+  amort:['Finance Canada, 30-year mortgages and the $1.5 million cap','https://www.canada.ca/en/department-finance/news/2024/12/boldest-mortgage-reforms-in-decades-come-into-force-today.html'],
+  down:['FCAC, minimum down payment','https://www.canada.ca/en/financial-consumer-agency/services/mortgages/down-payment.html'],
+  cmhc:['CMHC, mortgage loan insurance explained','https://www.cmhc-schl.gc.ca/observer/2025/cmhc-mortgage-loan-insurance-explained'],
+  ltt:['Ontario Ministry of Finance, land transfer tax','https://www.ontario.ca/document/land-transfer-tax/calculating-land-transfer-tax'],
+  lttRef:['Ontario, refunds for first-time homebuyers','https://www.ontario.ca/document/land-transfer-tax/land-transfer-tax-refunds-first-time-homebuyers'],
+  mltt:['City of Toronto, land transfer tax rates','https://www.toronto.ca/services-payments/property-taxes-utilities/municipal-land-transfer-tax-mltt/municipal-land-transfer-tax-mltt-rates-and-fees'],
+  mlttRef:['City of Toronto, first-time buyer rebate','https://www.toronto.ca/services-payments/property-taxes-utilities/municipal-land-transfer-tax-mltt/municipal-land-transfer-tax-mltt-rebate-opportunities/'],
+  fhsa:['CRA, First Home Savings Account','https://www.canada.ca/en/revenue-agency/services/tax/individuals/topics/first-home-savings-account.html'],
+  hbp:['CRA, Home Buyers\' Plan','https://www.canada.ca/en/revenue-agency/services/tax/individuals/topics/rrsps-related-plans/what-home-buyers-plan.html'],
+  hbtc:['CRA, line 31270 home buyers\' amount','https://www.cra-arc.gc.ca/hbtc/'],
+  gst:['CRA, first-time home buyers\' GST/HST rebate','https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/gst-hst-businesses/gst-hst-rebates/first-time-home-buyers-gst-hst-rebate'],
+  onhst:['Ontario, HST relief on new homes','https://www.ontario.ca/housinginnovation'],
+  onENHR:['CRA Notice 346, Ontario Enhanced New Housing Rebate','https://www.canada.ca/en/revenue-agency/services/forms-publications/publications/notice346/ontario-enhanced-new-housing-rebate.html'],
+  pre:['FCAC, getting preapproved','https://www.canada.ca/en/financial-consumer-agency/services/mortgages/preapproval-qualify-mortgage.html']
+};
+function hgSrc(k){ const x=HG_SRC[k]; return x?`<a href="${x[1]}" target="_blank" rel="noopener">${x[0]}</a>`:''; }
+function hgG(){
+  if(!state.homeGuide||typeof state.homeGuide!=='object'){
+    const hf=(typeof hqFund==='function')?hqFund():{}, debts=(state.debts||[]).reduce((t,d)=>t+((+d.balance||0)>0?(+d.min||0):0),0);
+    state.homeGuide={income:state.grossIncome||(hqIsDemo()?92000:0), debts:Math.round(debts), down:Math.round((hf.saved||0)+(typeof hqFhsaBalance==='function'?hqFhsaBalance():0)), rate:4.5, amort:30, first:true, newBuild:false, toronto:false,
+      price:hf.price||(hqIsDemo()?650000:0), taxPct:1.0, heat:120, condo:0, steps:{}, tab:'road'};
+  }
+  const G=state.homeGuide; G.steps=G.steps||{}; return G;
+}
+let _hgT=null; function hgSave(){ clearTimeout(_hgT); _hgT=setTimeout(()=>{ try{ save(); }catch(e){} },700); }
+function hgSet(k,v,rerender){ const G=hgG(); G[k]=v; if(k==='income') state.grossIncome=v; hgSave(); if(rerender!==false) hgRender(true); }
+function hgNum(id,k){ const el=document.getElementById(id); const v=parseFloat(String(el&&el.value||'').replace(/[, $%]/g,'')); hgSet(k, isFinite(v)&&v>=0?v:0); }
+function hgTab(t){ const G=hgG(); G.tab=t; hgSave(); try{ QA.log('hg_tab',{t}); }catch(e){} hgRender(); try{ document.getElementById('hg-tabs').scrollIntoView({block:'nearest'}); }catch(e){} }
+function hgLTT(p,toronto){
+  const ON=[[55000,0.005],[250000,0.01],[400000,0.015],[2000000,0.02],[Infinity,0.025]];
+  const TO=[[55000,0.005],[250000,0.01],[400000,0.015],[2000000,0.02],[3000000,0.025],[4000000,0.044],[5000000,0.0545],[10000000,0.065],[20000000,0.0755],[Infinity,0.086]];
+  const t=b=>{ let x=0,lo=0; for(const [hi,r] of b){ if(p<=lo) break; x+=(Math.min(p,hi)-lo)*r; lo=hi; } return x; };
+  return {on:t(ON), to:toronto?t(TO):0};
+}
+// One price, every number a lender looks at
+function hgAt(G,P){
+  const down=Math.min(G.down,P), minD=minDownPayment(P), insured=down<P*0.2;
+  const amort=insured&&!G.first&&!G.newBuild?25:G.amort, loan=Math.max(0,P-down), prem=insured?cmhcPremium(P,down)+(amort>25?0.002:0):0, L=loan*(1+prem);
+  const q=qualifyingRate(G.rate);
+  const payQ=monthlyMortgage(L,q,amort), pay=monthlyMortgage(L,G.rate,amort), inc=G.income/12;
+  const housing=payQ+P*G.taxPct/1200+G.heat+0.5*G.condo, gds=inc>0?housing/inc*100:999, tds=inc>0?(housing+G.debts)/inc*100:999;
+  return {P,down,minD,insured,loan,prem,L,amort,q,payQ,pay,gds,tds,okDown:down>=minD-0.5&&!(insured&&P>=INSURED_PRICE_CAP)};
+}
+function hgMax(G,gMax,tMax){
+  let best=null, why='';
+  for(let P=20000;P<=4000000;P+=1000){ const a=hgAt(G,P); const ok=a.okDown&&a.gds<=gMax&&a.tds<=tMax;
+    if(ok){ best=a; continue; } if(best){ why=!a.okDown?'down':a.gds>gMax?'gds':'tds'; break; } }
+  return {a:best, why};
+}
+function hgAfford(G){
+  const ins=(id,k,label,ph,suf,step)=>`<div class="hg-f"><label for="${id}">${label}</label><div class="hg-in"><input id="${id}" type="number" inputmode="decimal" min="0" step="${step||1}" value="${G[k]||''}" placeholder="${ph}" onchange="hgNum('${id}','${k}')">${suf?`<span>${suf}</span>`:''}</div></div>`;
+  const form=`<div class="hg-card"><div class="hg-h">How much house can you afford?</div><p class="hg-p">This is how a Canadian lender works it out: your income, your debts, your down payment, and the stress test. Change any number and the answer updates.</p>
+    <div class="hg-grid">${ins('hg-inc','income','Household income before tax, a year','e.g. 92000')}${ins('hg-debt','debts','Other debt payments, a month','car, cards, loans')}${ins('hg-down','down','Down payment you have','e.g. 60000')}${ins('hg-rate','rate','Mortgage rate','4.5','%',0.05)}</div>
+    <div class="hg-row"><span>Amortization</span><div class="hg-seg">${[25,30].map(y=>`<button type="button" aria-pressed="${G.amort===y}" onclick="hgSet('amort',${y})">${y} years</button>`).join('')}</div></div>
+    <label class="hg-chk"><input type="checkbox" ${G.first?'checked':''} onchange="hgSet('first',this.checked)"> I am a first-time buyer</label>
+    <details class="hg-more"><summary>Property tax, heat and condo fees</summary><div class="hg-grid">${ins('hg-tax','taxPct','Property tax, % of price a year','1.0','%',0.05)}${ins('hg-heat','heat','Heating, a month','120')}${ins('hg-condo','condo','Condo fees, a month','0')}</div><p class="hg-s">Ontario property tax is often under 1% of the price a year, but it varies by city. Check your city's tax rate and change it here.</p></details></div>`;
+  if(!(G.income>0)){ return form+`<div class="hg-card hg-empty">Add your household income before tax to see your number.</div>`; }
+  let h='';
+  const M=hgMax(G,GDS_MAX,TDS_MAX), C=hgMax(G,32,40);
+  if(!M.a){ return form+`<div class="hg-card hg-warn">With these numbers, a lender would not approve a mortgage yet. The usual fixes: pay down other debts, add to your down payment, or add a co-borrower's income.</div>`; }
+  const a=M.a, why={down:'your down payment',gds:'your income (housing costs can be up to 39% of it)',tds:'your income and other debts (all debt payments up to 44% of it)'}[M.why]||'the numbers you entered';
+  const more=hgMax({...G,down:G.down+10000},GDS_MAX,TDS_MAX), less=hgMax({...G,debts:G.debts+100},GDS_MAX,TDS_MAX);
+  const bar=(v,max,l)=>`<div class="hg-ratio"><div class="hg-rl"><span>${l}</span><b>${v.toFixed(1)}%</b><em>limit ${max}%</em></div><div class="hg-rb"><i style="width:${Math.min(100,v/max*100).toFixed(1)}%" class="${v>max*0.95?'hot':''}"></i></div></div>`;
+  h+=`<div class="hg-card hg-hero"><span>A lender could approve up to about</span><b>${fmtW(Math.floor(a.P/1000)*1000)}</b>
+    <p>Held back by <b>${why}</b>. Mortgage of ${fmtW(a.L)}${a.insured?' including insurance':''}, about <b>${fmtW(a.pay)} a month</b> at ${G.rate}% over ${a.amort} years. You are tested at <b>${a.q.toFixed(2)}%</b>, the higher of your rate plus 2% or 5.25%.</p>
+    ${bar(a.gds,GDS_MAX,'Housing costs (GDS)')}${bar(a.tds,TDS_MAX,'All debts (TDS)')}
+    ${C.a?`<div class="hg-comfy"><b>A more comfortable target: ${fmtW(Math.floor(C.a.P/1000)*1000)}</b><small>Keeps housing near 32% of income and all debts near 40%, so there is room for life. Lenders allow more, but you do not have to borrow it all.</small></div>`:''}
+    <ul class="hg-tips">${more.a&&more.a.P>a.P+1000?`<li>Add $10,000 to your down payment and the limit rises to about <b>${fmtW(Math.floor(more.a.P/1000)*1000)}</b>.</li>`:''}${less.a?`<li>Every extra $100 a month of other debt payments lowers it to about <b>${fmtW(Math.floor(less.a.P/1000)*1000)}</b>.</li>`:''}
+    ${G.amort===30&&a.amort===25?'<li>30-year insured mortgages are only for first-time buyers or new builds, so this uses 25 years.</li>':''}${G.down>0&&a.insured?`<li>Under 20% down, mortgage insurance is added to the loan, and the home must cost under $1.5 million.</li>`:''}</ul>
+    <button type="button" class="hg-go" onclick="hgSet('price',${Math.floor((C.a||a).P/1000)*1000},false);hgTab('costs')">See every cost at ${fmtW(Math.floor((C.a||a).P/1000)*1000)}</button></div>
+    <p class="hg-src">An estimate, not a pre-approval. Lenders also look at your credit and job history. Rules checked ${HG_CHECKED}: ${hgSrc('osfi')}, ${hgSrc('cmhcRatio')}, ${hgSrc('amort')}.</p>`;
+  return h.replace('<div class="hg-card hg-hero">','<div class="hg-card hg-hero"><div class="hg-kick">How much house can you afford?</div>')+form.replace('How much house can you afford?','Your numbers');
+}
+function hgCostsCalc(G){
+  const P=G.price||0, a=hgAt(G,P), cashDown=Math.max(a.minD,Math.min(G.down,P)), ltt=hgLTT(P,G.toronto);
+  const onRef=G.first?Math.min(4000,ltt.on):0, toRef=G.first&&G.toronto?Math.min(4475,ltt.to):0;
+  const premAmt=a.insured?a.loan*a.prem:0, pst=premAmt*0.08;
+  const one=[['Down payment',cashDown,a.insured?`At least ${fmtW(a.minD)} on this price. Under 20% needs mortgage insurance.`:'20% or more, so no mortgage insurance.'],
+    ['Ontario land transfer tax',ltt.on-onRef,G.first?`${fmtW(ltt.on)} minus up to ${fmtW(4000)} first-time buyer refund.`:'Paid to Ontario at closing.'],
+    G.toronto?['Toronto land transfer tax',ltt.to-toRef,G.first?`${fmtW(ltt.to)} minus up to ${fmtW(4475)} first-time buyer rebate.`:'Only inside the City of Toronto.']:null,
+    a.insured?['Sales tax on mortgage insurance',pst,`8% Ontario sales tax on the ${fmtW(premAmt)} premium. The premium goes on the mortgage, but this tax is due in cash.`]:null,
+    ['Lawyer and title fees',2000,'Usually about $1,500 to $2,500 with title insurance and registration. Get two quotes.'],
+    ['Home inspection',500,'Usually about $400 to $700. Skip it only if you truly have to.'],
+    ['Appraisal',350,'Some lenders pay it. Ask yours.'],
+    ['Adjustments and moving',1500,'Paying back the seller for prepaid property tax or utilities, plus movers or a truck.']].filter(Boolean);
+  const cash=one.reduce((t,x)=>t+x[1],0);
+  const tax=P*G.taxPct/1200, ins=P>0?(G.condo>0?40:Math.max(100,P*0.0025/12)):0, util=G.condo>0?90:G.heat+130, maint=P*(G.condo>0?0.005:0.01)/12;
+  const mon=[['Mortgage payment',a.pay,`${fmtW(a.L)} at ${G.rate}% over ${a.amort} years.`],['Property tax',tax,`${G.taxPct}% of the price a year. Check your city's rate.`],G.condo>0?['Condo fees',G.condo,'Set by the building.']:null,
+    ['Home insurance',ins,'A rough guide. Get a quote before you buy.'],['Utilities',util,'Heat, hydro and water. Ask the seller for last year\'s bills.'],['Repairs and upkeep',maint,G.condo>0?'About 0.5% of the price a year for a condo.':'About 1% of the price a year for a house.']].filter(Boolean);
+  return {P,a,one,cash,mon,monthly:mon.reduce((t,x)=>t+x[1],0),ltt,onRef,toRef};
+}
+function hgCosts(G){
+  const form=`<div class="hg-card"><div class="hg-h">Every cost, from offer to keys</div><p class="hg-p">What you need in cash on closing day, and what owning costs every month after.</p>
+    <div class="hg-grid"><div class="hg-f"><label for="hg-price">Home price</label><div class="hg-in"><input id="hg-price" type="number" inputmode="decimal" min="0" step="5000" value="${G.price||''}" placeholder="e.g. 650000" onchange="hgNum('hg-price','price')"></div></div>
+    <div class="hg-f"><label for="hg-down2">Down payment you have</label><div class="hg-in"><input id="hg-down2" type="number" inputmode="decimal" min="0" step="1000" value="${G.down||''}" placeholder="e.g. 60000" onchange="hgNum('hg-down2','down')"></div></div></div>
+    <div class="hg-row"><span>Where</span><div class="hg-seg"><button type="button" aria-pressed="${!G.toronto}" onclick="hgSet('toronto',false)">Ontario</button><button type="button" aria-pressed="${G.toronto}" onclick="hgSet('toronto',true)">City of Toronto</button></div></div>
+    <div class="hg-row"><span>Type</span><div class="hg-seg"><button type="button" aria-pressed="${!(G.condo>0)}" onclick="hgSet('condo',0)">House</button><button type="button" aria-pressed="${G.condo>0}" onclick="hgSet('condo',${G.condo>0?G.condo:450})">Condo</button></div></div>
+    <label class="hg-chk"><input type="checkbox" ${G.first?'checked':''} onchange="hgSet('first',this.checked)"> I am a first-time buyer</label>
+    <label class="hg-chk"><input type="checkbox" ${G.newBuild?'checked':''} onchange="hgSet('newBuild',this.checked)"> It is a brand new home from a builder</label></div>`;
+  if(!(G.price>=50000)) return form+`<div class="hg-card hg-empty">Add a home price to see every cost.</div>`;
+  const R=hgCostsCalc(G); let h='';
+  if(!R.a.okDown) h+=`<div class="hg-card hg-warn">You need at least <b>${fmtW(R.a.minD)}</b> down on a ${fmtW(R.P)} home${R.P>=INSURED_PRICE_CAP?' (20% at $1.5 million or more)':''}. The costs below use that minimum.</div>`;
+  h+=`<div class="hg-card hg-hero"><div class="hg-kick">Every cost, from offer to keys</div><span>Cash you need by closing day</span><b>${fmtW(R.cash)}</b><p>On a ${fmtW(R.P)} ${G.condo>0?'condo':'home'}${G.toronto?' in Toronto':' in Ontario'}. Closing costs on top of the down payment: <b>${fmtW(R.cash-R.one[0][1])}</b>, or ${((R.cash-R.one[0][1])/R.P*100).toFixed(1)}% of the price.</p>
+    <table class="hg-t">${R.one.map(([n,v,why])=>`<tr><td><b>${n}</b><small>${why}</small></td><td>${fmtW(v)}</td></tr>`).join('')}</table></div>
+    <div class="hg-card"><div class="hg-h2">Every month after you move in</div><div class="hg-big2">${fmtW(R.monthly)}<small> a month</small></div>
+    <table class="hg-t">${R.mon.map(([n,v,why])=>`<tr><td><b>${n}</b><small>${why}</small></td><td>${fmtW(v)}</td></tr>`).join('')}</table>
+    ${G.income>0?`<p class="hg-p">That is ${(R.monthly/(G.income/12)*100).toFixed(0)}% of your income before tax.</p>`:''}</div>
+    ${G.newBuild?`<div class="hg-card hg-note"><b>Buying new?</b> HST is usually built into the price, and in Ontario large rebates may apply. See <button type="button" class="hg-lnk" onclick="hgTab('help')">Programs</button>. New homes can also have extra closing charges such as utility hookups and development fees. Ask the builder for a full list before you sign.</div>`:''}
+    <p class="hg-src">Taxes and insurance follow the official rules; lawyer, inspection, insurance, utilities and upkeep are typical ranges, so get real quotes. Checked ${HG_CHECKED}: ${hgSrc('ltt')}, ${hgSrc('mltt')}, ${hgSrc('lttRef')}, ${hgSrc('cmhc')}, ${hgSrc('down')}.</p>`;
+  const cut=h.indexOf('<div class="hg-card"><div class="hg-h2">');
+  return h.slice(0,cut)+form.replace('Every cost, from offer to keys','Change the home')+h.slice(cut);
+}
+function hgHelpEst(G){
+  const P=G.price||0, out=[];
+  if(!(P>0)) return out;
+  const L=hgLTT(P,G.toronto);
+  if(G.first){ out.push(['Ontario land transfer tax refund',Math.min(4000,L.on)]); if(G.toronto) out.push(['Toronto land transfer tax rebate',Math.min(4475,L.to)]); out.push(['Home buyers\' tax credit',1400]); }
+  if(G.newBuild){ const now=new Date(), win=now<new Date(2027,3,1);
+    let hst=0; if(win){ hst=P<=1000000?P*0.13:P<=1500000?130000:P<1850000?130000-(P-1500000)/350000*106000:24000; }
+    else if(G.first){ const fed=P<=1000000?Math.min(50000,P*0.05):P<1500000?50000*(1500000-P)/500000:0, on=P<=1000000?Math.min(80000,P*0.08):0; hst=fed+on; }
+    if(hst>0) out.push([win?'HST relief on a new home (if you sign by March 31, 2027)':'First-time buyer GST/HST rebates',Math.round(hst)]); }
+  return out;
+}
+function hgHelp(G){
+  const est=hgHelpEst(G), tot=est.reduce((t,x)=>t+x[1],0);
+  const card=(t,amt,who,how,src)=>`<details class="hg-prog"><summary><span><b>${t}</b><em>${amt}</em></span></summary><p><b>Who:</b> ${who}</p><p><b>How:</b> ${how}</p><p class="hg-src">Source: ${src}</p></details>`;
+  return `<div class="hg-card"><div class="hg-h">Programs for buyers</div><p class="hg-p">Every federal, Ontario and Toronto program that can lower what you pay, in plain words. Checked ${HG_CHECKED}. Tap one to see who qualifies and how to get it.</p>
+    ${est.length?`<div class="hg-est"><span>Based on your Costs tab (${fmtW(G.price)}${G.first?', first-time buyer':''}${G.newBuild?', new build':''}${G.toronto?', Toronto':''}), you could get about</span><b>${fmtW(tot)}</b><ul>${est.map(([n,v])=>`<li>${n}<em>${fmtW(v)}</em></li>`).join('')}</ul><small>An estimate. The final amounts are set by the CRA, Ontario, Toronto or your builder.</small></div>`:`<div class="hg-est"><span>Add a price on the <button type="button" class="hg-lnk" onclick="hgTab('costs')">Every cost</button> tab to see what you could get.</span></div>`}</div>
+  <div class="hg-sec">Saving for the down payment</div>
+  ${card('First Home Savings Account (FHSA)','Up to $8,000 a year, $40,000 total','First-time buyers 18 or older who live in Canada. Room starts the year you open one, and up to $8,000 unused carries forward.','Open one at your bank or brokerage. What you put in lowers your taxable income, and money taken out for a qualifying first home is not taxed.',hgSrc('fhsa'))}
+  ${card('RRSP Home Buyers\' Plan','Borrow up to $60,000 from your RRSP','First-time buyers, or anyone who has not lived in a home they or their spouse owned in the last four years. A couple can each take $60,000.','Ask your RRSP provider for form T1036. You pay it back to your RRSP over 15 years, starting a few years after you withdraw. Missed payments are added to your taxable income.',hgSrc('hbp'))}
+  <div class="hg-sec">At closing</div>
+  ${card('Ontario land transfer tax refund','Up to $4,000','First-time buyers 18 or older who never owned a home anywhere and live in it within nine months. Citizens or permanent residents.','Your lawyer usually claims it at closing. If not, apply within 18 months.',hgSrc('lttRef'))}
+  ${card('Toronto land transfer tax rebate','Up to $4,475','The same first-time rules, for homes in the City of Toronto.','Your lawyer claims it at closing, or apply to the City within 18 months.',hgSrc('mlttRef'))}
+  ${card('Mortgage insurance with as little as 5% down','Homes under $1.5 million','Anyone buying a home under $1.5 million. Under 20% down needs insurance, which adds a premium to the mortgage.','Your lender arranges it. Premiums are 2.80% to 4.00% of the mortgage, a little more on a 30-year amortization.',hgSrc('cmhc'))}
+  ${card('30-year insured mortgage','Lower monthly payments','First-time buyers and anyone buying a newly built home.','Ask your lender. Payments are lower, but you pay more interest over time.',hgSrc('amort'))}
+  <div class="hg-sec">Taxes and new homes</div>
+  ${card('Home buyers\' tax credit','$10,000 claim, worth about $1,400 for 2026','First-time buyers, or people with a disability buying a more accessible home.','Claim $10,000 on line 31270 of your tax return for the year you buy. A couple shares one $10,000.',hgSrc('hbtc'))}
+  ${card('First-time buyers\' GST/HST rebate','Up to $50,000 on a new home','First-time buyers of a newly built or substantially renovated home under $1.5 million. Full rebate up to $1 million, then less up to $1.5 million.','The builder can credit it at closing, or you apply to the CRA within two years.',hgSrc('gst'))}
+  ${card('Ontario HST relief on new homes','Up to $130,000','Any buyer of an eligible new home in Ontario with a purchase agreement from April 1, 2026 to March 31, 2027: the full 13% HST up to $1 million, a flat $130,000 up to $1.5 million, then less up to $1.85 million. First-time buyers also get the 8% Ontario part back on new homes up to $1 million through 2030.','Usually credited by the builder in the price. Confirm in writing before you sign.',hgSrc('onhst')+', '+hgSrc('onENHR'))}
+  <p class="hg-src">Information only, not tax or legal advice. Rules change; each card links to the official page.</p>`;
+}
+const HG_STEPS=[
+  {id:'credit',t:'Check your credit',w:'6 to 12 months before',d:'Get your free credit report from Equifax and TransUnion. Fix mistakes, pay every bill on time, and keep card balances low. Most lenders want a score in the mid 600s or higher.'},
+  {id:'save',t:'Save the down payment and closing costs',w:'Months to years',d:'Use an FHSA first, then the RRSP Home Buyers\' Plan if you need more. Keep closing costs (often 1.5% to 4% of the price) separate from the down payment.',go:'costs'},
+  {id:'budget',t:'Know your number',w:'Before you shop',d:'Work out what a lender would approve and what is comfortable for you. Pick a price range from the comfortable number, not the maximum.',go:'afford'},
+  {id:'pre',t:'Get pre-approved',w:'Before you view homes',d:'A lender or mortgage broker checks your income, debts and credit, and usually holds a rate for 90 to 120 days. Compare at least two offers. A pre-approval is not a final approval.'},
+  {id:'team',t:'Pick your team',w:'Before you view homes',d:'A real estate agent who knows the area, a real estate lawyer, and a home inspector. Ask friends for names and compare fees.'},
+  {id:'search',t:'Search and view homes',w:'Weeks to months',d:'Check the street at night, the commute, nearby schools and what similar homes sold for. For a condo, ask for the status certificate and reserve fund.'},
+  {id:'offer',t:'Make an offer with conditions',w:'Offer day',d:'Make it conditional on financing and a home inspection when you can. You usually pay a deposit within 24 hours, often a few percent of the price, held in trust.'},
+  {id:'inspect',t:'Inspect and firm up',w:'About 5 to 10 days',d:'Get the home inspected and your mortgage approved before the conditions end. Once you waive conditions, the deal is firm.'},
+  {id:'close',t:'Prepare for closing',w:'30 to 90 days',d:'Your lawyer does the title search and gets closing funds from you. Arrange home insurance, book movers, and set up hydro, water and internet.'},
+  {id:'keys',t:'Closing day: get your keys',w:'Closing day',d:'The money moves, the deed is registered, and your lawyer hands you the keys. Do a final walk-through if your agreement allows one.'}
+];
+function hgSteps(G){
+  const done=HG_STEPS.filter(x=>G.steps[x.id]).length, nxt=HG_STEPS.find(x=>!G.steps[x.id]);
+  return `<div class="hg-card"><div class="hg-h">Steps to the keys</div><p class="hg-p">The whole process in order. Tick each step as you finish it.</p>
+    <div class="hg-prog-bar"><i style="width:${done/HG_STEPS.length*100}%"></i></div><div class="hg-s">${done} of ${HG_STEPS.length} done${nxt?`. Next: <b>${nxt.t}</b>`:'. Enjoy your new home!'}</div></div>
+    <ol class="hg-steps">${HG_STEPS.map((x,i)=>`<li class="${G.steps[x.id]?'done':''}${nxt&&nxt.id===x.id?' next':''}"><label class="hg-tick"><input type="checkbox" ${G.steps[x.id]?'checked':''} onchange="hgStep('${x.id}',this.checked)" aria-label="${escHtml(x.t)} done"><span>${i+1}</span></label>
+      <div><b>${x.t}</b><em>${x.w}</em><p>${x.d}</p>${x.go?`<button type="button" class="hg-lnk" onclick="hgTab('${x.go}')">${x.go==='afford'?'Work out your number':'See every cost'}</button>`:''}${x.id==='pre'?`<p class="hg-src">${hgSrc('pre')}</p>`:''}</div></li>`).join('')}</ol>`;
+}
+function hgStep(id,on){ const G=hgG(); const was=!!G.steps[id]; G.steps[id]=on?todayStr():0; if(!on) delete G.steps[id];
+  if(on && !was){ try{ dqAddXp(20); }catch(e){} try{ QA.log('hg_step',{id}); }catch(e){} showToast(`<strong>Step done.</strong> +20 XP for your budget game.`); }
+  hgSave(); hgRender(true); }
+// ── Renewal: for people who already own. What the payment does at renewal, and the ways to soften it. ──
+function hgPay(L,rate,yrs){ const r=Math.pow(1+rate/200,1/6)-1, n=Math.round(yrs*12); if(!(L>0)||n<=0) return 0; return r===0?L/n:L*r*Math.pow(1+r,n)/(Math.pow(1+r,n)-1); }
+function hgOwn(){ const G=hgG(); if(!G.own||typeof G.own!=='object'){
+    if(hqIsDemo()){ const d=new Date(); d.setMonth(d.getMonth()+7); G.own={bal:385000,rate:2.29,years:21,renew:d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'),newRate:4.19,demo:1}; }
+    else G.own={bal:0,rate:0,years:0,renew:'',newRate:0}; }
+  return G.own; }
+function hgOwnSet(k,id){ const el=document.getElementById(id); const O=hgOwn();
+  if(k==='renew'){ O.renew=String(el&&el.value||'').slice(0,7); }
+  else { const v=parseFloat(String(el&&el.value||'').replace(/[, $%]/g,'')); O[k]=isFinite(v)&&v>=0?v:0; }
+  hgSave(); try{ if(!O.logged&&O.bal>0&&O.rate>0&&O.newRate>0){ O.logged=1; QA.log('hg_renew',{}); } }catch(e){} hgRender(true); }
+function hgRenewCalc(O){
+  const now=new Date(), p=String(O.renew||'').split('-').map(Number);
+  const mTo=p[0]?Math.max(0,(p[0]-now.getFullYear())*12+(p[1]-1-now.getMonth())):0;
+  const r=Math.pow(1+O.rate/200,1/6)-1, payNow=hgPay(O.bal,O.rate,O.years);
+  let balR=O.bal; for(let i=0;i<mTo && balR>0;i++) balR=balR*(1+r)-payNow; balR=Math.max(0,balR);
+  const yrsLeft=Math.max(1,O.years-mTo/12), payNew=hgPay(balR,O.newRate,yrsLeft);
+  const keepBal=payNow/hgPay(1,O.newRate,yrsLeft), lump=Math.max(0,balR-keepBal);
+  let S=0; for(let k=0;k<mTo;k++) S+=Math.pow(1+r,k); let extra=mTo>0?lump/S:null; if(extra!==null && extra>payNow*0.5) extra=null; // only when it is a realistic amount
+  const quarter=hgPay(balR,O.newRate+0.25,yrsLeft)-payNew;
+  // Accelerated bi-weekly after renewal: half the monthly payment every two weeks
+  const rb=Math.pow(1+O.newRate/200,1/13)-1, half=payNew/2; let b=balR, n=0, I=0;
+  if(half>balR*rb){ while(b>0.01 && n<26*40){ const i=b*rb; I+=i; b=b+i-half; n++; } }
+  const rm=Math.pow(1+O.newRate/200,1/6)-1; let bm=balR, nm=0, Im=0; while(bm>0.01 && nm<12*40){ const i=bm*rm; Im+=i; bm=bm+i-payNew; nm++; }
+  return {mTo,payNow,balR,yrsLeft,payNew,diff:payNew-payNow,lump,extra,quarter,bwYears:n/26,bwSaved:Math.max(0,Im-I),mYears:nm/12};
+}
+function hgRenewSummary(){ try{ const O=(state.homeGuide||{}).own; if(!O||!(O.bal>0&&O.rate>0&&O.years>0&&O.newRate>0)) return '';
+  const R=hgRenewCalc(O), m=v=>'$'+Math.round(v).toLocaleString('en-CA');
+  return `\n\nMORTGAGE RENEWAL (entered by the user on the Housing page; worked out by the app):\n  Balance now ${m(O.bal)} at ${O.rate}% | ${O.years} years left | renews ${O.renew||'date not set'}${R.mTo?` (in ${R.mTo} months)`:''}\n  Payment now ${m(R.payNow)} a month | at ${O.newRate}% after renewal: ${m(R.payNew)} a month (${R.diff>=0?'up':'down'} ${m(Math.abs(R.diff))})\n  Balance at renewal about ${m(R.balR)} | each 0.25% on the new rate changes the payment by about ${m(R.quarter)}`+
+    (R.diff>0?`\n  To keep the same payment: a lump sum of about ${m(R.lump)} at renewal${R.extra?`, or about ${m(R.extra)} extra a month until then`:''}`:''); }catch(e){ return ''; } }
+function hgRenew(G){
+  const O=hgOwn(), m=v=>fmtW(Math.round(v));
+  const inp=(id,k,label,ph,step,suf)=>`<div class="hg-f"><label for="${id}">${label}</label><div class="hg-in"><input id="${id}" type="number" inputmode="decimal" min="0" step="${step}" value="${O[k]||''}" placeholder="${ph}" onchange="hgOwnSet('${k}','${id}')">${suf?`<i>${suf}</i>`:''}</div></div>`;
+  const form=`<div class="hg-card"><div class="hg-h">Your mortgage renewal</div>${O.demo&&hqIsDemo()?'<p class="hg-p"><b>Sample numbers.</b> Change any of them to try your own.</p>':''}<p class="hg-p">Already own? See what your payment does when your term ends, and the ways to keep it down. Find these numbers on your mortgage statement or your lender's app.</p>
+    <div class="hg-grid">${inp('hr-bal','bal','Balance left','e.g. 420000',1000)}${inp('hr-rate','rate','Your rate now (%)','e.g. 2.39',0.05)}
+    ${inp('hr-years','years','Years left to pay it off','e.g. 22',1)}
+    <div class="hg-f"><label for="hr-renew">Term ends (renewal)</label><div class="hg-in"><input id="hr-renew" type="month" value="${escHtml(O.renew||'')}" onchange="hgOwnSet('renew','hr-renew')"></div></div>
+    ${inp('hr-new','newRate','Rate you expect at renewal (%)','e.g. 4.2',0.05)}</div>
+    <p class="hg-p" style="margin-top:6px">For the renewal rate, use the offer from your lender if you have it, or a posted rate for the term you want. Rates change, so check before you sign.</p></div>`;
+  if(!(O.bal>0&&O.rate>0&&O.years>0&&O.newRate>0)) return form+`<div class="hg-card hg-empty">Add your balance, both rates and the years left to see your renewal payment.</div>`;
+  const R=hgRenewCalc(O), up=R.diff>0.5, down=R.diff<-0.5;
+  let h=`<div class="hg-card hg-hero"><div class="hg-kick">At renewal${R.mTo?`, in ${R.mTo} month${R.mTo===1?'':'s'}`:''}</div><span>Your payment goes from ${m(R.payNow)} to</span><b>${m(R.payNew)}<small> a month</small></b>
+    <p>${up?`That is <b>${m(R.diff)} more a month</b>, or ${m(R.diff*12)} a year.`:down?`That is <b>${m(-R.diff)} less a month</b>.`:'About the same as now.'} About ${m(R.balR)} will be left to renew at ${O.newRate}% over the ${R.yrsLeft.toFixed(R.yrsLeft%1?1:0)} years left. Each 0.25% on the new rate changes it by about <b>${m(R.quarter)}</b> a month.</p></div>`;
+  const ways=[];
+  if(up){
+    if(R.extra) ways.push(['Pay a little extra until then',`About <b>${m(R.extra)} a month</b> on top of your payment from now until renewal brings the balance down enough that your new payment stays at ${m(R.payNow)}. Most mortgages allow some prepayment each year without a penalty. Check your limit.`]);
+    ways.push(['Pay a lump sum at renewal',`About <b>${m(R.lump)}</b> put down when you renew keeps the payment at ${m(R.payNow)}. Lenders usually let you pay down any amount at renewal without a penalty. Ask yours.`]);
+  }
+  ways.push(['Switch to accelerated bi-weekly',R.bwYears>0?`Pay half of ${m(R.payNew)} every two weeks instead of monthly. That adds up to one extra monthly payment a year, so it would be paid off in about <b>${R.bwYears.toFixed(1)} years</b> instead of ${R.mYears.toFixed(1)}, saving about <b>${m(R.bwSaved)}</b> in interest.`:'Pay half your monthly payment every two weeks to make one extra payment a year.']);
+  ways.push(['Shop around before you sign',`Your lender's first renewal offer is not always its best. You can switch to another lender at renewal, and since November 2024 switching without borrowing more does not need the stress test again. ${hgSrc('osfi')||''}`]);
+  h+=`<div class="hg-card"><div class="hg-h2">${up?'Ways to soften it':'Ways to save more'}</div>${ways.map(([t,d])=>`<div class="hr-way"><b>${t}</b><p>${d}</p></div>`).join('')}</div>`;
+  h+=`<div class="hg-card hg-note"><b>Next step:</b> about four months before your term ends, ask your lender for its renewal offer in writing, then compare it with at least one other lender. <button type="button" class="hg-lnk" onclick="askCoach('My mortgage renews soon. What should I do before renewal?','renew')">Ask the coach about my renewal</button></div>
+    <p class="hg-p">Want to share this with someone? The free <a href="/mortgage-renewal-calculator/" target="_blank" rel="noopener">mortgage renewal calculator</a> works without an account.</p>
+    <p class="hg-src">Estimates. Payments use Canadian half-yearly compounding. Your lender's numbers are the real ones. Not financial advice.</p>`;
+  return form+h;
+}
+function hgRender(keepFocus){
+  const panel=document.getElementById('hg-panel'), page=document.getElementById('page-rental'); if(!panel||!page) return;
+  const G=hgG(), t=G.tab||'road', act=keepFocus&&document.activeElement&&document.activeElement.id;
+  document.querySelectorAll('#hg-tabs button').forEach(b=>{ const on=b.dataset.t===t; b.classList.toggle('on',on); b.setAttribute('aria-selected',on); });
+  page.classList.toggle('hg-guide',t!=='road');
+  panel.innerHTML = t==='renew'?hgRenew(G):t==='afford'?hgAfford(G):t==='costs'?hgCosts(G):t==='help'?hgHelp(G):t==='steps'?hgSteps(G):'';
+  if(act){ const el=document.getElementById(act); if(el) try{ el.focus({preventScroll:true}); }catch(e){} }
+}
+
+// ══════════════════════════════════════════
+// BRING IN FROM YOUR BANK: paste what you copied from online banking, or upload the CSV file.
+// Read on this device, reviewed before anything is saved. No bank login.
+// ══════════════════════════════════════════
+const IMP_MON_RE=/^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:,?\s+(\d{4}))?\b/i;
+function impLineDate(l){
+  const m=l.match(IMP_MON_RE); if(m){ const now=new Date(); let y=m[3]?+m[3]:now.getFullYear(); const mo=IMP_MON[m[1].slice(0,3).toLowerCase()];
+    if(!m[3] && mo>now.getMonth()+1) y--; return {iso:y+'-'+String(mo).padStart(2,'0')+'-'+String(+m[2]).padStart(2,'0'), rest:l.slice(m[0].length)}; }
+  const r=/^\d/.test(l)?impDateRaw(l):null; if(r){ return {iso:r.y+'-'+String(r.a).padStart(2,'0')+'-'+String(r.b).padStart(2,'0'), rest:l.replace(/^\S+\s*/,'')}; }
+  if(/^today\b/i.test(l)) return {iso:bmToday(), rest:l.replace(/^today\b[,\s]*/i,'')};
+  if(/^yesterday\b/i.test(l)) return {iso:bmYesterday(), rest:l.replace(/^yesterday\b[,\s]*/i,'')};
+  return null;
+}
+// Text copied from a bank page or app: dates, descriptions and amounts on one line or spread over a few
+function impReadLines(text){
+  const AMT=/(-|−|\u2013)?\s*\$\s?(\d{1,3}(?:,\d{3})*|\d+)\.(\d{2})\b|(-|−)?\b(\d{1,3}(?:,\d{3})*|\d+)\.(\d{2})\b(?!\s*%)/g;
+  const lines=String(text).split(/\r?\n/).map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean);
+  let date=null, desc=[]; const out=[];
+  lines.forEach(l=>{
+    const dl=impLineDate(l); let rest=l;
+    if(dl){ date=dl.iso; rest=dl.rest.trim(); if(!rest){ desc=[]; return; } }
+    const ms=[...rest.matchAll(AMT)];
+    if(!ms.length){ if(/[a-z]{3}/i.test(rest) && !/balance|available|pending|transactions?$/i.test(rest)) desc.push(rest); return; }
+    const m=ms[0], v=parseFloat((m[2]||m[5]).replace(/,/g,'')+'.'+(m[3]||m[6]));
+    let name=rest.slice(0,m.index).trim(); if(!/[a-z]{2}/i.test(name)) name=desc.join(' ');
+    desc=[];
+    if(!date || !(v>0) || !/[a-z]{2}/i.test(name)) return;
+    out.push({d:date, name:impClean(name), amt:Math.round(v*100)/100, raw:name});
+  });
+  return out.length?{rows:out}:{err:'none'};
+}
+function bringOpen(from){
+  try{ QA.log('bring_open',{from:from||''}); }catch(e){}
+  document.getElementById('bring-ov')?.remove();
+  const ov=document.createElement('div'); ov.id='bring-ov'; ov.className='imp-ov';
+  ov.innerHTML=`<div class="imp-box bring" role="dialog" aria-modal="true" aria-labelledby="bring-t">
+    <div class="imp-head"><h3 id="bring-t">Bring in this month's spending</h3><p>No typing and no bank login. Everything is read on this device, and you check it before anything is saved.</p></div>
+    <div class="bring-body">
+      <div class="bring-opt"><b>Paste from online banking</b><small>On your bank's website, select your list of transactions, copy it, and paste it here.</small>
+        <textarea id="bring-txt" rows="6" placeholder="Nov 20  TIM HORTONS #1234  4.50&#10;Nov 19  LOBLAWS  86.12" aria-label="Pasted transactions"></textarea>
+        <button type="button" class="go" onclick="bringPaste()">Read what I pasted</button></div>
+      <div class="bring-or">or</div>
+      <div class="bring-opt"><b>Upload your bank's CSV file</b><small>Most banks have a "Download transactions" button. Pick CSV. Made for the usual layouts from RBC, TD, Scotiabank, BMO, CIBC, Tangerine, Simplii, Wealthsimple, Amex and Desjardins. <a href="/download-bank-transactions-csv/" target="_blank" rel="noopener">Steps for your bank</a></small>
+        <button type="button" class="x" onclick="document.getElementById('bring-ov').remove(); impOpen()">Choose a file</button></div>
+    </div>
+    <div class="imp-foot"><button type="button" class="x" onclick="document.getElementById('bring-ov').remove()">Cancel</button></div></div>`;
+  ov.addEventListener('click',e=>{ if(e.target===ov) ov.remove(); });
+  document.body.appendChild(ov); setTimeout(()=>{ try{ document.getElementById('bring-txt').focus(); }catch(e){} },50);
+}
+function bringPaste(){
+  const t=(document.getElementById('bring-txt')||{}).value||''; if(t.trim().length<8){ showToast('Paste your list of transactions first.'); return; }
+  document.getElementById('bring-ov')?.remove(); impLoad(t,'paste');
+}
+
+// ══════════════════════════════════════════
+// THIS WEEK: what you can still spend through Sunday and stay on plan, and where this week's money went
+// ══════════════════════════════════════════
+function swIso(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function swData(){
+  const now=new Date(), y=now.getFullYear(), m=now.getMonth(), dim=new Date(y,m+1,0).getDate(), dom=now.getDate(), left=dim-dom+1, ym=swIso(now).slice(0,7);
+  const dow=(now.getDay()+6)%7, ws=new Date(y,m,dom-dow), wsIso=swIso(ws), today=swIso(now);
+  const wkLeft=Math.min(7-dow,left), every=e=>e && !BM_FIXED.test(e.cat||'');
+  let goal=0; (state.budgets||[]).forEach(b=>{ if(b.goal>0 && !BM_FIXED.test(b.cat)) goal+=b.goal; });
+  const ex=(state.expenses||[]).filter(every), monthSpent=ex.filter(e=>!e.d || e.d.slice(0,7)===ym).reduce((t,e)=>t+(+e.actual||0),0);
+  const wk=ex.filter(e=>e.d && e.d>=wsIso && e.d<=today), wkSpent=wk.reduce((t,e)=>t+(+e.actual||0),0);
+  const byCat={}; wk.forEach(e=>{ byCat[e.cat]=(byCat[e.cat]||0)+(+e.actual||0); });
+  const top=Object.entries(byCat).sort((a,b)=>b[1]-a[1]).slice(0,4);
+  const remain=goal-monthSpent, safe=remain>0?remain*wkLeft/left:0;
+  return {goal, remain, safe, wkLeft, wkSpent, top, perDay:wkLeft?safe/wkLeft:0, dated:ex.some(e=>e.d), income:(state.income||[]).reduce((t,x)=>t+(+x.actual||0),0)};
+}
+function swRender(fresh){
+  const el=document.getElementById('sw-card'); if(!el) return;
+  if(fresh===true){ el.innerHTML=''; return; }
+  const W=swData(), endTxt=W.wkLeft<=1?'today':'through Sunday';
+  const bring=`<button type="button" class="sw-bring" onclick="bringOpen('week')">Bring in from my bank</button>`;
+  if(!(W.goal>0)){
+    el.innerHTML=`<div class="sw-card"><div class="sw-k">This week</div><div class="sw-q">How much can you spend this week?</div>
+      <p class="sw-p">Type what you take home in a month. We split it into a simple plan you can change any time.</p>
+      <div class="sw-setup"><input id="sw-pay" type="number" inputmode="decimal" min="0" placeholder="Take-home a month, e.g. 3200" aria-label="Take-home pay a month"><button type="button" onclick="swSetup()">Show my week</button></div>
+      <div class="sw-err" id="sw-err" aria-live="polite"></div></div>`; return;
+  }
+  const over=W.remain<=0, max=Math.max(W.safe+W.wkSpent,1);
+  const bars=W.top.length?`<div class="sw-where"><div class="sw-wh">Where it went this week</div>${W.top.map(([c,v])=>`<div class="sw-row"><span>${escHtml(bgShort(c))}</span><i><b style="width:${Math.max(4,v/Math.max(...W.top.map(t=>t[1]))*100).toFixed(0)}%"></b></i><em>${fmtW(v)}</em></div>`).join('')}</div>`
+    :`<p class="sw-p">${W.dated?'Nothing logged yet this week.':'Bring in your bank list to see where this week went.'}</p>`;
+  el.innerHTML=`<div class="sw-card${over?' over':''}"><div class="sw-k">This week</div>
+    ${over?`<div class="sw-big neg">${fmtW(-W.remain)} over</div><p class="sw-p">Everyday spending is past this month's plan. Keep the rest of the week quiet, or move money between jars on the Budget page.</p>`
+      :`<div class="sw-big">${fmtW(W.safe)}</div><p class="sw-p">safe to spend ${endTxt}${W.wkLeft>1?`, about <b>${fmtW(W.perDay)} a day</b>`:''}. That keeps your everyday jars on track. Bills and rent are planned for separately.</p>`}
+    <div class="sw-bar" aria-hidden="true"><i style="width:${Math.min(100,W.wkSpent/max*100).toFixed(1)}%"></i></div>
+    <div class="sw-sub"><span>Spent this week <b>${fmtW(W.wkSpent)}</b></span><button type="button" class="sw-link" onclick="showPage('monthly')">Budget</button></div>
+    ${bars}<div class="sw-acts">${bring}<button type="button" class="sw-log" onclick="dqGo('log')">Log one</button></div></div>`;
+}
+// ══════════════════════════════════════════
+// MONTHLY CHECK-IN: once a month, update balances in one screen and see the date move.
+// People can opt in to a Monday note and a check-in on the 1st. The emails hold dates, a streak count and a pace word, never dollar amounts.
+// ══════════════════════════════════════════
+const MC_CONSENT='Email me a short note every Monday about my week (streak, spending pace, dates) and a check-in on the 1st of each month, with a link back. No dollar amounts. I can stop any time.';
+function mcMonth(d){ d=d||new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); }
+function mcS(){ if(!state.mc||typeof state.mc!=='object') state.mc={}; return state.mc; }
+function mcReal(){ return typeof currentUser!=='undefined' && currentUser && !currentUser.isDemo && currentUser.id; }
+function mcLiveDebts(){ return (state.debts||[]).map((d,i)=>({d,i})).filter(x=>(x.d.balance||0)>0.01); }
+function mcHasPlan(){ return mcLiveDebts().length>0 || !!(state.homeFund&&state.homeFund.price>0); }
+function mcAbs(m){ if(!isFinite(m)) return null; const d=new Date(); d.setMonth(d.getMonth()+m); return d.getFullYear()*12+d.getMonth(); }
+function mcDebt(){ if(!mcLiveDebts().length) return null; try{ const P=pitSim(0); return P.canFinish?{m:P.months,t:monthsToDateLabel(P.months),a:mcAbs(P.months)}:{m:Infinity,t:null,a:null}; }catch(e){ return null; } }
+function mcHome(){ const h=state.homeFund; if(!h||!(h.price>0)) return null; const gap=minDownPayment(h.price)-(h.saved||0);
+  if(gap<=0) return {m:0,t:'reached',a:mcAbs(0)}; if(!(h.monthly>0)) return null; const m=Math.ceil(gap/h.monthly); return {m,t:monthsToDateLabel(m),a:mcAbs(m)}; }
+function mcDue(){ const S=mcS(), now=mcMonth(); return mcHasPlan() && S.since && S.since<now && S.last!==now && S.later!==now; }
+function mcRender(fresh){
+  const el=document.getElementById('mc-card'); if(!el) return;
+  if(fresh===true || (typeof currentUser!=='undefined' && currentUser && currentUser.isDemo)){ el.innerHTML=''; return; }
+  const S=mcS(), now=mcMonth();
+  if(mcHasPlan() && !S.since) S.since=now;
+  mcParam(); mcRefresh();
+  if(mcDue()){
+    const mn=new Date().toLocaleDateString('en-CA',{month:'long'});
+    el.innerHTML=`<div class="mc-card"><div class="mc-k">New month check-in</div><div class="mc-q">30 seconds: update your balances</div>
+      <p class="mc-p">See where your debt-free date lands for ${mn}. No typing every purchase, just what you owe now.</p>
+      <div class="mc-acts"><button type="button" class="mc-go" onclick="mcOpen('card')">Start my check-in</button><button type="button" class="mc-x" onclick="mcLater()">Not now</button></div></div>`; return;
+  }
+  const hasData=mcHasPlan() || (state.expenses||[]).length>0;
+  if(mcReal() && hasData && !S.email && !S.noRemind && _mcReady){
+    el.innerHTML=`<div class="mc-card"><div class="mc-k">Stay on track</div><div class="mc-q">Get a Monday money note?</div>
+      <p class="mc-p">A short email each Monday with your streak, how your spending is pacing, and your dates, plus a check-in on the 1st. No dollar amounts. Stop any time.</p>
+      <div class="mc-acts"><button type="button" class="mc-go" onclick="mcEmail(true,'card')">Yes, email me</button><button type="button" class="mc-x" onclick="mcNoRemind()">No thanks</button></div>
+      <div class="mc-err" id="mc-card-err" aria-live="polite"></div></div>`; return;
+  }
+  el.innerHTML='';
+}
+function mcLater(){ mcS().later=mcMonth(); try{ QA.log('mc_later',{}); }catch(e){} try{ save(); }catch(e){} mcRender(); }
+function mcNoRemind(){ mcS().noRemind=true; try{ QA.log('mc_email',{on:false,from:'card'}); }catch(e){} try{ save(); }catch(e){} mcRender(); }
+let _mcParamDone=false;
+function mcParam(){ if(_mcParamDone) return; _mcParamDone=true;
+  try{ const q=new URLSearchParams(location.search); if(q.get('checkin')!=='1') return; q.delete('checkin'); history.replaceState(null,'',location.pathname+(q.toString()?'?'+q:'')+location.hash);
+    if(mcHasPlan()) setTimeout(()=>mcOpen('email'),300); }catch(e){} }
+let _mc=null;
+function mcOpen(from){
+  try{ QA.log('mc_open',{from:from||''}); }catch(e){}
+  document.getElementById('mc-ov')?.remove();
+  const ds=mcLiveDebts(), h=state.homeFund&&state.homeFund.price>0?state.homeFund:null;
+  _mc={before:mcDebt(), beforeHome:mcHome(), from:from||''};
+  const n2=v=>(Math.round((+v||0)*100)/100);
+  const rows=ds.map(({d,i})=>`<div class="mc-row"><label for="mc-d${i}">${escHtml(d.name||'Debt')}</label><div class="mc-in"><span aria-hidden="true">$</span><input id="mc-d${i}" type="number" inputmode="decimal" min="0" step="0.01" value="${n2(d.balance)}"></div><small>Owed now. Check your app or statement. Type 0 if it is paid off.</small></div>`).join('')
+    + (h?`<div class="mc-row"><label for="mc-home">Saved for your home</label><div class="mc-in"><span aria-hidden="true">$</span><input id="mc-home" type="number" inputmode="decimal" min="0" step="1" value="${n2(h.saved)}"></div><small>Everything set aside for the down payment, FHSA included.</small></div>`:'');
+  const ov=document.createElement('div'); ov.id='mc-ov'; ov.className='imp-ov';
+  ov.innerHTML=`<div class="imp-box" role="dialog" aria-modal="true" aria-labelledby="mc-t">
+    <div class="imp-head"><h3 id="mc-t">Your monthly check-in</h3><p>Change any number that moved since last time. Leave the rest.</p></div>
+    <div class="mc-body" id="mc-body">${rows}<div class="mc-err" id="mc-err" aria-live="polite"></div></div>
+    <div class="imp-foot" id="mc-foot"><button type="button" class="x" onclick="mcClose()">Cancel</button><button type="button" class="go" onclick="mcSave()">Save and see my date</button></div></div>`;
+  ov.addEventListener('click',e=>{ if(e.target===ov) mcClose(); });
+  document.body.appendChild(ov);
+  setTimeout(()=>{ const f=ov.querySelector('input'); if(f) f.focus(); },50);
+}
+function mcClose(){ document.getElementById('mc-ov')?.remove(); _mc=null; }
+function mcSave(){
+  if(!_mc) return;
+  const err=document.getElementById('mc-err'), today=new Date().toISOString().slice(0,10), vals=[];
+  for(const {d,i} of mcLiveDebts()){
+    const inp=document.getElementById('mc-d'+i); if(!inp) continue;
+    const raw=String(inp.value).replace(/[, $]/g,''), v=raw===''?NaN:parseFloat(raw);
+    if(!isFinite(v)||v<0||v>10000000){ if(err) err.textContent=`Check the number for ${d.name||'that debt'}. Use 0 if it is paid off.`; inp.focus(); return; }
+    vals.push({d,v:Math.round(v*100)/100});
+  }
+  let hv=null; const hi=document.getElementById('mc-home');
+  if(hi){ const v=parseFloat(String(hi.value).replace(/[, $]/g,'')); if(!isFinite(v)||v<0||v>10000000){ if(err) err.textContent='Check the home savings number.'; hi.focus(); return; } hv=Math.round(v*100)/100; }
+  let changed=0, cleared=0;
+  vals.forEach(({d,v})=>{ const old=Math.round((d.balance||0)*100)/100, delta=Math.round((old-v)*100)/100; if(Math.abs(delta)<0.005) return; changed++;
+    d.balance=v; if(v<=0.01){ d.balance=0; cleared++; }
+    if(!d.transactions) d.transactions=[];
+    d.transactions.unshift({type:delta>0?'payment':'charge', amount:Math.abs(delta), date:today, note:'Monthly check-in', balance:d.balance});
+    if(d.transactions.length>20) d.transactions=d.transactions.slice(0,20); });
+  if(hv!==null && state.homeFund && Math.abs(hv-(state.homeFund.saved||0))>=0.005){ state.homeFund.saved=hv; changed++; }
+  const S=mcS(), after=mcDebt(), afterHome=mcHome(), b=_mc.before;
+  let sooner=0; if(b&&b.a!=null&&after&&after.a!=null) sooner=b.a-after.a;
+  const hadDebt=!!b, nowClear=hadDebt&&!after;
+  S.last=mcMonth(); S.sooner=nowClear?0:sooner; S.cleared=nowClear; if(!S.since) S.since=S.last;
+  S.hist=(S.hist||[]).filter(x=>x.m!==S.last).concat([{m:S.last, a:after?after.a:null}]).slice(-24);
+  try{ recordActivity(); }catch(e){}
+  try{ QA.log('mc_done',{from:_mc.from, changed, sooner, cleared:nowClear}); }catch(e){}
+  try{ save(); }catch(e){}
+  try{ renderAll(); }catch(e){}
+  let big, line;
+  if(nowClear){ big='Debt-free'; line='Every debt is at $0. That is a huge milestone.'; }
+  else if(after&&after.t){ big=after.t; line=sooner>0?`${sooner} month${sooner===1?'':'s'} sooner than before. Keep it going.`:sooner<0?`${-sooner} month${sooner===-1?'':'s'} later than before. One extra payment can pull it back.`:'Same date as before. Steady is good.'; }
+  else if(after){ big='Not yet'; line='At the minimum payments the balance is not going down. Raise a payment on the Debt page to get a date.'; }
+  else { big=afterHome&&afterHome.t?afterHome.t:'Saved'; line=afterHome&&afterHome.t?'is when you could have the minimum down payment.':'Your numbers are up to date.'; }
+  const homeLine=after&&afterHome&&afterHome.t?`<p>Down payment: <b>${escHtml(afterHome.t==='reached'?'you have it':afterHome.t)}</b></p>`:'';
+  const opt=mcReal()&&!S.email&&_mcReady?`<div class="mc-opt"><p>Want a short email each Monday with your streak and dates, plus this check-in on the 1st? No dollar amounts. Stop any time.</p>
+    <div class="mc-acts"><button type="button" class="mc-go" onclick="mcEmail(true,'checkin')">Yes, email me</button></div><div class="mc-err" id="mc-opt-err" aria-live="polite"></div></div>`:'';
+  const body=document.getElementById('mc-body'), foot=document.getElementById('mc-foot');
+  if(body) body.innerHTML=`<div class="mc-res"><span>${nowClear?'You are':(after?'Debt-free by':'Down payment by')}</span><b>${escHtml(big)}</b><p>${escHtml(line)}</p>${homeLine}</div>${opt}`;
+  if(foot) foot.innerHTML=`<button type="button" class="go" onclick="mcClose()">Done</button>`;
+  _mc=null;
+}
+function mcSummary(){
+  const d=mcDebt(), h=mcHome(), S=mcS();
+  let streak=0, pace=''; try{ streak=typeof currentStreak==='function'?(currentStreak()||0):0; }catch(e){}
+  try{ const W=swData(); if(W.goal>0){ const now=new Date(), dim=new Date(now.getFullYear(),now.getMonth()+1,0).getDate(), used=1-W.remain/W.goal, due=now.getDate()/dim;
+    pace=W.remain<=0?'over':(used>due+0.1?'tight':'ok'); } }catch(e){}
+  return {first:String((currentUser&&currentUser.name)||'').split(' ')[0].slice(0,30), date:d&&d.t?d.t:null, sooner:S.sooner||0, cleared:!!S.cleared&&!d, homeDate:h&&h.t&&h.t!=='reached'?h.t:null, streak, pace};
+}
+let _mcPushAt=0;
+function mcPush(force){
+  if(!mcReal() || !mcS().email || typeof sb==='undefined') return;
+  if(!force && Date.now()-_mcPushAt<600000) return; _mcPushAt=Date.now();
+  sb.from('checkin_subs').update({summary:mcSummary(), summary_at:new Date().toISOString()}).eq('user_id',currentUser.id).then(()=>{},()=>{});
+}
+async function mcEmail(on, from){
+  const errId=from==='card'?'mc-card-err':from==='checkin'?'mc-opt-err':'mc-set-err', err=document.getElementById(errId);
+  if(!mcReal()){ showToast('Create a free account to get the Monday money note.'); return; }
+  try{
+    const row=on?{user_id:currentUser.id, opted_in_at:new Date().toISOString(), consent_text:MC_CONSENT, unsubscribed_at:null, summary:mcSummary(), summary_at:new Date().toISOString()}
+              :{user_id:currentUser.id, unsubscribed_at:new Date().toISOString()};
+    const {error}=await sb.from('checkin_subs').upsert(row,{onConflict:'user_id'});
+    if(error) throw error;
+  }catch(e){ console.warn('check-in email',e); if(err) err.textContent='That did not save. Check your connection and try again.'; return; }
+  const S=mcS(); S.email=!!on; if(on) S.noRemind=false;
+  try{ QA.log('mc_email',{on:!!on, from:from||''}); }catch(e){}
+  try{ save(); }catch(e){}
+  if(from==='checkin'){ const o=document.querySelector('#mc-body .mc-opt'); if(o) o.innerHTML='<p style="margin:0">Done. Your first note comes Monday. You can stop it any time in Settings.</p>'; }
+  else if(from==='settings'){ mcSettings(); }
+  else showToast(on?'Done. Your first money note comes Monday.':'Qualisight emails are off.');
+  mcRender();
+  try{ renderDashboardPlus(); }catch(e){}
+}
+let _mcRefreshed=false;
+function mcRefresh(){ if(_mcRefreshed || !mcReal() || typeof sb==='undefined') return; _mcRefreshed=true;
+  sb.from('checkin_subs').select('opted_in_at,unsubscribed_at').eq('user_id',currentUser.id).maybeSingle().then(({data})=>{
+    const on=!!(data&&data.opted_in_at&&!data.unsubscribed_at), S=mcS();
+    if(S.email!==on){ S.email=on; try{ save(); }catch(e){} mcRender(); }
+  },()=>{}); }
+function mcSettings(){
+  if(!mcReal()){ showToast('Create a free account to get the Monday money note.'); return; }
+  document.getElementById('mc-ov')?.remove();
+  const on=!!mcS().email, ov=document.createElement('div'); ov.id='mc-ov'; ov.className='imp-ov';
+  ov.innerHTML=`<div class="imp-box" role="dialog" aria-modal="true" aria-labelledby="mc-st"><div class="imp-head"><h3 id="mc-st">Money emails</h3>
+    <p>${on?'On. Every Monday you get a short note about your week, and on the 1st a check-in with your debt-free date. They never include dollar amounts.':'Off. Turn it on to get a short note every Monday about your week (streak, spending pace, dates) and a check-in on the 1st. They never include dollar amounts.'}</p></div>
+    <div class="mc-body"><div class="mc-err" id="mc-set-err" aria-live="polite"></div></div>
+    <div class="imp-foot"><button type="button" class="x" onclick="mcClose()">Close</button><button type="button" class="go" onclick="mcEmail(${!on},'settings')">${on?'Turn it off':'Turn it on'}</button></div></div>`;
+  ov.addEventListener('click',e=>{ if(e.target===ov) mcClose(); });
+  document.body.appendChild(ov);
+}
+
+// ══════════════════════════════════════════
+// ASK: one-tap questions that tell us what the numbers cannot. Each one shows once, never on top of the check-in card.
+// ══════════════════════════════════════════
+const ASK_HEARD=[['google','Google search'],['ai','ChatGPT or another AI'],['instagram','Instagram'],['tiktok','TikTok'],['facebook','Facebook'],['friend','A friend'],['campus','Campus or a poster'],['other','Somewhere else']];
+function askS(){ if(!state.ask||typeof state.ask!=='object') state.ask={}; return state.ask; }
+function askRender(fresh){
+  const el=document.getElementById('ask-card'); if(!el) return;
+  if(fresh===true || !mcReal()){ el.innerHTML=''; return; }
+  const A=askS(), today=new Date().toISOString().slice(0,10);
+  if(!Array.isArray(A.days)) A.days=[]; if(!A.days.includes(today)){ A.days.push(today); A.days=A.days.slice(-30); }
+  if((document.getElementById('mc-card')||{}).innerHTML){ el.innerHTML=''; return; }
+  const hasData=mcHasPlan() || (state.expenses||[]).length>0;
+  if(hasData && !A.heard){
+    el.innerHTML=`<div class="mc-card"><div class="mc-k">Quick question</div><div class="mc-q">How did you hear about Qualisight?</div>
+      <p class="mc-p">One tap. It helps a one-person app know where to show up.</p>
+      <div class="ask-chips">${ASK_HEARD.map(([k,l])=>`<button type="button" onclick="askHeard('${k}')">${l}</button>`).join('')}</div>
+      <button type="button" class="ask-skip" onclick="askHeard('skip')">Skip</button></div>`; return;
+  }
+  const due=A.days.length>=3 && (!A.pulseAt || Date.now()-A.pulseAt>90*864e5);
+  if(due){
+    el.innerHTML=`<div class="mc-card"><div class="mc-k">Be honest</div><div class="mc-q">How useful is Qualisight so far?</div>
+      <div class="ask-scale" role="group" aria-label="1 is not useful, 5 is very useful">${[1,2,3,4,5].map(n=>`<button type="button" onclick="askPulse(${n})" aria-label="${n} out of 5">${n}</button>`).join('')}</div>
+      <div class="ask-ends"><span>Not useful</span><span>Very useful</span></div>
+      <button type="button" class="ask-skip" onclick="askPulse(0)">Not now</button></div>`; return;
+  }
+  el.innerHTML='';
+}
+function askHeard(k){
+  const A=askS(); A.heard=k;
+  try{ QA.log('heard',{how:k}); }catch(e){}
+  try{ save(); }catch(e){}
+  const el=document.getElementById('ask-card');
+  if(el && k!=='skip'){ el.innerHTML='<div class="mc-card"><div class="mc-q" style="margin:0">Thanks, that helps a lot.</div></div>'; setTimeout(()=>askRender(),1800); } else askRender();
+}
+function askPulse(n){
+  const A=askS(); A.pulseAt=Date.now();
+  try{ QA.log('pulse',{s:n}); }catch(e){}
+  try{ save(); }catch(e){}
+  const el=document.getElementById('ask-card'); if(!el) return;
+  if(!n){ askRender(); return; }
+  el.innerHTML=`<div class="mc-card"><div class="mc-q">${n>=4?'Glad it helps! What would make it a 5?':'Thanks for being straight. What would make it more useful?'}</div>
+    <p class="mc-p">Optional. Please leave out personal details like account numbers.</p>
+    <textarea id="ask-msg" class="ask-ta" maxlength="1000" aria-label="What would make it more useful"></textarea>
+    <div class="mc-acts"><button type="button" class="mc-go" onclick="askSend('app',${n},'ask-msg','ask-card')">Send</button><button type="button" class="mc-x" onclick="askRender()">Done</button></div></div>`;
+}
+async function askSend(kind, score, taId, boxId){
+  const ta=document.getElementById(taId), msg=((ta&&ta.value)||'').trim().slice(0,1000);
+  if(msg){ try{ const {error}=await sb.from('site_feedback').insert({vid:(QA&&QA.vid)||null, page:'app', kind, score:score||null, msg}); if(error) throw error; }
+    catch(e){ console.warn('feedback',e); showToast('That did not send. Try again in a moment.'); return; } }
+  try{ QA.log('feedback',{kind, len:msg.length}); }catch(e){}
+  const box=document.getElementById(boxId);
+  if(boxId==='mc-ov'){ mcClose(); showToast(msg?'Sent. Thank you!':'Closed.'); return; }
+  if(box) box.innerHTML='<div class="mc-card"><div class="mc-q" style="margin:0">Thank you. Every message gets read.</div></div>';
+  setTimeout(()=>askRender(),2200);
+}
+function askFeedback(){
+  document.getElementById('mc-ov')?.remove();
+  const ov=document.createElement('div'); ov.id='mc-ov'; ov.className='imp-ov';
+  ov.innerHTML=`<div class="imp-box" role="dialog" aria-modal="true" aria-labelledby="fb-t"><div class="imp-head"><h3 id="fb-t">Send feedback</h3>
+    <p>A bug, an idea, something confusing, anything. Lucas reads every one. Please leave out personal details like account numbers.</p></div>
+    <div class="mc-body"><textarea id="fb-msg" class="ask-ta" maxlength="1000" aria-label="Your feedback"></textarea></div>
+    <div class="imp-foot"><button type="button" class="x" onclick="mcClose()">Cancel</button><button type="button" class="go" onclick="askSend('general',null,'fb-msg','mc-ov')">Send</button></div></div>`;
+  ov.addEventListener('click',e=>{ if(e.target===ov) mcClose(); });
+  document.body.appendChild(ov); setTimeout(()=>document.getElementById('fb-msg')?.focus(),50);
+}
+
+function swSetup(){
+  const v=parseFloat(String((document.getElementById('sw-pay')||{}).value||'').replace(/[, $]/g,''))||0, err=document.getElementById('sw-err');
+  if(!(v>0) || v>1000000){ if(err) err.textContent='Type roughly what you take home each month, for example 3,200.'; return; }
+  try{ obFillJars(v); recordActivity(); }catch(e){ console.warn(e); }
+  try{ QA.log('sw_setup',{}); }catch(e){}
+  try{ save(); }catch(e){} renderAll();
+}
+
+// ══════════════════════════════════════════
+// DAILY QUEST AND CHEST: one small task a day, checked against what you really did.
+// Finishing it opens a chest with XP and a collectible charm. Charms are just for fun: no money involved.
+// ══════════════════════════════════════════
+const DQ_CHARMS=[
+  {id:'coin',  e:'🪙', n:'Copper Coin',     r:'common'}, {id:'piggy', e:'🐷', n:'Piggy Bank',  r:'common'},
+  {id:'maple', e:'🍁', n:'Maple Leaf',      r:'common'}, {id:'acorn', e:'🌰', n:'Acorn',       r:'common'},
+  {id:'boat',  e:'⛵', n:'Paper Boat',      r:'common'}, {id:'jar',   e:'🫙', n:'Glass Jar',   r:'common'},
+  {id:'clover',e:'🍀', n:'Lucky Clover',    r:'rare'},   {id:'compass',e:'🧭',n:'Compass',     r:'rare'},
+  {id:'rainbow',e:'🌈',n:'Rainbow',         r:'rare'},   {id:'beaver',e:'🦫', n:'Busy Beaver', r:'rare'},
+  {id:'bull',  e:'🐂', n:'Golden Bull',     r:'epic'},   {id:'gem',   e:'💎', n:'Diamond Jar', r:'epic'},
+  {id:'snow',  e:'❄️', n:'Snowflake',       r:'event', how:'Log 15 days in December'},
+  {id:'aurora',e:'🌌', n:'Northern Lights', r:'event', how:'Log 25 days in December'}
+];
+function dqState(){ if(!state.daily||typeof state.daily!=='object') state.daily={seen:{},od:'',cs:0,charms:{},ev:{},log:[]}; const D=state.daily; D.seen=D.seen||{}; D.charms=D.charms||{}; D.ev=D.ev||{}; D.log=D.log||[]; return D; }
+function dqSeen(page){ const D=dqState(); D.seen[page]=todayStr(); }
+function dqRand(salt){ return (bgSeed(todayStr()+'|'+((currentUser&&currentUser.id)||'demo')+'|'+salt)%100000)/100000; }
+function dqHasDebt(){ return (state.debts||[]).some(d=>(+d.balance||0)>0.01); }
+function dqPaidToday(){ const t=todayStr(); return (state.debts||[]).some(d=>(d.transactions||[]).some(x=>x&&x.type==='payment'&&x.date===t)); }
+function dqPool(){
+  const t=todayStr(), D=dqState(), P=[
+    {id:'log', w:3, name:'Log today', desc:'Log something you spent today, or mark it a no-spend day.', go:'log', done:()=>loggedToday()},
+    {id:'jars', w:1, name:'Check your jars', desc:'Open the budget and see how full your coin jars are.', go:'monthly', done:()=>D.seen.monthly===t},
+  ];
+  if(dqHasDebt()){ P.push({id:'storm', w:1, name:'Check the storm', desc:'Open your debt storm and see your debt-free month.', go:'debt', done:()=>D.seen.debt===t});
+                   P.push({id:'pay', w:1, name:'Strike the storm', desc:'Log a payment on any debt today. Even a small one counts.', go:'debt', done:()=>dqPaidToday()}); }
+  if((state.accounts||[]).length) P.push({id:'grove', w:1, name:'Water the grove', desc:'Visit your money grove and see how your trees are doing.', go:'investments', done:()=>D.seen.investments===t});
+  if(!loggedToday()) P.push({id:'quiet', w:1, name:'A quiet day', desc:'Try to spend nothing today, then mark it a no-spend day.', go:'quiet', done:()=>(state.noSpendDays||[]).includes(t)});
+  return P;
+}
+function dqToday(){
+  const D=dqState(), t=todayStr();
+  if(D.qd===t && D.q){ const q=dqPool().find(x=>x.id===D.q); if(q) return q; }
+  const P=dqPool(), tot=P.reduce((s,x)=>s+x.w,0); let r=dqRand('quest')*tot, pick=P[0];
+  for(const x of P){ if((r-=x.w)<0){ pick=x; break; } }
+  D.qd=t; D.q=pick.id; return pick;
+}
+function dqGo(where){
+  try{ QA.log('dq_go',{q:where}); }catch(e){}
+  if(where==='log'||where==='quiet'){ showPage('monthly'); setTimeout(()=>{ const el=where==='quiet'?(document.querySelector('#page-monthly .streak-nospend')||document.getElementById('ql-in')):document.getElementById('ql-in'); try{ el.scrollIntoView({behavior:'smooth',block:'center'}); if(where==='log') el.focus({preventScroll:true}); }catch(e){} },350); return; }
+  showPage(where); window.scrollTo({top:0,behavior:'smooth'});
+}
+// chest streak: days in a row a chest was opened
+function dqStreakNow(){ const D=dqState(); if(!D.od) return 0; const gap=dayDiff(D.od,todayStr()); return gap<=1?D.cs||0:0; }
+function dqRoll(){
+  const D=dqState(), day=(dqStreakNow()+(D.od===todayStr()?0:1));
+  const r=dqRand('rarity'); let rar=r<0.06?'epic':r<0.32?'rare':'common';
+  if(day%7===0) rar='epic'; else if(day%3===0 && rar==='common') rar='rare';
+  const pool=DQ_CHARMS.filter(c=>c.r===rar), owned=pool.filter(c=>!D.charms[c.id]);
+  const from=(owned.length && dqRand('new')<0.7)?owned:pool;
+  const c=from[Math.floor(dqRand('charm')*from.length)%from.length];
+  let xp=25+Math.round(dqRand('xp')*30); if(day%7===0) xp*=2;
+  return {c, xp, day, rar};
+}
+function dqGrant(c){ const D=dqState(); D.charms[c.id]=(D.charms[c.id]||0)+1; }
+function dqAddXp(n){ if(state.bgame) state.bgame.xp=(state.bgame.xp||0)+n; else state.dqXpPending=(state.dqXpPending||0)+n; }
+function dqOpen(){
+  const D=dqState(), t=todayStr(), q=dqToday(); if(D.od===t || !q.done()) return;
+  const R=dqRoll(); D.cs=R.day; D.od=t; dqGrant(R.c); dqAddXp(R.xp); D.log=[{d:t,c:R.c.id,xp:R.xp}].concat(D.log).slice(0,30);
+  try{ save(); }catch(e){}
+  try{ QA.log('dq_open',{q:q.id, rar:R.rar, day:R.day}); }catch(e){}
+  dqReveal(R); dqRender();
+}
+function dqModal(){ let el=document.getElementById('dq-ov'); if(el) return el;
+  el=document.createElement('div'); el.id='dq-ov'; el.className='dq-ov'; el.setAttribute('role','dialog'); el.setAttribute('aria-modal','true');
+  el.innerHTML='<div class="dq-sheet" id="dq-sheet"></div>'; el.addEventListener('click',e=>{ if(e.target===el) dqClose(); });
+  document.addEventListener('keydown',e=>{ if(e.key==='Escape' && el.classList.contains('open')) dqClose(); });
+  document.body.appendChild(el); return el; }
+function dqClose(){ document.getElementById('dq-ov')?.classList.remove('open'); }
+function dqReveal(R){
+  const el=dqModal(), sh=document.getElementById('dq-sheet');
+  const lab={common:'Common',rare:'Rare',epic:'Epic',event:'Event'}[R.c.r];
+  sh.innerHTML=`<div class="dq-chest" aria-hidden="true">🎁</div>
+    <div class="dq-reveal"><div class="dq-big dq-${R.c.r}">${R.c.e}</div><div class="dq-rar dq-${R.c.r}">${lab} charm</div><div class="dq-name">${R.c.n}</div>
+    <p class="dq-p">Plus <b>+${R.xp} XP</b> for your budget game${R.day%7===0?'. Day 7 of your chest streak doubles it':''}.</p>
+    <p class="dq-p dq-dim">${dqStreakText(R.day)}</p>
+    <div class="dq-acts"><button type="button" class="dq-btn primary" onclick="dqClose()">Nice</button><button type="button" class="dq-btn" onclick="dqBook()">See my charms</button></div></div>`;
+  sh.className='dq-sheet opening'; el.classList.add('open');
+  const still=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+  setTimeout(()=>{ sh.className='dq-sheet opened'; },still?0:900);
+}
+function dqStreakText(day){ const to7=7-(day%7||7); return day%7===0?'A full week of chests. Your next epic comes in 7 days.':`Chest streak: ${day} day${day===1?'':'s'}. ${to7?`${to7} more for a guaranteed epic charm.`:''}`; }
+function dqBook(){
+  const el=dqModal(), sh=document.getElementById('dq-sheet'), D=dqState(), got=DQ_CHARMS.filter(c=>D.charms[c.id]).length;
+  try{ QA.log('dq_book',{got}); }catch(e){}
+  sh.className='dq-sheet opened';
+  sh.innerHTML=`<div class="dq-bookh"><div><b>Your charms</b><small>${got} of ${DQ_CHARMS.length} found. Finish a daily quest to open a chest.</small></div><button type="button" class="dq-x" onclick="dqClose()" aria-label="Close">×</button></div>
+    <div class="dq-grid">${DQ_CHARMS.map(c=>{ const n=D.charms[c.id]||0; return `<div class="dq-slot ${n?'got dq-'+c.r:''}" title="${n?c.n:'Not found yet'}"><span class="dq-e">${n?c.e:'?'}</span><b>${n?c.n:c.r==='event'?'Event':'???'}</b><small>${n?(n>1?'x'+n:{common:'Common',rare:'Rare',epic:'Epic',event:'Event'}[c.r]):c.how||{common:'Common',rare:'Rare',epic:'Epic'}[c.r]}</small></div>`; }).join('')}</div>`;
+  el.classList.add('open');
+}
+// December event: light a square for each day you log
+function dqSnow(){
+  const now=new Date(), y=now.getFullYear(), m=now.getMonth();
+  const live=m===11, soon=m===10&&now.getDate()>=20; if(!live&&!soon) return null;
+  const pre=`${y}-12-`, days=new Set();
+  (state.expenses||[]).forEach(e=>{ if(e&&e.d&&String(e.d).startsWith(pre)) days.add(e.d); });
+  (state.noSpendDays||[]).forEach(d=>{ if(String(d).startsWith(pre)) days.add(d); });
+  if(state.lastActivityDate&&String(state.lastActivityDate).startsWith(pre)) days.add(state.lastActivityDate);
+  return {live, n:days.size, days, y, today:live?now.getDate():0};
+}
+function dqSnowAwards(S){
+  if(!S||!S.live) return; const D=dqState();
+  [[15,'s15','snow'],[25,'s25','aurora']].forEach(([need,k,id])=>{ if(S.n>=need && !D.ev[k+S.y]){ D.ev[k+S.y]=1; const c=DQ_CHARMS.find(x=>x.id===id); dqGrant(c); dqAddXp(100); try{ save(); QA.log('snow_award',{c:id}); }catch(e){} setTimeout(()=>dqReveal({c, xp:100, day:dqStreakNow()||1, rar:'event'}),400); } });
+}
+function dqRender(fresh){
+  const el=document.getElementById('dq-card'); if(!el) return;
+  if(fresh===true || (fresh===undefined && typeof dbFresh==='function' && dbFresh())){ el.innerHTML=''; return; }
+  const D=dqState(), q=dqToday(), t=todayStr(), opened=D.od===t, done=q.done(), cs=dqStreakNow(), got=DQ_CHARMS.filter(c=>D.charms[c.id]).length;
+  if(done && !D['done'+t]){ D['done'+t]=1; try{ QA.log('dq_done',{q:q.id}); }catch(e){} }
+  Object.keys(D).forEach(k=>{ if(/^done\d{4}-/.test(k) && k!=='done'+t) delete D[k]; });
+  const dots=Array.from({length:7},(_,i)=>{ const day=(cs%7===0&&cs&&opened?7:cs%7); return `<i class="${i<day?'on':''}${i===6?' ep':''}"></i>`; }).join('');
+  let body;
+  if(opened){ const last=D.log[0], c=last&&DQ_CHARMS.find(x=>x.id===last.c);
+    body=`<div class="dq-row"><span class="dq-ic done">✓</span><div class="dq-txt"><b>Today's chest is open</b><small>${c?`You found ${c.e} ${c.n} and +${last.xp} XP. `:''}A new quest is waiting tomorrow.</small></div></div>`; }
+  else if(done) body=`<div class="dq-row"><span class="dq-ic done">✓</span><div class="dq-txt"><b>${q.name}: done</b><small>${q.desc}</small></div></div><button type="button" class="dq-open" onclick="dqOpen()"><span aria-hidden="true">🎁</span> Open today's chest</button>`;
+  else body=`<div class="dq-row"><span class="dq-ic">!</span><div class="dq-txt"><b>${q.name}</b><small>${q.desc}</small></div><button type="button" class="dq-go" onclick="dqGo('${q.go}')">Go</button></div>`;
+  const S=dqSnow(); let snow='';
+  if(S){ if(S.live){ const dim=31; snow=`<div class="dq-snow"><div class="dq-snowh"><b>❄️ December Snow Streak</b><span>${S.n}/25 days</span></div>
+      <div class="dq-cal">${Array.from({length:dim},(_,i)=>{ const d=`${S.y}-12-${String(i+1).padStart(2,'0')}`; return `<i class="${S.days.has(d)?'lit':''}${i+1===S.today?' now':''}${i+1===15||i+1===25?' goal':''}" title="December ${i+1}"></i>`; }).join('')}</div>
+      <small>Log any 15 days for the ${'❄️'} Snowflake charm, 25 for ${'🌌'} Northern Lights. ${S.n>=25?'You got both!':S.n>=15?'Snowflake earned. Keep going.':''}</small></div>`; dqSnowAwards(S); }
+    else snow=`<div class="dq-snow soon"><b>❄️ December Snow Streak starts December 1</b><small>Log 15 days in December for a rare Snowflake charm, 25 for Northern Lights.</small></div>`; }
+  el.innerHTML=`<div class="dq-card"><div class="dq-head"><span>Today's quest</span><span class="dq-right"><span class="dq-dots" role="img" title="Chest streak: ${cs} day${cs===1?'':'s'}" aria-label="Chest streak: ${cs} day${cs===1?'':'s'}">${dots}</span><button type="button" class="dq-bookbtn" onclick="dqBook()">Charms ${got}/${DQ_CHARMS.length}</button></span></div>${body}${snow}</div>`;
+}
+
+// ══════════════════════════════════════════
+// MONEY WRAPPED: a year in review you tap through, and a share card with no dollar amounts
+// ══════════════════════════════════════════
+const _wr={i:0, slides:[], timer:null, data:null, from:''};
+function wrYear(){ const d=new Date(); return d.getMonth()>=10 ? d.getFullYear() : d.getFullYear()-1; }
+// Shown from November 15 to January 31
+function wrSeason(){ const d=new Date(), m=d.getMonth(); return (m===10 && d.getDate()>=15) || m===11 || m===0; }
+function wrData(){
+  const Y=String(wrYear()), debts=state.debts||[];
+  const orig=debts.reduce((s,d)=>s+Math.max(+d.origBalance||0,+d.balance||0),0), bal=debts.reduce((s,d)=>s+(+d.balance||0),0);
+  const pct=orig>0?Math.max(0,Math.min(100,Math.round((1-bal/orig)*100))):null;
+  const cleared=debts.filter(d=>(+d.origBalance||0)>0 && (+d.balance||0)<=0.01).length;
+  let payments=0; debts.forEach(d=>(d.transactions||[]).forEach(t=>{ if(t && t.type==='payment' && String(t.date||'').startsWith(Y)) payments++; }));
+  let freeM=null; try{ if(bal>0.01){ const P=pitSim(0); if(P && P.canFinish) freeM=P.months; } }catch(e){}
+  const streak=Math.max(+state.longestStreak||0, (typeof currentStreak==='function'?currentStreak():0)||0);
+  let level=null, badges=0, golds=0; const totalBadges=(typeof BG_ACH!=='undefined'?BG_ACH.length:0);
+  try{ const g=(typeof _bg!=='undefined'&&_bg.game)||state.bgame;
+    if(g){ level=bgLevel(g.xp||0); badges=Object.keys(g.ach||{}).length; golds=(g.trophies||[]).filter(t=>t.tier==='gold').length; }
+    if(bgIsDemo()){ const S=bgMonthStats(); level=bgLevel(2400); const a=bgAchCheck(S,level); badges=Object.keys(a).filter(k=>a[k]).length; golds=Math.max(golds,2); }
+  }catch(e){}
+  let trees=0, groveMonths=0; try{ const T=groveTotals(); trees=GROVE_PLOTS.filter(p=>T[p.id]&&T[p.id].has).length; if(state.grove && trees) groveMonths=groveStreak()||0; }catch(e){}
+  const jars=(state.budgets||[]).filter(b=>b.goal>0).length;
+  return {Y, pct, cleared, payments, freeM, hasDebt:orig>0, streak, level, badges, totalBadges, golds, trees, groveMonths, jars};
+}
+const WR_TYPES={
+  storm:{name:'The Storm Chaser', line:'You went straight at your debt, and the clouds are breaking.'},
+  steady:{name:'The Steady One', line:'You showed up day after day. That is the whole secret.'},
+  grove:{name:'The Grove Grower', line:'You planted early and kept watering. Future you says thanks.'},
+  jars:{name:'The Jar Keeper', line:'You gave your money a plan and kept your jars in line.'},
+  fresh:{name:'The Fresh Start', line:'You started. Most people never do. Next year is yours.'}
+};
+function wrType(D){
+  const sc={storm:(D.pct||0)/40+(D.payments>=3?0.3:0)+D.cleared*0.4, steady:D.streak/21, grove:D.trees/3+(D.groveMonths>=3?0.3:0), jars:D.badges/7+D.jars/12};
+  const best=Object.entries(sc).sort((a,b)=>b[1]-a[1])[0];
+  return best && best[1]>=0.35 ? best[0] : 'fresh';
+}
+function wrSlides(D){
+  const t=WR_TYPES[wrType(D)], S=[];
+  S.push({k:'intro', h:`<div class="wr-kicker">Your money, wrapped</div><div class="wr-big wr-year">${D.Y}</div><p class="wr-p">A look back at your year. Tap to go on.</p>`});
+  if(D.hasDebt){
+    const free=D.freeM!=null?`On track to be debt-free by <b>${obMonthOut(D.freeM)}</b>.`:(D.pct>=100?'Every debt is gone.':'');
+    S.push({k:'debt', h:`<div class="wr-kicker">The debt storm</div><div class="wr-big"><span data-count="${D.pct||0}">0</span>%</div><div class="wr-mid">of your debt paid off</div><p class="wr-p">${D.payments?`${D.payments} payment${D.payments===1?'':'s'} logged in ${D.Y}. `:''}${D.cleared?`${D.cleared} debt${D.cleared===1?'':'s'} cleared for good. `:''}${free}</p>`});
+  }
+  if(D.streak<2 && D.level){
+    S.push({k:'habit', h:`<div class="wr-kicker">Showing up</div><div class="wr-big"><span data-count="${D.badges}">0</span></div><div class="wr-mid">badge${D.badges===1?'':'s'} earned</div><p class="wr-p">Budget game level <b>${D.level}</b>. Log a few days in a row next year to start a streak.</p>`});
+  } else if(D.streak>=2){
+    S.push({k:'habit', h:`<div class="wr-kicker">Showing up</div><div class="wr-big"><span data-count="${D.streak}">0</span></div><div class="wr-mid">day best streak</div><p class="wr-p">${D.level?`Budget game level <b>${D.level}</b>. `:''}${D.totalBadges?`<b>${D.badges}</b> of ${D.totalBadges} badges earned.`:''}${D.golds?` ${D.golds} gold month${D.golds===1?'':'s'}.`:''}</p>`});
+  }
+  if(D.trees>0){
+    S.push({k:'grove', h:`<div class="wr-kicker">Your money grove</div><div class="wr-big"><span data-count="${D.trees}">0</span></div><div class="wr-mid">tree${D.trees===1?'':'s'} growing</div><p class="wr-p">${D.groveMonths>1?`${D.groveMonths} months in a row of adding money.`:'Every dollar you add makes it grow.'}</p>`});
+  }
+  S.push({k:'type', h:`<div class="wr-kicker">Your money type</div><div class="wr-type">${t.name}</div><p class="wr-p">${t.line}</p>`});
+  const cu=chalUrl();
+  S.push({k:'share', h:`<div class="wr-kicker">Share your year</div><div class="wr-mid">The card shows percents, streaks and levels. Never dollar amounts.</div>
+    <div class="wr-acts"><button type="button" class="wr-btn primary" onclick="event.stopPropagation();wrShare()">Share my ${D.Y}</button>
+    ${cu?`<button type="button" class="wr-btn" onclick="event.stopPropagation();chalCopy(this)">Challenge a friend to beat my date</button>`:''}
+    <button type="button" class="wr-btn ghost" onclick="event.stopPropagation();wrClose()">Back to my money</button></div>`});
+  return S;
+}
+function wrEnsure(){
+  if(document.getElementById('wr-ov')) return;
+  const el=document.createElement('div'); el.id='wr-ov'; el.className='wr-ov'; el.setAttribute('role','dialog'); el.setAttribute('aria-modal','true'); el.setAttribute('aria-label','Your year in money');
+  el.innerHTML=`<div class="wr-card" id="wr-card"><div class="wr-bars" id="wr-bars"></div>
+    <button type="button" class="wr-x" onclick="event.stopPropagation();wrClose()" aria-label="Close">×</button>
+    <div class="wr-body" id="wr-body" aria-live="polite"></div>
+    <div class="wr-nav"><button type="button" class="wr-prev" onclick="event.stopPropagation();wrGo(-1)" aria-label="Back"></button><button type="button" class="wr-next" onclick="event.stopPropagation();wrGo(1)" aria-label="Next"></button></div></div>`;
+  el.addEventListener('click',e=>{ if(e.target===el) wrClose(); });
+  document.addEventListener('keydown',e=>{ if(!el.classList.contains('open')) return; if(e.key==='Escape') wrClose(); if(e.key==='ArrowRight') wrGo(1); if(e.key==='ArrowLeft') wrGo(-1); });
+  document.body.appendChild(el);
+}
+function wrOpen(from){
+  wrEnsure(); _wr.data=wrData(); _wr.slides=wrSlides(_wr.data); _wr.i=0; _wr.from=from||'';
+  document.getElementById('wr-bars').innerHTML=_wr.slides.map(()=>'<i><b></b></i>').join('');
+  document.getElementById('wr-ov').classList.add('open'); document.body.classList.add('wr-lock');
+  try{ QA.log('wrapped_open',{from:_wr.from, demo:!!(currentUser&&currentUser.isDemo), type:wrType(_wr.data)}); }catch(e){}
+  wrShow();
+}
+function wrShow(){
+  const sl=_wr.slides[_wr.i], body=document.getElementById('wr-body'), card=document.getElementById('wr-card'); if(!sl) return;
+  card.dataset.k=sl.k; body.innerHTML=sl.h; body.classList.remove('in'); void body.offsetWidth; body.classList.add('in');
+  document.querySelectorAll('#wr-bars i').forEach((b,j)=>{ b.className=j<_wr.i?'done':j===_wr.i?'on':''; });
+  const still=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+  body.querySelectorAll('[data-count]').forEach(el=>{ const to=+el.dataset.count||0; if(still||to<2){ el.textContent=to; return; } const t0=performance.now(), dur=900;
+    const step=n=>{ const f=Math.min(1,(n-t0)/dur), e=1-Math.pow(1-f,3); el.textContent=Math.round(to*e); if(f<1) requestAnimationFrame(step); }; requestAnimationFrame(step); });
+  clearTimeout(_wr.timer); if(!still && sl.k!=='share') _wr.timer=setTimeout(()=>wrGo(1),6500);
+  if(sl.k==='share'){ try{ QA.log('wrapped_end',{type:wrType(_wr.data)}); }catch(e){} }
+}
+function wrGo(d){ const n=_wr.i+d; if(n<0) return; if(n>=_wr.slides.length) return; _wr.i=n; wrShow(); }
+function wrClose(){ clearTimeout(_wr.timer); document.getElementById('wr-ov')?.classList.remove('open'); document.body.classList.remove('wr-lock'); }
+function wrCaption(){ const D=_wr.data||wrData(), t=WR_TYPES[wrType(D)], bits=[];
+  if(D.hasDebt && D.pct) bits.push(`${D.pct}% of my debt paid off`); if(D.streak>1) bits.push(`${/^(8|11|18)$|^8\d$/.test(String(D.streak))?'an':'a'} ${D.streak}-day streak`); if(D.trees) bits.push(`${D.trees} tree${D.trees===1?'':'s'} in my money grove`);
+  return `My ${D.Y} in money: I'm ${t.name}${bits.length?`. ${bits.join(', ')}`:''}. Get your Money Wrapped at qualisight.ca/wrapped`; }
+async function wrShareImage(){
+  try{ await document.fonts.ready; }catch(e){}
+  const D=_wr.data||wrData(), t=WR_TYPES[wrType(D)], W=1080, H=1350, pad=72;
+  const cv=document.createElement('canvas'); cv.width=W; cv.height=H; const x=cv.getContext('2d');
+  const disp="'Bricolage Grotesque', Geist, sans-serif", body="Geist, Inter, sans-serif";
+  const g=x.createLinearGradient(0,0,W,H); g.addColorStop(0,'#0b0f17'); g.addColorStop(1,'#0f2a1b'); x.fillStyle=g; x.fillRect(0,0,W,H);
+  [[W*0.85,170,330,'rgba(74,222,128,0.16)'],[110,H-260,280,'rgba(250,204,21,0.10)']].forEach(([cx,cy,r,c])=>{ const rg=x.createRadialGradient(cx,cy,0,cx,cy,r); rg.addColorStop(0,c); rg.addColorStop(1,'rgba(0,0,0,0)'); x.fillStyle=rg; x.fillRect(0,0,W,H); });
+  x.fillStyle='#4ade80'; dsRR(x,pad,pad,54,54,14); x.fill(); x.fillStyle='#06140b'; x.font=`800 34px ${disp}`; x.textAlign='center'; x.textBaseline='middle'; x.fillText('Q',pad+27,pad+29);
+  x.textAlign='left'; x.fillStyle='#e8edf8'; x.font=`700 30px ${disp}`; x.fillText('Qualisight',pad+72,pad+28); x.textBaseline='alphabetic';
+  x.fillStyle='#9aa4b8'; x.font=`600 38px ${body}`; x.fillText(`My ${D.Y} in money`,pad,250);
+  x.fillStyle='#4ade80'; let fs=104; x.font=`800 ${fs}px ${disp}`; while(x.measureText(t.name).width>W-pad*2 && fs>60){ fs-=4; x.font=`800 ${fs}px ${disp}`; } x.fillText(t.name,pad-4,360);
+  x.fillStyle='#c4ccdb'; x.font=`500 34px ${body}`; wrWrap(x,t.line,pad,420,W-pad*2,46);
+  const rows=[]; if(D.hasDebt) rows.push([`${D.pct||0}%`,'of my debt paid off']); if(D.streak>=2) rows.push([`${D.streak}`,`day best streak`]);
+  if(D.level) rows.push([`Lv ${D.level}`,`budget game, ${D.badges} badge${D.badges===1?'':'s'}`]); if(D.trees) rows.push([`${D.trees}`,`tree${D.trees===1?'':'s'} in my money grove`]);
+  if(D.freeM!=null && rows.length<4) rows.push(['Calm',`by ${obMonthOut(D.freeM)}`]);
+  let y=560; rows.slice(0,4).forEach(([a,b])=>{ x.fillStyle='rgba(255,255,255,0.05)'; dsRR(x,pad,y,W-pad*2,150,26); x.fill(); x.strokeStyle='rgba(255,255,255,0.09)'; x.lineWidth=2; x.stroke();
+    x.fillStyle='#ffffff'; x.font=`800 76px ${disp}`; x.fillText(a,pad+36,y+102); const aw=x.measureText(a).width; x.fillStyle='#aab4c6'; x.font=`500 34px ${body}`; x.fillText(b,pad+36+aw+28,y+96); y+=172; });
+  x.fillStyle='#ffffff'; x.font=`800 38px ${disp}`; x.fillText('Get yours at qualisight.ca/wrapped',pad,H-70);
+  return cv;
+}
+function wrWrap(x,txt,X,Y,maxW,lh){ const words=txt.split(' '); let line='', y=Y; words.forEach(w=>{ const t=line?line+' '+w:w; if(x.measureText(t).width>maxW && line){ x.fillText(line,X,y); line=w; y+=lh; } else line=t; }); if(line) x.fillText(line,X,y); }
+async function wrShare(){
+  groveShareEnsureModal(); clearTimeout(_wr.timer);
+  const ov=document.getElementById('gs-overlay'), img=document.getElementById('gs-img');
+  _grove.shareVariant='wrapped';
+  document.getElementById('gs-title').textContent=`Share your ${(_wr.data||wrData()).Y}`;
+  document.getElementById('gs-sub').textContent='Percents, streaks and levels only. No dollar amounts or debt names.';
+  document.getElementById('gs-cap').textContent=wrCaption(); chalButton(true);
+  document.getElementById('gs-loading').textContent='Wrapping your year…'; img.removeAttribute('src'); img.alt='Your year in money share image'; document.getElementById('gs-loading').hidden=false;
+  ov.classList.add('open');
+  const cv=await wrShareImage(); _grove.shareBlob=await new Promise(r=>cv.toBlob(r,'image/png'));
+  if(_grove.shareUrl) URL.revokeObjectURL(_grove.shareUrl); _grove.shareUrl=URL.createObjectURL(_grove.shareBlob); img.src=_grove.shareUrl;
+  document.getElementById('gs-loading').hidden=true;
+  const file=new File([_grove.shareBlob],shareFileName(),{type:'image/png'}); document.getElementById('gs-share').hidden=!(navigator.canShare&&navigator.canShare({files:[file]}));
+  try{ QA.log('wrapped_share',{type:wrType(_wr.data||wrData())}); }catch(e){}
+}
+function shareFileName(){ const v=_grove.shareVariant; return v==='mecha'?'mecha-bull.png':v==='pit'?'my-debt-storm.png':v==='wrapped'?`my-${wrYear()}-in-money.png`:'my-money-grove.png'; }
+function wrEntryRender(fresh){
+  const el=document.getElementById('wr-entry'); if(!el) return;
+  if(fresh || !wrSeason()){ el.innerHTML=''; return; }
+  const Y=wrYear();
+  el.innerHTML=`<button type="button" class="wr-entry" onclick="wrOpen('dashboard')"><span class="wr-entry-y">${Y}</span><span class="wr-entry-t"><b>Your ${Y} in money is ready</b><small>Tap through your year and find your money type. Share cards never show dollar amounts.</small></span><span class="wr-entry-go" aria-hidden="true">▶</span></button>`;
+  try{ if(!_wr.auto && new URLSearchParams(location.search).get('wrapped')==='1'){ _wr.auto=true; setTimeout(()=>wrOpen('link'),500); } }catch(e){}
+}
+
+// ══════════════════════════════════════════
+// BEAT MY DATE: a link that challenges a friend to beat your debt-free month
+// ══════════════════════════════════════════
+function chalUrl(){
+  try{ const bal=(state.debts||[]).reduce((s,d)=>s+(+d.balance||0),0); if(bal<=0.01) return null; const P=pitSim(0); if(!P||!P.canFinish||!(P.months>0)) return null;
+    const d=new Date(); d.setDate(1); d.setMonth(d.getMonth()+P.months); return `https://qualisight.ca/?beat=${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`; }catch(e){ return null; }
+}
+function chalButton(on){ const b=document.getElementById('gs-chal'); if(b) b.hidden=!(on && chalUrl()); }
+async function chalCopy(btn, url, label){
+  url=url||chalUrl(); if(!url) return; const m=url.match(/beat=(\d{4})-(\d{2})/);
+  label=label||(m?new Date(+m[1],+m[2]-1,1).toLocaleDateString('en-CA',{month:'long',year:'numeric'}):'');
+  const txt=`I'll be debt-free by ${label}. Can you beat my date? Try yours free, no sign-up: ${url}`;
+  try{ QA.log('challenge_send',{from:_grove.shareVariant||'', back:!!btn&&btn.dataset.back==='1'}); }catch(e){}
+  try{ if(navigator.share && /Mobi|Android|iPhone/i.test(navigator.userAgent)){ await navigator.share({text:txt}); return; } }catch(e){ return; }
+  try{ await navigator.clipboard.writeText(txt); if(btn){ const o=btn.textContent; btn.textContent='Link copied'; setTimeout(()=>{ btn.textContent=o; },1800); } else showToast('Challenge link copied. Send it to a friend.'); }catch(e){ showToast('Copy this: '+escHtml(url)); }
+}
+// Landing: someone opened a friend's link
+function lpChallengeInit(){
+  let b=null; try{ b=new URLSearchParams(location.search).get('beat'); }catch(e){} if(!b || !/^\d{4}-\d{2}$/.test(b)) return;
+  const [y,m]=b.split('-').map(Number), now=new Date(), months=(y-now.getFullYear())*12+(m-1-now.getMonth());
+  if(!(m>=1&&m<=12) || months<1 || months>600) return;
+  const label=new Date(y,m-1,1).toLocaleDateString('en-CA',{month:'long',year:'numeric'});
+  window._qsBeat={months, label};
+  const h=document.getElementById('lp-h1'), sub=document.getElementById('lp-sub'), btn=document.getElementById('lp-hero-primary');
+  if(h) h.innerHTML=`Your friend will be debt-free by <span class="grad">${escHtml(label)}.</span> Can you beat it?`;
+  if(sub) sub.textContent='Type what you owe and see your own month in 10 seconds. Free, no sign-up, and nothing you type leaves your device.';
+  if(btn){ btn.textContent='See my date'; btn.dataset.base='See my date'; btn.onclick=e=>{ e.preventDefault(); try{ QA.log('hero_primary_tap',{v:'beat', act:'mine'}); }catch(_){} const w=document.getElementById('lp-mine-wrap'); try{ w.scrollIntoView({behavior:'smooth',block:'center'}); }catch(_){} setTimeout(()=>{ try{ document.getElementById('lpm-owe').focus({preventScroll:true}); }catch(_){} },550); }; }
+  const lead=document.querySelector('.lp-mine-lead'); if(lead) lead.textContent=`Beat ${label}. Type what you owe.`;
+  try{ QA.log('challenge_land',{months}); }catch(e){}
+}
+function lpChalLine(out, months, debts, capped){
+  const B=window._qsBeat; if(!B) return;
+  if(!_lpm.chal){ _lpm.chal=true; try{ QA.log('challenge_play',{}); }catch(e){} }
+  let h;
+  if(capped) h=`<div class="lpm-chal">Your friend is ahead for now. Try a bigger monthly payment and watch your date move.</div>`;
+  else if(months<=B.months){ const diff=B.months-months;
+    if(!_lpm.won){ _lpm.won=true; try{ QA.log('challenge_win',{by:diff}); }catch(e){} }
+    const d=new Date(); d.setDate(1); d.setMonth(d.getMonth()+months); const url=`https://qualisight.ca/?beat=${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+    h=`<div class="lpm-chal win"><b>${diff?`You beat your friend by ${diff} month${diff===1?'':'s'}!`:'A tie with your friend!'}</b> <button type="button" data-back="1" onclick="chalCopy(this,'${url}','${obMonthOut(months)}')">Challenge them back</button></div>`; }
+  else { let need=null; for(let x=10;x<=3000;x+=10){ if(lpPath(x,debts).length-1<=B.months){ need=x; break; } }
+    const gap=months-B.months, gapT=gap>=24?`about ${Math.round(gap/12)} years`:`${gap} month${gap===1?'':'s'}`;
+    h=`<div class="lpm-chal">Your friend is ${gapT} ahead. ${need?`Add <b>${obMoney(need)} a month</b> and you beat them.`:'A bigger payment is the only way to catch them.'}</div>`; }
+  out.insertAdjacentHTML('beforeend',h);
+}
+if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',()=>setTimeout(lpChallengeInit,30)); else setTimeout(lpChallengeInit,30);
+
+// Hero buttons. The main button says what it does: 'Try it free' opens the demo; any 'Save' label
+// (set by a plan from a tool page or a number the visitor typed) opens sign-up instead.
+function heroSaveMode(b){ return !!b && /^(save|plan my|set my)\b/i.test((b.textContent||'').trim()); }
+function heroPrimary(b){
+  const save=heroSaveMode(b);
+  try{ QA.log('hero_primary_tap',{v:window.QS_HV||'', act:save?'signup':'demo'}); }catch(e){}
+  if(save) lpShowSignup(); else lpTryDemo();
+}
+function heroSecondary(){
+  const save=heroSaveMode(document.getElementById('lp-hero-primary'));
+  try{ QA.log('hero_secondary_tap',{v:window.QS_HV||'', act:save?'demo':'signup'}); }catch(e){}
+  if(save) lpTryDemo(); else lpShowSignup();
+}
+function heroScrollHint(){
+  try{ QA.log('hero_scroll_hint',{v:window.QS_HV||''}); }catch(e){}
+  const t=document.getElementById('lp-tour')||document.getElementById('lp-features');
+  try{ t.scrollIntoView({behavior:'smooth',block:'start'}); }catch(e){}
+}
+// keep the second button sensible when the main one turns into a Save button
+(function(){
+  const p=document.getElementById('lp-hero-primary'), sc=document.getElementById('lp-hero-secondary'); if(!p||!sc||!('MutationObserver' in window)) return;
+  const sync=()=>{ const base=(window.QS_HERO&&window.QS_HERO[window.QS_HV]||{}).secondary||'Create a free account'; const t=heroSaveMode(p)?'Try the demo first':base; if(sc.textContent!==t) sc.textContent=t; };
+  new MutationObserver(sync).observe(p,{childList:true,characterData:true,subtree:true}); sync();
+})();
+// Any "see my date" button below the fold brings the visitor back to the number box at the top
+function lpToMine(where){
+  try{ QA.log('cta',{where:where||'mine'}); }catch(e){}
+  const lp=document.getElementById('landing-page'), box=document.getElementById('lp-mine'), inp=document.getElementById('lpm-owe');
+  if(!box) return lpShowSignup();
+  try{ box.scrollIntoView({behavior:'smooth', block:'center'}); }catch(e){ if(lp) lp.scrollTop=0; }
+  setTimeout(()=>{ try{ inp && inp.focus({preventScroll:true}); }catch(e){} }, 550);
+}
+function lpMineSave(){ try{ QA.log('cta',{where:'mine_result'}); }catch(e){} lpShowSignup(); }
+// ── "Your number": one debt typed into the first screen drives the storm and the sign-up ──
+const _lpm={type:0, logged:false};
+function lpMineUpdate(){
+  const el=id=>document.getElementById(id), out=el('lpm-out'); if(!out) return;
+  const num=id=>Math.max(0,parseFloat(String(el(id).value).replace(/[, $]/g,''))||0);
+  const owe=Math.min(num('lpm-owe'),5000000), payIn=num('lpm-pay'), T=OB_DEBT_TYPES[_lpm.type]||OB_DEBT_TYPES[0];
+  const btn=document.querySelector('.lp-hero-actions .lp-btn-primary'), range=el('lpp-range'), title=el('lpp-title');
+  const apply=(debts)=>{ _lpp.debts=debts; _lpp.extra=0; _lpp.base=lpPath(0,debts); _lpp.path=_lpp.base; _lpp.m=0; _lpp.prevBals=null; _lpp.tick=0;
+    if(range){ range.max=_lpp.base.length-1; range.value=0; } if(!pitReduce) _lpp.auto=true; try{ lppUpdate(); if(pitReduce) lppStart(); }catch(e){} };
+  const unstash=()=>{ try{ const p=JSON.parse(localStorage.getItem('qs_calc_plan')||'null'); if(p&&p.src==='hero') localStorage.removeItem('qs_calc_plan'); }catch(e){} };
+  if(!(owe>0)){ out.innerHTML=''; out.classList.remove('has'); document.querySelector('.lp-hero')?.classList.remove('mine-on'); if(_lpp.debts){ apply(null); if(title) title.textContent='Sample plan: $25,500 owed'; } unstash(); if(btn&&btn.dataset.mine){ btn.textContent=btn.dataset.base||'Try it free, no sign-up'; delete btn.dataset.mine; } return; }
+  const interest=owe*T[2]/1200, pay=payIn>0?payIn:Math.max(25,Math.round(owe*0.03));
+  if(pay<=interest+1){ out.innerHTML=`At about ${T[2]}% interest, ${obMoney(owe)} grows by ${obMoney(interest)} a month. Type a payment above that and the plan can finish.`; out.classList.remove('has'); document.querySelector('.lp-hero')?.classList.remove('mine-on'); unstash(); return; }
+  const debts=[{name:T[1], type:T[0]==='car_loan'?'auto':T[0], balance:owe, origBalance:owe, min:pay, rate:T[2], transactions:[]}];
+  apply(debts); if(title) title.textContent='Your storm';
+  const months=_lpp.base.length-1, m50=lpPath(50,debts).length-1, capped=months>=240;
+  out.innerHTML = capped ? `<strong>More than 20 years</strong>At ${obMoney(pay)} a month this takes a very long time. Try a bigger payment and watch the date move.`
+    : `<strong class="lpm-date">Debt-free by <b>${obMonthOut(months)}</b></strong><span class="lpm-50">${months-m50>0?`Add $50 a month and it becomes <b>${obMonthOut(m50)}</b>, ${months-m50} month${months-m50===1?'':'s'} sooner.`:'You are on a fast plan already.'}</span><small>Estimate at about ${T[2]}% interest${payIn>0?'':`, paying ${obMoney(pay)} a month`}. Change it any time.</small>`;
+  try{ localStorage.setItem('qs_calc_plan', JSON.stringify({debts:[{n:T[1], b:owe, r:T[2], m:pay}], extra:0, method:'snow', at:Date.now(), src:'hero'})); }catch(e){}
+  try{ if(window._qsBeat) lpChalLine(out, months, debts, capped); }catch(e){ console.warn('challenge',e); }
+  if(!capped){ out.insertAdjacentHTML('beforeend',`<button type="button" class="lpm-save" onclick="lpMineSave()">Save my ${obMonthOut(months)} plan free</button><span class="lpm-safe">No card. No bank login.</span>`);
+    _lpm.when=obMonthOut(months); document.querySelector('.lp-hero')?.classList.add('mine-on'); if(!out.classList.contains('has')){ out.classList.add('has'); out.classList.remove('pop'); void out.offsetWidth; out.classList.add('pop'); } }
+  else document.querySelector('.lp-hero')?.classList.remove('mine-on');
+  if(btn){ btn.textContent=capped?'Save my plan free':`Save my ${obMonthOut(months)} plan`; btn.dataset.mine='1'; }
+  if(!_lpm.logged){ _lpm.logged=true; try{ QA.log('hero_mine',{type:T[0]}); QA.reach('tapped'); }catch(e){} }
+}
+(function(){
+  const box=document.getElementById('lpm-types'); if(!box) return;
+  box.innerHTML=OB_DEBT_TYPES.map((t,i)=>`<button type="button" data-i="${i}" class="${i===0?'on':''}" aria-pressed="${i===0}">${t[1]}</button>`).join('');
+  box.addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; _lpm.type=+b.dataset.i; box.querySelectorAll('button').forEach(x=>{ const on=x===b; x.classList.toggle('on',on); x.setAttribute('aria-pressed',on); }); lpMineUpdate(); });
+  const mineBox=document.getElementById('lp-mine');
+  ['lpm-owe','lpm-pay'].forEach(id=>{ const i=document.getElementById(id); if(!i) return; let t;
+    i.addEventListener('focus',()=>{ if(_lpm.focused) return; _lpm.focused=true; try{ QA.log('hero_mine_focus',{f:id==='lpm-owe'?'owe':'pay'}); }catch(e){} });
+    i.addEventListener('input',()=>{ try{ const o=document.getElementById('lpm-owe'), p=document.getElementById('lpm-pay'); mineBox&&mineBox.classList.toggle('typed', !!(o.value.trim()||p.value.trim())); }catch(e){} clearTimeout(t); t=setTimeout(lpMineUpdate,180); });
+    i.addEventListener('blur',()=>{ const v=parseFloat(String(i.value).replace(/[, $]/g,'')); if(v>0) i.value=Math.round(v).toLocaleString('en-CA'); }); });
+})();
+
+// ── The four worlds: real scenes from the sample account ──
+function lpRenderWorlds(){
+  const lp=document.getElementById('landing-page'); if(!lp || lp.classList.contains('hidden')) return;
+  const demo=JSON.parse(JSON.stringify(DEMO_STATE)), keepTot=_grove.tot;
+  demo.homeFund={price:650000, saved:42000, monthly:900, reached:[]}; if(!demo.grossIncome) demo.grossIncome=135000; if(!demo.grove) demo.grove={history:{}, badges:[], levels:{}, plan:{}};
+  window._lpSandbox=true;
+  try{
+    lpWithState(demo, ()=>{
+      _grove.tot=null;
+      [['budget','lpw-budget'],['home','lpw-home'],['grove','lpw-grove']].forEach(([id,el])=>{ try{ dbThumb(id, document.getElementById(el)); }catch(e){ console.warn('lp world',id,e); } });
+    });
+    // the debt card shows the hero's storm mid-way, so the two tell one story
+    const mid=lpPath(200), bals=mid[Math.round(mid.length*0.35)];
+    lpWithState({debts:LP_DEBTS.map((d,i)=>({...d,balance:bals[i]})), debtStrategy:'snowball'}, ()=>{ try{ dbThumb('debt', document.getElementById('lpw-debt')); }catch(e){ console.warn('lp world debt',e); } });
+  } finally { window._lpSandbox=false; _grove.tot=keepTot; }
+}
+function lpOpenWorld(id){
+  try{ if(typeof QA!=='undefined') QA.log('cta',{w:'world_'+id, at:'features'}); }catch(e){}
+  lpTryDemo(); setTimeout(()=>{ showPage(id); window.scrollTo({top:0,behavior:'instant'}); },300);
+}
+(function(){
+  const go=()=>{ try{ lpRenderWorlds(); }catch(e){ console.warn(e); } };
+  const sec=document.getElementById('lp-features'); if(!sec) return;
+  if('IntersectionObserver' in window){ const io=new IntersectionObserver(en=>{ if(en[0].isIntersecting){ io.disconnect(); go(); } },{rootMargin:'400px'}); io.observe(sec); } else go();
+  let rw=window.innerWidth; window.addEventListener('resize',()=>{ if(Math.abs(window.innerWidth-rw)<60) return; rw=window.innerWidth; clearTimeout(window._lpwT); window._lpwT=setTimeout(go,250); });
+})();
+
+// ── Message match: the headline answers the ad they clicked ──
+(function(){
+  let camp=''; try{ camp=(new URLSearchParams(location.search).get('utm_campaign')||sessionStorage.getItem('qs_camp')||'').toLowerCase(); }catch(e){}
+  if(!camp || /grove|invest/.test(camp)) return;
+  const V = /emergency|safety/.test(camp) ? {h:'Your safety net, <span class="grad">one month at a time.</span>', s:'Track your cash, your emergency fund and your savings goals next to your budget and debt plan, and see the month you reach each one. Free forever. No bank login.', t:'Start my safety net'}
+    : /rrsp/.test(camp) ? {h:'You know your RRSP room. <span class="grad">Now watch it grow.</span>', s:'Your RRSP, TFSA and FHSA become trees that grow with every deposit. Budgeting and debt payoff are free forever. No bank login.', t:'Clear debt, then grow'}
+    : /tfsa/.test(camp) ? {h:'You know your TFSA room. <span class="grad">Now watch it grow.</span>', s:'Your TFSA, RRSP and FHSA become trees that grow with every deposit. Budgeting and debt payoff are free forever. No bank login.', t:'Clear debt, then grow'}
+    : /debt|credit|loan|payoff/.test(camp) ? {h:'See the exact month <span class="grad">you\'ll be <span class="nw">debt-free.</span></span>', s:'Add your debts and watch the storm clear with every payment. Snowball or avalanche, built on real interest math. Free forever.', t:'Your debt storm'}
+    : /budget|spend|save|jar/.test(camp) ? {h:'Your budget, <span class="grad">as coin jars.</span>', s:'Each spending goal is a jar. Stay under and it stays full; what you save fills a treasure chest. Carrying debt too? Type it below and see the month it is gone.', t:'Your debt storm'}
+    : /home|house|fhsa|mortgage|condo/.test(camp) ? {h:'Your road to <span class="grad">your first home.</span>', s:'Your FHSA, minimum down payment, closing costs and the lender\'s stress test, all on one road. Built on Canadian rules.', t:'Clear debt, then buy sooner'}
+    : null;
+  if(!V) return;
+  const h1=document.getElementById('lp-h1'), sub=document.getElementById('lp-sub'), t=document.getElementById('lpp-title');
+  if(h1) h1.innerHTML=V.h; if(sub) sub.textContent=V.s; if(t) t.textContent=V.t;
+  if(/budget|tfsa|rrsp|emergency|safety/.test(camp)){ const al=document.querySelector('.lp-alt'); if(al) al.hidden=true; }
+})();
+
+// ── Phones: a "Start for free" bar sticks to the bottom once you've scrolled past the main button ──
+(function(){
+  const lp=document.getElementById('landing-page'); if(!lp) return;
+  const bar=document.createElement('div'); bar.className='lp-sticky'; bar.id='lp-sticky';
+  bar.innerHTML='<span>Free forever to start<br><small>No card. No bank login.</small></span><button class="lp-btn-primary" onclick="lpShowSignup()">Start free</button>';
+  lp.appendChild(bar);
+  const target=lp.querySelector('.lp-hero-actions'); if(!target || !('IntersectionObserver' in window)) return;
+  new IntersectionObserver(es=>es.forEach(e=>{ bar.classList.toggle('show', !e.isIntersecting && e.boundingClientRect.top<0); })).observe(target);
+})();
+
+// ── In the demo: after a little while, a friendly nudge to start your own ──
+(function(){
+  const _start=startDemo;
+  startDemo=function(){
+    const r=_start.apply(this,arguments);
+    clearTimeout(window._qsNudgeT);
+    window._qsNudgeT=setTimeout(()=>{ try{ demoNudge('time'); }catch(e){}
+    },25000);
+    return r;
+  };
+  const _exit=exitDemo; exitDemo=function(){ clearTimeout(window._qsNudgeT); const n=document.getElementById('demo-nudge'); if(n) n.classList.remove('show'); return _exit.apply(this,arguments); };
+})();
+
+
+// ── Ad visitors: the page matches the ad they tapped, and we count (anonymously) what they do ──
+// Only visits that arrive with a utm_campaign are counted: no names, emails or devices, just
+// "someone from test1-grove landed / opened the demo / opened signup", once per visit.
+(function(){
+  let camp='', sid='';
+  try{
+    camp=(new URLSearchParams(location.search).get('utm_campaign')||'').replace(/[^a-z0-9_-]/gi,'').slice(0,60);
+    if(camp) sessionStorage.setItem('qs_camp',camp); else camp=sessionStorage.getItem('qs_camp')||'';
+    sid=sessionStorage.getItem('qs_sid')||''; if(!sid){ sid=Math.random().toString(36).slice(2,12); sessionStorage.setItem('qs_sid',sid); }
+  }catch(e){}
+  const sent={};
+  window.qsEvent=function(ev){
+    if(!camp || sent[ev]) return; sent[ev]=1;
+    try{ if(typeof sb!=='undefined') sb.from('lp_events').insert({campaign:camp, event:ev, sid}).then(()=>{},()=>{}); }catch(e){}
+  };
+  // count demo and signup opens
+  const _demo=lpTryDemo, _signup=lpShowSignup;
+  lpTryDemo=function(){ qsEvent('demo'); return _demo.apply(this,arguments); };
+  lpShowSignup=function(){ qsEvent('signup_open'); return _signup.apply(this,arguments); };
+  if(camp) setTimeout(()=>qsEvent('land'),400);
+
+  // grove ad: lead with the grove instead of the dashboard
+  if(!/grove/i.test(camp)) return;
+  const hero=document.querySelector('#landing-page .lp-hero'); if(!hero) return;
+  const badge=hero.querySelector('.lp-badge'); if(badge) badge.innerHTML='<span class="lp-badge-dot"></span>Built in Canada. Budgeting is free forever.';
+  const h1=hero.querySelector('h1'); if(h1) h1.innerHTML='Watch your TFSA<br><span class="grad">grow.</span>';
+  const sub=hero.querySelector('.lp-hero-sub'); if(sub) sub.textContent='Every dollar you put in grows your tree. Your RRSP builds a skyline and your FHSA builds your first home. Plus budgeting and debt payoff, free forever.';
+  const btn2=hero.querySelector('.lp-hero-actions .lp-btn-secondary');
+  if(btn2){ btn2.textContent='See the grove in the demo'; btn2.onclick=function(){ lpTryDemo(); setTimeout(()=>{ showPage('investments'); const g=document.getElementById('grove'); window.scrollTo({top:g?Math.max(0,g.getBoundingClientRect().top+window.scrollY-72):0,behavior:'instant'}); },450); }; }
+  const note=hero.querySelector('.lp-hero-note'); if(note) note.textContent='No credit card needed. The grove and investing tools are free for 14 days, then $12 a month.';
+  const url=hero.querySelector('.lp-preview-url'); if(url) url.textContent='qualisight.ca/investments';
+  // on phones, show the tree right under the headline so the first screen has the tree and the button
+  hero.classList.add('lp-hero--grove');
+  if(window.innerWidth<760){
+    if(h1) h1.innerHTML='Watch your TFSA <span class="grad">grow.</span>';
+    const wrap=hero.querySelector('.lp-preview-wrap'); if(wrap && h1){ h1.after(wrap); wrap.classList.add('lp-preview-early'); }
+    if(sub) sub.textContent='Every dollar you put in grows your tree. Budgeting and debt payoff are free forever.';
+  }
+  const body=hero.querySelector('.lp-preview-body');
+  if(body){
+    const poster='grove-tour-poster.jpg';
+    body.innerHTML='<video src="grove-loop.mp4"'+(poster?' poster="'+poster+'"':'')+' autoplay muted loop playsinline preload="auto" style="width:100%;display:block;border-radius:10px;background:#0b0f18" aria-label="A money grove tree growing as money is added"></video>';
+  }
+})();
+
+// ── The money grove tour: plays on desktop where the dashboard preview was, and opens full screen with sound ──
+// Phones get a button instead, so a 5 MB video never slows the first screen down.
+(function(){
+  const hero=document.querySelector('#landing-page .lp-hero'); if(!hero) return;
+  const EXPAND='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>';
+  function closeTour(){ const ov=document.getElementById('tour-overlay'); if(!ov) return; ov.classList.remove('open'); const v=ov.querySelector('video'); try{ v.pause(); }catch(e){} }
+  function openTour(){
+    let ov=document.getElementById('tour-overlay');
+    if(!ov){
+      ov=document.createElement('div'); ov.id='tour-overlay'; ov.className='tour-overlay';
+      ov.setAttribute('role','dialog'); ov.setAttribute('aria-modal','true'); ov.setAttribute('aria-label','Product tour');
+      const gv=hero.classList.contains('lp-hero--grove');
+      ov.innerHTML='<div class="tour-box"><div class="tour-head"><span>'+(gv?'The money grove, in 50 seconds':'Qualisight in 40 seconds')+'</span><button type="button" class="tour-x" aria-label="Close">×</button></div>'
+        +'<video controls playsinline preload="auto" poster="'+(gv?'grove-tour-poster.jpg':'site-tour-poster.jpg')+'" src="'+(gv?'grove-tour.mp4':'site-tour.mp4?v=2')+'"></video>'
+        +'<div class="tour-cta"><button type="button" class="lp-btn-primary">Start free, no card</button><span>No bank login needed</span></div></div>';
+      ov.querySelector('video').addEventListener('ended',()=>{ try{ QA.log('tour_done',{}); }catch(e){} });
+      ov.querySelector('.tour-x').onclick=closeTour;
+      ov.addEventListener('click',e=>{ if(e.target===ov) closeTour(); });
+      ov.querySelector('.tour-cta button').onclick=()=>{ closeTour(); lpShowSignup(); };
+      document.addEventListener('keydown',e=>{ if(e.key==='Escape') closeTour(); });
+      document.body.appendChild(ov);
+    }
+    try{ if(typeof QA!=='undefined') QA.log('tour_open',{}); }catch(e){}
+    ov.classList.add('open'); const v=ov.querySelector('video'); v.currentTime=0; v.muted=false; v.play().catch(()=>{});
+  }
+  window.qsOpenTour=openTour;
+  window.qsPlayYT=function(b){ try{ const id=b.getAttribute('data-id'); const f=document.createElement('iframe');
+  f.src='https://www.youtube-nocookie.com/embed/'+id+'?autoplay=1&rel=0&modestbranding=1'; f.title='Qualisight 2-minute walkthrough';
+  f.allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture'; f.allowFullscreen=true; f.loading='lazy';
+  f.className='lp-yt-frame'; b.replaceWith(f); try{ QA.log('yt_play',{src:'landing'}); }catch(e){} }catch(e){ window.open('https://www.youtube.com/watch?v='+b.getAttribute('data-id'),'_blank','noopener'); } };
+  if(window.innerWidth>=760 && hero.classList.contains('lp-hero--grove')){
+    const body=hero.querySelector('.lp-preview-body'), url=hero.querySelector('.lp-preview-url');
+    if(body){
+      body.innerHTML='<div class="tour-inline"><video src="grove-tour.mp4" poster="grove-tour-poster.jpg" autoplay muted loop playsinline preload="auto" aria-label="A tour of the money grove: a TFSA tree, an RRSP tower, an FHSA house, a farm, crypto and a gold vault"></video>'
+        +'<button type="button" class="tour-expand">'+EXPAND+'Full screen with sound</button></div>';
+      body.querySelector('video').onclick=openTour; body.querySelector('.tour-expand').onclick=openTour;
+      if(url) url.textContent='qualisight.ca/investments';
+    }
+  } else {
+    const btn=document.createElement('button'); btn.type='button'; btn.className='tour-open-btn';
+    btn.innerHTML='<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>'+(hero.classList.contains('lp-hero--grove')?'Watch the 50-second tour':'Watch the 40-second tour');
+    btn.onclick=openTour;
+    const early=hero.querySelector('.lp-preview-early'), note=hero.querySelector('.lp-hero-note');
+    if(hero.classList.contains('lp-hero--grove')){ if(early) early.after(btn); else if(note) note.after(btn); }
+  }
+})();
+
+// Slider fill visual
+function lpFill(el){
+  const min=+el.min,max=+el.max,v=+el.value;
+  const pct=((v-min)/(max-min))*100;
+  el.style.setProperty('--fill',pct+'%');
+}
+function lpBind(el,fn){
+  el.addEventListener('input',()=>{lpFill(el);fn();});
+  lpFill(el);
+}
+
+// TFSA
+(function(){
+  const monthly=document.getElementById('lp-tfsa-monthly');
+  const rate=document.getElementById('lp-tfsa-rate');
+  const years=document.getElementById('lp-tfsa-years');
+  if(!monthly)return;
+  function calc(){
+    const m=+monthly.value,r=+rate.value/100/12,n=+years.value*12;
+    const fv=m*((Math.pow(1+r,n)-1)/r);
+    const contrib=m*n;
+    document.getElementById('lp-tfsa-monthly-val').textContent=lpFmt(m);
+    document.getElementById('lp-tfsa-rate-val').textContent=rate.value+'%';
+    document.getElementById('lp-tfsa-years-val').textContent=years.value+' yrs';
+    document.getElementById('lp-tfsa-result').textContent=lpFmt(fv);
+    document.getElementById('lp-tfsa-contributed').textContent=lpFmt(contrib);
+    const barsEl=document.getElementById('lp-tfsa-bars');
+    barsEl.innerHTML='';
+    const steps=Math.min(+years.value,10);
+    const step=Math.max(1,Math.floor(+years.value/steps));
+    let maxFV=0;const vals=[];
+    for(let y=step;y<=+years.value;y+=step){
+      const nn=y*12;const v=m*((Math.pow(1+r,nn)-1)/r);
+      vals.push({fv:v,contrib:m*nn});if(v>maxFV)maxFV=v;
+    }
+    vals.forEach(({fv:v,contrib:c})=>{
+      const col=document.createElement('div');
+      col.className='lp-bar green';
+      col.style.height=Math.max(3,Math.round((v/maxFV)*48))+'px';
+      barsEl.appendChild(col);
+      const dc=document.createElement('div');
+      dc.className='lp-bar dark';
+      dc.style.height=Math.max(3,Math.round((c/maxFV)*48))+'px';
+      barsEl.appendChild(dc);
+    });
+  }
+  [monthly,rate,years].forEach(el=>lpBind(el,calc));
+  calc();
+})();
+
+// DEBT
+(function(){
+  const bal=document.getElementById('lp-debt-balance');
+  const rate=document.getElementById('lp-debt-rate');
+  const extra=document.getElementById('lp-debt-extra');
+  if(!bal)return;
+  function calc(){
+    const b=+bal.value,r=+rate.value/100/12,minP=Math.max(25,b*0.02),extraP=minP+(+extra.value);
+    function months(balance,rr,pmt){if(pmt<=balance*rr)return 999;return Math.ceil(-Math.log(1-(balance*rr)/pmt)/Math.log(1+rr));}
+    function totalInt(balance,rr,pmt){let bb=balance,i=0,m=0;while(bb>0.01&&m<1000){const ii=bb*rr;i+=ii;bb=bb+ii-pmt;if(bb<0)bb=0;m++;}return i;}
+    const mExtra=months(b,r,extraP);
+    const saved=Math.max(0,totalInt(b,r,minP)-totalInt(b,r,extraP));
+    document.getElementById('lp-debt-balance-val').textContent=lpFmt(b);
+    document.getElementById('lp-debt-rate-val').textContent=(+rate.value).toFixed(2)+'%';
+    document.getElementById('lp-debt-extra-val').textContent='+'+lpFmt(+extra.value);
+    document.getElementById('lp-debt-result').textContent=mExtra>=999?'Never':mExtra+' months';
+    document.getElementById('lp-debt-saved').textContent=lpFmt(saved);
+  }
+  [bal,rate,extra].forEach(el=>lpBind(el,calc));
+  calc();
+})();
+
+// HOUSING
+(function(){
+  const income=document.getElementById('lp-house-income');
+  const down=document.getElementById('lp-house-down');
+  const rate=document.getElementById('lp-house-rate');
+  if(!income)return;
+  function calc(){
+    const inc=+income.value,dn=+down.value,r=+rate.value/100/12;
+    const stressR=Math.max(+rate.value+2,5.25)/100/12,n=25*12;
+    const maxGDS=inc/12*0.32,avail=maxGDS-250-150;
+    const maxMortgage=avail*(1-Math.pow(1+stressR,-n))/stressR;
+    const maxPrice=Math.round((maxMortgage+dn)/5000)*5000;
+    const actualM=Math.max(0,maxPrice-dn);
+    const pmt=actualM*r/(1-Math.pow(1+r,-n));
+    document.getElementById('lp-house-income-val').textContent='$'+Math.round(inc/1000)+'K';
+    document.getElementById('lp-house-down-val').textContent='$'+Math.round(dn/1000)+'K';
+    document.getElementById('lp-house-rate-val').textContent=(+rate.value).toFixed(2)+'%';
+    document.getElementById('lp-house-result').textContent=lpFmt(Math.max(0,maxPrice));
+    document.getElementById('lp-house-payment').textContent=lpFmt(Math.max(0,pmt))+'/mo';
+  }
+  [income,down,rate].forEach(el=>lpBind(el,calc));
+  calc();
+})();
+
+// CAR vs INVEST
+(function(){
+  const pmt=document.getElementById('lp-car-payment');
+  const yrs=document.getElementById('lp-car-years');
+  const rate=document.getElementById('lp-car-rate');
+  if(!pmt)return;
+  function calc(){
+    const p=+pmt.value,y=+yrs.value,r=+rate.value/100/12,n=y*12;
+    const total=p*n;
+    const invested=p*((Math.pow(1+r,n)-1)/r);
+    document.getElementById('lp-car-payment-val').textContent=lpFmt(p);
+    document.getElementById('lp-car-years-val').textContent=y+' yrs';
+    document.getElementById('lp-car-rate-val').textContent=rate.value+'%';
+    document.getElementById('lp-car-result').textContent=lpFmt(total);
+    document.getElementById('lp-car-invested').textContent=lpFmt(invested);
+  }
+  [pmt,yrs,rate].forEach(el=>lpBind(el,calc));
+  calc();
+})();
