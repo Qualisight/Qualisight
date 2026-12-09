@@ -24,6 +24,7 @@ jobs:
           set +e
           python3 scripts/roll_next_dates.py
           echo "status=$?" >> "$GITHUB_OUTPUT"
+          python3 scripts/build_coach_kb.py
           echo "count=$(grep -c . changed_urls.txt || true)" >> "$GITHUB_OUTPUT"
       - name: Publish changed pages
         if: steps.roll.outputs.count != '0'
@@ -31,7 +32,7 @@ jobs:
           set -e
           git config user.name "qualisight-bot"
           git config user.email "qualisight-bot@users.noreply.github.com"
-          git add -- '*/index.html' sitemap.xml
+          git add -- '*/index.html' sitemap.xml coach-kb.json
           git commit -m "Roll next payment dates ($(date -u +%Y-%m-%d))"
           git push
           # pushes made by this workflow do not trigger other workflows, so ask Pages to build

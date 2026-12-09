@@ -1,0 +1,32 @@
+# Rebuilds coach-kb.json whenever a page changes, so the AI coach always answers with the same
+# checked figures the site shows. The daily date roller rebuilds it too (its pushes do not trigger this).
+name: Rebuild coach knowledge
+on:
+  push:
+    branches: [main]
+    paths: ['*/index.html', 'scripts/build_coach_kb.py']
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+concurrency:
+  group: coach-kb
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build coach-kb.json
+        run: python3 scripts/build_coach_kb.py
+      - name: Publish if it changed
+        run: |
+          if git diff --quiet -- coach-kb.json; then echo "No change"; exit 0; fi
+          git config user.name "qualisight-bot"
+          git config user.email "qualisight-bot@users.noreply.github.com"
+          git add coach-kb.json
+          git commit -m "Rebuild coach knowledge ($(date -u +%Y-%m-%d))"
+          git pull --rebase -q && git push
+          curl -sS -o /dev/null -w "Pages build request HTTP %{http_code}\n" -X POST \
+            -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/pages/builds" || true

@@ -7093,6 +7093,8 @@ function parseMarkdownFull(text){
   s = s.replace(/\*(.+?)\*/g,'<em>$1</em>');
   // headings
   s = s.replace(/^#{1,3}\s+(.+)$/gm,'<div style="font-family:var(--font-display);font-weight:700;font-size:0.88rem;color:var(--accent);margin:0.6rem 0 0.15rem">$1</div>');
+  // links to Qualisight's own guide pages only
+  s = s.replace(/\bqualisight\.ca\/([a-z0-9][a-z0-9-]{1,60})\/?/g,(m,slug)=>`<a href="/${slug}/" target="_blank" rel="noopener" class="ai-guide">qualisight.ca/${slug}/</a>`);
   // paragraphs
   s = s.replace(/\n\n/g,'<br><br>').replace(/\n/g,'<br>');
   return s;
