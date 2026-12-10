@@ -594,33 +594,11 @@ function obSampleState(world){
   const d=JSON.parse(JSON.stringify(DEMO_STATE)); d.homeFund={price:650000,saved:42000,monthly:900,reached:[]}; if(!d.grove) d.grove={history:{},badges:[],levels:{},plan:{}};
   return d;
 }
-function showOnboarding(){
-  _ob.step=1; _ob.quest=null; _ob.v={};
-  document.getElementById('onboarding-overlay').classList.add('open');
-  obRender();
-}
 function obDots(){ return `<div class="ob2-dots" aria-label="Step ${_ob.step} of 3">${[1,2,3].map(i=>`<i class="${i===_ob.step?'on':i<_ob.step?'done':''}"></i>`).join('')}</div>`; }
 function obRender(){
   const box=document.querySelector('#onboarding-overlay .ob-box'); if(!box) return;
   const first=(typeof currentUser!=='undefined'&&currentUser&&currentUser.name&&!currentUser.isDemo)?String(currentUser.name).split(' ')[0]:'';
-  if(_ob.step===1){
-    box.innerHTML=`<div class="ob2">${obDots()}
-      <div class="ob2-kicker">Welcome${first?', '+escHtml(first):''}</div>
-      <h2 class="ob2-title">Start with your debt-free date</h2>
-      <p class="ob2-sub">Two quick numbers and you see the month your debt could be gone. No debt? Pick another place to start below.</p>
-      ${(()=>{ const pp=obPagePlan(); return pp?`<button type="button" class="ob2-go ob2-import" onclick="obImportPage()">${obPageLabel(pp).replace(/<\/?b>/g,'')}</button><div class="ob2-safe" style="margin:-0.2rem 0 0.9rem">Or pick a different place to start below.</div>`:''; })()}
-      ${(()=>{ const rp=obRenewPlan(); if(rp && !((state.homeGuide||{}).own||{}).bal) return `<button type="button" class="ob2-go ob2-import" onclick="obImportRenew()">Use my mortgage renewal plan</button><div class="ob2-safe" style="margin:-0.2rem 0 0.9rem">Or pick a different place to start below.</div>`; const cp=(!(state.debts||[]).length && !obPagePlan() && obCalcPlan()); return cp?`<button type="button" class="ob2-go ob2-import" onclick="obImportCalc()">Use the ${cp.debts.length===1?'debt':cp.debts.length+' debts'} I already typed in</button><div class="ob2-safe" style="margin:-0.2rem 0 0.9rem">Or pick a different place to start below.</div>`:(()=>{ const hp=(!(state.homeFund&&state.homeFund.price) && obHomePlan()); return hp?`<button type="button" class="ob2-go ob2-import" onclick="obImportHome()">Use my ${obMoney(hp.price)} home plan</button><div class="ob2-safe" style="margin:-0.2rem 0 0.9rem">Or pick a different place to start below.</div>`:(()=>{ const bp=(!(state.expenses||[]).length && obBudgetPlan()); return bp?`<button type="button" class="ob2-go ob2-import" onclick="obImportBudget()">Use my ${obMoney(bp.income)} a month budget</button><div class="ob2-safe" style="margin:-0.2rem 0 0.9rem">Or pick a different place to start below.</div>`:''; })(); })(); })()}
-      <div class="ob2-quests">${OB_QUESTS.filter(q=>q.id==='debt').map(q=>`<button type="button" class="ob2-quest ob2-quest-main" onclick="obPick('${q.id}')">
-        <span class="ob2-quest-art"><canvas id="obq-${q.id}"></canvas></span>
-        <span class="ob2-quest-txt"><em class="ob2-rec">Recommended, about 2 minutes</em><b>See my debt-free date</b><i>${q.sub}</i></span></button>`).join('')}</div>
-      <div class="ob2-or">Or start somewhere else</div>
-      <div class="ob2-quests ob2-more">${OB_QUESTS.filter(q=>q.id!=='debt').map(q=>`<button type="button" class="ob2-quest" onclick="obPick('${q.id}')">
-        <span class="ob2-quest-art"><canvas id="obq-${q.id}"></canvas></span>
-        <span class="ob2-quest-txt"><b>${q.title}</b><i>${q.sub}</i></span></button>`).join('')}</div>
-      <button type="button" class="ob2-skip" onclick="obSkip()">Skip for now</button></div>`;
-    OB_QUESTS.forEach((q,i)=>setTimeout(()=>obDraw(q.world, document.getElementById('obq-'+q.id), obSampleState(q.world)), 40+i*60));
-    return;
-  }
+  if(_ob.step===1){ _fr.step=1; _fr.goal=null; frRender(); return; }   // the first screen is now the first-result flow
   const q=OB_QUESTS.find(x=>x.id===_ob.quest);
   if(_ob.step===2){
     const chips=(id,vals,fmtFn)=>`<div class="ob2-chips">${vals.map(v=>`<button type="button" onclick="obChip('${id}',${v})">${(fmtFn||obMoney)(v)}</button>`).join('')}</div>`;
@@ -871,16 +849,19 @@ function payCalAdd(where){
     let rule;
     if(f==='sm'){ const t=new Date(); start=new Date(t.getFullYear(), t.getMonth()+(t.getDate()>=15?1:0), t.getDate()>=15?1:15, 12); rule='RRULE:FREQ=MONTHLY;BYMONTHDAY=1,15'; }
     else if(f==='m'){ rule='RRULE:FREQ=MONTHLY;BYMONTHDAY='+start.getDate(); }
+    else if(f==='w'){ rule='RRULE:FREQ=WEEKLY'; }
     else { rule='RRULE:FREQ=WEEKLY;INTERVAL=2'; }
     const day=`${start.getFullYear()}${pad(start.getMonth()+1)}${pad(start.getDate())}`, now=new Date().toISOString().replace(/[-:]|\.\d+/g,'');
     let dateTxt=''; try{ const sm=simulateAllDebts(0); if(sm && sm.canFinish && (state.debts||[]).length) dateTxt=' Right now your debt-free date is '+monthsToDateLabel(sm.months)+'.'; }catch(e){}
-    const link='https://qualisight.ca/?utm_source=calendar&utm_campaign=payday';
+    const link='https://qualisight.ca/?utm_source=calendar&utm_campaign=payday', owes=(state.debts||[]).some(d=>(d.balance||0)>0.01);
     const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Qualisight//Payday//EN','CALSCALE:GREGORIAN','BEGIN:VEVENT',
       'UID:payday-'+Date.now()+'@qualisight.ca','DTSTAMP:'+now,'DTSTART:'+day+'T090000','DURATION:PT10M',rule,
-      'SUMMARY:Payday: log a debt payment (Qualisight)','DESCRIPTION:Two minutes. Log what you paid and see your debt-free date move.'+dateTxt.replace(/,/g,'\\,')+' '+link,'URL:'+link,
-      'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:Payday: log a debt payment','TRIGGER:PT0M','END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n');
+      'SUMMARY:'+(owes?'Payday: log a debt payment (Qualisight)':'Payday: plan this pay (Qualisight)'),'DESCRIPTION:'+(owes?'Two minutes. Log what you paid and see your debt-free date move.'+dateTxt.replace(/,/g,'\\,'):'Two minutes. Log what you spent and see what is safe to spend until next payday.')+' '+link,'URL:'+link,
+      'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+(owes?'Payday: log a debt payment':'Payday: plan this pay'),'TRIGGER:PT0M','END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n');
     const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([ics],{type:'text/calendar'})); a.download='qualisight-payday-reminder.ics'; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },1500);
-    if(!state.onb) state.onb={}; state.onb.payCal=f; state.onb.cal=true; save();
+    if(!state.onb) state.onb={}; state.onb.payCal=f; state.onb.cal=true;
+    try{ frCalSaved(f,start,where); }catch(e){}
+    save();
     try{ QA.log('pay_cal_add',{f, w:where}); QA.log('cal_add',{kind:'payday'}); }catch(e){}
     const box=document.getElementById('pay-cal-'+where); if(box) box.outerHTML=payCalHtml(where);
     if(typeof showToast==='function') showToast('<strong>Payday reminder downloaded.</strong> Open the file to add it to your calendar.');
@@ -901,14 +882,24 @@ function wbCheck(){
     const paid=Math.max(0,(prev.owed||0)-(cur.owed||0));
     const moved=(prev.ym!=null && cur.ym!=null)? prev.ym-cur.ym : 0;
     const when=days===1?'since yesterday':`in the last ${days} days`;
-    let head, sub;
-    if(moved>0){ head=`Your debt-free date moved ${moved} month${moved===1?'':'s'} closer`; sub=`It is now ${cur.label}.${paid>0?` You paid off ${fmt(paid)} ${when}.`:''}`; }
-    else if(paid>0){ head=`You paid off ${fmt(paid)} ${when}`; sub=cur.label?`Your debt-free date is ${cur.label}. Keep going and it moves closer.`:'Keep going.'; }
-    else if(cur.label){ head=`Welcome back. Your debt-free date is ${cur.label}`; sub='Log this month\'s payment and watch it move closer.'; }
-    else { head='Welcome back'; sub='Log what you spent today to keep your jars and streak up to date.'; }
-    window._wb={head,sub,debt:!!cur.label};
+    let head, sub, kind='none', page=cur.label?'debt':'monthly', btn=cur.label?'Log a payment':'Log spending';
+    const closer=days>=45?`${Math.round(days/30)} months`:days>=28?'1 month':`${days} day${days===1?'':'s'}`;
+    if(moved>0){ kind='moved'; head=`Your debt-free date moved ${moved} month${moved===1?'':'s'} closer`; sub=`It is now ${cur.label}.${paid>0?` You paid off ${fmt(paid)} ${when}.`:''}`; }
+    else if(paid>0){ kind='paid'; head=`You paid off ${fmt(paid)} ${when}`; sub=cur.label?`Your debt-free date is ${cur.label}. Keep going and it moves closer.`:'Keep going.'; }
+    else if(cur.label && moved<0){ kind='later'; head=`Your debt-free date is now ${cur.label}`; sub=`That is ${-moved} month${moved===-1?'':'s'} later than on your last visit. Log the payments you have made and it comes back.`; }
+    else if(cur.label){ kind='still'; head=`You are ${closer} closer. Your debt-free date is still ${cur.label}`; sub='Log this month\'s payment and watch it move closer.'; }
+    else {
+      let H=null, W=null; try{ H=frHomeFacts(); }catch(e){} try{ W=swData(); }catch(e){}
+      if(H && H.ok && H.label){ kind='home'; page='rental'; btn='Update my savings'; head=`Welcome back. Your down payment month is ${H.label}`; sub='Update what you have saved since last time and see if it moved closer.'; }
+      else if(W && W.goal>0 && (state.income||[]).length){ kind='payday'; let nd=null; try{ if(state.fr&&state.fr.next) nd=frRoll(state.fr.next,state.fr.f||'2w'); }catch(e){}
+        head=W.remain>0?`Welcome back. About ${fmtW(W.perDay)} a day is safe to spend`:'Welcome back. Everyday spending is past this month\'s plan';
+        sub=(nd?`Your next payday is ${frDayLabel(nd)}. `:'')+'Log what you spent since last time and this stays true.'; }
+      else { head='Welcome back'; sub='Log what you spent today to keep your jars and streak up to date.'; }
+    }
+    window._wb={head,sub,debt:!!cur.label,page,btn};
     state.wb=cur; save();
     QA.log('wb_shown',{d:days, moved, paid:paid>0});
+    QA.log('return_card',{d:Math.min(days,999), k:kind, g:(state.fr&&state.fr.goal)||''});
     wbRender();
   }catch(e){ console.warn('welcome back',e); }
 }
@@ -916,10 +907,10 @@ function wbRender(){
   const W=window._wb; const pg=document.getElementById('page-dashboard'); if(!W||!pg) return;
   let el=document.getElementById('wb-card'); if(!el){ el=document.createElement('div'); el.id='wb-card'; el.className='wb-card'; pg.insertBefore(el, pg.firstElementChild); }
   el.innerHTML=`<div class="wb-txt"><b>${W.head}</b><span>${W.sub}</span></div>
-    <button type="button" class="wb-go" onclick="wbGo()">${W.debt?'Log a payment':'Log spending'}</button>
+    <button type="button" class="wb-go" onclick="wbGo()">${W.btn||(W.debt?'Log a payment':'Log spending')}</button>
     <button type="button" class="wb-x" aria-label="Close" onclick="document.getElementById('wb-card').remove();window._wb=null">×</button>`;
 }
-function wbGo(){ try{ QA.log('wb_click',{}); }catch(e){} const W=window._wb; const el=document.getElementById('wb-card'); if(el) el.remove(); window._wb=null; showPage(W&&W.debt?'debt':'monthly'); }
+function wbGo(){ try{ QA.log('wb_click',{}); }catch(e){} const W=window._wb; const el=document.getElementById('wb-card'); if(el) el.remove(); window._wb=null; showPage((W&&W.page)||(W&&W.debt?'debt':'monthly')); }
 
 // A monthly check-in that lives in the person's own calendar. No email system needed.
 function nudgeCheckin(what){
@@ -1045,6 +1036,7 @@ function obFinish(){
   const q=OB_QUESTS.find(x=>x.id===_ob.quest);
   const pay=obNum('ob-pay');
   if(pay>0 && pay<1000000 && !(state.income||[]).length){ obFillJars(pay); try{ QA.log('bm_quickstart',{src:'onb'}); }catch(e){} save(); }
+  try{ const g=({debt:'debt',budget:'payday',home:'home'})[_ob.quest]; if(g && !(state.fr&&state.fr.goal)){ const F=frS(); F.goal=g; F.at=new Date().toISOString(); } }catch(e){}
   dismissOnboarding(true);
   try{ QA.log('onb_done',{q:_ob.quest}); }catch(e){}
   renderAll(); showPage(q?q.page:'dashboard'); window.scrollTo(0,0);
@@ -1099,6 +1091,442 @@ function setupOfferHtml(src){
   const body=encodeURIComponent(`Hi Lucas,\n\nI'd like the free 15-minute setup.\n\nWhat I want help with: \nTimes that work for me: \n\n${first}`);
   return `<div class="setup-offer"><span>Stuck, or want a hand? <b>Free 15-minute setup with Lucas</b>, who built Qualisight. We add your debts together and look at your debt-free date.</span>
     <a class="setup-offer-btn" href="mailto:hello@qualisight.ca?subject=${encodeURIComponent('Free 15-minute setup')}&body=${body}" onclick="try{QA.log('setup_offer_click',{src:'${src}'})}catch(e){}">Email Lucas</a></div>`;
+}
+
+// ══════════════════════════════════════════
+// FIRST RESULT: three taps to one number about your own money, then one reason to come back.
+// Shown once, right after sign-up, in place of the old first onboarding screen. It asks what the person wants
+// help with, then the one or two numbers that answer it, and shows the result with the app's own math
+// (pitSim for debt, obFillJars and swData for payday, minDownPayment and mcHome for a home).
+// Every question can be skipped, and a skip lands on a worked example with a one-number shortcut, never an empty app.
+// Events are step names and counts only. Nothing the person types is ever sent.
+// ══════════════════════════════════════════
+const FR_GOALS=[
+  {id:'debt',   quest:'debt',   page:'debt',    t:'Pay off debt',                   s:'See the month you will be debt-free',
+   ic:'<path d="M12 3v18"/><path d="M17 7.5c0-1.9-2.2-3-5-3s-5 1.1-5 3 2.2 3 5 3.5 5 1.6 5 3.5-2.2 3-5 3-5-1.1-5-3"/>'},
+  {id:'payday', quest:'budget', page:'monthly', t:'Stop running out before payday', s:'See what is safe to spend each day',
+   ic:'<rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18"/><path d="M8 3v4"/><path d="M16 3v4"/><path d="M9 15l2 2 4-4"/>'},
+  {id:'home',   quest:'home',   page:'rental',  t:'Save for a home',                s:'See your down payment and the month you reach it',
+   ic:'<path d="M3 11.5L12 4l9 7.5"/><path d="M5.5 10v10h13V10"/><path d="M10 20v-5.5h4V20"/>'}
+];
+// how often people are paid: [id, label, paycheques in a month]
+const FR_FREQ=[['w','Every week',52/12],['2w','Every 2 weeks',26/12],['sm','Twice a month',2],['m','Once a month',1]];
+const _fr={ step:1, goal:null, v:{}, t0:0, ex:false };
+function frLog(n,p){ try{ QA.log(n,p||{}); }catch(e){} }
+function frGoal(){ return FR_GOALS.find(g=>g.id===_fr.goal)||null; }
+function frSecs(){ return Math.max(0,Math.min(3600,Math.round((Date.now()-(_fr.t0||Date.now()))/1000))); }
+function frIso(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function frToday(){ const t=new Date(); t.setHours(12,0,0,0); return t; }
+function frDayLabel(d){ return d.toLocaleDateString('en-CA',{weekday:'long',month:'long',day:'numeric'}); }
+function frDaysTo(d){ return Math.round((new Date(d.getFullYear(),d.getMonth(),d.getDate(),12)-frToday())/864e5); }
+function frInDays(n){ return n<=0?'today':n===1?'tomorrow':'in '+n+' days'; }
+// The next payday on or after today, from one known payday and how often it repeats.
+function frRoll(iso,f){
+  let d=new Date(String(iso||'')+'T12:00:00'); const t=frToday(); if(isNaN(d)) return null;
+  const anchor=d.getDate(); let n=0;
+  while(d<t && n++<800){
+    if(f==='w') d.setDate(d.getDate()+7);
+    else if(f==='2w') d.setDate(d.getDate()+14);
+    else if(f==='sm') d = d.getDate()<15 ? new Date(d.getFullYear(),d.getMonth(),15,12) : new Date(d.getFullYear(),d.getMonth()+1,1,12);
+    else { const y=d.getFullYear(), m=d.getMonth()+1; d=new Date(y,m,Math.min(anchor,new Date(y,m+1,0).getDate()),12); }
+  }
+  return d;
+}
+function frNextSemi(){ const t=frToday(); return t.getDate()<=1 ? new Date(t.getFullYear(),t.getMonth(),1,12) : t.getDate()<=15 ? new Date(t.getFullYear(),t.getMonth(),15,12) : new Date(t.getFullYear(),t.getMonth()+1,1,12); }
+function frFirstOfNext(){ const t=frToday(); return new Date(t.getFullYear(),t.getMonth()+1,1,12); }
+function frS(){ if(!state.fr||typeof state.fr!=='object') state.fr={v:1}; return state.fr; }
+
+// Old step 1 used to live in obRender. Plans typed on a public calculator page still get their one-tap button here.
+function frImportBtns(){
+  try{
+    const or='<div class="ob2-safe" style="margin:-0.2rem 0 0.9rem">Or pick a different place to start below.</div>';
+    const pp=obPagePlan(); if(pp) return `<button type="button" class="ob2-go ob2-import" onclick="frImport('page')">${obPageLabel(pp).replace(/<\/?b>/g,'')}</button>${or}`;
+    const rp=obRenewPlan(); if(rp && !((state.homeGuide||{}).own||{}).bal) return `<button type="button" class="ob2-go ob2-import" onclick="frImport('renew')">Use my mortgage renewal plan</button>${or}`;
+    const cp=(!(state.debts||[]).length && obCalcPlan()); if(cp) return `<button type="button" class="ob2-go ob2-import" onclick="frImport('calc')">Use the ${cp.debts.length===1?'debt':cp.debts.length+' debts'} I already typed in</button>${or}`;
+    const hp=(!(state.homeFund&&state.homeFund.price) && obHomePlan()); if(hp) return `<button type="button" class="ob2-go ob2-import" onclick="frImport('home')">Use my ${obMoney(hp.price)} home plan</button>${or}`;
+    const bp=(!(state.expenses||[]).length && obBudgetPlan()); if(bp) return `<button type="button" class="ob2-go ob2-import" onclick="frImport('budget')">Use my ${obMoney(bp.income)} a month budget</button>${or}`;
+  }catch(e){ console.warn('saved plan',e); }
+  return '';
+}
+function frImport(k){
+  frLog('fr_import',{k});
+  try{ ({page:obImportPage, renew:obImportRenew, calc:obImportCalc, home:obImportHome, budget:obImportBudget})[k](); }catch(e){ console.warn('import',e); }
+}
+
+function showOnboarding(){
+  _ob.step=1; _ob.quest=null; _ob.v={};
+  _fr.step=1; _fr.goal=null; _fr.v={}; _fr.ex=false; _fr.noGoal=false; _fr.t0=Date.now();
+  let hint=''; try{ hint=sessionStorage.getItem('qs_fr_hint')||''; sessionStorage.removeItem('qs_fr_hint'); }catch(e){}
+  _fr.hint=FR_GOALS.some(g=>g.id===hint)?hint:'';
+  document.getElementById('onboarding-overlay').classList.add('open');
+  frLog('fr_open',{hint:_fr.hint||'none'});
+  frRender();
+}
+function frDots(n){ return `<div class="ob2-dots" aria-label="Step ${Math.min(n,3)} of 3">${[1,2,3].map(i=>`<i class="${i===n?'on':i<n?'done':''}"></i>`).join('')}</div>`; }
+function frField(id,label,ph,help,unit){
+  return `<label class="ob2-field" for="${id}"><span>${label}</span><div class="ob2-input${unit==='%'?' fr-pct':''}"><em>${unit||'$'}</em><input id="${id}" type="text" inputmode="decimal" placeholder="${ph}" autocomplete="off" oninput="obErr('')" onkeydown="if(event.key==='Enter'){event.preventDefault();frNext()}"></div>${help?`<small>${help}</small>`:''}</label>`;
+}
+function frChips(id,vals,fmtFn){ return `<div class="ob2-chips">${vals.map(v=>`<button type="button" onclick="obChip('${id}',${v})">${(fmtFn||obMoney)(v)}</button>`).join('')}</div>`; }
+function frBox(){ return document.querySelector('#onboarding-overlay .ob-box'); }
+function frFoot(skipLabel){
+  return `<div class="ob2-err" id="ob-err" role="alert"></div>
+    <button type="button" class="ob2-go" id="fr-go" onclick="frNext()">${_fr.step===3?'Show my result':'Next'}</button>
+    <div class="ob2-safe">No bank login. Only you can see this.</div>
+    <div class="ob2-row"><button type="button" class="ob2-skip" onclick="frBack()">Back</button><button type="button" class="ob2-skip" onclick="frSkip()">${skipLabel||'Skip this question'}</button></div>`;
+}
+function frRender(){
+  const box=frBox(); if(!box) return;
+  const first=(typeof currentUser!=='undefined'&&currentUser&&currentUser.name&&!currentUser.isDemo)?String(currentUser.name).split(' ')[0]:'';
+  const G=frGoal();
+  if(_fr.step===1 || !G){
+    _fr.step=1;
+    box.innerHTML=`<div class="ob2 fr">${frDots(1)}
+      <div class="ob2-kicker">Welcome${first?', '+escHtml(first):''}</div>
+      <h2 class="ob2-title">What do you want help with first?</h2>
+      <p class="ob2-sub">Three quick taps and you see a real number about your own money.</p>
+      ${frImportBtns()}
+      <div class="fr-goals">${FR_GOALS.map(g=>`<button type="button" class="fr-goal${g.id===_fr.hint?' pick':''}" onclick="frPick('${g.id}')">
+        <span class="fr-goal-ic" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${g.ic}</svg></span>
+        <span class="fr-goal-t"><b>${g.t}</b><i>${g.s}</i></span></button>`).join('')}</div>
+      <div class="ob2-row fr-row1"><button type="button" class="ob2-skip" onclick="frSkip()">Skip for now</button><button type="button" class="ob2-skip" onclick="frGrow()">I want to track my TFSA or RRSP</button></div></div>`;
+    return;
+  }
+  let body='', title='', skip='';
+  if(G.id==='debt' && _fr.step===2){
+    title='How much do you owe on your biggest debt?';
+    body=`<div class="ob2-field"><span>What kind of debt is it?</span><div class="ob2-pick" id="ob-dtype">${OB_DEBT_TYPES.map(([v,l],i)=>`<button type="button" data-v="${v}" class="${(_fr.v.type?_fr.v.type===v:i===0)?'on':''}" onclick="obSeg(this)">${l}</button>`).join('')}</div></div>
+      ${frField('ob-a','About how much do you owe on it?','5,000','A rough guess is fine. You can fix it later.')}${frChips('ob-a',[2000,5000,10000,20000])}
+      <button type="button" class="fr-shot" onclick="shotOpen('onboard')">Or snap a screenshot of it in your bank's app</button>`;
+  }
+  if(G.id==='debt' && _fr.step===3){
+    const T=OB_DEBT_TYPES.find(x=>x[0]===_fr.v.type)||OB_DEBT_TYPES[0];
+    title='What do you pay on it each month?';
+    skip='I am not sure, use typical numbers';
+    body=`${frField('ob-b','Your monthly payment',String(frTypicalPay(_fr.v.bal,T[2])),'What you really pay, not just the minimum.')}
+      ${frField('ob-c','Interest rate, percent a year',String(T[2]),`Your statement shows it. Leave it blank and we use ${T[2]}%, a typical rate for a ${T[1].toLowerCase()}.`,'%')}`;
+  }
+  if(G.id==='payday' && _fr.step===2){
+    title='How often are you paid?';
+    skip='Skip, use every 2 weeks';
+    body=`<div class="fr-opts" id="fr-freq">${FR_FREQ.map(([v,l])=>`<button type="button" class="fr-opt${_fr.v.f===v?' on':''}" onclick="frFreq('${v}')">${l}</button>`).join('')}</div>`;
+  }
+  if(G.id==='payday' && _fr.step===3){
+    const f=_fr.v.f||'2w';
+    title='How much is each paycheque?';
+    body=`${frField('ob-a','What lands in your bank each payday, after tax?','1,600','A rough guess is fine.')}${frChips('ob-a',f==='w'?[600,800,1000,1300]:f==='m'?[2500,3500,4500,6000]:[1200,1600,2000,2600])}
+      ${f==='sm'?`<div class="ob2-safe fr-left">We use the 1st and the 15th as your paydays.</div>`:`<label class="ob2-field" for="fr-payday"><span>When is your next payday?</span><input class="fr-date" id="fr-payday" type="date" value="${payNextFriday()}" min="${frIso(frToday())}"></label>`}`;
+  }
+  if(G.id==='home' && _fr.step===2){
+    title='What price of home are you aiming for?';
+    body=`${frField('ob-a','Home price','650,000','A rough guess is fine. You can change it later.')}${frChips('ob-a',[500000,650000,800000,1000000],v=>v>=1000000?'$1 million':'$'+(v/1000)+'k')}`;
+  }
+  if(G.id==='home' && _fr.step===3){
+    title='How much have you saved so far?';
+    skip='Skip, I am starting from zero';
+    body=`${frField('ob-b','Saved for it so far','0','Count your FHSA and anything set aside for the down payment.')}
+      ${frField('ob-c','How much can you save each month?','500','Zero is fine. We will show what a little would do.')}`;
+  }
+  box.innerHTML=`<div class="ob2 fr">${frDots(_fr.step)}
+    <div class="ob2-kicker">${G.t}</div>
+    <h2 class="ob2-title">${title}</h2>
+    <div class="ob2-form">${body}</div>
+    ${G.id==='payday'&&_fr.step===2 ? `<div class="ob2-err" id="ob-err" role="alert"></div><div class="ob2-row"><button type="button" class="ob2-skip" onclick="frBack()">Back</button><button type="button" class="ob2-skip" onclick="frSkip()">${skip}</button></div>` : frFoot(skip)}</div>`;
+  if(!(G.id==='payday'&&_fr.step===2)) setTimeout(()=>{ try{ document.getElementById(_fr.step===2||G.id==='payday'?'ob-a':'ob-b').focus(); }catch(e){} }, 250);
+}
+function frTypicalPay(bal,rate){ const a=+bal||0, interest=a*(+rate||0)/1200; let p=Math.max(25,Math.round(a*0.03)); if(p<=interest+1) p=Math.ceil(interest)+Math.max(25,Math.round(a*0.01)); return p; }
+function frPick(id){ _fr.goal=id; _fr.step=2; _fr.v={}; _fr.noGoal=false; frLog('fr_goal',{g:id}); frLog('onb_pick',{q:(frGoal()||{}).quest}); frRender(); }
+function frGrow(){ frLog('fr_goal',{g:'grow'}); obPick('grow'); }
+function frBack(){ if(_fr.ex){ _fr.ex=false; _fr.step=1; _fr.goal=null; } else _fr.step=Math.max(1,_fr.step-1); frRender(); }
+function frFreq(v){ _fr.v.f=v; frLog('fr_number',{g:'payday',step:2}); _fr.step=3; frRender(); }
+// A typed value that is not a usable number: letters, zero, negative or far too large.
+function frBad(n,max){ return !(n>0) || n>max; }
+function frNext(){
+  const G=frGoal(); if(!G) return;
+  const a=obNum('ob-a'), b=obNum('ob-b'), c=obNum('ob-c');
+  if(G.id==='debt' && _fr.step===2){
+    if(frBad(a,9999999)) return obErr(a>9999999?'That looks too high for one debt. Type what you owe on your biggest one, for example 5,000.':'Type roughly how much you owe, for example 5,000. A guess is fine.');
+    const pick=document.querySelector('#ob-dtype button.on'); _fr.v.type=(pick&&pick.dataset.v)||OB_DEBT_TYPES[0][0]; _fr.v.bal=Math.round(a*100)/100;
+    frLog('fr_number',{g:'debt',step:2}); _fr.step=3; return frRender();
+  }
+  if(G.id==='debt' && _fr.step===3){
+    const T=OB_DEBT_TYPES.find(x=>x[0]===_fr.v.type)||OB_DEBT_TYPES[0];
+    const rEl=document.getElementById('ob-c'), rTxt=rEl?String(rEl.value).trim():'';
+    let rate=T[2], est=false;
+    if(rTxt!==''){ const r=parseFloat(rTxt.replace(/[%,\s]/g,'')); if(!(r>=0) || r>60) return obErr('Type the yearly interest rate as a number from 0 to 60, for example 20.99. Or leave it blank to use a typical rate.'); rate=Math.round(r*100)/100; } else est=true;
+    const bTxt=String((document.getElementById('ob-b')||{}).value||'').trim();
+    let pay;
+    if(bTxt===''){ pay=frTypicalPay(_fr.v.bal,rate); est=true; }
+    else { if(frBad(b,9999999)) return obErr('Type what you pay each month, for example 150. Or leave it blank and we will use a typical payment.');
+      const interest=_fr.v.bal*rate/1200; if(b<=interest+1) return obErr(`At ${rate}% interest, ${obMoney(_fr.v.bal)} grows by about ${obMoney(interest)} a month. Type a payment above that so the plan can finish.`);
+      pay=Math.round(b*100)/100; }
+    frLog('fr_number',{g:'debt',step:3,est});
+    return frCommitDebt(rate,pay,est);
+  }
+  if(G.id==='payday' && _fr.step===3){
+    if(frBad(a,250000)) return obErr(a>250000?'That looks too high for one paycheque. Type what lands in your bank each payday, for example 1,600.':'Type roughly what lands in your bank each payday, for example 1,600.');
+    const f=_fr.v.f||'2w'; let nd=null;
+    if(f==='sm') nd=frNextSemi(); else { const el=document.getElementById('fr-payday'); nd=frRoll((el&&el.value)||payNextFriday(), f)||frRoll(payNextFriday(), f); }
+    frLog('fr_number',{g:'payday',step:3});
+    return frCommitPay(a,f,nd);
+  }
+  if(G.id==='home' && _fr.step===2){
+    if(!(a>=50000) || a>50000000) return obErr(a>50000000?'That looks too high. Type the price of a home you would like, for example 650,000.':'Type the price of a home you would like, for example 650,000.');
+    _fr.v.price=Math.round(a); frLog('fr_number',{g:'home',step:2}); _fr.step=3; return frRender();
+  }
+  if(G.id==='home' && _fr.step===3){
+    if(b>50000000 || c>1000000) return obErr('One of those looks too high. Type what you have saved and what you can save each month.');
+    frLog('fr_number',{g:'home',step:3});
+    return frCommitHome(_fr.v.price, b, c, false);
+  }
+}
+// Skipping never ends on an empty screen. With enough to go on we fill in typical numbers, otherwise we show a worked example.
+function frSkip(){
+  const G=frGoal();
+  frLog('fr_skip',{g:G?G.id:'none',step:_fr.step}); frLog('onb_skip',{step:_fr.step});
+  if(!G || _fr.step===1){ _fr.noGoal=true; return frExample('debt'); }
+  if(G.id==='debt'){ if(_fr.step===3 && _fr.v.bal>0){ const T=OB_DEBT_TYPES.find(x=>x[0]===_fr.v.type)||OB_DEBT_TYPES[0]; return frCommitDebt(T[2], frTypicalPay(_fr.v.bal,T[2]), true); } return frExample('debt'); }
+  if(G.id==='payday'){ if(_fr.step===2){ _fr.v.f='2w'; _fr.step=3; return frRender(); } return frExample('payday'); }
+  if(G.id==='home'){ if(_fr.step===3 && _fr.v.price>0) return frCommitHome(_fr.v.price,0,0,true); return frExample('home'); }
+}
+
+// ── Saving the answers as real data, with the same rules the rest of the app uses ──
+function frMark(goal,est){
+  if(!state.onb) state.onb={};
+  const G=FR_GOALS.find(g=>g.id===goal);
+  state.onb.quest=G?G.quest:goal; state.onb.at=new Date().toISOString();
+  const F=frS(); F.goal=goal; F.at=F.at||new Date().toISOString(); F.est=!!est; delete F.skipped;
+  try{ recordActivity(); }catch(e){}
+  frLog('onb_number',{q:state.onb.quest});
+}
+function frCommitDebt(rate,pay,est){
+  const T=OB_DEBT_TYPES.find(x=>x[0]===_fr.v.type)||OB_DEBT_TYPES[0];
+  state.debts.push({name:T[1], type:T[0], balance:_fr.v.bal, origBalance:_fr.v.bal, min:pay, rate});
+  if(Array.isArray(state.budgets) && !state.budgets.some(x=>x.cat==='Debt Payment')) state.budgets.push({cat:'Debt Payment',goal:0});
+  _fr.goal='debt'; frMark('debt',est); save(); frResult();
+}
+function frCommitPay(per,f,nextDate){
+  const F=FR_FREQ.find(x=>x[0]===f)||FR_FREQ[1], monthly=Math.round(per*F[2]*100)/100;
+  if(!(state.income||[]).length) obFillJars(monthly);
+  _fr.goal='payday'; frMark('payday',false);
+  const S=frS(); S.f=F[0]; if(nextDate) S.next=frIso(nextDate);
+  save(); frResult();
+}
+function frCommitHome(price,saved,monthly,est){
+  state.homeFund={price, saved:Math.round((+saved||0)*100)/100, monthly:Math.round((+monthly||0)*100)/100};
+  _fr.goal='home'; frMark('home',est); save(); frResult();
+}
+// Called when debts arrive another way during the flow (a screenshot), so they land on the same result screen.
+function frAfterImport(goal){ _fr.goal=goal; frMark(goal,false); save(); frResult(); }
+
+// ── The numbers shown on the result screen. All of it comes from existing app functions. ──
+function frDebtFacts(){
+  const P0=pitSim(0), P50=pitSim(50);
+  if(!P0.canFinish) return {ok:false};
+  const sooner=P50.canFinish?P0.months-P50.months:0, saved=P50.canFinish?Math.max(0,P0.interest-P50.interest):0;
+  return {ok:true, months:P0.months, label:monthsToDateLabel(P0.months), sooner, saved, label50:P50.canFinish?monthsToDateLabel(P50.months):null, after:P0.series&&P0.series.length>1?P0.series[1]:null, now:P0.series?P0.series[0]:null};
+}
+function frPayFacts(){
+  const W=swData(); const S=state.fr||{};
+  let nd=null; if(S.next) nd=frRoll(S.next,S.f||'2w');
+  const days=nd?frDaysTo(nd):null;
+  const t=new Date(), left=new Date(t.getFullYear(),t.getMonth()+1,0).getDate()-t.getDate()+1;   // the daily amount is for this month, so only total it up to month end
+  return {ok:W.goal>0, perDay:W.perDay, over:W.remain<=0, goal:W.goal, income:W.income, next:nd, days, total:(nd&&days>1&&days<=left)?W.perDay*days:null};
+}
+function frHomeFacts(){
+  const h=state.homeFund; if(!h||!(h.price>0)) return {ok:false};
+  const need=minDownPayment(h.price), gap=Math.max(0,need-(h.saved||0)), M=mcHome();
+  const m50=gap>0?Math.ceil(gap/((h.monthly||0)+50)):0;
+  // a month more than 30 years out is not a plan, so no date is shown for it
+  const far=m=>!(m>=0) || m>360;
+  return {ok:true, need, gap, price:h.price, saved:h.saved||0, monthly:h.monthly||0, months:M&&!far(M.m)?M.m:null, label:M&&M.t!=='reached'&&!far(M.m)?M.t:null, m50, label50:gap>0&&!far(m50)?monthsToDateLabel(m50):null, twenty:Math.abs(need-h.price*0.20)<0.5};
+}
+function frCalHtml(){
+  if(typeof currentUser==='undefined' || !currentUser || currentUser.isDemo) return '';
+  const g=_fr.goal, S=state.fr||{};
+  if(state.onb && (state.onb.payCal||state.onb.cal)) return `<div class="pay-cal done" id="pay-cal-fr">It is in your calendar. See you then.</div>`;
+  if(g==='payday' && S.next){
+    const nd=frRoll(S.next,S.f)||frToday();
+    return `<div class="pay-cal" id="pay-cal-fr"><div class="pay-cal-t"><b>Come back on payday: ${frDayLabel(nd)}</b><span>Add it to your own calendar. Two minutes each payday keeps you ahead of your money. No email.</span></div>
+      <input type="hidden" id="pay-f-fr" value="${S.f}"><input type="hidden" id="pay-d-fr" value="${frIso(nd)}">
+      <div class="pay-cal-row"><button type="button" class="pay-cal-go" onclick="payCalAdd('fr')">Add payday to my calendar</button></div></div>`;
+  }
+  if(g==='home'){
+    return `<div class="pay-cal" id="pay-cal-fr"><div class="pay-cal-t"><b>Come back on the 1st: ${frDayLabel(frFirstOfNext())}</b><span>Add a monthly check-in to your own calendar. Update what you have saved and watch the month move closer. No email.</span></div>
+      <div class="pay-cal-row"><button type="button" class="pay-cal-go" onclick="frCalMonthly()">Add it to my calendar</button></div></div>`;
+  }
+  return payCalHtml('fr');
+}
+function frCalMonthly(){ try{ calCheckin(); }catch(e){} frLog('fr_cal',{g:_fr.goal||(state.fr||{}).goal||'', f:'m1'}); const b=document.getElementById('pay-cal-fr'); if(b) b.outerHTML=frCalHtml(); try{ frNextRender(); }catch(e){} }
+function frResult(){
+  const box=frBox(); if(!box) return;
+  const g=_fr.goal, est=!!(state.fr&&state.fr.est);
+  let head='', big='', bigL='', extra='', note='', go='See my dashboard';
+  if(g==='debt'){
+    const D=frDebtFacts(), n=(state.debts||[]).length;
+    if(!D.ok){ head=`Your ${n===1?'debt is':n+' debts are'} in. <span>Let us find a plan that finishes</span>`; extra='Right now the payment does not cover the interest, so there is no end date yet. Raise the payment on the Debt page and your date appears.'; }
+    else { head=`You could be debt-free by <span id="fr-date">${D.label}</span>`; big=monthsToDuration(D.months); bigL='from today, if you keep paying the same';
+      extra=D.sooner>0?`Add <b>$50 a month</b> and you finish <b>${D.sooner} month${D.sooner===1?'':'s'} sooner</b>, in ${D.label50}, and keep about <b>${obMoney(D.saved)}</b> that would have gone to interest.`:D.saved>=1?`Add <b>$50 a month</b> and you keep about <b>${obMoney(D.saved)}</b> that would have gone to interest.`:'You are already on a fast plan. Every extra dollar finishes it sooner.';
+      const d0=(state.debts||[])[0]||{};
+      note=n>1?'This is an estimate from the numbers you gave. It assumes the same payments each month and no new borrowing.':`This is an estimate. It assumes ${d0.rate}% interest, a payment of ${obMoney(d0.min)} a month and no new borrowing.${est?' We used typical numbers where you skipped, so fix them on the Debt page for an exact date.':''}`; }
+  }
+  if(g==='payday'){
+    const P=frPayFacts();
+    head=`About <span id="fr-day">${obMoney(P.perDay)} a day</span> is safe to spend${P.next?' until payday':''}`;
+    big=P.next?frDayLabel(P.next):''; bigL=P.next?`Your next payday, ${frInDays(P.days)}`:'';
+    extra=`${P.total!=null?`That is about <b>${obMoney(P.total)}</b> for the next ${P.days} day${P.days===1?'':'s'}. `:''}We split your pay of about <b>${obMoney(P.income)} a month</b> into nine jars. This number is the everyday jars: food, getting around, fun, shopping and other. Rent and bills are planned for separately.`;
+    note='The split is a common starting point, not a rule, and you can change any jar. It assumes you have not spent on everyday things yet this month. Log what you spend and the number updates.';
+  }
+  if(g==='home'){
+    const H=frHomeFacts();
+    if(H.ok){
+      head=H.gap<=0?`You already have the <span>minimum down payment</span>`:H.label?`Your minimum down payment by <span id="fr-date">${H.label}</span>`:`You need <span>${obMoney(H.need)}</span> to get started`;
+      big=obMoney(H.need); bigL=`the least a lender accepts on a ${obMoney(H.price)} home`;
+      extra=H.gap<=0?'Next come closing costs and the mortgage stress test. The road home shows both.'
+        : H.label && H.label50 ? `Save <b>$50 more a month</b> and you get there ${H.m50<H.months?`<b>${H.months-H.m50} month${H.months-H.m50===1?'':'s'} sooner</b>, in ${H.label50}`:'a little sooner'}.`
+        : H.label50 ? `You have ${obMoney(H.saved)} of it. Saving <b>$50 a month</b> gets you there by <b>${H.label50}</b>. More gets you there sooner.`
+        : `You have ${obMoney(H.saved)} of it so far. At this price the gap is big, so the monthly amount matters most. Set what you can save each month on the Housing page and you will see the month you get there.`;
+      note=(H.twenty?'At this price a lender needs at least 20% down.':'Uses Canadian minimum down payment rules: 5% of the first $500,000 and 10% of the rest.')+' Closing costs are extra. The home planner is part of the 14-day free trial, then Premium at $12 a month. Budget and debt tools stay free.';
+    }
+  }
+  const coach=(typeof canUseCoach==='function' && canUseCoach()) ? `<div class="fr-coach"><span>Faster than typing: tell the coach what you spent and it adds it for you.</span><button type="button" onclick="frCoach()">Try: I spent $40 on gas</button></div>` : '';
+  box.innerHTML=`<div class="ob2 fr fr-res">${frDots(4)}
+    <div class="ob2-kicker">Your first result</div>
+    <h2 class="ob2-title">${head}</h2>
+    ${big?`<div class="fr-big"><b>${big}</b><span>${bigL}</span></div>`:''}
+    <p class="ob2-sub ob2-boost">${extra}</p>
+    ${note?`<div class="ob2-safe ob2-assume" id="fr-assume">${note}</div>`:''}
+    <div class="fr-back">${frCalHtml()}</div>
+    <button type="button" class="ob2-go" onclick="frDone()">${go}</button>
+    ${coach}</div>`;
+  try{ box.scrollTop=0; const ov=document.getElementById('onboarding-overlay'); if(ov) ov.scrollTop=0; }catch(e){}
+  frLog('fr_result',{g, real:true, est, secs:frSecs()});
+  try{ if(g==='debt' && typeof qaProjWatch==='function') qaProjWatch(document.getElementById('fr-assume'),'first'); }catch(e){}
+}
+// A worked example with sample numbers, clearly labelled, plus one box to swap in their own.
+function frExample(goal){
+  const box=frBox(); if(!box) return;
+  _fr.ex=true; _fr.goal=goal; _fr.step=2;
+  const S=frS(); if(!S.goal){ S.skipped=true; }
+  let head='', extra='', field='', go='';
+  const sandbox=fn=>{ const was=window._lpSandbox; window._lpSandbox=true; try{ return fn(); } finally{ window._lpSandbox=was; } };
+  if(goal==='debt'){
+    const X=sandbox(()=>lpWithState({debts:[{name:'Credit card',type:'credit_card',balance:5000,origBalance:5000,min:150,rate:20.99}],debtStrategy:'snowball'}, frDebtFacts));
+    head=`A $5,000 credit card at 20.99%, paying $150 a month, is gone by <span>${X.label}</span>`;
+    extra=`Add $50 a month and it is gone <b>${X.sooner} months sooner</b>, with about <b>${obMoney(X.saved)}</b> less interest.`;
+    field=frField('ob-a','What do you owe on your biggest debt?','5,000','One number shows your own date.'); go='Show my date';
+  }
+  if(goal==='payday'){
+    const X=sandbox(()=>lpWithState(JSON.parse(JSON.stringify(EMPTY_STATE)), ()=>{ obFillJars(3500); return frPayFacts(); }));
+    head=`With $3,500 a month coming in, about <span>${obMoney(X.perDay)} a day</span> is safe to spend for the rest of this month`;
+    extra='That covers food, getting around, fun, shopping and other everyday things. Rent and bills are planned for separately.';
+    field=frField('ob-a','What lands in your bank each month, after tax?','3,500','One number shows your own daily amount.'); go='Show my number';
+  }
+  if(goal==='home'){
+    const X=sandbox(()=>lpWithState({homeFund:{price:650000,saved:20000,monthly:800}}, frHomeFacts));
+    head=`A $650,000 home needs at least <span>${obMoney(X.need)}</span> down`;
+    extra=`With $20,000 saved and $800 a month going in, that is reached by <b>${X.label}</b>.`;
+    field=frField('ob-a','What price of home are you aiming for?','650,000','One number shows your own down payment.'); go='Show my down payment';
+  }
+  box.innerHTML=`<div class="ob2 fr fr-res">${frDots(4)}
+    <div class="ob2-kicker">An example, not your numbers</div>
+    <h2 class="ob2-title fr-ex-title">${head}</h2>
+    <p class="ob2-sub ob2-boost">${extra}</p>
+    <div class="ob2-form">${field}</div>
+    <div class="ob2-err" id="ob-err" role="alert"></div>
+    <button type="button" class="ob2-go" onclick="frExampleGo()">${go}</button>
+    <div class="ob2-row"><button type="button" class="ob2-skip" onclick="frBack()">Back</button><button type="button" class="ob2-skip" onclick="frLeave()">Look around first</button></div></div>`;
+  frLog('fr_result',{g:goal, real:false, est:false, secs:frSecs()});
+}
+function frExampleGo(){
+  const a=obNum('ob-a'), g=_fr.goal;
+  if(g==='debt'){ if(frBad(a,9999999)) return obErr('Type roughly how much you owe, for example 5,000.');
+    _fr.v={type:OB_DEBT_TYPES[0][0], bal:Math.round(a*100)/100}; _fr.ex=false; frLog('fr_number',{g,step:4,est:true});
+    return frCommitDebt(OB_DEBT_TYPES[0][2], frTypicalPay(a,OB_DEBT_TYPES[0][2]), true); }
+  if(g==='payday'){ if(frBad(a,1000000)) return obErr('Type roughly what you take home each month, for example 3,500.');
+    _fr.ex=false; frLog('fr_number',{g,step:4,est:true}); return frCommitPay(a,'m',null); }
+  if(g==='home'){ if(!(a>=50000) || a>50000000) return obErr('Type the price of a home you would like, for example 650,000.');
+    _fr.ex=false; frLog('fr_number',{g,step:4,est:true}); return frCommitHome(Math.round(a),0,0,true); }
+}
+// Leaving without a number: go to the page that asks for it, with the form open, so the next tap is still useful.
+function frLeave(){
+  const g=_fr.noGoal?null:_fr.goal; frLog('fr_done',{g:g||'none', real:false});
+  if(!state.onb) state.onb={skipped:true};
+  dismissOnboarding(true); renderAll();
+  try{ if(g==='debt'||g==='home') dbStartGo(g); else if(g==='payday') dbStartGo('budget'); else showPage('dashboard'); }catch(e){ showPage('dashboard'); }
+  window.scrollTo(0,0);
+}
+function frDone(silent){
+  const G=frGoal();
+  dismissOnboarding(true);
+  frLog('onb_done',{q:G?G.quest:''}); frLog('fr_done',{g:G?G.id:'none', real:true});
+  renderAll(); showPage('dashboard'); window.scrollTo(0,0);
+  if(!silent && typeof showToast==='function') showToast(`<strong>Saved.</strong> Your next check-in is at the top of your dashboard.${(_mcReady && typeof mcReal==='function' && mcReal() && !mcS().email)?`<br><button type="button" class="toast-btn" onclick="mcEmail(true,'onboard')">Email me a Monday money note</button>`:''}`);
+}
+// The coach can record spending from a sentence. Open it with an example typed in, but never send it for them.
+async function frCoach(){
+  frLog('fr_coach',{g:_fr.goal||''});
+  frDone(true);
+  try{
+    const p=document.getElementById('ai-panel'); if(p && !p.classList.contains('open')) await toggleAI('first');
+    const i=document.getElementById('ai-input'); if(i){ i.value='I spent $40 on gas'; i.focus(); try{ i.setSelectionRange(0,i.value.length); }catch(e){} }
+    if(typeof showToast==='function') showToast('<strong>Change it to something you really bought, then press send.</strong> The coach adds it to your budget, and you can undo it.');
+  }catch(e){ console.warn('coach example',e); }
+}
+
+// ── Next check-in: one card at the top of the dashboard with the date and what will have changed by then ──
+function frNextInfo(){
+  const F=state.fr; if(!F || !F.goal || (typeof currentUser!=='undefined' && currentUser && currentUser.isDemo)) return null;
+  const payday=F.next?frRoll(F.next,F.f||'2w'):null, d=payday||frFirstOfNext(), n=frDaysTo(d);
+  const when=payday?'payday':'the 1st';
+  let what='', btn='', go='';
+  try{
+    if(F.goal==='debt' && (state.debts||[]).some(x=>(x.balance||0)>0.01)){
+      const D=frDebtFacts();
+      what=D.ok ? `Make your next payment by then and you will owe about <b>${fmtW(D.after)}</b>, down from ${fmtW(D.now)}. Log it here and your debt-free date of <b>${D.label}</b> holds or moves closer.`
+        : 'Log your next payment here. Once your payment covers the interest, your debt-free date appears.';
+      btn='Log a payment'; go='debt';
+    } else if(F.goal==='payday' && (state.income||[]).length){
+      const P=frPayFacts();
+      what=P.over ? 'Everyday spending is past this month\'s plan. Log what you spend until then and start the new month ahead.'
+        : `Until then about <b>${fmtW(P.perDay)} a day</b> is safe to spend. Log what you spend and on ${when} you will see if you stayed under it.`;
+      btn='Log spending'; go='monthly';
+    } else if(F.goal==='home' && state.homeFund && state.homeFund.price>0){
+      const H=frHomeFacts(), months=Math.max(1,Math.round(n/30));
+      what=H.gap<=0 ? 'You have the minimum down payment. Next are closing costs and the stress test.'
+        : H.monthly>0 ? `By then you will have about <b>${fmtW(H.saved+H.monthly*months)}</b> of the <b>${fmtW(H.need)}</b> you need. Update what you have saved and ${H.label?`watch ${H.label} hold or move closer`:'see how far you have come'}.`
+        : `You need <b>${fmtW(H.need)}</b> and have ${fmtW(H.saved)}. Set a monthly amount and you will see the month you get there.`;
+      btn='Update my savings'; go='rental';
+    } else return null;
+  }catch(e){ console.warn('next check-in',e); return null; }
+  return {d, n, when, what, btn, go, payday:!!payday};
+}
+function frNextRender(fresh){
+  const el=document.getElementById('fr-next'); if(!el) return;
+  if(window._lpSandbox) return;
+  const I=fresh===true?null:frNextInfo();
+  if(!I){ el.innerHTML=''; return; }
+  const cal=!!(state.onb && (state.onb.cal||state.onb.payCal));
+  el.innerHTML=`<div class="fr-next"><div class="fr-next-k">Your next check-in</div>
+    <div class="fr-next-d"><b>${frDayLabel(I.d)}</b><span>${I.payday?'Payday, ':''}${frInDays(I.n)}</span></div>
+    <p class="fr-next-p">${I.what}</p>
+    <div class="fr-next-acts"><button type="button" class="fr-next-go" onclick="frNextGo()">${I.btn}</button>${cal?'<span class="fr-next-ok">In your calendar</span>':`<button type="button" class="fr-next-cal" onclick="frNextCal()">Add to my calendar</button>`}</div></div>`;
+  if(!window._frNextSeen){ window._frNextSeen=1; frLog('next_card',{g:state.fr.goal, n:Math.max(0,Math.min(60,I.n)), cal}); }
+}
+function frNextGo(){ const I=frNextInfo(); frLog('next_card_tap',{g:(state.fr||{}).goal||''}); if(I){ try{ showPage(I.go); window.scrollTo(0,0); }catch(e){} } }
+// One tap from the dashboard card: a payday reminder when we know the payday, a monthly check-in on the 1st when we do not.
+function frNextCal(){
+  const F=state.fr||{};
+  if(F.next){
+    const nd=frRoll(F.next,F.f||'2w')||frToday();
+    let h=document.getElementById('fr-cal-h'); if(!h){ h=document.createElement('div'); h.id='fr-cal-h'; h.style.display='none'; document.body.appendChild(h); }
+    h.innerHTML=`<input type="hidden" id="pay-f-card" value="${F.f||'2w'}"><input type="hidden" id="pay-d-card" value="${frIso(nd)}">`;
+    payCalAdd('card');
+  } else { try{ calCheckin(); }catch(e){} frLog('fr_cal',{g:F.goal||'', f:'m1', w:'card'}); }
+  frNextRender();
+}
+// payCalAdd tells us what was chosen, so the dashboard card can count down to the real payday.
+function frCalSaved(f,start,where){
+  try{ const S=frS(); S.f=f; S.next=frIso(start); frLog('fr_cal',{g:S.goal||_fr.goal||'', f, w:where==='fr'?'result':where}); frNextRender(); }catch(e){}
 }
 
 function dismissOnboarding(skipWalkthrough){
@@ -1350,6 +1778,7 @@ async function handleSignedInUser(user){
 }
 
 function exitDemo(){
+  try{ const a=document.querySelector('.page.active'), m=({'page-debt':'debt','page-monthly':'payday','page-rental':'home'})[a&&a.id]; if(currentUser && currentUser.isDemo && m) sessionStorage.setItem('qs_fr_hint',m); }catch(e){}
   currentUser = null;
   state = JSON.parse(JSON.stringify(EMPTY_STATE));
   document.getElementById('app-header').style.display='none';
@@ -2115,7 +2544,8 @@ function shotAdd(){
       note:'These numbers came from your screenshot. Check them on the Debt page.', proj:true };
     state.onb.quest='debt'; state.onb.at=new Date().toISOString(); state.onb.fromShot=true;
     try{ recordActivity(); }catch(e){}
-    save(); _ob.step=3; obRender(); return;
+    save(); if(document.querySelector('#onboarding-overlay .fr')){ frAfterImport('debt'); return; }
+    _ob.step=3; obRender(); return;
   }
   const f=document.getElementById('debt-form'); if(f) f.style.display='none';
   save(); try{ showPage('debt'); }catch(e){} renderDebt();
@@ -11627,6 +12057,7 @@ function dbStartHtml(name){
 }
 function renderDashboardPlus(){
   try{ wbRender(); }catch(e){}
+  try{ frNextRender(typeof dbFresh==='function' && dbFresh()); }catch(e){ console.warn('next check-in',e); }
   const hero=document.getElementById('db-hero'); if(!hero) return;
   const fresh=dbFresh(), pg=document.getElementById('page-dashboard'); if(pg) pg.classList.toggle('db-fresh',fresh);
   try{ wrEntryRender(fresh); }catch(e){ console.warn('wrapped entry',e); }
