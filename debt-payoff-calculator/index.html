@@ -161,6 +161,30 @@ footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);
   var edited=false, last=null;
   var debts=[{n:'Credit card',b:6800,r:20.99,m:200},{n:'Line of credit',b:4200,r:9.5,m:110},{n:'Car loan',b:14500,r:7.9,m:330}], method='snow';
   var tb=document.querySelector('#debts tbody'), out=document.getElementById('out'), extra=document.getElementById('extra');
+  // A link can carry a set of debts, for example from the Debt Payoff Race:
+  //   ?d=Name,balance,rate,payment;Name,balance,rate,payment&b=monthly budget   (debts split by ; or |)
+  // Every value is checked. If anything looks wrong the whole link is ignored and the page shows its usual example.
+  var fromLink=false, linkSrc='';
+  (function(){ try{
+    var q=new URLSearchParams(location.search), raw=q.get('d');
+    if(q.get('src')==='race') linkSrc='race';
+    if(!raw || raw.length>600) return;
+    var parts=raw.split(/[|;]/), list=[], num=function(v){ v=String(v).trim(); return /^\d{1,9}(\.\d{1,4})?$/.test(v)?+v:NaN; };
+    if(parts.length<1 || parts.length>8) return;
+    for(var i=0;i<parts.length;i++){
+      var f=parts[i].split(','); if(f.length!==4) return;
+      var n=f[0].replace(/[^A-Za-z0-9 .'&()\/-]/g,'').replace(/\s+/g,' ').trim().slice(0,30), b=num(f[1]), r=num(f[2]), m=num(f[3]);
+      if(!n || !(b>0 && b<=10000000) || !(r>=0 && r<=60) || !(m>0 && m<=1000000)) return;
+      if(linkSrc==='race') n=({Card:'Credit card',LOC:'Line of credit',Car:'Car loan',Student:'Student loan'})[n]||n;   // the race link uses short names to keep its QR code small
+      list.push({n:n,b:b,r:r,m:m});
+    }
+    debts=list; fromLink=true;
+    var bud=num(q.get('b')==null?'':q.get('b'));
+    if(bud>0 && bud<=100000000){ var ex=Math.round((bud-list.reduce(function(t,d){ return t+d.m; },0))/25)*25; extra.value=Math.max(0,Math.min(1500,ex)); }
+    var note=document.createElement('p'); note.className='cmp'; note.id='fromLink';
+    note.textContent=(linkSrc==='race'?'These are the debts from the Debt Payoff Race. ':'These debts came from your link. ')+'Change any number to make the plan yours.';
+    var tbl=document.getElementById('debts'); tbl.parentNode.insertBefore(note,tbl);
+  }catch(e){} })();
   function money(n){ return '$'+Math.round(n).toLocaleString('en-CA'); }
   function esc(s){ return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
   function monthOut(m){ var d=new Date(); d.setMonth(d.getMonth()+m); return d.toLocaleDateString('en-CA',{month:'long',year:'numeric'}); }
@@ -251,7 +275,8 @@ footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);
   var ce=document.getElementById('copyEmbed'); if(ce) ce.onclick=function(){ var ta=document.getElementById('embedCode'); ta.select(); var done=function(){ document.getElementById('copied').textContent='Copied.'; track('calc_embed_copy'); };
     if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(ta.value).then(done,function(){ try{ document.execCommand('copy'); done(); }catch(e){} }); else { try{ document.execCommand('copy'); done(); }catch(e){} } };
   var src=''; try{ src=(new URLSearchParams(location.search).get('utm_source')||'').slice(0,20); }catch(e){}
-  rows(); render(); track('calc_view',{ref:(document.referrer||'').split('/')[2]||'', src:src});
+  if(!src && linkSrc) src=linkSrc;
+  rows(); render(); track('calc_view',{ref:(document.referrer||'').split('/')[2]||'', src:src, link:fromLink});
 })();
 </script>
 <script>/* Where this visitor came from: saved on the first visit only (same as the app does), and an ad's tags are carried to the app so a sign-up is credited to the ad. Stays in this browser. */

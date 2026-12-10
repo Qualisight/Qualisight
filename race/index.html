@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Debt Payoff Race | Qualisight</title>
+<style>
+:root{--bg:#07090c;--card:#10151c;--line:#1e2833;--text:#eef3f7;--muted:#8fa0b0;--green:#4ade80;--green2:#22c55e;--amber:#fbbf24;--red:#f87171}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#000;overflow:hidden}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;color:var(--text);display:flex;align-items:center;justify-content:center}
+#stage{position:relative;height:100vh;aspect-ratio:9/16;max-width:100vw;background:radial-gradient(120% 70% at 50% 0%,#0f2418 0%,var(--bg) 55%);overflow:hidden;font-size:calc(min(100vh*9/16,100vw)/22)}
+#stage.wide{aspect-ratio:16/9;font-size:calc(min(100vh,100vw*9/16)/27)}
+.top{position:absolute;top:0;left:0;right:0;padding:1.1em 1.2em 0;display:flex;justify-content:space-between;align-items:center;font-size:0.72em;color:var(--muted);z-index:3}
+.brand{font-weight:800;color:var(--green);letter-spacing:0.01em;font-size:1.25em}
+.top .r{display:flex;align-items:center;gap:0.7em}
+#seed{font-variant-numeric:tabular-nums;font-size:0.85em;opacity:0.8}
+#snd{width:2.8em;height:2.8em;border-radius:50%;border:1px solid var(--line);background:rgba(16,21,28,0.8);color:var(--muted);cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0}
+#snd svg{width:1.5em;height:1.5em}
+#snd.on{color:var(--green);border-color:rgba(74,222,128,0.5)}
+.scene{position:absolute;inset:3.7em 1.2em 2.3em;display:flex;flex-direction:column;opacity:0;visibility:hidden;transform:translateY(0.6em);transition:opacity .5s,transform .5s,visibility 0s .5s}
+.scene.on{opacity:1;visibility:visible;transform:none;transition:opacity .5s,transform .5s}
+h1{font-size:1.75em;line-height:1.1;font-weight:800;letter-spacing:-0.01em}
+h1 em{font-style:normal;color:var(--green)}
+.sub{color:var(--muted);font-size:0.78em;margin-top:0.4em;line-height:1.35}
+.sub b{color:var(--text)}
+.lbl{font-size:0.6em;color:var(--muted);text-transform:uppercase;letter-spacing:0.06em;font-weight:700;margin:0.9em 0 0.4em}
+.red{color:var(--red)} .amb{color:var(--amber)} .grn{color:var(--green)}
+
+/* intro */
+.debts{display:grid;grid-template-columns:1fr 1fr;gap:0.4em}
+.debts.n3 .debt:last-child{grid-column:1/-1}
+.debt{background:var(--card);border:1px solid var(--line);border-radius:0.7em;padding:0.5em 0.7em;min-width:0}
+.debt .n{font-weight:800;font-size:0.84em}
+.debt .v{font-variant-numeric:tabular-nums;font-size:1.05em;font-weight:800;margin-top:0.1em}
+.debt .v small{font-weight:600;font-size:0.62em;color:var(--amber)}
+.debt .d{color:var(--muted);font-size:0.6em;margin-top:0.15em}
+.line3{display:grid;gap:0.4em}
+.rc{display:flex;align-items:center;gap:0.65em;background:var(--card);border:1px solid var(--line);border-radius:0.7em;padding:0.5em 0.7em}
+.num{flex:none;width:1.9em;height:1.9em;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:0.95em;color:#07090c}
+.num.c0{background:var(--red)} .num.c1{background:var(--amber)} .num.c2{background:var(--green)}
+.rc{padding:0.45em 0.7em}
+.rc div b{font-size:0.88em;display:block}
+.rc div span{color:var(--muted);font-size:0.62em;display:block;margin-top:0.1em;line-height:1.3}
+
+.ask{margin-top:auto;background:linear-gradient(90deg,rgba(74,222,128,0.18),rgba(74,222,128,0.05));border:1px solid rgba(74,222,128,0.45);border-radius:0.9em;padding:0.7em 0.9em;text-align:center}
+.ask b{display:block;font-size:1.12em;line-height:1.2}
+.ask span{display:block;color:var(--muted);font-size:0.7em;margin-top:0.25em;font-variant-numeric:tabular-nums}
+
+/* race */
+.clockrow{display:flex;align-items:baseline;justify-content:space-between;gap:0.6em}
+#month{font-size:2.1em;font-weight:800;letter-spacing:-0.02em;font-variant-numeric:tabular-nums;line-height:1}
+#years{color:var(--muted);font-size:0.8em;font-variant-numeric:tabular-nums}
+.lanes{display:grid;gap:0.6em;margin-top:0.7em}
+.lane{position:relative;background:var(--card);border:1px solid var(--line);border-radius:0.9em;padding:0.6em 0.75em 0.65em;min-width:0}
+.lane.done{border-color:rgba(74,222,128,0.55)}
+.lh{display:flex;align-items:center;gap:0.55em}
+.lh .num{width:1.6em;height:1.6em;font-size:0.85em}
+.lh b{font-size:0.95em}
+.lh b{white-space:nowrap}
+.lh small{color:var(--muted);font-size:0.64em;margin-left:auto;text-align:right;line-height:1.25;white-space:nowrap;font-variant-numeric:tabular-nums}
+.lane.done .lh small{color:var(--green);font-weight:700}
+.track{position:relative;height:1.5em;border-radius:0.75em;background:#0b1016;border:1px solid var(--line);margin:0.5em 0 0.45em;overflow:hidden}
+.fill{position:absolute;left:0;top:0;bottom:0;width:100%;transform-origin:left center;transform:scaleX(0);border-radius:0.75em;will-change:transform}
+.c0 .fill{background:linear-gradient(90deg,#7f1d1d,var(--red))} .c1 .fill{background:linear-gradient(90deg,#b45309,var(--amber))} .c2 .fill{background:linear-gradient(90deg,var(--green2),var(--green))}
+.flag{position:absolute;right:0.5em;top:50%;transform:translateY(-50%);font-size:0.58em;font-weight:800;color:var(--muted);letter-spacing:0.04em}
+.st{display:flex;justify-content:space-between;gap:0.6em;font-variant-numeric:tabular-nums}
+.st div span{color:var(--muted);font-size:0.6em;margin-right:0.5em}
+.st div b{font-size:1em}
+.st div:last-child{text-align:right}
+.chips{display:flex;flex-wrap:nowrap;gap:0.3em;margin-top:0.45em;overflow:hidden}
+.chip{font-size:0.5em;font-weight:700;padding:0.25em 0.55em;border-radius:1em;border:1px solid var(--line);color:var(--muted);white-space:nowrap;transition:color .3s,border-color .3s,background .3s}
+.chip.gone{color:#04210f;background:var(--green);border-color:var(--green)}
+.burst{position:absolute;right:1.4em;top:2.4em;width:0;height:0;pointer-events:none}
+.burst i{position:absolute;width:0.42em;height:0.42em;border-radius:50%;background:var(--green);opacity:0}
+.burst.go i{animation:pop .9s ease-out}
+.burst i:nth-child(1){--x:-2.2em;--y:-1.6em} .burst i:nth-child(2){--x:2em;--y:-1.8em;background:var(--amber)} .burst i:nth-child(3){--x:-2.6em;--y:0.4em;background:#fff}
+.burst i:nth-child(4){--x:2.6em;--y:0.2em} .burst i:nth-child(5){--x:-1em;--y:-2.4em;background:var(--amber)} .burst i:nth-child(6){--x:1em;--y:1.6em}
+.burst i:nth-child(7){--x:-1.6em;--y:1.4em;background:#fff} .burst i:nth-child(8){--x:0.2em;--y:-2.7em}
+@keyframes pop{0%{transform:translate(0,0) scale(0.4);opacity:1}100%{transform:translate(var(--x),var(--y)) scale(1);opacity:0}}
+.rask{margin-top:auto;text-align:center;font-size:0.74em;color:var(--muted);padding-top:0.5em}
+.rask b{color:var(--text)}
+
+/* finish */
+.res{display:grid;gap:0.45em;margin-top:0.8em}
+.rr{display:flex;align-items:center;gap:0.65em;background:var(--card);border:1px solid var(--line);border-radius:0.8em;padding:0.55em 0.7em}
+.rr.win{border-color:rgba(74,222,128,0.6);background:linear-gradient(90deg,rgba(74,222,128,0.12),var(--card))}
+.rr .pl{flex:none;width:2.6em;font-weight:800;font-size:0.82em;color:var(--muted);line-height:1.15}
+.rr.win .pl{color:var(--green)}
+.rr .nm{flex:1;min-width:0}
+.rr .nm b{font-size:0.92em;display:block}
+.rr .nm span{font-size:0.64em;color:var(--muted);display:block;margin-top:0.1em}
+.rr .tm{text-align:right;font-variant-numeric:tabular-nums}
+.rr .tm b{font-size:0.92em;display:block}
+.rr .tm span{font-size:0.64em;color:var(--muted);display:block;margin-top:0.1em}
+.say{margin-top:0.7em;background:var(--card);border:1px solid var(--line);border-radius:0.8em;padding:0.65em 0.8em;font-size:0.84em;line-height:1.38}
+.say b{color:var(--green)}
+.cta{margin-top:auto;display:flex;align-items:center;gap:0.8em;background:linear-gradient(90deg,rgba(74,222,128,0.18),rgba(74,222,128,0.05));border:1px solid rgba(74,222,128,0.45);border-radius:0.9em;padding:0.7em 0.8em}
+.cta .t{flex:1;min-width:0;font-size:0.8em;line-height:1.3}
+.cta .t b{display:block;color:var(--green);font-size:1.02em;overflow-wrap:anywhere;margin-top:0.2em}
+#qr{flex:none;width:7.4em;height:7.4em;background:#fff;border-radius:0.4em;padding:0.35em;image-rendering:pixelated}
+.note{position:absolute;left:1.2em;right:1.2em;bottom:0.9em;text-align:center;color:var(--muted);font-size:0.56em;z-index:3}
+
+/* 16:9 */
+#stage.wide .scene{inset:3.4em 2em 2.4em}
+#stage.wide #s-intro{display:grid;grid-template-columns:1.05fr 1fr;grid-template-rows:auto 1fr auto;column-gap:1.6em}
+#stage.wide #s-intro .hd{grid-column:1/-1}
+#stage.wide #s-intro .ask{grid-column:1/-1;margin-top:0.8em}
+#stage.wide .lanes{grid-template-columns:repeat(3,1fr);gap:0.9em;margin-top:1.1em}
+#stage.wide .lane{padding:0.9em 0.9em 1em}
+#stage.wide .track{height:2em;margin:0.9em 0 0.8em}
+#stage.wide .lh{flex-wrap:wrap}
+#stage.wide .lh small{flex-basis:100%;margin:0.35em 0 0;text-align:left}
+#stage.wide .st div span{display:block;margin:0 0 0.1em}
+#stage.wide .st div b{font-size:1.2em}
+#stage.wide .chips{flex-wrap:wrap;margin-top:0.8em}
+#stage.wide .chip{font-size:0.56em}
+#stage.wide .debt .v{font-size:1.05em;white-space:nowrap}
+#stage.wide .lanes{align-items:start}
+#stage.wide .rask{font-size:0.8em}
+#stage.wide .ask b{font-size:1.2em}
+#stage.wide h1{font-size:1.6em}
+#stage.wide .say{font-size:0.78em}
+#stage.wide .rr{padding:0.45em 0.7em}
+#stage.wide #s-fin{display:grid;grid-template-columns:1.35fr 1fr;grid-template-rows:auto 1fr;column-gap:1.6em}
+#stage.wide #s-fin .hd{grid-column:1/-1}
+#stage.wide #s-fin .cta{flex-direction:column;text-align:center;margin-top:0.8em;align-self:start;padding:1em}
+#stage.wide #qr{width:11.5em;height:11.5em}
+@media (prefers-reduced-motion:reduce){.scene,.chip{transition:none}.burst.go i{animation:none}}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="top"><span class="brand">Qualisight</span><span class="r"><span id="seed"></span><button id="snd" type="button" aria-label="Turn sound on" aria-pressed="false" title="Sound"></button></span></div>
+
+  <section class="scene" id="s-intro">
+    <div class="hd"><h1>Debt Payoff <em>Race</em></h1>
+    <p class="sub" id="i-sub"></p></div>
+    <div><div class="lbl">The debts</div><div class="debts" id="i-debts"></div></div>
+    <div><div class="lbl">The racers</div><div class="line3">
+      <div class="rc"><span class="num c0">1</span><div><b>Minimums only</b><span>Pays each minimum and nothing more.</span></div></div>
+      <div class="rc"><span class="num c1">2</span><div><b>Snowball</b><span>Extra money goes to the smallest balance first.</span></div></div>
+      <div class="rc"><span class="num c2">3</span><div><b>Avalanche</b><span>Extra money goes to the highest interest rate first.</span></div></div>
+    </div></div>
+    <div class="ask"><b>Comment 1, 2 or 3: who is debt-free first?</b><span id="i-count"></span></div>
+  </section>
+
+  <section class="scene" id="s-race">
+    <div class="clockrow"><div id="month">Month 0</div><div id="years"></div></div>
+    <p class="sub" id="r-sub"></p>
+    <div class="lanes" id="lanes"></div>
+    <div class="rask">Who is debt-free first? <b>Comment 1, 2 or 3</b></div>
+  </section>
+
+  <section class="scene" id="s-fin">
+    <div class="hd"><h1 id="f-h"></h1></div>
+    <div><div class="res" id="f-res"></div><div class="say" id="f-say"></div></div>
+    <div class="cta"><div class="t">Run these exact debts yourself:<b>qualisight.ca/debt-payoff-calculator</b></div><canvas id="qr" width="10" height="10" aria-label="QR code that opens the debt payoff calculator with these debts loaded"></canvas></div>
+  </section>
+
+  <div class="note">Example numbers, not advice. Real cards and loans can work a little differently.</div>
+</div>
+<script src="/vendor/qrcode-generator-1.4.4.js"></script>
+<script>
+(function(){
+  // Anonymous page count only: one event, with the layout. Nothing else is ever sent.
+  var track=(function(){
+    var ok=true, vid, sid, sent=0;
+    try{ if(localStorage.getItem('qs_notrack')==='1') ok=false; vid=localStorage.getItem('qs_vid'); if(!vid){ vid=Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4); localStorage.setItem('qs_vid',vid); }
+      sid=sessionStorage.getItem('qs_tab'); if(!sid){ sid=Math.random().toString(36).slice(2,10); sessionStorage.setItem('qs_tab',sid); } }catch(e){ vid=vid||'anon'; sid=sid||'anon'; }
+    if(/HeadlessChrome|bot|crawl|spider/i.test(navigator.userAgent||'')) ok=false;
+    return function(name,props){ if(!ok||sent>0) return; sent++; props=props||{};
+      try{ fetch('https://bsjyqecneeptlfrsyesf.supabase.co/rest/v1/site_events',{method:'POST',keepalive:true,headers:{'apikey':'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJzanlxZWNuZWVwdGxmcnN5ZXNmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY1MDAwOTgsImV4cCI6MjA5MjA3NjA5OH0.Vth0k_1aQvfTCP6H9UaDXJvGMqZlIAexB7WPh4CIKNM','Authorization':'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJzanlxZWNuZWVwdGxmcnN5ZXNmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY1MDAwOTgsImV4cCI6MjA5MjA3NjA5OH0.Vth0k_1aQvfTCP6H9UaDXJvGMqZlIAexB7WPh4CIKNM','Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify([{vid:vid,sid:sid,name:name,props:props}])}).catch(function(){}); }catch(e){} };
+  })();
+
+  // ---- options
+  var Q; try{ Q=new URLSearchParams(location.search); }catch(e){ Q={get:function(){ return null; }}; }
+  function numOpt(k,lo,hi,def){ var v=parseFloat(Q.get(k)); return isFinite(v)?Math.min(hi,Math.max(lo,v)):def; }
+  var WIDE=Q.get('layout')==='wide', SPEED=numOpt('speed',0.25,20,1), LOOP=Q.get('loop')!=='0';
+  var N_DEBTS=Q.get('debts')==null?0:Math.round(numOpt('debts',2,4,0)), BUDGET=Q.get('budget')==null?0:numOpt('budget',0,1000000,0);
+  var seedQ=parseInt(Q.get('seed'),10), seed=(isFinite(seedQ)&&seedQ>=0)?seedQ%1000000000:1+Math.floor(Math.random()*999999);
+  var stage=document.getElementById('stage'); if(WIDE) stage.className='wide';
+
+  // ---- helpers
+  function $(id){ return document.getElementById(id); }
+  function money(n){ return '$'+Math.round(n).toLocaleString('en-CA'); }
+  function esc(s){ return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
+  function dur(m){ var y=Math.floor(m/12), r=m%12; return (y?y+' yr'+(y>1?'s':'')+' ':'')+(r||!y?r+' mo':''); }
+  function rng(s){ var a=s>>>0; return function(){ a=a+0x6D2B79F5|0; var t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+
+  // ---- one race: a random but realistic set of Canadian debts, the same every time for the same seed
+  // Rates: credit cards 19.99 to 22.99%, lines of credit 7 to 11%, car loans 6 to 9%, student loans near bank prime
+  // (prime was 4.70% from October 29, 2026). These are example ranges, not quotes.
+  function makeDebts(s, nWant, budgetWant){
+    var R=rng(s);
+    function between(lo,hi,step){ return Math.round((lo+R()*(hi-lo))/step)*step; }
+    function pick(a){ return a[Math.floor(R()*a.length)]; }
+    function r2(x){ return Math.round(x*100)/100; }
+    function up5(x){ return Math.ceil(x/5)*5; }
+    function loanPay(b,rate,n){ var r=rate/1200; return up5(b*r/(1-Math.pow(1+r,-n))); }
+    var kinds=['card','loc','car','student'];
+    for(var i=kinds.length-1;i>0;i--){ var j=Math.floor(R()*(i+1)), t=kinds[i]; kinds[i]=kinds[j]; kinds[j]=t; }
+    var n=nWant||2+Math.floor(R()*3); kinds=kinds.slice(0,n);
+    function draw(){ return kinds.map(function(k){
+      var b,r;
+      // card and line of credit minimums are a small share of the balance, but always clear of the monthly interest
+      if(k==='card'){ b=between(1000,15000,100); r=pick([19.99,20.99,21.99,22.99]); return {n:'Credit card',b:b,r:r,m:Math.max(25,up5(b*pick([0.022,0.025,0.03])),up5(b*r/1200*1.12))}; }
+      if(k==='loc'){ b=between(1000,25000,500); r=r2(between(7,11,0.25)); return {n:'Line of credit',b:b,r:r,m:Math.max(50,up5(b*pick([0.012,0.015,0.02])),up5(b*r/1200*1.12))}; }
+      if(k==='car'){ b=between(2000,25000,500); r=r2(between(6,9,0.1)); return {n:'Car loan',b:b,r:r,m:loanPay(b,r,pick([24,36,48,60]))}; }
+      b=between(1500,25000,500); r=r2(between(4.5,6.5,0.05)); return {n:'Student loan',b:b,r:r,m:loanPay(b,r,pick([60,84,114]))};
+    }); }
+    function sum(L){ return L.reduce(function(t,d){ return t+d.m; },0); }
+    var debts=draw(), tries=0;
+    // with ?budget= set, keep drawing (same seed, same order, so still repeatable) until the minimums fit inside it.
+    // If no set fits after 60 draws, the budget is raised below so it always covers the minimums.
+    while(budgetWant>0 && sum(debts)>budgetWant-25 && tries++<60) debts=draw();
+    var mins=sum(debts);
+    // extra is a multiple of $25 so the calculator's slider can show the same plan
+    var extra=between(50,Math.max(100,Math.min(600,mins*0.6)),25);
+    if(budgetWant>0) extra=Math.floor((budgetWant-mins)/25)*25;
+    extra=Math.max(25,Math.min(1500,extra));
+    return {seed:s, debts:debts, mins:mins, extra:extra, budget:mins+extra};
+  }
+
+  // ---- month-by-month payoff. This is the calculator's plan(): minimums first, then extra plus freed-up payments
+  // go to the target debt. kind 'min' pays each minimum and nothing more, so nothing rolls forward.
+  function plan(debts, kind, ex){
+    var L=debts.filter(function(d){return d.b>0;}).map(function(d,i){ return {n:d.n,b:d.b,r:d.r/1200,m:d.m,i:i}; });
+    if(kind!=='min') L.sort(function(a,b){ return kind==='snow' ? a.b-b.b : b.r-a.r; });
+    var months=0, interest=0, series=[L.reduce(function(s,x){return s+x.b;},0)], ints=[0], order=[];
+    while(L.some(function(x){return x.b>0.005;}) && months<720){
+      var pool=kind==='min'?0:ex, moved=false;
+      L.forEach(function(x){ if(x.b<=0.005){ if(kind!=='min') pool+=x.m; return; } var it=x.b*x.r; interest+=it; x.b+=it; var p=Math.min(x.m,x.b); x.b-=p; if(p>it+0.001) moved=true; });
+      for(var k=0;k<L.length&&pool>0.005;k++){ if(L[k].b>0.005){ var p2=Math.min(pool,L[k].b); L[k].b-=p2; pool-=p2; moved=true; } }
+      months++;
+      L.forEach(function(x){ if(x.b<=0.005 && !x.done){ x.done=months; order.push({n:x.n,at:months,i:x.i}); } });
+      series.push(Math.max(0,L.reduce(function(s,x){return s+x.b;},0))); ints.push(interest);
+      if(!moved) return {ok:false};
+    }
+    return {ok:months<720, months:months, interest:interest, series:series, ints:ints, order:order};
+  }
+  var KINDS=['min','snow','ava'], NAMES=['Minimums only','Snowball','Avalanche'], SHORT={'Credit card':'Card','Line of credit':'LOC','Car loan':'Car','Student loan':'Student'};
+  function build(s){
+    var D=makeDebts(s,N_DEBTS,BUDGET), tries=0;
+    D.res=KINDS.map(function(k){ return plan(D.debts,k,D.extra); });
+    // a set where a racer could never finish is not a race: move to the next seed (cannot happen with the rules above, kept as a guard)
+    while(!D.res.every(function(r){ return r.ok; }) && tries++<50){ D=makeDebts(s+tries*7919,N_DEBTS,BUDGET); D.res=KINDS.map(function(k){ return plan(D.debts,k,D.extra); }); }
+    D.maxM=Math.max(D.res[0].months,D.res[1].months,D.res[2].months);
+    // pace: about 0.38 s a month, kept between 27 and 55 s of racing
+    D.raceMs=Math.min(55000,Math.max(27000,D.maxM*380));
+    D.totalMs=T_INTRO+D.raceMs+T_HOLD+T_FIN;
+    // places: fewest months wins. The same month is a tie, and we say so.
+    var idx=[0,1,2].sort(function(a,b){ return D.res[a].months-D.res[b].months || a-b; });
+    D.place=[0,0,0]; idx.forEach(function(r,k){ D.place[r]=(k>0 && D.res[r].months===D.res[idx[k-1]].months)?D.place[idx[k-1]]:k+1; });
+    D.rank=idx;
+    // short names keep the link, and so the QR code, small enough to scan off a video. The calculator turns them back into full names.
+    D.url='https://qualisight.ca/debt-payoff-calculator/?d='+D.debts.map(function(d){ return SHORT[d.n]+','+d.b+','+d.r+','+d.m; }).join(';')+'&b='+D.budget+'&src=race';
+    return D;
+  }
+  var T_INTRO=10000, T_HOLD=1500, T_FIN=8000;
+
+  // ---- sound: made with the Web Audio API, off until the speaker is tapped
+  var AC=null, soundOn=false, sndBtn=$('snd');
+  var ICON_OFF='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M22 9l-6 6"/><path d="M16 9l6 6"/></svg>';
+  var ICON_ON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
+  sndBtn.innerHTML=ICON_OFF;
+  sndBtn.onclick=function(){
+    try{ if(!AC){ var C=window.AudioContext||window.webkitAudioContext; if(C) AC=new C(); } if(AC && AC.state==='suspended') AC.resume(); }catch(e){}
+    soundOn=!soundOn && !!AC; sndBtn.className=soundOn?'on':''; sndBtn.innerHTML=soundOn?ICON_ON:ICON_OFF;
+    sndBtn.setAttribute('aria-pressed',soundOn?'true':'false'); sndBtn.setAttribute('aria-label',soundOn?'Turn sound off':'Turn sound on');
+    if(soundOn) tone(660,0.08,0.05,0);
+  };
+  function tone(f,len,vol,when,type){
+    if(!soundOn||!AC) return;
+    try{ var o=AC.createOscillator(), g=AC.createGain(), t=AC.currentTime+(when||0);
+      o.type=type||'sine'; o.frequency.value=f; g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(vol,t+0.01); g.gain.exponentialRampToValueAtTime(0.0001,t+len);
+      o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t+len+0.02); o.onended=function(){ try{ o.disconnect(); g.disconnect(); }catch(e){} }; }catch(e){}
+  }
+  function sTick(){ tone(880,0.04,0.02,0,'triangle'); }
+  function sChime(){ tone(784,0.25,0.06,0); tone(1175,0.35,0.06,0.09); }
+  function sSting(){ [523,659,784,1047].forEach(function(f,i){ tone(f,0.45,0.07,i*0.11); }); }
+
+  // ---- screen: every element is made once and only its text or style changes after that
+  var lanesEl=$('lanes'), L=[];
+  for(var i=0;i<3;i++){
+    var el=document.createElement('div'); el.className='lane c'+i;
+    el.innerHTML='<div class="lh"><span class="num c'+i+'">'+(i+1)+'</span><b>'+NAMES[i]+'</b><small></small></div>'
+      +'<div class="track"><div class="fill"></div><span class="flag">DEBT-FREE</span></div>'
+      +'<div class="st"><div><span>Still owed</span><b></b></div><div><span>Interest so far</span><b></b></div></div>'
+      +'<div class="chips"></div><div class="burst"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>';
+    lanesEl.appendChild(el);
+    var chips=[]; var cw=el.querySelector('.chips'); for(var c=0;c<4;c++){ var ch=document.createElement('span'); ch.className='chip'; cw.appendChild(ch); chips.push(ch); }
+    L.push({el:el, small:el.querySelector('.lh small'), fill:el.querySelector('.fill'), owed:el.querySelectorAll('.st b')[0], intr:el.querySelectorAll('.st b')[1], chips:chips, burst:el.querySelector('.burst'), lastM:-1, fin:false});
+  }
+  var scenes={intro:$('s-intro'), race:$('s-race'), fin:$('s-fin')}, elMonth=$('month'), elYears=$('years'), elCount=$('i-count'), elSeed=$('seed');
+  function show(name){ for(var k in scenes) scenes[k].className='scene'+(k===name?' on':''); }
+  function drawQR(text){
+    var cv=$('qr'); try{
+      var q=qrcode(0,'L'); q.addData(text); q.make(); var n=q.getModuleCount(), px=10, x=cv.getContext('2d');
+      cv.width=n*px; cv.height=n*px; x.fillStyle='#fff'; x.fillRect(0,0,cv.width,cv.height); x.fillStyle='#000';
+      for(var r=0;r<n;r++) for(var c=0;c<n;c++) if(q.isDark(r,c)) x.fillRect(c*px,r*px,px,px);
+      cv.style.display='';
+    }catch(e){ cv.style.display='none'; }
+  }
+
+  var D=null, t0=0, phase='', races=0, lastCount='', lastMonth=-1, raf=0;
+  function setPhase(p){ phase=p; window.RACE.state.phase=p; }
+  function setup(){
+    D=build(seed); races++; lastMonth=-1; lastCount='';
+    elSeed.textContent='Race #'+D.seed;
+    $('i-sub').innerHTML='Same debts. Same <b>'+money(D.budget)+' a month</b>. Three ways to pay.';
+    $('i-debts').className='debts n'+D.debts.length;
+    $('i-debts').innerHTML=D.debts.map(function(d){ return '<div class="debt"><div class="n">'+esc(d.n)+'</div><div class="v">'+money(d.b)+' <small>at '+d.r.toFixed(2)+'%</small></div><div class="d">minimum '+money(d.m)+' a month</div></div>'; }).join('');
+    $('r-sub').innerHTML='Everyone starts owing <b>'+money(D.res[0].series[0])+'</b>. Minimums only pays less each month as debts clear. The other two keep paying <b>'+money(D.budget)+'</b>.';
+    L.forEach(function(l,i){
+      l.lastM=-1; l.fin=false; l.el.className='lane c'+i; l.fill.style.transform='scaleX(0)'; l.burst.className='burst';
+      l.small.textContent=(i===0?'starts at ':'')+money(i===0?D.mins:D.budget)+' a month';
+      l.owed.textContent=money(D.res[i].series[0]); l.intr.textContent='$0';
+      l.chips.forEach(function(ch,k){ var d=D.debts[k]; ch.style.display=d?'':'none'; ch.className='chip'; if(d) ch.textContent=d.n; });
+    });
+    elMonth.textContent='Month 0'; elYears.textContent='';
+    show('intro'); t0=performance.now();
+    window.RACE.state={seed:D.seed, phase:'intro', races:races, totalMs:D.totalMs/SPEED};
+    setPhase('intro');
+  }
+  function burst(l){ l.burst.className='burst'; void l.burst.offsetWidth; l.burst.className='burst go'; sChime(); }
+  function finish(){
+    var res=D.res, best=D.rank[0], allSame=res[1].months===res[2].months && res[1].series.every(function(v,k){ return Math.abs(v-res[2].series[k])<0.005; });   // the same balance every single month
+    var winners=[0,1,2].filter(function(i){ return D.place[i]===1; });
+    var dI0=res[1].interest-res[2].interest;
+    $('f-h').innerHTML=winners.length===1?'<em>'+NAMES[best]+'</em> is debt-free first'
+      :(winners.length===2 && winners[0]===1 && Math.abs(dI0)>=0.5)?'A <em>tie</em> on time. '+(dI0>0?'Avalanche':'Snowball')+' paid less interest'
+      :'It is a <em>tie</em>: '+winners.map(function(i){ return NAMES[i].toLowerCase(); }).join(' and ');
+    var ord=['','1st','2nd','3rd'];
+    $('f-res').innerHTML=D.rank.map(function(i){ var tie=[0,1,2].filter(function(j){ return D.place[j]===D.place[i]; }).length>1;
+      return '<div class="rr'+(D.place[i]===1?' win':'')+'"><div class="pl">'+ord[D.place[i]]+(tie?'<br>tie':'')+'</div><span class="num c'+i+'">'+(i+1)+'</span><div class="nm"><b>'+NAMES[i]+'</b><span>Debt-free in '+res[i].months+' months</span></div><div class="tm"><b>'+dur(res[i].months)+'</b><span>'+money(res[i].interest)+' interest</span></div></div>'; }).join('');
+    // every sentence below is worked out from the three results above
+    var say='', mS=res[0].months-res[1].months, mA=res[0].months-res[2].months, iS=res[0].interest-res[1].interest, iA=res[0].interest-res[2].interest;
+    function mo(n){ return n+' month'+(n===1?'':'s'); }
+    function saved(name,i,m){ return name+' '+(i>=0.5?'saved <b>'+money(i)+'</b> in interest':'paid <b>'+money(-i)+'</b> more interest')+(m>0?' and finished <b>'+mo(m)+' sooner</b>':m<0?' and finished <b>'+mo(-m)+' later</b>':' and finished in the same month')+' than minimums only.'; }
+    if(allSame) say='Snowball and avalanche came out the same here, because they paid the debts in the same order. '+saved('Both',iA,mA);
+    else {
+      // lead with whichever of the two finished first (avalanche when they share a month), then compare the other with it
+      var lead=res[1].months<res[2].months?1:2, oth=3-lead, gM=res[oth].months-res[lead].months, gI=res[oth].interest-res[lead].interest;
+      var cmpI=Math.abs(gI)<0.5?'the same interest':'<b>'+money(Math.abs(gI))+'</b> '+(gI>0?'more':'less')+' interest';
+      say=saved(NAMES[lead],lead===1?iS:iA,lead===1?mS:mA)+' ';
+      if(gM===0) say+=NAMES[oth]+' finished in the same month and paid '+cmpI+'.';
+      else if(gM<=2) say+='A close finish: '+NAMES[oth].toLowerCase()+' was only <b>'+mo(gM)+'</b> behind, and paid '+cmpI+'.';
+      else say+=NAMES[oth]+' finished <b>'+mo(gM)+'</b> later and paid '+cmpI+'.';
+    }
+    $('f-say').innerHTML=say;
+    drawQR(D.url);
+    setPhase('fin'); show('fin'); sSting();
+  }
+  function frame(now){
+    raf=requestAnimationFrame(frame);
+    var t=(now-t0)*SPEED;
+    if(phase==='intro'){
+      var left=Math.ceil((T_INTRO-t)/1000), txt=left>3?'The race starts in '+left+' seconds':left>0?String(left):'Go';
+      if(txt!==lastCount){ lastCount=txt; elCount.textContent=txt; if(left<=3&&left>0) tone(440,0.09,0.05,0); }
+      if(t>=T_INTRO){ setPhase('race'); show('race'); tone(880,0.25,0.06,0); }
+      return;
+    }
+    if(phase==='race'){
+      var mf=Math.min(D.maxM,(t-T_INTRO)/D.raceMs*D.maxM), m=Math.floor(mf), fr=mf-m;
+      if(m!==lastMonth){ lastMonth=m; elMonth.textContent='Month '+m; elYears.textContent=m>=12?dur(m):''; if(D.maxM<140||m%2===0) sTick(); }
+      for(var i=0;i<3;i++){ var r=D.res[i], l=L[i], mi=Math.min(m,r.months);
+        var bal=mi>=r.months?0:r.series[mi]+(r.series[mi+1]-r.series[mi])*fr;
+        l.fill.style.transform='scaleX('+Math.max(0,Math.min(1,1-bal/r.series[0])).toFixed(4)+')';
+        if(mi!==l.lastM){ l.lastM=mi; l.owed.textContent=money(r.series[mi]); l.intr.textContent=money(r.ints[mi]);
+          for(var k=0;k<r.order.length;k++){ var o=r.order[k], ch=l.chips[o.i]; if(o.at<=mi && ch.className==='chip'){ ch.className='chip gone'; ch.textContent='\u2713 '+D.debts[o.i].n; burst(l); } }
+          if(mi>=r.months && !l.fin){ l.fin=true; l.el.className='lane c'+i+' done'; l.small.textContent='Debt-free in month '+r.months; }
+        }
+      }
+      if(t>=T_INTRO+D.raceMs+T_HOLD) finish();
+      return;
+    }
+    if(phase==='fin' && t>=D.totalMs){
+      if(LOOP){ seed=(seed+1)%1000000000; setup(); }
+      else { setPhase('stop'); cancelAnimationFrame(raf); }
+    }
+  }
+  // for checks and for replaying a seed by hand in the console
+  window.RACE={ build:function(s){ var d=build(s); return {seed:d.seed, debts:d.debts, mins:d.mins, extra:d.extra, budget:d.budget, url:d.url, place:d.place, totalMs:d.totalMs, raceMs:d.raceMs,
+      res:d.res.map(function(r){ return {ok:r.ok, months:r.months, interest:r.interest, series:r.series, order:r.order}; })}; }, state:{} };
+  setup(); raf=requestAnimationFrame(frame);
+  track('race_view',{layout:WIDE?'wide':'tall'});
+})();
+</script>
+</body>
+</html>
