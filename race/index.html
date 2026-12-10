@@ -127,39 +127,104 @@ h1 em{font-style:normal;color:var(--green)}
 #stage.wide #s-fin .hd{grid-column:1/-1}
 #stage.wide #s-fin .cta{flex-direction:column;text-align:center;margin-top:0.8em;align-self:start;padding:1em}
 #stage.wide #qr{width:11.5em;height:11.5em}
-@media (prefers-reduced-motion:reduce){.scene,.chip{transition:none}.burst.go i{animation:none}}
+/* chat votes */
+.votes{display:grid;gap:0.28em;margin-top:0.55em;text-align:left}
+.vrow{display:flex;align-items:center;gap:0.5em;font-size:0.7em}
+.vrow .num{width:1.55em;height:1.55em;font-size:0.82em}
+.vbar{flex:1;height:0.85em;border-radius:0.5em;background:#0b1016;border:1px solid var(--line);overflow:hidden}
+.vbar i{display:block;height:100%;width:100%;transform-origin:left center;transform:scaleX(0);transition:transform .35s}
+.vrow.c0 .vbar i{background:var(--red)} .vrow.c1 .vbar i{background:var(--amber)} .vrow.c2 .vbar i{background:var(--green)}
+.vrow em{font-style:normal;font-weight:700;width:5.6em;flex:none}
+#stage.live .scene>*{flex-shrink:0}
+.votes:not(.has){display:none}
+#stage.live .votes{display:grid}
+.vrow b{min-width:3.6em;text-align:right;font-variant-numeric:tabular-nums}
+.vline{font-size:0.66em;color:var(--muted);margin-top:0.35em;font-variant-numeric:tabular-nums;}
+.vline:empty{display:none}
+#stage.live .vline{display:block;min-height:1.2em}
+.vline b{color:var(--text)}
+.chat,.board{margin-top:0.5em;font-size:0.72em;line-height:1.35;color:var(--muted)}
+.chat b,.board b{color:var(--text)}
+.chat:empty,.board:empty{display:none}
+#flash{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%) scale(0.9);z-index:6;background:rgba(7,9,12,0.92);border:1px solid rgba(74,222,128,0.6);color:var(--text);font-weight:800;font-size:1.1em;padding:0.6em 1em;border-radius:0.8em;text-align:center;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;max-width:85%}
+#flash.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+.confetti{position:absolute;inset:0;pointer-events:none;z-index:5;overflow:hidden}
+.confetti i{position:absolute;top:-1em;width:0.45em;height:0.75em;border-radius:0.1em;opacity:0}
+.confetti.go i{animation:fall 2.4s ease-in forwards}
+@keyframes fall{0%{transform:translateY(0) rotate(0);opacity:1}100%{transform:translateY(120vh) rotate(540deg);opacity:0.2}}
+#help{position:absolute;inset:3.5em 1.2em auto;z-index:7;background:rgba(7,9,12,0.96);border:1px solid var(--line);border-radius:0.8em;padding:0.8em 1em;font-size:0.66em;line-height:1.6}
+#help b{color:var(--green);display:inline-block;min-width:3.2em}
+#paused{position:absolute;top:3.2em;left:50%;transform:translateX(-50%);z-index:4;font-size:0.6em;font-weight:800;letter-spacing:0.06em;color:#07090c;background:var(--amber);padding:0.2em 0.7em;border-radius:1em}
+.livetag{display:none}
+/* TikTok LIVE: keep everything above the comments, which cover the bottom of the phone screen */
+#stage.live .scene{inset:4.6em 1.2em 34%}
+#stage.live .note{top:6.3em;bottom:auto;font-size:0.5em}
+#stage.live #s-intro .line3,#stage.live #s-intro .line3+*,#stage.live #s-intro .lbl:nth-of-type(1){}
+#stage.live .racers,#stage.live #r-sub{display:none}
+#stage.live .rc div span,#stage.live .debt .d{display:none}
+#stage.live .rc{padding:0.3em 0.6em}
+#stage.live .lbl{margin:0.5em 0 0.3em}
+#stage.live .lanes{gap:0.35em;margin-top:0.4em}
+#stage.live .lane{padding:0.4em 0.65em 0.45em}
+#stage.live .track{height:1.15em;margin:0.3em 0 0.25em}
+#stage.live .chips{display:none}
+#stage.live #month{font-size:1.7em}
+#stage.live .ask{padding:0.5em 0.8em;margin-top:0.6em}
+#stage.live .ask b{font-size:1em}
+#stage.live #qr{display:none}
+#stage.live .cta{margin-top:0.6em;padding:0.55em 0.8em}
+#stage.live .say{font-size:0.74em;padding:0.5em 0.7em;margin-top:0.5em}
+#stage.live .res{gap:0.3em;margin-top:0.5em}
+#stage.live .rr{padding:0.35em 0.6em}
+#stage.live h1{font-size:1.45em}
+#stage.live .livetag{display:inline-block;background:var(--red);color:#fff;font-weight:800;font-size:0.8em;padding:0.1em 0.5em;border-radius:0.3em;margin-left:0.5em;letter-spacing:0.04em}
+/* host control panel (?control=1) */
+body.ctl{display:block;overflow:auto;background:#07090c;padding:16px}
+.ctl h2{font-size:18px;color:#4ade80;margin-bottom:4px}
+.ctl p{color:#8fa0b0;font-size:13px;margin-bottom:12px;line-height:1.4}
+.ctl .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:560px}
+.ctl button{font:inherit;font-size:17px;font-weight:800;padding:18px 8px;border-radius:12px;border:1px solid #1e2833;background:#10151c;color:#eef3f7;cursor:pointer}
+.ctl button:active{transform:scale(0.97)}
+.ctl .v0{background:#7f1d1d}.ctl .v1{background:#92400e}.ctl .v2{background:#166534}
+.ctl #st{margin-top:14px;font-size:14px;color:#eef3f7;font-variant-numeric:tabular-nums;line-height:1.6}
+@media (prefers-reduced-motion:reduce){.scene,.chip{transition:none}.burst.go i{animation:none}.confetti.go i{animation:none}}
 </style>
 </head>
 <body>
 <div id="stage">
-  <div class="top"><span class="brand">Qualisight</span><span class="r"><span id="seed"></span><button id="snd" type="button" aria-label="Turn sound on" aria-pressed="false" title="Sound"></button></span></div>
+  <div class="top"><span class="brand">Qualisight<span class="livetag">LIVE</span></span><span class="r"><span id="seed"></span><button id="snd" type="button" aria-label="Turn sound on" aria-pressed="false" title="Sound"></button></span></div>
 
   <section class="scene" id="s-intro">
     <div class="hd"><h1>Debt Payoff <em>Race</em></h1>
     <p class="sub" id="i-sub"></p></div>
     <div><div class="lbl">The debts</div><div class="debts" id="i-debts"></div></div>
-    <div><div class="lbl">The racers</div><div class="line3">
+    <div class="racers"><div class="lbl">The racers</div><div class="line3">
       <div class="rc"><span class="num c0">1</span><div><b>Minimums only</b><span>Pays each minimum and nothing more.</span></div></div>
       <div class="rc"><span class="num c1">2</span><div><b>Snowball</b><span>Extra money goes to the smallest balance first.</span></div></div>
       <div class="rc"><span class="num c2">3</span><div><b>Avalanche</b><span>Extra money goes to the highest interest rate first.</span></div></div>
     </div></div>
-    <div class="ask"><b>Comment 1, 2 or 3: who is debt-free first?</b><span id="i-count"></span></div>
+    <div class="ask"><b>Comment 1, 2 or 3: who is debt-free first?</b><span id="i-count"></span><div class="votes" id="i-votes"></div></div>
   </section>
 
   <section class="scene" id="s-race">
     <div class="clockrow"><div id="month">Month 0</div><div id="years"></div></div>
     <p class="sub" id="r-sub"></p>
     <div class="lanes" id="lanes"></div>
-    <div class="rask">Who is debt-free first? <b>Comment 1, 2 or 3</b></div>
+    <p class="vline" id="r-votes"></p>
+    <div class="rask" id="r-ask">Who is debt-free first? <b>Comment 1, 2 or 3</b></div>
   </section>
 
   <section class="scene" id="s-fin">
     <div class="hd"><h1 id="f-h"></h1></div>
-    <div><div class="res" id="f-res"></div><div class="say" id="f-say"></div></div>
+    <div><div class="res" id="f-res"></div><div class="say" id="f-say"></div><p class="chat" id="f-chat"></p><p class="board" id="f-board"></p></div>
     <div class="cta"><div class="t">Run these exact debts yourself:<b>qualisight.ca/debt-payoff-calculator</b></div><canvas id="qr" width="10" height="10" aria-label="QR code that opens the debt payoff calculator with these debts loaded"></canvas></div>
   </section>
 
   <div class="note">Example numbers, not advice. Real cards and loans can work a little differently.</div>
+  <div id="flash" role="status" aria-live="polite"></div>
+  <div class="confetti" id="conf" aria-hidden="true"></div>
+  <div id="paused" hidden>PAUSED</div>
+  <div id="help" hidden><b>1 2 3</b>add a chat vote for that racer<br><b>0</b>clear the votes<br><b>Space</b>pause or play<br><b>N</b>next race now<br><b>F</b>fast mode on or off<br><b>H</b>hype: confetti<br><b>S</b>sound on or off<br><b>?</b>show or hide this help<br>Remote buttons: open this page with ?control=1 in another window.</div>
 </div>
 <script src="/vendor/qrcode-generator-1.4.4.js"></script>
 <script>
@@ -177,10 +242,11 @@ h1 em{font-style:normal;color:var(--green)}
   // ---- options
   var Q; try{ Q=new URLSearchParams(location.search); }catch(e){ Q={get:function(){ return null; }}; }
   function numOpt(k,lo,hi,def){ var v=parseFloat(Q.get(k)); return isFinite(v)?Math.min(hi,Math.max(lo,v)):def; }
-  var WIDE=Q.get('layout')==='wide', SPEED=numOpt('speed',0.25,20,1), LOOP=Q.get('loop')!=='0';
+  if(Q.get('control')==='1'){ controlPanel(); return; }
+  var WIDE=Q.get('layout')==='wide', LIVE=Q.get('layout')==='live', SPEED=numOpt('speed',0.25,20,1), LOOP=Q.get('loop')!=='0';
   var N_DEBTS=Q.get('debts')==null?0:Math.round(numOpt('debts',2,4,0)), BUDGET=Q.get('budget')==null?0:numOpt('budget',0,1000000,0);
   var seedQ=parseInt(Q.get('seed'),10), seed=(isFinite(seedQ)&&seedQ>=0)?seedQ%1000000000:1+Math.floor(Math.random()*999999);
-  var stage=document.getElementById('stage'); if(WIDE) stage.className='wide';
+  var stage=document.getElementById('stage'); if(WIDE) stage.className='wide'; if(LIVE) stage.className='live';
 
   // ---- helpers
   function $(id){ return document.getElementById(id); }
@@ -265,12 +331,13 @@ h1 em{font-style:normal;color:var(--green)}
   var ICON_OFF='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M22 9l-6 6"/><path d="M16 9l6 6"/></svg>';
   var ICON_ON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
   sndBtn.innerHTML=ICON_OFF;
-  sndBtn.onclick=function(){
+  sndBtn.onclick=toggleSound;
+  function toggleSound(){
     try{ if(!AC){ var C=window.AudioContext||window.webkitAudioContext; if(C) AC=new C(); } if(AC && AC.state==='suspended') AC.resume(); }catch(e){}
     soundOn=!soundOn && !!AC; sndBtn.className=soundOn?'on':''; sndBtn.innerHTML=soundOn?ICON_ON:ICON_OFF;
     sndBtn.setAttribute('aria-pressed',soundOn?'true':'false'); sndBtn.setAttribute('aria-label',soundOn?'Turn sound off':'Turn sound on');
     if(soundOn) tone(660,0.08,0.05,0);
-  };
+  }
   function tone(f,len,vol,when,type){
     if(!soundOn||!AC) return;
     try{ var o=AC.createOscillator(), g=AC.createGain(), t=AC.currentTime+(when||0);
@@ -304,7 +371,33 @@ h1 em{font-style:normal;color:var(--green)}
     }catch(e){ cv.style.display='none'; }
   }
 
-  var D=null, t0=0, phase='', races=0, lastCount='', lastMonth=-1, raf=0;
+  // ---- chat votes, tonight's scoreboard, flash messages, confetti (all elements made once)
+  var votes=[0,0,0], locked=false, board={races:0,wins:[0,0,0],ties:0,right:0,total:0}, paused=false, fast=false;
+  var VNAMES=['Minimums','Snowball','Avalanche'], vEls=[];
+  (function(){ var box=$('i-votes'); for(var i=0;i<3;i++){ var r=document.createElement('div'); r.className='vrow c'+i;
+    r.innerHTML='<span class="num c'+i+'">'+(i+1)+'</span><em>'+VNAMES[i]+'</em><span class="vbar"><i></i></span><b>0</b>'; box.appendChild(r);
+    vEls.push({bar:r.querySelector('i'), n:r.querySelector('b')}); } })();
+  var COLORS=['#4ade80','#fbbf24','#f87171','#ffffff','#22c55e'], conf=$('conf');
+  for(var ci=0;ci<28;ci++){ var cf=document.createElement('i'); cf.style.left=(ci*3.6+((ci*37)%7))+'%'; cf.style.background=COLORS[ci%5]; cf.style.animationDelay=((ci*53)%900)+'ms'; conf.appendChild(cf); }
+  var flashEl=$('flash'), flashT=0;
+  function flash(msg){ flashEl.textContent=msg; flashEl.className='on'; clearTimeout(flashT); flashT=setTimeout(function(){ flashEl.className=''; },1600); }
+  function confetti(){ conf.className='confetti'; void conf.offsetWidth; conf.className='confetti go'; }
+  function voteTotal(){ return votes[0]+votes[1]+votes[2]; }
+  function pct(n,t){ return t?Math.round(n/t*100):0; }
+  function drawVotes(){
+    var t=voteTotal(), mx=Math.max(1,votes[0],votes[1],votes[2]); $('i-votes').className='votes'+(t?' has':'');
+    for(var i=0;i<3;i++){ vEls[i].bar.style.transform='scaleX('+(votes[i]/mx).toFixed(3)+')'; vEls[i].n.textContent=t?votes[i]+' ('+pct(votes[i],t)+'%)':'0'; }
+    $('r-votes').innerHTML=t?'Chat picked: '+[0,1,2].map(function(i){ return VNAMES[i]+' <b>'+pct(votes[i],t)+'%</b>'; }).join(', ')+' ('+t+' vote'+(t===1?'':'s')+')':'';
+  }
+  function vote(i){
+    if(phase!=='intro'){ flash(phase==='race'?'Votes are locked for this race':'Votes open when the next race starts'); return; }
+    votes[i]++; drawVotes(); tone(520+i*140,0.07,0.04,0);
+  }
+  var PROMPTS=['Who is debt-free first? <b>Comment 1, 2 or 3</b>','Which debt do you have? <b>Comment CARD, LOC, CAR or STUDENT</b>',
+    'Snowball or avalanche: <b>which one do you use?</b>','Where are you watching from? <b>Comment your city</b>','Try your own debts free at <b>qualisight.ca</b>'];
+  var promptI=0, promptAt=0;
+
+  var D=null, t0=0, phase='', races=0, lastCount='', lastMonth=-1, raf=0, acc=0, lastNow=0;
   function setPhase(p){ phase=p; window.RACE.state.phase=p; }
   function setup(){
     D=build(seed); races++; lastMonth=-1; lastCount='';
@@ -320,7 +413,8 @@ h1 em{font-style:normal;color:var(--green)}
       l.chips.forEach(function(ch,k){ var d=D.debts[k]; ch.style.display=d?'':'none'; ch.className='chip'; if(d) ch.textContent=d.n; });
     });
     elMonth.textContent='Month 0'; elYears.textContent='';
-    show('intro'); t0=performance.now();
+    votes=[0,0,0]; locked=false; drawVotes(); $('f-chat').innerHTML=''; promptI=0; promptAt=T_INTRO; $('r-ask').innerHTML=PROMPTS[0];
+    show('intro'); t0=performance.now(); acc=0;
     window.RACE.state={seed:D.seed, phase:'intro', races:races, totalMs:D.totalMs/SPEED};
     setPhase('intro');
   }
@@ -350,20 +444,29 @@ h1 em{font-style:normal;color:var(--green)}
       else say+=NAMES[oth]+' finished <b>'+mo(gM)+'</b> later and paid '+cmpI+'.';
     }
     $('f-say').innerHTML=say;
+    // chat result and tonight's scoreboard, worked out from the same places
+    var vt=voteTotal(), vr=winners.reduce(function(a,i){ return a+votes[i]; },0);
+    board.races++; if(winners.length>1) board.ties++; else board.wins[best]++;
+    if(vt){ board.right+=vr; board.total+=vt; $('f-chat').innerHTML='Chat got it right: <b>'+pct(vr,vt)+'%</b> of '+vt+' vote'+(vt===1?'':'s')+' picked '+(winners.length===1?NAMES[best].toLowerCase():'a winner')+'.'; }
+    $('f-board').innerHTML=board.races<2?'':'Tonight, '+board.races+' races: Avalanche <b>'+board.wins[2]+'</b>, Snowball <b>'+board.wins[1]+'</b>, Minimums <b>'+board.wins[0]+'</b>'+(board.ties?', ties <b>'+board.ties+'</b>':'')+(board.total?'. Chat right <b>'+pct(board.right,board.total)+'%</b>':'')+'.';
+    if(vt && vr/vt>=0.5) confetti();
     drawQR(D.url);
     setPhase('fin'); show('fin'); sSting();
   }
   function frame(now){
     raf=requestAnimationFrame(frame);
-    var t=(now-t0)*SPEED;
+    var dt=lastNow?Math.min(100,now-lastNow):0; lastNow=now;
+    if(!paused) acc+=dt*SPEED*(fast?2:1);
+    var t=acc;
     if(phase==='intro'){
       var left=Math.ceil((T_INTRO-t)/1000), txt=left>3?'The race starts in '+left+' seconds':left>0?String(left):'Go';
       if(txt!==lastCount){ lastCount=txt; elCount.textContent=txt; if(left<=3&&left>0) tone(440,0.09,0.05,0); }
-      if(t>=T_INTRO){ setPhase('race'); show('race'); tone(880,0.25,0.06,0); }
+      if(t>=T_INTRO){ setPhase('race'); show('race'); tone(880,0.25,0.06,0); if(voteTotal()) flash('Votes locked: '+voteTotal()); }
       return;
     }
     if(phase==='race'){
       var mf=Math.min(D.maxM,(t-T_INTRO)/D.raceMs*D.maxM), m=Math.floor(mf), fr=mf-m;
+      if(t-promptAt>8000){ promptAt=t; promptI=(promptI+1)%PROMPTS.length; $('r-ask').innerHTML=PROMPTS[promptI]; }
       if(m!==lastMonth){ lastMonth=m; elMonth.textContent='Month '+m; elYears.textContent=m>=12?dur(m):''; if(D.maxM<140||m%2===0) sTick(); }
       for(var i=0;i<3;i++){ var r=D.res[i], l=L[i], mi=Math.min(m,r.months);
         var bal=mi>=r.months?0:r.series[mi]+(r.series[mi+1]-r.series[mi])*fr;
@@ -384,8 +487,43 @@ h1 em{font-style:normal;color:var(--green)}
   // for checks and for replaying a seed by hand in the console
   window.RACE={ build:function(s){ var d=build(s); return {seed:d.seed, debts:d.debts, mins:d.mins, extra:d.extra, budget:d.budget, url:d.url, place:d.place, totalMs:d.totalMs, raceMs:d.raceMs,
       res:d.res.map(function(r){ return {ok:r.ok, months:r.months, interest:r.interest, series:r.series, order:r.order}; })}; }, state:{} };
+  // ---- host controls: keys on this window, or buttons in a second window (?control=1) on the same computer
+  function act(k){
+    if(k==='1'||k==='2'||k==='3') vote(+k-1);
+    else if(k==='0'){ votes=[0,0,0]; drawVotes(); flash('Votes cleared'); }
+    else if(k===' '){ paused=!paused; $('paused').hidden=!paused; }
+    else if(k==='n'){ if(phase==='stop') raf=requestAnimationFrame(frame); seed=(seed+1)%1000000000; paused=false; $('paused').hidden=true; setup(); flash('New race'); }
+    else if(k==='f'){ fast=!fast; flash(fast?'Fast mode on':'Normal speed'); }
+    else if(k==='h'){ confetti(); tone(784,0.2,0.06,0); tone(1047,0.3,0.06,0.1); }
+    else if(k==='s'){ toggleSound(); }
+    else if(k==='?'){ $('help').hidden=!$('help').hidden; }
+  }
+  document.addEventListener('keydown',function(e){
+    if(e.ctrlKey||e.metaKey||e.altKey) return;
+    var k=e.key===' '?' ':String(e.key||'').toLowerCase(); if(k==='/') k='?';
+    if(['1','2','3','0',' ','n','f','h','s','?'].indexOf(k)<0) return;
+    e.preventDefault(); act(k);
+  });
+  var bc=null; try{ bc=new BroadcastChannel('qs-race'); bc.onmessage=function(ev){ var m=ev.data||{};
+    if(typeof m.k==='string' && m.k.length<=2) act(m.k);
+    bc.postMessage({state:{phase:phase,votes:votes.slice(),paused:paused,fast:fast,race:D&&D.seed,board:board}}); }; }catch(e){}
+  window.RACE.act=act;
   setup(); raf=requestAnimationFrame(frame);
-  track('race_view',{layout:WIDE?'wide':'tall'});
+  track('race_view',{layout:WIDE?'wide':LIVE?'live':'tall'});
+
+  function controlPanel(){
+    document.body.className='ctl';
+    document.body.innerHTML='<h2>Race controls</h2><p>Keep the race open in its own window for TikTok LIVE Studio. These buttons work it from here, on the same computer and browser.</p>'
+      +'<div class="grid"><button class="v0" data-k="1">Vote 1<br>Minimums</button><button class="v1" data-k="2">Vote 2<br>Snowball</button><button class="v2" data-k="3">Vote 3<br>Avalanche</button>'
+      +'<button data-k=" ">Pause / play</button><button data-k="n">Next race</button><button data-k="f">Fast mode</button>'
+      +'<button data-k="h">Hype</button><button data-k="0">Clear votes</button><button data-k="s">Sound</button></div><div id="st">Looking for the race window...</div>';
+    var ch; try{ ch=new BroadcastChannel('qs-race'); }catch(e){ document.getElementById('st').textContent='This browser cannot link windows. Use the keys on the race window instead.'; return; }
+    var seen=0;
+    ch.onmessage=function(ev){ var s=(ev.data||{}).state; if(!s) return; seen=Date.now(); var t=s.votes[0]+s.votes[1]+s.votes[2];
+      document.getElementById('st').innerHTML='Connected. Race #'+s.race+', '+s.phase+(s.paused?' (paused)':'')+(s.fast?', fast':'')+'<br>Votes: 1 = '+s.votes[0]+', 2 = '+s.votes[1]+', 3 = '+s.votes[2]+' (total '+t+')<br>Races tonight: '+s.board.races; };
+    Array.prototype.forEach.call(document.querySelectorAll('[data-k]'),function(b){ b.onclick=function(){ ch.postMessage({k:b.getAttribute('data-k')}); }; });
+    setInterval(function(){ ch.postMessage({k:''}); if(seen && Date.now()-seen>3000) document.getElementById('st').textContent='Lost the race window. Is it still open in this browser?'; },1000);
+  }
 })();
 </script>
 </body>
