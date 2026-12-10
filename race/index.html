@@ -127,6 +127,23 @@ h1 em{font-style:normal;color:var(--green)}
 #stage.wide #s-fin .hd{grid-column:1/-1}
 #stage.wide #s-fin .cta{flex-direction:column;text-align:center;margin-top:0.8em;align-self:start;padding:1em}
 #stage.wide #qr{width:11.5em;height:11.5em}
+/* drawn race track */
+.track.cv{background:none;border:none;overflow:visible;height:2.3em}
+.track.cv .fill,.track.cv .flag{display:none}
+.track canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
+#stage:not(.wide) .chips{display:none}
+#stage.wide .track.cv{height:2.8em}
+#fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:4}
+#count{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%) scale(0.6);z-index:6;font-size:6em;font-weight:900;color:var(--green);text-shadow:0 0 0.3em rgba(74,222,128,0.6);opacity:0;pointer-events:none}
+#count.pop{animation:cnt .9s ease-out}
+@keyframes cnt{0%{opacity:0;transform:translate(-50%,-50%) scale(1.6)}25%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-50%) scale(0.8)}}
+#shout{position:absolute;left:50%;top:22%;z-index:6;transform:translate(-50%,-0.6em);opacity:0;pointer-events:none;background:linear-gradient(90deg,#14532d,#10151c);border:1px solid var(--green);border-radius:2em;padding:0.45em 1em;font-weight:800;font-size:0.95em;white-space:nowrap;max-width:92%;overflow:hidden;text-overflow:ellipsis;transition:opacity .3s,transform .3s;box-shadow:0 0 1.2em rgba(74,222,128,0.35)}
+#shout.on{opacity:1;transform:translate(-50%,0)}
+#shout span{color:var(--green)}
+.built{margin-top:0.35em;font-size:0.72em;font-weight:700;color:var(--amber)}
+.built:empty{display:none}
+#r-ask.ev{color:var(--text)}
+#r-ask.ev b{color:var(--green)}
 /* chat votes */
 .votes{display:grid;gap:0.28em;margin-top:0.55em;text-align:left}
 .vrow{display:flex;align-items:center;gap:0.5em;font-size:0.7em}
@@ -167,6 +184,7 @@ h1 em{font-style:normal;color:var(--green)}
 #stage.live .lanes{gap:0.35em;margin-top:0.4em}
 #stage.live .lane{padding:0.4em 0.65em 0.45em}
 #stage.live .track{height:1.15em;margin:0.3em 0 0.25em}
+#stage.live .track.cv{height:2em;margin:0.25em 0 0.2em}
 #stage.live .chips{display:none}
 #stage.live #month{font-size:1.7em}
 #stage.live .ask{padding:0.5em 0.8em;margin-top:0.6em}
@@ -186,6 +204,13 @@ body.ctl{display:block;overflow:auto;background:#07090c;padding:16px}
 .ctl button{font:inherit;font-size:17px;font-weight:800;padding:18px 8px;border-radius:12px;border:1px solid #1e2833;background:#10151c;color:#eef3f7;cursor:pointer}
 .ctl button:active{transform:scale(0.97)}
 .ctl .v0{background:#7f1d1d}.ctl .v1{background:#92400e}.ctl .v2{background:#166534}
+.ctl h3{font-size:15px;color:#eef3f7;margin:18px 0 2px}
+.ctl .g4{grid-template-columns:repeat(4,1fr)}
+.ctl .row{display:flex;gap:8px;max-width:560px;margin-top:8px}
+.ctl input,.ctl select{font:inherit;font-size:16px;padding:12px;border-radius:10px;border:1px solid #1e2833;background:#0b1016;color:#eef3f7;min-width:0}
+.ctl input{flex:1}
+.ctl .row button{padding:12px 16px}
+.ctl button.sel{background:#166534;border-color:#4ade80}
 .ctl #st{margin-top:14px;font-size:14px;color:#eef3f7;font-variant-numeric:tabular-nums;line-height:1.6}
 @media (prefers-reduced-motion:reduce){.scene,.chip{transition:none}.burst.go i{animation:none}.confetti.go i{animation:none}}
 </style>
@@ -196,7 +221,7 @@ body.ctl{display:block;overflow:auto;background:#07090c;padding:16px}
 
   <section class="scene" id="s-intro">
     <div class="hd"><h1>Debt Payoff <em>Race</em></h1>
-    <p class="sub" id="i-sub"></p></div>
+    <p class="sub" id="i-sub"></p><p class="built" id="i-built"></p></div>
     <div><div class="lbl">The debts</div><div class="debts" id="i-debts"></div></div>
     <div class="racers"><div class="lbl">The racers</div><div class="line3">
       <div class="rc"><span class="num c0">1</span><div><b>Minimums only</b><span>Pays each minimum and nothing more.</span></div></div>
@@ -221,10 +246,13 @@ body.ctl{display:block;overflow:auto;background:#07090c;padding:16px}
   </section>
 
   <div class="note">Example numbers, not advice. Real cards and loans can work a little differently.</div>
+  <canvas id="fx" aria-hidden="true"></canvas>
+  <div id="count" aria-hidden="true"></div>
+  <div id="shout" role="status" aria-live="polite"></div>
   <div id="flash" role="status" aria-live="polite"></div>
   <div class="confetti" id="conf" aria-hidden="true"></div>
   <div id="paused" hidden>PAUSED</div>
-  <div id="help" hidden><b>1 2 3</b>add a chat vote for that racer<br><b>0</b>clear the votes<br><b>Space</b>pause or play<br><b>N</b>next race now<br><b>F</b>fast mode on or off<br><b>H</b>hype: confetti<br><b>S</b>sound on or off<br><b>?</b>show or hide this help<br>Remote buttons: open this page with ?control=1 in another window.</div>
+  <div id="help" hidden><b>1 2 3</b>add a chat vote for that racer<br><b>0</b>clear the votes<br><b>Space</b>pause or play<br><b>N</b>next race now<br><b>F</b>fast mode on or off<br><b>H</b>hype: confetti<br><b>Q W E</b>chat cheers for racer 1, 2 or 3<br><b>S</b>sound on or off<br><b>?</b>show or hide this help<br>Remote buttons: open this page with ?control=1 in another window.</div>
 </div>
 <script src="/vendor/qrcode-generator-1.4.4.js"></script>
 <script>
@@ -258,7 +286,7 @@ body.ctl{display:block;overflow:auto;background:#07090c;padding:16px}
   // ---- one race: a random but realistic set of Canadian debts, the same every time for the same seed
   // Rates: credit cards 19.99 to 22.99%, lines of credit 7 to 11%, car loans 6 to 9%, student loans near bank prime
   // (prime was 4.70% from October 29, 2026). These are example ranges, not quotes.
-  function makeDebts(s, nWant, budgetWant){
+  function makeDebts(s, nWant, budgetWant, kindsWant){
     var R=rng(s);
     function between(lo,hi,step){ return Math.round((lo+R()*(hi-lo))/step)*step; }
     function pick(a){ return a[Math.floor(R()*a.length)]; }
@@ -268,6 +296,7 @@ body.ctl{display:block;overflow:auto;background:#07090c;padding:16px}
     var kinds=['card','loc','car','student'];
     for(var i=kinds.length-1;i>0;i--){ var j=Math.floor(R()*(i+1)), t=kinds[i]; kinds[i]=kinds[j]; kinds[j]=t; }
     var n=nWant||2+Math.floor(R()*3); kinds=kinds.slice(0,n);
+    if(kindsWant && kindsWant.length>=2) kinds=kindsWant.slice(0,4);
     function draw(){ return kinds.map(function(k){
       var b,r;
       // card and line of credit minimums are a small share of the balance, but always clear of the monthly interest
@@ -307,11 +336,12 @@ body.ctl{display:block;overflow:auto;background:#07090c;padding:16px}
     return {ok:months<720, months:months, interest:interest, series:series, ints:ints, order:order};
   }
   var KINDS=['min','snow','ava'], NAMES=['Minimums only','Snowball','Avalanche'], SHORT={'Credit card':'Card','Line of credit':'LOC','Car loan':'Car','Student loan':'Student'};
+  var KW=null, nextKinds=null;
   function build(s){
-    var D=makeDebts(s,N_DEBTS,BUDGET), tries=0;
+    var D=makeDebts(s,N_DEBTS,BUDGET,KW), tries=0;
     D.res=KINDS.map(function(k){ return plan(D.debts,k,D.extra); });
     // a set where a racer could never finish is not a race: move to the next seed (cannot happen with the rules above, kept as a guard)
-    while(!D.res.every(function(r){ return r.ok; }) && tries++<50){ D=makeDebts(s+tries*7919,N_DEBTS,BUDGET); D.res=KINDS.map(function(k){ return plan(D.debts,k,D.extra); }); }
+    while(!D.res.every(function(r){ return r.ok; }) && tries++<50){ D=makeDebts(s+tries*7919,N_DEBTS,BUDGET,KW); D.res=KINDS.map(function(k){ return plan(D.debts,k,D.extra); }); }
     D.maxM=Math.max(D.res[0].months,D.res[1].months,D.res[2].months);
     // pace: about 0.38 s a month, kept between 27 and 55 s of racing
     D.raceMs=Math.min(55000,Math.max(27000,D.maxM*380));
@@ -358,7 +388,8 @@ body.ctl{display:block;overflow:auto;background:#07090c;padding:16px}
       +'<div class="chips"></div><div class="burst"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>';
     lanesEl.appendChild(el);
     var chips=[]; var cw=el.querySelector('.chips'); for(var c=0;c<4;c++){ var ch=document.createElement('span'); ch.className='chip'; cw.appendChild(ch); chips.push(ch); }
-    L.push({el:el, small:el.querySelector('.lh small'), fill:el.querySelector('.fill'), owed:el.querySelectorAll('.st b')[0], intr:el.querySelectorAll('.st b')[1], chips:chips, burst:el.querySelector('.burst'), lastM:-1, fin:false});
+    var tr=el.querySelector('.track'), lc=document.createElement('canvas'); tr.className='track cv'; tr.appendChild(lc);
+    L.push({cv:lc, cx:lc.getContext('2d'), sx:0, sy:0, f:0, el:el, small:el.querySelector('.lh small'), fill:el.querySelector('.fill'), owed:el.querySelectorAll('.st b')[0], intr:el.querySelectorAll('.st b')[1], chips:chips, burst:el.querySelector('.burst'), lastM:-1, fin:false});
   }
   var scenes={intro:$('s-intro'), race:$('s-race'), fin:$('s-fin')}, elMonth=$('month'), elYears=$('years'), elCount=$('i-count'), elSeed=$('seed');
   function show(name){ for(var k in scenes) scenes[k].className='scene'+(k===name?' on':''); }
@@ -370,6 +401,74 @@ body.ctl{display:block;overflow:auto;background:#07090c;padding:16px}
       cv.style.display='';
     }catch(e){ cv.style.display='none'; }
   }
+
+  // ---- drawn track and effects. Particles, cheers and trails come from fixed pools, so a long LIVE never grows memory.
+  var RM=false; try{ RM=window.matchMedia('(prefers-reduced-motion: reduce)').matches; }catch(e){}
+  var EMO={'Credit card':'💳','Line of credit':'🏦','Car loan':'🚗','Student loan':'🎓'};
+  var LCOL=['#f87171','#fbbf24','#4ade80'], DPR=1, fx=$('fx'), fxc=fx.getContext('2d'), stRect=stage.getBoundingClientRect();
+  var P=[]; for(var pi=0;pi<180;pi++) P.push({a:0});
+  var F=[]; for(var fi=0;fi<30;fi++) F.push({a:0});
+  function fit(){
+    DPR=Math.min(2,window.devicePixelRatio||1); var r=stage.getBoundingClientRect(); stRect=r;
+    fx.width=Math.round(r.width*DPR); fx.height=Math.round(r.height*DPR);
+    L.forEach(function(l){ var w=l.cv.clientWidth, h=l.cv.clientHeight; if(w&&h){ l.cv.width=Math.round(w*DPR); l.cv.height=Math.round(h*DPR); } });
+  }
+  window.addEventListener('resize',fit);
+  function spawn(x,y,col,n,spd){ if(RM||!x) return; for(var k=0,j=0;k<P.length&&j<n;k++){ var q=P[k]; if(q.a) continue; j++;
+    var ang=Math.random()*Math.PI*2, v=(0.6+Math.random())*(spd||1)*DPR*2.2; q.a=1; q.x=x; q.y=y; q.vx=Math.cos(ang)*v; q.vy=Math.sin(ang)*v-DPR; q.life=1; q.col=col; q.sz=(1.5+Math.random()*2.5)*DPR; } }
+  function floatUp(x,y,txt){ for(var k=0;k<F.length;k++){ var q=F[k]; if(q.a) continue; q.a=1; q.x=x+(Math.random()-0.5)*30*DPR; q.y=y; q.vy=-(1.1+Math.random()*0.8)*DPR; q.life=1; q.t=txt; q.wob=Math.random()*6; return; } }
+  function rr(c,x,y,w,h,r){ c.beginPath(); c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r); c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath(); }
+  function laneX(l,f){ var w=l.cv.width, h=l.cv.height, pad=h*0.5, fin=h*0.55; return pad+Math.max(0,Math.min(1,f))*(w-pad*2-fin); }
+  function drawLane(i,f,mi,now){
+    var l=L[i], c=l.cx, w=l.cv.width, h=l.cv.height; if(!w||!h) return; var r=D.res[i];
+    c.clearRect(0,0,w,h);
+    var ty=h*0.5, th=h*0.62;
+    rr(c,1,ty-th/2,w-2,th,th/2); c.fillStyle='#0b1016'; c.fill(); c.lineWidth=DPR; c.strokeStyle='#1e2833'; c.stroke();
+    var sq=th/4, fx0=w-h*0.5-sq;   // checkered finish line
+    for(var a=0;a<4;a++) for(var b=0;b<2;b++){ c.fillStyle=(a+b)%2?'#eef3f7':'#1e2833'; c.fillRect(fx0+b*sq,ty-th/2+a*sq,sq,sq); }
+    var x=laneX(l,f);
+    var g=c.createLinearGradient(0,0,x,0); g.addColorStop(0,'rgba(0,0,0,0)'); g.addColorStop(1,LCOL[i]+'88');
+    rr(c,1,ty-th/2,Math.max(th,x),th,th/2); c.fillStyle=g; c.fill();
+    c.textAlign='center'; c.textBaseline='middle';
+    for(var k=0;k<r.order.length;k++){ var o=r.order[k]; if(o.at<=mi) continue;   // a wall for every debt still standing, where this racer clears it
+      var wx=laneX(l,1-r.series[o.at]/r.series[0]), ww=h*0.56;
+      rr(c,wx-ww/2,ty-th*0.62,ww,th*1.24,h*0.12); c.fillStyle='#1b2430'; c.fill(); c.strokeStyle='#3a4a5c'; c.stroke();
+      c.font=(h*0.36)+'px sans-serif'; c.fillText(EMO[D.debts[o.i].n]||'',wx,ty+h*0.02); }
+    var rad=h*0.34, bob=(RM||f<=0||f>=1)?0:Math.sin(now/120+i)*h*0.03;
+    c.save(); c.shadowColor=LCOL[i]; c.shadowBlur=h*0.45; c.beginPath(); c.arc(x,ty+bob,rad,0,Math.PI*2); c.fillStyle=LCOL[i]; c.fill(); c.restore();
+    c.fillStyle='#07090c'; c.font='800 '+(h*0.38)+'px sans-serif'; c.fillText(String(i+1),x,ty+bob+h*0.02);
+    var cr=l.cv.getBoundingClientRect(); l.sx=(cr.left-stRect.left)*DPR+x; l.sy=(cr.top-stRect.top)*DPR+ty;   // where the racer is on the effects layer
+    if(f>0 && f<1 && Math.random()<0.5) spawn(l.sx-rad*0.8,l.sy,LCOL[i],1,0.35);
+  }
+  var leader=-1;
+  function drawFx(){
+    var w=fx.width, h=fx.height; fxc.clearRect(0,0,w,h);
+    for(var k=0;k<P.length;k++){ var q=P[k]; if(!q.a) continue; q.x+=q.vx; q.y+=q.vy; q.vy+=0.06*DPR; q.vx*=0.98; q.life-=0.018;
+      if(q.life<=0){ q.a=0; continue; } fxc.globalAlpha=q.life; fxc.fillStyle=q.col; fxc.fillRect(q.x,q.y,q.sz,q.sz); }
+    fxc.textAlign='center'; fxc.textBaseline='middle';
+    for(var j=0;j<F.length;j++){ var z=F[j]; if(!z.a) continue; z.y+=z.vy; z.life-=0.009; if(z.life<=0){ z.a=0; continue; }
+      fxc.globalAlpha=Math.min(1,z.life*1.6); fxc.font=(26*DPR)+'px sans-serif'; fxc.fillText(z.t,z.x+Math.sin(z.life*10+z.wob)*6*DPR,z.y); }
+    fxc.globalAlpha=1;
+    if(phase==='race' && leader>=0 && L[leader].sx){ fxc.font=(20*DPR)+'px sans-serif'; fxc.fillText('👑',L[leader].sx,L[leader].sy-L[leader].cv.height*0.6); }
+  }
+  // commentary in the ticker line: real race events first, chat prompts in between
+  var tickUntil=0;
+  function call(html,t){ tickUntil=t+4200; var el=$('r-ask'); el.className='rask ev'; el.innerHTML=html; }
+  // cheers and shout-outs from chat: they look great and change nothing in the math
+  var CHEER=['🔥','👏','💪','🚀','💚'];
+  function cheer(i){
+    var x,y; if(phase==='race' && L[i].sx){ x=L[i].sx; y=L[i].sy; } else { x=fx.width*(0.25+i*0.25); y=fx.height*0.6; }
+    for(var k=0;k<3;k++) floatUp(x,y,CHEER[(Math.random()*CHEER.length)|0]);
+    spawn(x,y,LCOL[i],10,0.8); tone(600+i*120,0.08,0.035,0,'triangle');
+  }
+  var shoutQ=[], shoutBusy=false, shoutEl=$('shout');
+  function nextShout(){ if(!shoutQ.length){ shoutBusy=false; return; } shoutBusy=true; var m=shoutQ.shift();
+    shoutEl.innerHTML='@'+esc(m.name)+(m.pick>=0?' is backing <span>'+NAMES[m.pick]+'</span>':' is in the race <span>👋</span>'); shoutEl.className='on'; tone(988,0.12,0.04,0);
+    if(m.pick>=0) cheer(m.pick);
+    setTimeout(function(){ shoutEl.className=''; setTimeout(nextShout,350); },2600); }
+  function shout(name,pick){ name=String(name||'').replace(/[^\w .'\-]/g,'').trim().slice(0,20); if(!name) return; pick=(pick===0||pick===1||pick===2)?pick:-1;
+    if(pick>=0 && phase==='intro') vote(pick);
+    if(shoutQ.length<8) shoutQ.push({name:name,pick:pick}); if(!shoutBusy) nextShout(); }
 
   // ---- chat votes, tonight's scoreboard, flash messages, confetti (all elements made once)
   var votes=[0,0,0], locked=false, board={races:0,wins:[0,0,0],ties:0,right:0,total:0}, paused=false, fast=false;
@@ -400,7 +499,8 @@ body.ctl{display:block;overflow:auto;background:#07090c;padding:16px}
   var D=null, t0=0, phase='', races=0, lastCount='', lastMonth=-1, raf=0, acc=0, lastNow=0;
   function setPhase(p){ phase=p; window.RACE.state.phase=p; }
   function setup(){
-    D=build(seed); races++; lastMonth=-1; lastCount='';
+    KW=nextKinds; D=build(seed); var built=!!KW; KW=null; nextKinds=null; races++; lastMonth=-1; lastCount=''; leader=-1; tickUntil=0;
+    $('i-built').textContent=built?'Chat built this race: '+D.debts.map(function(d){ return EMO[d.n]+' '+d.n; }).join(', '):'';
     elSeed.textContent='Race #'+D.seed;
     $('i-sub').innerHTML='Same debts. Same <b>'+money(D.budget)+' a month</b>. Three ways to pay.';
     $('i-debts').className='debts n'+D.debts.length;
@@ -413,11 +513,12 @@ body.ctl{display:block;overflow:auto;background:#07090c;padding:16px}
       l.chips.forEach(function(ch,k){ var d=D.debts[k]; ch.style.display=d?'':'none'; ch.className='chip'; if(d) ch.textContent=d.n; });
     });
     elMonth.textContent='Month 0'; elYears.textContent='';
-    votes=[0,0,0]; locked=false; drawVotes(); $('f-chat').innerHTML=''; promptI=0; promptAt=T_INTRO; $('r-ask').innerHTML=PROMPTS[0];
+    votes=[0,0,0]; locked=false; drawVotes(); $('f-chat').innerHTML=''; promptI=0; promptAt=T_INTRO; $('r-ask').className='rask'; $('r-ask').innerHTML=PROMPTS[0];
     show('intro'); t0=performance.now(); acc=0;
     window.RACE.state={seed:D.seed, phase:'intro', races:races, totalMs:D.totalMs/SPEED};
     setPhase('intro');
   }
+  function bigCount(txt){ var c=$('count'); c.textContent=txt; c.className=''; void c.offsetWidth; c.className='pop'; }
   function burst(l){ l.burst.className='burst'; void l.burst.offsetWidth; l.burst.className='burst go'; sChime(); }
   function finish(){
     var res=D.res, best=D.rank[0], allSame=res[1].months===res[2].months && res[1].series.every(function(v,k){ return Math.abs(v-res[2].series[k])<0.005; });   // the same balance every single month
@@ -457,25 +558,28 @@ body.ctl{display:block;overflow:auto;background:#07090c;padding:16px}
     raf=requestAnimationFrame(frame);
     var dt=lastNow?Math.min(100,now-lastNow):0; lastNow=now;
     if(!paused) acc+=dt*SPEED*(fast?2:1);
-    var t=acc;
+    var t=acc; drawFx();
     if(phase==='intro'){
       var left=Math.ceil((T_INTRO-t)/1000), txt=left>3?'The race starts in '+left+' seconds':left>0?String(left):'Go';
-      if(txt!==lastCount){ lastCount=txt; elCount.textContent=txt; if(left<=3&&left>0) tone(440,0.09,0.05,0); }
-      if(t>=T_INTRO){ setPhase('race'); show('race'); tone(880,0.25,0.06,0); if(voteTotal()) flash('Votes locked: '+voteTotal()); }
+      if(txt!==lastCount){ lastCount=txt; elCount.textContent=txt; if(left<=3&&left>0){ tone(440,0.09,0.05,0); bigCount(String(left)); } }
+      if(t>=T_INTRO){ setPhase('race'); show('race'); tone(880,0.25,0.06,0); bigCount('GO'); setTimeout(fit,60); setTimeout(fit,600); if(voteTotal()) flash('Votes locked: '+voteTotal()); }
       return;
     }
     if(phase==='race'){
       var mf=Math.min(D.maxM,(t-T_INTRO)/D.raceMs*D.maxM), m=Math.floor(mf), fr=mf-m;
-      if(t-promptAt>8000){ promptAt=t; promptI=(promptI+1)%PROMPTS.length; $('r-ask').innerHTML=PROMPTS[promptI]; }
+      if(t-promptAt>8000 && t>tickUntil){ promptAt=t; $('r-ask').className='rask'; promptI=(promptI+1)%PROMPTS.length; $('r-ask').innerHTML=PROMPTS[promptI]; }
       if(m!==lastMonth){ lastMonth=m; elMonth.textContent='Month '+m; elYears.textContent=m>=12?dur(m):''; if(D.maxM<140||m%2===0) sTick(); }
       for(var i=0;i<3;i++){ var r=D.res[i], l=L[i], mi=Math.min(m,r.months);
         var bal=mi>=r.months?0:r.series[mi]+(r.series[mi+1]-r.series[mi])*fr;
-        l.fill.style.transform='scaleX('+Math.max(0,Math.min(1,1-bal/r.series[0])).toFixed(4)+')';
+        var fr0=Math.max(0,Math.min(1,1-bal/r.series[0])); l.fill.style.transform='scaleX('+fr0.toFixed(4)+')'; l.f=fr0; drawLane(i,fr0,mi,now);
         if(mi!==l.lastM){ l.lastM=mi; l.owed.textContent=money(r.series[mi]); l.intr.textContent=money(r.ints[mi]);
-          for(var k=0;k<r.order.length;k++){ var o=r.order[k], ch=l.chips[o.i]; if(o.at<=mi && ch.className==='chip'){ ch.className='chip gone'; ch.textContent='\u2713 '+D.debts[o.i].n; burst(l); } }
+          for(var k=0;k<r.order.length;k++){ var o=r.order[k], ch=l.chips[o.i]; if(o.at<=mi && ch.className==='chip'){ ch.className='chip gone'; ch.textContent='\u2713 '+D.debts[o.i].n; burst(l); spawn(l.sx,l.sy,LCOL[i],26,1.2); spawn(l.sx,l.sy,'#ffffff',10,1); call(NAMES[i]+' smashed the <b>'+esc(D.debts[o.i].n.toLowerCase())+'</b> '+EMO[D.debts[o.i].n],t); } }
           if(mi>=r.months && !l.fin){ l.fin=true; l.el.className='lane c'+i+' done'; l.small.textContent='Debt-free in month '+r.months; }
         }
       }
+      // the leader is whoever has paid off the biggest share; whoever finished first keeps the lead
+      if(m>=3){ var sc=[0,1,2].map(function(q){ return D.res[q].months<=m?10+(1000-D.res[q].months)/100:L[q].f; }), best=sc.indexOf(Math.max(sc[0],sc[1],sc[2]));
+        if(leader<0 || (best!==leader && sc[best]>sc[leader]+0.002)){ if(leader>=0) call('<b>'+NAMES[best]+'</b> takes the lead!',t); leader=best; tone(698,0.12,0.04,0); } }
       if(t>=T_INTRO+D.raceMs+T_HOLD) finish();
       return;
     }
@@ -496,19 +600,23 @@ body.ctl{display:block;overflow:auto;background:#07090c;padding:16px}
     else if(k==='f'){ fast=!fast; flash(fast?'Fast mode on':'Normal speed'); }
     else if(k==='h'){ confetti(); tone(784,0.2,0.06,0); tone(1047,0.3,0.06,0.1); }
     else if(k==='s'){ toggleSound(); }
+    else if(k==='q'||k==='w'||k==='e'){ cheer('qwe'.indexOf(k)); }
     else if(k==='?'){ $('help').hidden=!$('help').hidden; }
   }
   document.addEventListener('keydown',function(e){
     if(e.ctrlKey||e.metaKey||e.altKey) return;
     var k=e.key===' '?' ':String(e.key||'').toLowerCase(); if(k==='/') k='?';
-    if(['1','2','3','0',' ','n','f','h','s','?'].indexOf(k)<0) return;
+    if(['1','2','3','0',' ','n','f','h','s','?','q','w','e'].indexOf(k)<0) return;
     e.preventDefault(); act(k);
   });
   var bc=null; try{ bc=new BroadcastChannel('qs-race'); bc.onmessage=function(ev){ var m=ev.data||{};
     if(typeof m.k==='string' && m.k.length<=2) act(m.k);
-    bc.postMessage({state:{phase:phase,votes:votes.slice(),paused:paused,fast:fast,race:D&&D.seed,board:board}}); }; }catch(e){}
-  window.RACE.act=act;
-  setup(); raf=requestAnimationFrame(frame);
+    if(m.cheer===0||m.cheer===1||m.cheer===2) cheer(m.cheer);
+    if(m.shout && typeof m.shout.name==='string') shout(m.shout.name, m.shout.pick);
+    if(Array.isArray(m.kinds)){ var ok=['card','loc','car','student'], kk=[]; m.kinds.forEach(function(x){ if(ok.indexOf(x)>=0 && kk.indexOf(x)<0) kk.push(x); }); nextKinds=kk.length>=2?kk:null; flash(nextKinds?'Next race: chat picked '+kk.length+' debts':'Next race: random debts'); }
+    bc.postMessage({state:{phase:phase,votes:votes.slice(),paused:paused,fast:fast,race:D&&D.seed,board:board,next:nextKinds}}); }; }catch(e){}
+  window.RACE.act=act; window.RACE.cheer=cheer; window.RACE.shout=shout; window.RACE.next=function(k){ nextKinds=k; };
+  setup(); fit(); raf=requestAnimationFrame(frame);
   track('race_view',{layout:WIDE?'wide':LIVE?'live':'tall'});
 
   function controlPanel(){
@@ -516,12 +624,26 @@ body.ctl{display:block;overflow:auto;background:#07090c;padding:16px}
     document.body.innerHTML='<h2>Race controls</h2><p>Keep the race open in its own window for TikTok LIVE Studio. These buttons work it from here, on the same computer and browser.</p>'
       +'<div class="grid"><button class="v0" data-k="1">Vote 1<br>Minimums</button><button class="v1" data-k="2">Vote 2<br>Snowball</button><button class="v2" data-k="3">Vote 3<br>Avalanche</button>'
       +'<button data-k=" ">Pause / play</button><button data-k="n">Next race</button><button data-k="f">Fast mode</button>'
-      +'<button data-k="h">Hype</button><button data-k="0">Clear votes</button><button data-k="s">Sound</button></div><div id="st">Looking for the race window...</div>';
+      +'<button data-k="h">Hype</button><button data-k="0">Clear votes</button><button data-k="s">Sound</button></div>'
+      +'<h3>Cheers from chat</h3><p>Emojis fly off that racer. Just for fun: cheers never change the race.</p><div class="grid"><button class="v0" data-c="0">\uD83D\uDD25 Cheer 1</button><button class="v1" data-c="1">\uD83D\uDD25 Cheer 2</button><button class="v2" data-c="2">\uD83D\uDD25 Cheer 3</button></div>'
+      +'<h3>Shout-out</h3><p>Put a viewer\'s name on screen. Picking a racer before the race also counts as their vote.</p><div class="row"><input id="nm" maxlength="20" placeholder="Viewer name" autocomplete="off"><select id="pk"><option value="-1">No pick</option><option value="0">1 Minimums</option><option value="1">2 Snowball</option><option value="2">3 Avalanche</option></select><button id="go">Show</button></div>'
+      +'<h3>Chat builds the next race</h3><p>Tap the debts chat asks for (pick 2 to 4), then Send. The next race uses them.</p><div class="grid g4"><button data-d="card">\uD83D\uDCB3 Card</button><button data-d="loc">\uD83C\uDFE6 LOC</button><button data-d="car">\uD83D\uDE97 Car</button><button data-d="student">\uD83C\uDF93 Student</button></div><div class="row"><button id="dsend">Send to next race</button><button id="dclr">Random</button></div>'
+      +'<div id="st">Looking for the race window...</div>';
     var ch; try{ ch=new BroadcastChannel('qs-race'); }catch(e){ document.getElementById('st').textContent='This browser cannot link windows. Use the keys on the race window instead.'; return; }
     var seen=0;
     ch.onmessage=function(ev){ var s=(ev.data||{}).state; if(!s) return; seen=Date.now(); var t=s.votes[0]+s.votes[1]+s.votes[2];
-      document.getElementById('st').innerHTML='Connected. Race #'+s.race+', '+s.phase+(s.paused?' (paused)':'')+(s.fast?', fast':'')+'<br>Votes: 1 = '+s.votes[0]+', 2 = '+s.votes[1]+', 3 = '+s.votes[2]+' (total '+t+')<br>Races tonight: '+s.board.races; };
+      document.getElementById('st').innerHTML='Connected. Race #'+s.race+', '+s.phase+(s.paused?' (paused)':'')+(s.fast?', fast':'')+'<br>Votes: 1 = '+s.votes[0]+', 2 = '+s.votes[1]+', 3 = '+s.votes[2]+' (total '+t+')<br>Races tonight: '+s.board.races+(s.next?'<br>Next race debts: '+s.next.join(', '):''); };
     Array.prototype.forEach.call(document.querySelectorAll('[data-k]'),function(b){ b.onclick=function(){ ch.postMessage({k:b.getAttribute('data-k')}); }; });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-c]'),function(b){ b.onclick=function(){ ch.postMessage({cheer:+b.getAttribute('data-c')}); }; });
+    var nm=document.getElementById('nm'), pk=document.getElementById('pk');
+    function sendShout(){ var v=nm.value.trim(); if(!v) return; ch.postMessage({shout:{name:v,pick:+pk.value}}); nm.value=''; pk.value='-1'; nm.focus(); }
+    document.getElementById('go').onclick=sendShout; nm.onkeydown=function(e){ if(e.key==='Enter') sendShout(); };
+    var picked=[];
+    Array.prototype.forEach.call(document.querySelectorAll('[data-d]'),function(b){ b.onclick=function(){ var d=b.getAttribute('data-d'), i=picked.indexOf(d);
+      if(i>=0) picked.splice(i,1); else if(picked.length<4) picked.push(d); b.className=picked.indexOf(d)>=0?'sel':''; }; });
+    function clearPick(){ picked=[]; Array.prototype.forEach.call(document.querySelectorAll('[data-d]'),function(b){ b.className=''; }); }
+    document.getElementById('dsend').onclick=function(){ if(picked.length<2) return; ch.postMessage({kinds:picked.slice()}); clearPick(); };
+    document.getElementById('dclr').onclick=function(){ ch.postMessage({kinds:[]}); clearPick(); };
     setInterval(function(){ ch.postMessage({k:''}); if(seen && Date.now()-seen>3000) document.getElementById('st').textContent='Lost the race window. Is it still open in this browser?'; },1000);
   }
 })();
