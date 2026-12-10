@@ -35,7 +35,7 @@ PAGES = {
     ('ccb', 'When is the next CCB payment?</summary><p>{WMDY}.'),
   ],
   'ontario-trillium-benefit-payment-dates-2027': [
-    ('otb', '<title>Ontario Trillium Benefit Dates 2027: Next One {MDs} | Qualisight</title>'),
+    ('otb', '<title>Ontario Trillium Benefit Dates 2027: Next One {MDs}</title>'),
     ('otb', 'The next Ontario Trillium Benefit (OTB) payment is {WMDY}.'),
     ('otb', '<meta property="og:title" content="Ontario Trillium Benefit dates 2027: next one {MD}">'),
     ('otb', '<h1>Ontario Trillium Benefit payment dates 2027: next one is {MD}</h1>'),
