@@ -4584,3 +4584,10 @@ body.wr-lock{overflow:hidden}
 .fr .ob2-chips button,.fr .ob2-pick button{min-height:44px}
 .fr-pct input{padding-left:1rem;padding-right:2.3rem}
 .fr .ob2-skip{min-height:44px;display:inline-flex;align-items:center}
+/* Debt page: email the debt-free date on the 1st */
+.dt-mail{margin:.8rem 0 0;display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .8rem;font-size:.86rem;color:var(--text2,#b9c2bd)}
+.dt-mail span{flex:1 1 15rem;line-height:1.4}
+.dt-mail button{background:#4ade80;color:#06210f;border:0;border-radius:999px;padding:.5rem .95rem;font-weight:700;font-size:.85rem;cursor:pointer}
+.dt-mail button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.dt-mail em{flex-basis:100%;font-style:normal;color:#f87171}
+.dt-mail.done{color:#4ade80}

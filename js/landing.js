@@ -1475,6 +1475,7 @@ function mcRender(fresh){
   }
   const hasData=mcHasPlan() || (state.expenses||[]).length>0;
   if(mcReal() && hasData && !S.email && !S.noRemind && _mcReady){
+    if(!window._mcCardLogged){ window._mcCardLogged=true; try{ QA.log('mc_offer',{from:'card'}); }catch(e){} }
     el.innerHTML=`<div class="mc-card"><div class="mc-k">Stay on track</div><div class="mc-q">Get a Monday money note?</div>
       <p class="mc-p">A short email each Monday with your streak, how your spending is pacing, and your dates, plus a check-in on the 1st. No dollar amounts. Stop any time.</p>
       <div class="mc-acts"><button type="button" class="mc-go" onclick="mcEmail(true,'card')">Yes, email me</button><button type="button" class="mc-x" onclick="mcNoRemind()">No thanks</button></div>
@@ -1561,7 +1562,7 @@ function mcPush(force){
   sb.from('checkin_subs').update({summary:mcSummary(), summary_at:new Date().toISOString()}).eq('user_id',currentUser.id).then(()=>{},()=>{});
 }
 async function mcEmail(on, from){
-  const errId=from==='card'?'mc-card-err':from==='checkin'?'mc-opt-err':from==='fr'?'mc-fr-err':'mc-set-err', err=document.getElementById(errId);
+  const errId=from==='card'?'mc-card-err':from==='checkin'?'mc-opt-err':from==='fr'?'mc-fr-err':from==='debt'?'mc-debt-err':'mc-set-err', err=document.getElementById(errId);
   if(!mcReal()){ showToast('Create a free account to get the Monday money note.'); return; }
   try{
     const row=on?{user_id:currentUser.id, opted_in_at:new Date().toISOString(), consent_text:MC_CONSENT, unsubscribed_at:null, summary:mcSummary(), summary_at:new Date().toISOString()}
@@ -1575,6 +1576,7 @@ async function mcEmail(on, from){
   if(from==='checkin'){ const o=document.querySelector('#mc-body .mc-opt'); if(o) o.innerHTML='<p style="margin:0">Done. Your first note comes Monday. You can stop it any time in Settings.</p>'; }
   else if(from==='settings'){ mcSettings(); }
   else if(from==='fr'){ try{ frMailFill(); }catch(e){} }
+  else if(from==='debt'){ try{ renderDebt(); }catch(e){} showToast('Done. Your debt-free date comes on the 1st, and a short note every Monday.'); }
   else showToast(on?'Done. Your first money note comes Monday.':'Qualisight emails are off.');
   mcRender();
   try{ renderDashboardPlus(); }catch(e){}

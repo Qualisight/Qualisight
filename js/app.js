@@ -5924,6 +5924,16 @@ function dpAsk(k){
   askCoach(q,'debtpro');
 }
 
+// Debt page: the date is the reason to come back, so offer to send it on the 1st right under it.
+function dtMailHtml(){
+  try{
+    if(typeof currentUser==='undefined' || !currentUser || currentUser.isDemo || !_mcReady) return '';
+    const S=mcS(); if(S.email) return `<div class="dt-mail done">Your debt-free date comes by email on the 1st.</div>`;
+    if(S.noRemind) return '';
+    if(!window._dtMailLogged){ window._dtMailLogged=true; QA.log('mc_offer',{from:'debt'}); }
+    return `<div class="dt-mail"><span>Get this date by email on the 1st of each month, plus a short Monday note. No dollar amounts. Stop any time.</span><button type="button" onclick="mcEmail(true,'debt')">Email me my date</button><em class="mc-err" id="mc-debt-err" aria-live="polite"></em></div>`;
+  }catch(e){ return ''; }
+}
 function renderDebt(){
   const strat = state.debtStrategy || 'snowball';
   const order = orderedDebts(); // [{d, idx}] in priority order, balance>0 only
@@ -5971,6 +5981,7 @@ function renderDebt(){
               ? `That's ${monthsToDuration(sim.months)} away at your current payments.`
               : `Your payments don't cover the interest yet. Increase a payment below to make progress.`}</div>
             ${canFinish?`<div class="dt-hero-assume" id="dt-assume">An estimate. It assumes your current payments, today's interest rates and no new borrowing.</div>`:''}
+            ${canFinish?dtMailHtml():''}
           </div>
           <div class="dt-hero-stat">
             <div class="dt-hero-stat-label">Total owed</div>
