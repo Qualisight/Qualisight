@@ -182,7 +182,7 @@ const QA = (function(){
   let left=false;
   (function(){ let vis=0, lt=Date.now(), done=false; const tick=()=>{ if(done) return; if(document.visibilityState==='visible') vis+=Date.now()-lt; lt=Date.now(); if(vis>=5000){ done=true; QA.log('pg_live',{p:'/'}); } else setTimeout(tick,1000); };
     document.addEventListener('visibilitychange',()=>{ lt=Date.now(); }); setTimeout(tick,1000); })();
-  const bye=()=>{ if(left) return; left=true; QA.log('leave',{secs:Math.round((Date.now()-QA.t0)/1000), stage:QA.stage}); QA.flush(); };
+  const bye=()=>{ if(left) return; left=true; QA.log('leave',{secs:Math.round((Date.now()-QA.t0)/1000), stage:QA.stage, pg:(window._qsPg||'').slice(0,30)}); QA.flush(); };
   document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='hidden') bye(); else left=false; });
   window.addEventListener('pagehide', bye);
 })();
