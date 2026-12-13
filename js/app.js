@@ -1065,7 +1065,7 @@ function obChecklist(){
 // Is the monthly check-in email set up on the server? Until it is, the app offers the calendar instead, so no one is promised an email that will not come.
 let _mcReady=false, _mcReadyAsked=false;
 function mcReadyCheck(){ if(_mcReadyAsked || typeof sb==='undefined') return; _mcReadyAsked=true;
-  try{ sb.rpc('checkin_ready').then(({data})=>{ if(data===true){ _mcReady=true; try{ renderDashboardPlus(); }catch(e){} } },()=>{}); }catch(e){} }
+  try{ sb.rpc('checkin_ready').then(({data})=>{ if(data===true){ _mcReady=true; try{ renderDashboardPlus(); }catch(e){} try{ frMailFill(); }catch(e){} } },()=>{}); }catch(e){} }
 function obMark(k){ if(!state.onb) state.onb={}; state.onb[k]=true; save(); renderDashboardPlus(); }
 function obChecklistHtml(){
   const o=state.onb; if(!o || o.hidden || (typeof currentUser!=='undefined'&&currentUser&&currentUser.isDemo)) return '';
@@ -1357,6 +1357,16 @@ function frCalHtml(){
   return payCalHtml('fr');
 }
 function frCalMonthly(){ try{ calCheckin(); }catch(e){} frLog('fr_cal',{g:_fr.goal||(state.fr||{}).goal||'', f:'m1'}); const b=document.getElementById('pay-cal-fr'); if(b) b.outerHTML=frCalHtml(); try{ frNextRender(); }catch(e){} }
+// The email reminder is offered right where the first result lands, since that is when people want to come back to it.
+function frMailHtml(){
+  if(typeof currentUser==='undefined' || !currentUser || currentUser.isDemo) return '';
+  if(!_mcReady || typeof mcReal!=='function' || !mcReal()) return '';
+  if(mcS().email) return `<div class="pay-cal done" id="mc-fr">Done. Your first money note comes Monday. You can stop it any time in Settings.</div>`;
+  const g=_fr.goal||(state.fr||{}).goal, what=g==='debt'?'your debt-free date':g==='home'?'your down payment date':'what is safe to spend';
+  return `<div class="pay-cal" id="mc-fr"><div class="pay-cal-t"><b>Want a reminder by email?</b><span>A short note every Monday and a check-in on the 1st with ${what}. No dollar amounts. Stop any time.</span></div>
+    <div class="pay-cal-row"><button type="button" class="pay-cal-go" onclick="mcEmail(true,'fr')">Yes, email me</button></div><div class="mc-err" id="mc-fr-err" aria-live="polite"></div></div>`;
+}
+function frMailFill(){ const el=document.getElementById('mc-fr-slot'); if(el) el.innerHTML=frMailHtml(); }
 function frResult(){
   const box=frBox(); if(!box) return;
   const g=_fr.goal, est=!!(state.fr&&state.fr.est);
@@ -1396,10 +1406,12 @@ function frResult(){
     <p class="ob2-sub ob2-boost">${extra}</p>
     ${note?`<div class="ob2-safe ob2-assume" id="fr-assume">${note}</div>`:''}
     <div class="fr-back">${frCalHtml()}</div>
+    <div id="mc-fr-slot">${frMailHtml()}</div>
     <button type="button" class="ob2-go" onclick="frDone()">${go}</button>
     ${coach}</div>`;
   try{ box.scrollTop=0; const ov=document.getElementById('onboarding-overlay'); if(ov) ov.scrollTop=0; }catch(e){}
   frLog('fr_result',{g, real:true, est, secs:frSecs()});
+  if(!_mcReady){ try{ mcReadyCheck(); }catch(e){} }
   try{ if(g==='debt' && typeof qaProjWatch==='function') qaProjWatch(document.getElementById('fr-assume'),'first'); }catch(e){}
 }
 // A worked example with sample numbers, clearly labelled, plus one box to swap in their own.

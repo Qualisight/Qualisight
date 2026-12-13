@@ -1561,7 +1561,7 @@ function mcPush(force){
   sb.from('checkin_subs').update({summary:mcSummary(), summary_at:new Date().toISOString()}).eq('user_id',currentUser.id).then(()=>{},()=>{});
 }
 async function mcEmail(on, from){
-  const errId=from==='card'?'mc-card-err':from==='checkin'?'mc-opt-err':'mc-set-err', err=document.getElementById(errId);
+  const errId=from==='card'?'mc-card-err':from==='checkin'?'mc-opt-err':from==='fr'?'mc-fr-err':'mc-set-err', err=document.getElementById(errId);
   if(!mcReal()){ showToast('Create a free account to get the Monday money note.'); return; }
   try{
     const row=on?{user_id:currentUser.id, opted_in_at:new Date().toISOString(), consent_text:MC_CONSENT, unsubscribed_at:null, summary:mcSummary(), summary_at:new Date().toISOString()}
@@ -1574,6 +1574,7 @@ async function mcEmail(on, from){
   try{ save(); }catch(e){}
   if(from==='checkin'){ const o=document.querySelector('#mc-body .mc-opt'); if(o) o.innerHTML='<p style="margin:0">Done. Your first note comes Monday. You can stop it any time in Settings.</p>'; }
   else if(from==='settings'){ mcSettings(); }
+  else if(from==='fr'){ try{ frMailFill(); }catch(e){} }
   else showToast(on?'Done. Your first money note comes Monday.':'Qualisight emails are off.');
   mcRender();
   try{ renderDashboardPlus(); }catch(e){}
