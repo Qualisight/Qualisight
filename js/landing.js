@@ -2326,3 +2326,12 @@ function lpBind(el,fn){
   [pmt,yrs,rate].forEach(el=>lpBind(el,calc));
   calc();
 })();
+
+// Landing pricing: monthly or yearly Premium
+function lpBill(b){
+  const y=b==='y', n=document.getElementById('lp-pnum'), per=document.getElementById('lp-pper'), t=document.getElementById('lp-ptrial');
+  document.querySelectorAll('.lp-bill button').forEach(x=>x.setAttribute('aria-checked',String(x.dataset.b===b)));
+  if(n) n.textContent=y?'$99':'$12'; if(per) per.textContent=y?'/ year CAD':'/ month CAD';
+  if(t) t.textContent=y?'About $8.25 a month. First 14 days free, no card':'First 14 days free, no card';
+  try{ QA.log('lp_bill',{b}); }catch(e){}
+}
