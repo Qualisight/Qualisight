@@ -135,6 +135,8 @@ function hhArt(L,type){
 
 // ── Screens ──
 function hhRender(G){
+  // The demo's sample saver has too little for any GTA home, so the practice uses friendlier sample numbers there
+  try{ if(hqIsDemo() && !hhS().demoSet){ hhS().demoSet=1; G.income=Math.max(G.income||0,92000); G.down=Math.max(G.down||0,60000); } }catch(e){}
   const H=hhS(), B=hhBuyer();
   const head=`<div class="hg-card hh-intro"><div class="hg-h">Practice buying a home</div><p class="hg-p">Shop, judge a fair price, make an offer, get through the inspection and close, using your own numbers. The homes are made up, but prices, bidding and days on market follow real GTA sales from ${HH_DATA_NOTE}. No money moves.</p>${H.runs?`<div class="hg-s">Practice buys so far: <b>${H.runs}</b>${H.hist.length?`. Best grade: <b>${H.hist.map(x=>x.g).sort()[0]}</b>`:''}</div>`:''}</div>`;
   if(!(B.income>0) || !(B.cash>0)){
