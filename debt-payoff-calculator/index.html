@@ -324,7 +324,7 @@ footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);
   function ev(name,props){ props=props||{}; props.p=P; post('site_events',{vid:vid,sid:sid,name:name,props:props}); }
   var q={}; try{ q=Object.fromEntries(new URLSearchParams(location.search)); }catch(e){}
   var ref=''; try{ var r=document.referrer?new URL(document.referrer).hostname:''; ref=r&&r!==location.hostname?r:''; }catch(e){}
-  if(VIEW) ev('pg_view',{src:(q.utm_source||'').slice(0,40),ref:ref.slice(0,60)});
+  if(VIEW) ev('pg_view',{src:(q.utm_source||'').slice(0,40),camp:(q.utm_campaign||'').replace(/[^a-z0-9_-]/gi,'').slice(0,60),ref:ref.slice(0,60)});
   // live: the page was open and visible for 5 seconds. Link previewers and most bots leave sooner.
   var live=false, vis=0, lt=Date.now();
   function lv(){ if(live) return; if(document.visibilityState==='visible'){ vis+=Date.now()-lt; } lt=Date.now(); if(vis>=5000){ live=true; ev('pg_live',{}); } else setTimeout(lv,1000); }
