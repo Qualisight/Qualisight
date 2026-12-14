@@ -4621,3 +4621,12 @@ body.wr-lock{overflow:hidden}
 .hh-fair span{display:block;font-size:0.8rem;color:var(--muted)}.hh-fair b{display:block;font-size:1.35rem;color:var(--text);font-variant-numeric:tabular-nums}.hh-fair small{display:block;font-size:0.8rem;color:#c4ccdb;line-height:1.45}
 .hh-cond{align-items:flex-start}.hh-cond span{display:flex;flex-direction:column}.hh-cond b{color:var(--text);font-size:0.9rem}.hh-cond small{color:var(--muted);font-size:0.8rem;line-height:1.4}
 .hh-grade{display:inline-grid;place-items:center;min-width:2rem;height:2rem;border-radius:8px;background:#4ade80;color:#06140b;font-size:1.1rem}.hh-grade.gC{background:#fbbf24}.hh-grade.gD{background:#f87171}
+
+/* Debt empty state: one clear action, readable secondary, calmer help offer */
+.dt-empty-q{font-size:clamp(1.6rem,3.2vw,2.1rem)!important;line-height:1.15}
+.dt-empty-acts{display:flex;flex-wrap:wrap;gap:0.6rem;margin-top:1rem}
+.dt-empty-acts .dt-empty-btn{flex:1 1 220px;max-width:300px}
+.dt-empty-alt{background:transparent!important;color:var(--text)!important;border:1px solid var(--border)!important;box-shadow:none!important}
+.dt-empty-alt:hover,.dt-empty-alt:focus-visible{border-color:rgba(74,222,128,0.5)!important}
+.setup-offer{border-style:solid!important;border-color:var(--border)!important;background:rgba(255,255,255,0.02)}
+@media(max-width:560px){.dt-empty-acts .dt-empty-btn{max-width:none}}

@@ -1091,7 +1091,7 @@ function setupOfferHtml(src){
   const u=(typeof currentUser!=='undefined'&&currentUser)||null; if(!u || u.isDemo) return '';
   const first=String(u.name||'').split(' ')[0];
   const body=encodeURIComponent(`Hi Lucas,\n\nI'd like the free 15-minute setup.\n\nWhat I want help with: \nTimes that work for me: \n\n${first}`);
-  return `<div class="setup-offer"><span>Stuck, or want a hand? <b>Free 15-minute setup with Lucas</b>, who built Qualisight. We add your debts together and look at your debt-free date.</span>
+  return `<div class="setup-offer"><span>Want a hand setting up? Lucas, who built Qualisight, does free 15-minute calls to help you get started.</span>
     <a class="setup-offer-btn" href="mailto:hello@qualisight.ca?subject=${encodeURIComponent('Free 15-minute setup')}&body=${body}" onclick="try{QA.log('setup_offer_click',{src:'${src}'})}catch(e){}">Email Lucas</a></div>`;
 }
 
@@ -5955,14 +5955,14 @@ function renderDebt(){
       heroEl.innerHTML=`<div class="dt-hero-grid" style="grid-template-columns:1fr">
         <div class="dt-hero-main">
           <div class="dt-hero-eyebrow">Debt-free date</div>
-          <div class="dt-hero-date">No debt tracked yet</div>
-          <div class="dt-hero-sub">Add a debt to see the exact month you'll be debt-free, and watch your storm clear with every payment.</div>
-          <div class="dt-empty-art"><canvas id="dt-empty-cv" aria-hidden="true"></canvas><span>Sample storm</span></div>
-          <div class="dt-empty-steps"><div><b>1</b>Add each debt: balance, rate, minimum</div><div><b>2</b>Pick snowball or avalanche</div><div><b>3</b>Log payments and earn 10 badges</div></div>
-          <button class="btn btn-primary dt-empty-btn" onclick="shotOpen('debt_empty')">Snap a screenshot of your card</button>
-          <button class="btn dt-empty-btn shot-alt" onclick="addDebt()">Or type it in</button>
-          <div class="dt-empty-note">Screenshot your card or loan in your bank's app. We read the balance, rate and minimum. The picture is never saved.</div>
-          <div class="dt-empty-note">No debt? Nice. Skip this page and head to Investing.</div>
+          <div class="dt-hero-date dt-empty-q">When will your debt be gone?</div>
+          <div class="dt-hero-sub">Add your debts to see the exact month you'll be done, and what an extra $50 a month changes.</div>
+          <div class="dt-empty-art"><canvas id="dt-empty-cv" aria-hidden="true"></canvas><span>Example</span></div>
+          <div class="dt-empty-steps"><div><b>1</b>Add each debt: balance, rate and minimum payment</div><div><b>2</b>Pick a payoff plan</div><div><b>3</b>Log payments and watch your date move closer</div></div>
+          <div class="dt-empty-acts"><button class="btn btn-primary dt-empty-btn" onclick="addDebt()">Add a debt</button>
+          <button class="btn dt-empty-btn dt-empty-alt" onclick="shotOpen('debt_empty')">Fill it in from a screenshot</button></div>
+          <div class="dt-empty-note">Typing it in takes about a minute. Qualisight never asks for your bank login or card number. If you use a screenshot, we only read the balance, rate and minimum, and the picture isn't kept.</div>
+          <div class="dt-empty-note">No debt? Skip ahead to Investments.</div>
           ${setupOfferHtml('debt_empty')}
         </div></div>`;
       setTimeout(()=>{ try{ const cv=document.getElementById('dt-empty-cv'); if(!cv||typeof lpPath!=='function') return; const b=lpPath(200)[8];
