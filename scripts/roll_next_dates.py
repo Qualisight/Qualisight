@@ -56,7 +56,7 @@ PAGES = {
     ('cpp', 'When is the next OAS payment?</summary><p>{WMDY}, the same day as CPP.'),
   ],
   'gst-payment-dates-2027': [
-    ('gst', '<title>GST Payment Dates 2027: Next Is {MDs}, and How Much You Get</title>'),
+    # Title lists all four 2027 dates since Dec 2026, so it no longer rolls.
     ('gst', 'content="Next GST payment: {MDY}, up to'),
     ('gst', '<meta property="og:title" content="GST payment dates 2027: next one {MD}">'),
     ('gst', '<h1>GST payment dates 2027: next one is {MD}</h1>'),
