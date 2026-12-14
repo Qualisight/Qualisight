@@ -1351,7 +1351,7 @@ function hgRender(keepFocus){
   const G=hgG(), t=G.tab||'road', act=keepFocus&&document.activeElement&&document.activeElement.id;
   document.querySelectorAll('#hg-tabs button').forEach(b=>{ const on=b.dataset.t===t; b.classList.toggle('on',on); b.setAttribute('aria-selected',on); });
   page.classList.toggle('hg-guide',t!=='road');
-  panel.innerHTML = t==='renew'?hgRenew(G):t==='afford'?hgAfford(G):t==='costs'?hgCosts(G):t==='help'?hgHelp(G):t==='steps'?hgSteps(G):'';
+  panel.innerHTML = t==='hunt'?(typeof hhRender==='function'?hhRender(G):''):t==='renew'?hgRenew(G):t==='afford'?hgAfford(G):t==='costs'?hgCosts(G):t==='help'?hgHelp(G):t==='steps'?hgSteps(G):'';
   if(act){ const el=document.getElementById(act); if(el) try{ el.focus({preventScroll:true}); }catch(e){} }
 }
 

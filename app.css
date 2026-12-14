@@ -4592,3 +4592,32 @@ body.wr-lock{overflow:hidden}
 .dt-mail button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .dt-mail em{flex-basis:100%;font-style:normal;color:#f87171}
 .dt-mail.done{color:#4ade80}
+
+/* Practice buying a home */
+.hh-chips{display:flex;flex-wrap:wrap;gap:0.4rem;margin-top:0.7rem}
+.hh-chips button{min-height:40px;padding:0 0.85rem;border-radius:999px;border:1px solid var(--border);background:transparent;color:#c4ccdb;font:inherit;font-size:0.86rem;font-weight:700;cursor:pointer}
+.hh-chips button[aria-pressed=true]{background:#4ade80;border-color:#4ade80;color:#06140b}
+.hh-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0.7rem;margin:0.7rem 0 0.6rem}
+@media(max-width:560px){.hh-grid{grid-template-columns:1fr}}
+@media(min-width:900px){.hh-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.hh-card{display:flex;flex-direction:column;text-align:left;padding:0;border-radius:16px;border:1px solid var(--border);background:var(--card,#141821);color:var(--text);font:inherit;cursor:pointer;overflow:hidden}
+.hh-card:hover,.hh-card:focus-visible{border-color:rgba(74,222,128,0.55);outline:none}
+.hh-art{position:relative;line-height:0}.hh-art svg{width:100%;height:130px;display:block;background:#0f1a14}.hh-art.big svg{height:180px}
+.hh-closecard>span{display:block;color:var(--muted);font-size:0.88rem}.hh-closecard>b{display:block;font-size:2.2rem;font-weight:800;color:var(--text);font-variant-numeric:tabular-nums}.hh-closecard>p{color:#c4ccdb;font-size:0.9rem;margin:0.35rem 0 0.4rem}.hh-art.big{border-radius:12px;overflow:hidden;margin-bottom:0.8rem}
+.hh-flag{position:absolute;left:8px;top:8px;line-height:1.2;font-size:0.72rem;font-weight:800;padding:0.25rem 0.5rem;border-radius:999px;background:rgba(11,13,18,0.85);color:#c4ccdb}
+.hh-flag.hot{background:#f59e0b;color:#1a1204}.hh-flag.new{background:#4ade80;color:#06140b}
+.hh-body{padding:0.75rem 0.85rem 0.85rem;display:flex;flex-direction:column;gap:0.15rem}
+.hh-body>b{font-size:1.25rem;font-weight:800;font-variant-numeric:tabular-nums}.hh-body>span{font-size:0.82rem;color:#aab4c6}.hh-body small{font-size:0.78rem;color:var(--muted)}
+.hh-fit{display:inline-block;align-self:flex-start;font-style:normal;font-size:0.74rem;font-weight:800;padding:0.2rem 0.55rem;border-radius:999px;margin:0.35rem 0 0.15rem}
+.hh-fit.ok{background:rgba(74,222,128,0.15);color:#4ade80}.hh-fit.warn{background:rgba(251,191,36,0.15);color:#fbbf24}.hh-fit.bad{background:rgba(248,113,113,0.15);color:#f87171}.hh-fit.mute{background:rgba(255,255,255,0.07);color:var(--muted)}
+.hh-ghost{background:transparent!important;color:var(--text)!important;border:1px solid var(--border)!important}
+.hh-back{display:inline-block;margin:0 0 0.7rem;min-height:40px}
+.hh-price{font-size:2rem;font-weight:800;color:var(--text);font-variant-numeric:tabular-nums;letter-spacing:-0.02em}
+.hh-pc{list-style:none;padding:0;margin:0.7rem 0 0;display:flex;flex-wrap:wrap;gap:0.35rem}
+.hh-pc li{font-size:0.8rem;padding:0.3rem 0.6rem;border-radius:999px;border:1px solid var(--border)}
+.hh-pc li.pro{color:#4ade80;border-color:rgba(74,222,128,0.35)}.hh-pc li.pro::before{content:'+ '}.hh-pc li.con{color:#fbbf24;border-color:rgba(251,191,36,0.35)}.hh-pc li.con::before{content:'\2212  '}
+.hh-note{margin-top:0.7rem;padding:0.65rem 0.75rem;border-radius:12px;font-size:0.88rem;line-height:1.5}
+.hh-fair{margin-top:0.7rem;padding:0.7rem 0.8rem;border-radius:12px;background:rgba(74,222,128,0.08);border:1px solid rgba(74,222,128,0.3)}
+.hh-fair span{display:block;font-size:0.8rem;color:var(--muted)}.hh-fair b{display:block;font-size:1.35rem;color:var(--text);font-variant-numeric:tabular-nums}.hh-fair small{display:block;font-size:0.8rem;color:#c4ccdb;line-height:1.45}
+.hh-cond{align-items:flex-start}.hh-cond span{display:flex;flex-direction:column}.hh-cond b{color:var(--text);font-size:0.9rem}.hh-cond small{color:var(--muted);font-size:0.8rem;line-height:1.4}
+.hh-grade{display:inline-grid;place-items:center;min-width:2rem;height:2rem;border-radius:8px;background:#4ade80;color:#06140b;font-size:1.1rem}.hh-grade.gC{background:#fbbf24}.hh-grade.gD{background:#f87171}
