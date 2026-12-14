@@ -411,6 +411,8 @@ function closeTos(){
 // Step 2: user accepted ToS - now actually create the account
 async function acceptTermsAndCreate(){
   closeTos();
+  // Monday note opt-in from the sign-up form: unchecked by default, applied once the account exists.
+  try{ const mc=!!(document.getElementById('cr-mc')||{}).checked; if(mc) localStorage.setItem('qs_mc_opt','1'); else localStorage.removeItem('qs_mc_opt'); QA.log('signup_mc',{on:mc}); }catch(e){}
   const name  = document.getElementById('cr-name').value.trim();
   const email = document.getElementById('cr-email').value.trim().toLowerCase();
   const pass  = document.getElementById('cr-pass').value;
@@ -1768,6 +1770,7 @@ async function handleSignedInUser(user){
       localStorage.setItem(k,String(now)); state.lastOpen=new Date(now).toISOString();
     }
   }catch(e){}
+  try{ if(localStorage.getItem('qs_mc_opt')==='1'){ localStorage.removeItem('qs_mc_opt'); setTimeout(()=>{ try{ if(typeof mcEmail==='function') mcEmail(true,'signup'); }catch(e){} },900); } }catch(e){}
 
   // Remove orphaned portfolio holdings whose accountId no longer matches any account
   const validIds = new Set((state.accounts||[]).map(a=>a.id));

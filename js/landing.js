@@ -1576,6 +1576,7 @@ async function mcEmail(on, from){
   if(from==='checkin'){ const o=document.querySelector('#mc-body .mc-opt'); if(o) o.innerHTML='<p style="margin:0">Done. Your first note comes Monday. You can stop it any time in Settings.</p>'; }
   else if(from==='settings'){ mcSettings(); }
   else if(from==='fr'){ try{ frMailFill(); }catch(e){} }
+  else if(from==='signup'){ showToast('You are set. Your first Monday money note is on its way. Stop it any time in Settings.'); }
   else if(from==='debt'){ try{ renderDebt(); }catch(e){} showToast('Done. Your debt-free date comes on the 1st, and a short note every Monday.'); }
   else showToast(on?'Done. Your first money note comes Monday.':'Qualisight emails are off.');
   mcRender();
