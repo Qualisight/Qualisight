@@ -5105,7 +5105,7 @@ function renderDebtPit(){
     _pit.built = true;
     _pit.cv = mount.querySelector('canvas'); _pit.ctx = _pit.cv.getContext('2d');
     const stage = document.getElementById('pit-stage');
-    document.getElementById('pit-extra').addEventListener('input', e=>{ _pit.extra = +e.target.value; pitText(); if(pitReduce) pitDraw(0); try{ renderDebtPro(); }catch(err){} });
+    document.getElementById('pit-extra').addEventListener('input', e=>{ _pit.extra = +e.target.value; pitText(); if(pitReduce) pitDraw(0); try{ renderDebtMove(); }catch(err){} try{ renderDebtPro(); }catch(err){} });
     if('ResizeObserver' in window){ _pit.ro && _pit.ro.disconnect(); _pit.ro = new ResizeObserver(()=>{ pitSize(); pitDraw(0); }); _pit.ro.observe(stage); }
     if('IntersectionObserver' in window){ _pit.io && _pit.io.disconnect(); _pit.io = new IntersectionObserver(en=>{ _pit.visible = en[0].isIntersecting; if(_pit.visible) pitStart(); }); _pit.io.observe(stage); }
     pitSize();
@@ -5684,6 +5684,7 @@ function dpDraw(){
         <li><b>A coach that answers from your numbers.</b> Which debt first, and what an extra $50 does.</li>
         <li><b>Am I on track?</b> Each month, see if you are ahead of your plan or behind it.</li>
         <li><b>What-ifs.</b> What a tax refund, a lower rate or a consolidation loan would really do.</li>
+        <li><b>A script to call your bank for a lower rate.</b> Plus what a 5-point cut would save you.</li>
         <li><b>Your whole plan as a spreadsheet.</b> Every month, every debt, ready for Excel or Google Sheets.</li>
       </ul>
       <button type="button" class="btn btn-primary dp-btn" onclick="dpUpgrade()">See Premium, CA$12 a month</button>
@@ -5772,7 +5773,7 @@ function dpDraw(){
 
   el.innerHTML = `<section class="dp" aria-labelledby="dp-title">${head(tag, 'Compare plans, see what to pay each month, and get a reminder for each payment.')}
     ${note}${stale}${track}${extra}
-    ${month}${split}${saved}
+    ${split}${saved}
     ${dpSec('cmp','Compare plans side by side',`<div class="dp-cards ${one?'dp-two':''}">${cards}</div>${same}`)}
     ${whatif}
     ${dpSec('due','Payment dates and reminders',dates.replace('<h4>Payment dates</h4>',''))}
@@ -5838,9 +5839,24 @@ function dpWhatIfHtml(D){
       <label class="dp-wi-in"><input id="dpw-c-rate" type="number" inputmode="decimal" min="0" step="any" value="${w.cRateIn??''}" placeholder="Loan rate, e.g. 9.99" aria-label="Loan interest rate"><em>%</em></label>
       <select id="dpw-c-yrs" aria-label="Loan length">${[2,3,4,5,6,7].map(y=>`<option value="${y}" ${(w.cYrsIn||5)==y?'selected':''}>${y} years</option>`).join('')}</select>
       <button type="submit" class="dp-use">Compare with my plan</button><div class="dp-wi-out" id="dpw-o-consol" aria-live="polite">${w.consol||''}</div></form>
+    ${dpRateCallHtml(D)}
   </div>
   <p class="dp-fine">Estimates. They leave out fees, and assume no new borrowing. A consolidation loan only helps if the paid-off cards stay paid off. Before you sign anything, see <a href="/debt-help-canada/" target="_blank" rel="noopener">how to choose debt help in Canada</a>. Not financial advice.</p>`;
 }
+
+// ── Ask your lender for a lower rate: a short call script for the most expensive debt, and what a cut is worth ──
+function dpRateCallHtml(D){
+  const live=(D.month||[]).map(r=>({r, d:(state.debts||[])[r.i]})).filter(x=>x.d&&x.d.balance>0&&+x.d.rate>=10).sort((a,b)=>b.d.rate-a.d.rate);
+  if(!live.length) return '';
+  const t=live[0], d=t.d, to=Math.max(0,Math.round((+d.rate-5)*100)/100), nm=escHtml(String(d.name||'my card'));
+  const script=`Hi, I'm calling about my ${String(d.name||'card')}. I'm paying down a balance of about ${fmtPlain(Math.round(d.balance))} and I want to stay with you, but the ${d.rate}% rate makes that hard. Is there anything you can do on the rate, like a lower-rate card I can switch to, a promotional rate, or a balance transfer offer? If not, who else could I talk to?`;
+  return `<div class="dp-wi-f dp-call"><b>Call and ask for a lower rate</b><span>Your most expensive debt is <b>${nm}</b> at ${d.rate}%. Banks say yes more often than people think, especially if you have paid on time.</span>
+    <div class="dp-script" id="dp-script">${escHtml(script)}</div>
+    <div class="dp-call-acts"><button type="button" class="dp-use" onclick="dpCopyScript()">Copy the script</button><button type="button" class="dp-use" onclick="dpTryCut(${t.r.i},${to})">What a 5-point cut saves</button></div>
+    <ul class="dp-tips"><li>Ask to switch to their low-rate card (often around 12% to 13%) without a new credit check.</li><li>If the first person says no, politely ask for the retention team.</li><li>Write down the date, the name and what they offered.</li></ul></div>`;
+}
+function dpCopyScript(){ const el=document.getElementById('dp-script'); const txt=el?el.textContent:''; try{ navigator.clipboard.writeText(txt).then(()=>showToast('Script copied. Good luck on the call.'),()=>showToast('Select the text to copy it.')); }catch(e){ showToast('Select the text to copy it.'); } dpLog('dp_rate_script',{}); }
+function dpTryCut(i,to){ const sel=document.getElementById('dpw-rate-i'), inp=document.getElementById('dpw-rate'); if(sel) sel.value=String(i); if(inp) inp.value=String(to); dpLog('dp_rate_cut',{}); dpWhatIf('rate'); try{ document.getElementById('dpw-o-rate').scrollIntoView({behavior:'smooth',block:'center'}); }catch(e){} }
 async function dpWhatIf(k){
   if(!_dp.wi) _dp.wi={};
   const $=id=>document.getElementById(id), out=$('dpw-o-'+k); if(!out) return;
@@ -5900,7 +5916,7 @@ function dpUpgrade(){ dpLog('dp_locked_cta'); showPaywall('debt'); }
 function dpDue(i, v){
   const d=(_dp.rows && _dp.rows[i]) || (state.debts||[])[i]; if(!d || (state.debts||[]).indexOf(d)<0) return;
   const n=parseInt(v,10); if(n>=1 && (n<=28 || n===31)) d.due=n; else delete d.due;
-  save(); dpLog('dp_due_set',{ set:!!d.due }); renderDebtPro();
+  save(); dpLog('dp_due_set',{ set:!!d.due }); try{ renderDebtMove(); }catch(e){} renderDebtPro();
 }
 async function dpIcs(){
   const b=document.getElementById('dp-ics'); if(b){ b.disabled=true; b.textContent='Making your reminders…'; }
@@ -5936,6 +5952,53 @@ function dtMailHtml(){
     if(!window._dtMailLogged){ window._dtMailLogged=true; QA.log('mc_offer',{from:'debt'}); }
     return `<div class="dt-mail"><span>Get this date by email on the 1st of each month, plus a short Monday note. No dollar amounts. Stop any time.</span><button type="button" onclick="mcEmail(true,'debt')">Email me my date</button><em class="mc-err" id="mc-debt-err" aria-live="polite"></em></div>`;
   }catch(e){ return ''; }
+}
+
+// ── YOUR MOVE THIS MONTH: what to pay on each debt, with one tap to log it ──
+// Splits this month's money the same way the plan does: every minimum, then the extra from the slider
+// on the first debt in snowball or avalanche order, spilling to the next if that one gets paid off.
+function dtMonthPlan(){
+  const order=orderedDebts(); if(!order.length) return null;
+  let extra=Math.max(0,+(_pit&&_pit.extra)||0);
+  const rows=state.debts.map((d,idx)=>({d,idx})).filter(x=>x.d.balance>0).map(x=>({idx:x.idx, d:x.d, pay:Math.min(x.d.balance, Math.max(0,+x.d.min||0)), extra:0}));
+  const by={}; rows.forEach(r=>by[r.idx]=r);
+  for(const o of order){ if(extra<=0) break; const r=by[o.idx]; const room=Math.max(0,r.d.balance-r.pay), add=Math.min(room,extra); r.pay+=add; r.extra+=add; extra-=add; }
+  const ym=new Date().toISOString().slice(0,7);
+  rows.forEach(r=>{ r.pay=Math.round(r.pay*100)/100; r.logged=(r.d.transactions||[]).filter(t=>t.type==='payment'&&String(t.date||'').startsWith(ym)).reduce((s,t)=>s+(+t.amount||0),0); r.done=r.pay>0&&r.logged>=r.pay*0.98; r.first=r.idx===order[0].idx; });
+  rows.sort((a,b)=>order.findIndex(o=>o.idx===a.idx)-order.findIndex(o=>o.idx===b.idx));
+  return {rows, total:rows.reduce((s,r)=>s+r.pay,0), extra:Math.max(0,+(_pit&&_pit.extra)||0), target:order[0].d};
+}
+function dtDueTxt(d){ const day=+d.due||0; if(!day) return ''; const n=new Date(), y=n.getFullYear(), m=n.getMonth(); const last=new Date(y,m+1,0).getDate(); let dt=new Date(y,m,Math.min(day===31?last:day,last)); if(dt<new Date(y,m,n.getDate())){ const l2=new Date(y,m+2,0).getDate(); dt=new Date(y,m+1,Math.min(day===31?l2:day,l2)); } return 'Due '+dt.toLocaleDateString('en-CA',{month:'short',day:'numeric'}); }
+function renderDebtMove(){
+  const el=document.getElementById('dt-move-mount'); if(!el) return;
+  const P=dtMonthPlan(); if(!P||!P.rows.length){ el.innerHTML=''; return; }
+  const mon=new Date().toLocaleDateString('en-CA',{month:'long'}), done=P.rows.filter(r=>r.done).length, left=P.rows.filter(r=>!r.done&&r.pay>0);
+  const strat=state.debtStrategy==='avalanche'?'highest rate':'smallest balance';
+  const many=P.rows.length>1;
+  el.innerHTML=`<section class="dt-move" aria-labelledby="dt-move-h">
+    <div class="dt-move-top"><div><div class="dt-move-k">Your move for ${mon}</div><h3 id="dt-move-h">Pay ${fmtW(P.total)} this month</h3>
+      <p>${P.extra>0?`Your minimums plus <b>${fmtW(P.extra)}</b> extra${many?`, aimed at <b>${escHtml(P.target.name)}</b> (${strat} first)`:''}.`:many?`Your minimums. Any extra goes to <b>${escHtml(P.target.name)}</b> first (${strat}).`:'Your minimum payment.'}</p></div>
+      <div class="dt-move-prog" aria-label="${done} of ${P.rows.length} payments logged this month"><b>${done}/${P.rows.length}</b><span>logged</span></div></div>
+    <div class="dt-move-rows">${P.rows.map(r=>`<div class="dt-move-row ${r.done?'done':''}"><div class="dt-move-name"><b>${escHtml(String(r.d.name||'Debt'))}</b><span>${r.extra>0?`Minimum ${fmtPlain(r.pay-r.extra)} + ${fmtPlain(r.extra)} extra`:'Minimum'}${dtDueTxt(r.d)?' · '+dtDueTxt(r.d):''}</span></div>
+      ${r.done?`<span class="dt-move-ok">Paid ✓</span>`:`<button type="button" class="dt-move-log" onclick="dtQuickLog(${r.idx},${r.pay})">Log ${fmtPlain(r.pay)}</button>`}</div>`).join('')}</div>
+    ${left.length>1?`<button type="button" class="btn btn-primary dt-move-all" onclick="dtQuickLogAll()">I paid them all, log ${fmtW(left.reduce((s,r)=>s+r.pay,0))}</button>`:''}
+    ${done===P.rows.length?`<p class="dt-move-fine"><b>All done for ${mon}.</b> Your date moves closer every month you do this.</p>`:`<p class="dt-move-fine">Paid a different amount? Tap the debt below and type it in.</p>`}
+  </section>`;
+}
+function dtQuickLog(i, amt, quiet){
+  const d=state.debts[i]; if(!d||!(amt>0)) return false;
+  const inp=document.getElementById('debt-pay-amt-'+i);
+  if(inp){ inp.value=String(Math.min(amt,d.balance)); applyDebtTransaction(i,'payment'); }
+  else { d.balance=Math.max(0,+(d.balance-amt).toFixed(2)); d.transactions=d.transactions||[]; d.transactions.unshift({type:'payment',amount:amt,date:new Date().toISOString().slice(0,10),balance:d.balance,note:'Planned payment'}); save(); renderAll(); }
+  try{ QA.log('dt_quicklog',{n:1}); }catch(e){}
+  if(!quiet) showToast(`Logged ${fmtPlain(amt)} on ${String(d.name||'your debt')}.`);
+  return true;
+}
+function dtQuickLogAll(){
+  const P=dtMonthPlan(); if(!P) return; const left=P.rows.filter(r=>!r.done&&r.pay>0); let n=0, t=0;
+  left.forEach(r=>{ if(dtQuickLog(r.idx,r.pay,true)){ n++; t+=r.pay; } });
+  try{ QA.log('dt_quicklog_all',{n}); }catch(e){}
+  showToast(`Logged ${n} payment${n===1?'':'s'}, ${fmtPlain(t)} in total. Nice work.`);
 }
 function renderDebt(){
   const strat = state.debtStrategy || 'snowball';
@@ -6006,6 +6069,7 @@ function renderDebt(){
   // ── DIG-OUT PIT ──
   try{ renderDebtPit(); }catch(e){ console.warn('pit', e); }
   try{ renderDebtHelp(sim, totalDebt); }catch(e){ console.warn('debt help', e); }
+  try{ renderDebtMove(); }catch(e){ console.warn('debt move', e); }
   try{ renderDebtPro(); }catch(e){ console.warn('debt pro', e); }
 
   try{ window._dtPlan = pitSim(_pit.extra||0); }catch(e){ window._dtPlan=null; }
@@ -6021,7 +6085,8 @@ function renderDebt(){
       const clearLine = (planNow.canFinish && focusM)
         ? ` On your current plan it's gone in about ${monthsToDuration(focusM)}.`
         : '';
-      attackEl.innerHTML=`<div class="dt-attack">
+      // The move card at the top now says which debt gets the extra, so this callout only shows for one debt with nothing logged yet
+      if(document.getElementById('dt-move-mount')){ attackEl.innerHTML=''; } else attackEl.innerHTML=`<div class="dt-attack">
         <div class="dt-attack-icon"></div>
         <div class="dt-attack-body">
           <div class="dt-attack-label">Attack this one first</div>

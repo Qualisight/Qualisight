@@ -4630,3 +4630,28 @@ body.wr-lock{overflow:hidden}
 .dt-empty-alt:hover,.dt-empty-alt:focus-visible{border-color:rgba(74,222,128,0.5)!important}
 .setup-offer{border-style:solid!important;border-color:var(--border)!important;background:rgba(255,255,255,0.02)}
 @media(max-width:560px){.dt-empty-acts .dt-empty-btn{max-width:none}}
+
+/* Debt: your move this month */
+.dt-move{margin:0.9rem 0;padding:1.1rem 1.15rem;border-radius:18px;border:1px solid rgba(74,222,128,0.35);background:linear-gradient(180deg,rgba(74,222,128,0.07),rgba(74,222,128,0.02))}
+.dt-move-top{display:flex;justify-content:space-between;gap:1rem;align-items:flex-start}
+.dt-move-k{font-size:0.78rem;font-weight:700;color:#4ade80}
+.dt-move h3{margin:0.15rem 0 0.25rem;font-size:1.35rem;font-weight:800;color:var(--text);font-variant-numeric:tabular-nums}
+.dt-move-top p{margin:0;font-size:0.86rem;color:#c4ccdb;line-height:1.45}
+.dt-move-prog{flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;width:64px;height:64px;border-radius:50%;border:2px solid rgba(74,222,128,0.5)}
+.dt-move-prog b{font-size:1.05rem;color:var(--text)}.dt-move-prog span{font-size:0.66rem;color:var(--muted)}
+.dt-move-rows{margin-top:0.85rem;display:flex;flex-direction:column;gap:0.45rem}
+.dt-move-row{display:flex;justify-content:space-between;align-items:center;gap:0.7rem;padding:0.6rem 0.7rem;border-radius:12px;background:rgba(255,255,255,0.03);border:1px solid var(--border)}
+.dt-move-row.done{opacity:0.7}
+.dt-move-name{display:flex;flex-direction:column;min-width:0}.dt-move-name b{font-size:0.92rem;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dt-move-name span{font-size:0.76rem;color:var(--muted)}
+.dt-move-log{flex:none;min-height:40px;padding:0 0.85rem;border-radius:10px;border:1px solid rgba(74,222,128,0.5);background:rgba(74,222,128,0.12);color:#4ade80;font:inherit;font-weight:800;font-size:0.86rem;cursor:pointer;font-variant-numeric:tabular-nums}
+.dt-move-log:hover,.dt-move-log:focus-visible{background:rgba(74,222,128,0.22)}
+.dt-move-ok{flex:none;font-size:0.84rem;font-weight:800;color:#4ade80}
+.dt-move-all{width:100%;margin-top:0.75rem;min-height:46px}
+.dt-move-fine{margin:0.6rem 0 0;font-size:0.78rem;color:var(--muted)}.dt-move-fine b{color:var(--text)}
+.dt-list-h{margin:1.2rem 0 0.5rem;font-size:0.95rem;font-weight:800;color:var(--text)}
+.dt-list-h:has(+ .dt-list:empty){display:none}
+/* Debt Pro: rate call script */
+.dp-call{grid-column:1/-1}
+.dp-script{margin:0.55rem 0;padding:0.7rem 0.8rem;border-radius:10px;background:rgba(255,255,255,0.04);border:1px solid var(--border);font-size:0.86rem;line-height:1.5;color:#dbe2ee;user-select:text}
+.dp-call-acts{display:flex;flex-wrap:wrap;gap:0.45rem}
+.dp-tips{margin:0.6rem 0 0;padding-left:1.1rem;font-size:0.8rem;color:var(--muted);line-height:1.5}
