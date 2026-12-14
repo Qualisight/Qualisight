@@ -1,11 +1,11 @@
-const CACHE_NAME = 'qualisight-v208';
+const CACHE_NAME = 'qualisight-v209';
 
 // Cache the app shell: the HTML and its stylesheet
 const ASSETS = [
   '/',
   '/index.html',
-  '/app.css?v=157',
-  '/js/app.js?v=10',
+  '/app.css?v=158',
+  '/js/app.js?v=11',
   '/js/landing.js?v=5',
   '/js/hunt.js?v=2',
   '/js/events.js?v=2',

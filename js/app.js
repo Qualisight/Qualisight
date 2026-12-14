@@ -11684,14 +11684,24 @@ function showPaywall(src){
   // Lead with what this person came for: debt tools first for anyone with a debt
   try{ const ul=document.getElementById('paywall-feats'), li=document.getElementById('pw-li-debt'); if(ul&&li){ const hasDebt=(state.debts||[]).some(d=>d.balance>0); if(src==='debt' || hasDebt) ul.insertBefore(li, ul.firstChild); else ul.appendChild(li); } }catch(e){}
   // Stripe can only delay the first charge if the trial has more than 2 days left (create-checkout uses the same rule)
-  if(buy){ buy.disabled=false; buy.innerHTML = (deferred ? 'Subscribe now, first charge '+endTxt : 'Subscribe, CA$12/month')
-    + '<span style="display:block;font-size:0.72rem;font-weight:500;opacity:0.85;margin-top:0.15rem">'+(deferred?'Nothing charged today · Cancel anytime':'Billed monthly · Cancel anytime')+'</span>'; }
-  const ch=document.getElementById('paywall-charge');
-  if(ch) ch.textContent = deferred
-    ? `Nothing is charged today. Your first CA$12 payment is on ${endTxt}, then CA$12 every month until you cancel. Cancel before ${endTxt} in Settings and you pay nothing.`
-    : 'Charged CA$12 today, then CA$12 every month until you cancel. Cancel anytime in Settings.';
+  window._pwCtx={deferred,endTxt};
+  pwRender();
   try{ QA.log('paywall_view',{trial:inTrial,days,src:src||'other',dtrial:debtOnly}); }catch(e){}
   document.getElementById('paywall-overlay').classList.add('open');
+}
+// Monthly or yearly. The button and the fine print always state exactly what is charged and when.
+let _pwPlan='month';
+function pwPlan(p){ _pwPlan=p==='year'?'year':'month'; try{ QA.log('paywall_plan',{p:_pwPlan}); }catch(e){} pwRender(); }
+function pwRender(){
+  const C=window._pwCtx||{}, deferred=!!C.deferred, endTxt=C.endTxt||'', yr=_pwPlan==='year', amt=yr?'CA$99':'CA$12', per=yr?'year':'month';
+  document.querySelectorAll('#pw-plan button').forEach(b=>b.setAttribute('aria-checked', String(b.dataset.plan===_pwPlan)));
+  const buy=document.getElementById('paywall-subscribe-btn');
+  if(buy){ buy.disabled=false; buy.innerHTML = (deferred ? 'Subscribe now, first charge '+endTxt : 'Subscribe, '+amt+'/'+per)
+    + '<span style="display:block;font-size:0.72rem;font-weight:500;opacity:0.85;margin-top:0.15rem">'+(deferred?'Nothing charged today · Cancel anytime':(yr?'Billed yearly':'Billed monthly')+' · Cancel anytime')+'</span>'; }
+  const ch=document.getElementById('paywall-charge');
+  if(ch) ch.textContent = deferred
+    ? `Nothing is charged today. Your first ${amt} payment is on ${endTxt}, then ${amt} every ${per} until you cancel. Cancel before ${endTxt} in Settings and you pay nothing.`
+    : `Charged ${amt} today, then ${amt} every ${per} until you cancel. Cancel anytime in Settings.`+(yr?'':' Have a code? Enter it at checkout.');
 }
 function closePaywall(){
   document.getElementById('paywall-overlay').classList.remove('open');
@@ -11709,13 +11719,13 @@ async function startCheckout(){
   btn.disabled=true; btn.textContent='Opening secure checkout…';
   // Our own checkout session: during the trial, Stripe waits until the trial ends to charge.
   try{
-    const { data, error } = await sb.functions.invoke('create-checkout', { body: {} });
+    const { data, error } = await sb.functions.invoke('create-checkout', { body: { plan:_pwPlan } });
     if(!error && data?.url){ window.location.href = data.url; return; }
     let d=data; if(error?.context && typeof error.context.json==='function'){ try{ d=await error.context.json(); }catch(e){} }
     if(d?.error==='already_subscribed'){ btn.disabled=false; closePaywall(); await loadSubscription(); updateTrialBanner(); showToast('<strong>You are already subscribed.</strong>'); return; }
   }catch(e){}
   // Fallback: the Stripe payment link charges right away, so only use it once the trial is over
-  if(trialMsLeft() > 0){ btn.disabled=false; btn.textContent='Try again'; showToast('<strong>Checkout did not open.</strong><br>Please try again in a minute. Nothing was charged.'); return; }
+  if(trialMsLeft() > 0 || _pwPlan==='year'){ btn.disabled=false; btn.textContent='Try again'; showToast('<strong>Checkout did not open.</strong><br>Please try again in a minute. Nothing was charged.'); return; }
   const base   = 'https://buy.stripe.com/8x2dRb1jM5Bf5FPaih7ok00';
   const params = new URLSearchParams();
   if(currentUser?.email) params.set('prefilled_email', currentUser.email);
