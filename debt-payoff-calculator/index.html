@@ -190,7 +190,7 @@ footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);
   }catch(e){} })();
   function money(n){ return '$'+Math.round(n).toLocaleString('en-CA'); }
   function esc(s){ return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
-  function monthOut(m){ var d=new Date(); d.setMonth(d.getMonth()+m); return d.toLocaleDateString('en-CA',{month:'long',year:'numeric'}); }
+  function monthOut(m){ var d=new Date(); d.setDate(1); d.setMonth(d.getMonth()+m); return d.toLocaleDateString('en-CA',{month:'long',year:'numeric'}); }
   function dur(m){ var y=Math.floor(m/12), r=m%12; return (y?y+' yr'+(y>1?'s':'')+' ':'')+(r||!y?r+' mo':''); }
   function rows(){
     tb.innerHTML=debts.map(function(d,i){ return '<tr><td><input type="text" data-i="'+i+'" data-k="n" value="'+esc(d.n)+'" aria-label="Debt name"></td>'
@@ -202,11 +202,11 @@ footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);
   // month-by-month plan: minimums first, then extra plus freed-up payments go to the target debt
   function plan(kind, ex){
     var L=debts.filter(function(d){return d.b>0;}).map(function(d,i){ return {n:d.n,b:d.b,r:d.r/1200,m:d.m,i:i}; });
-    L.sort(function(a,b){ return kind==='snow' ? a.b-b.b : b.r-a.r; });
+    L.sort(function(a,b){ return kind==='snow' ? (a.b-b.b)||(b.r-a.r) : (b.r-a.r)||(a.b-b.b); });
     var months=0, interest=0, series=[L.reduce(function(s,x){return s+x.b;},0)], order=[];
     while(L.some(function(x){return x.b>0.005;}) && months<720){
       var pool=ex, moved=false;
-      L.forEach(function(x){ if(x.b<=0.005){ pool+=x.m; return; } var it=x.b*x.r; interest+=it; x.b+=it; var p=Math.min(x.m,x.b); x.b-=p; if(p>it+0.001) moved=true; });
+      L.forEach(function(x){ if(x.b<=0.005){ pool+=x.m; return; } var it=x.b*x.r; interest+=it; x.b+=it; var p=Math.min(x.m,x.b); x.b-=p; pool+=x.m-p; if(p>it+0.001) moved=true; });
       for(var k=0;k<L.length&&pool>0.005;k++){ if(L[k].b>0.005){ var p2=Math.min(pool,L[k].b); L[k].b-=p2; pool-=p2; moved=true; } }
       months++;
       L.forEach(function(x){ if(x.b<=0.005 && !x.done){ x.done=months; order.push({n:x.n,at:months}); } });

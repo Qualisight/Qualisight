@@ -1036,11 +1036,15 @@ function lpWithPit(fn){
 }
 // month-by-month balances for each debt (smallest first, freed-up minimums roll forward)
 function lpPath(extra, debts){
+  // The same steps as pitSim (the app's one payoff engine), kept per debt so the preview can draw each cloud:
+  // snowball order is fixed by the starting balances (ties: higher rate first), and the part of a minimum
+  // a nearly paid debt does not need moves on in the same month.
   const d=(debts||LP_DEBTS).map(x=>({...x})), out=[d.map(x=>x.balance)];
+  const ord=d.slice().sort((a,b)=>(a.balance-b.balance)||(b.rate-a.rate));
   for(let m=0; m<240 && d.some(x=>x.balance>0.01); m++){
     let pool=extra;
-    d.forEach(x=>{ if(x.balance<=0.01){ pool+=x.min; return; } x.balance+=x.balance*x.rate/1200; x.balance-=Math.min(x.min,x.balance); });
-    d.filter(x=>x.balance>0.01).sort((a,b)=>a.balance-b.balance).forEach(x=>{ if(pool<=0) return; const p=Math.min(pool,x.balance); x.balance-=p; pool-=p; });
+    ord.forEach(x=>{ if(x.balance<=0.01){ pool+=x.min; return; } x.balance+=x.balance*x.rate/1200; const p=Math.min(x.min,x.balance); x.balance-=p; pool+=x.min-p; });
+    ord.forEach(x=>{ if(pool<=0.01 || x.balance<=0.01) return; const p=Math.min(pool,x.balance); x.balance-=p; pool-=p; });
     out.push(d.map(x=>x.balance>0.01?x.balance:0));
   }
   return out;
@@ -1294,7 +1298,7 @@ function hgStep(id,on){ const G=hgG(); const was=!!G.steps[id]; G.steps[id]=on?t
 // ── Renewal: for people who already own. What the payment does at renewal, and the ways to soften it. ──
 function hgPay(L,rate,yrs){ const r=Math.pow(1+rate/200,1/6)-1, n=Math.round(yrs*12); if(!(L>0)||n<=0) return 0; return r===0?L/n:L*r*Math.pow(1+r,n)/(Math.pow(1+r,n)-1); }
 function hgOwn(){ const G=hgG(); if(!G.own||typeof G.own!=='object'){
-    if(hqIsDemo()){ const d=new Date(); d.setMonth(d.getMonth()+7); G.own={bal:385000,rate:2.29,years:21,renew:d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'),newRate:4.19,demo:1}; }
+    if(hqIsDemo()){ const d=new Date(); d.setDate(1); d.setMonth(d.getMonth()+7); G.own={bal:385000,rate:2.29,years:21,renew:d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'),newRate:4.19,demo:1}; }
     else G.own={bal:0,rate:0,years:0,renew:'',newRate:0}; }
   return G.own; }
 function hgOwnSet(k,id){ const el=document.getElementById(id); const O=hgOwn();
@@ -1456,7 +1460,7 @@ function mcS(){ if(!state.mc||typeof state.mc!=='object') state.mc={}; return st
 function mcReal(){ return typeof currentUser!=='undefined' && currentUser && !currentUser.isDemo && currentUser.id; }
 function mcLiveDebts(){ return (state.debts||[]).map((d,i)=>({d,i})).filter(x=>(x.d.balance||0)>0.01); }
 function mcHasPlan(){ return mcLiveDebts().length>0 || !!(state.homeFund&&state.homeFund.price>0); }
-function mcAbs(m){ if(!isFinite(m)) return null; const d=new Date(); d.setMonth(d.getMonth()+m); return d.getFullYear()*12+d.getMonth(); }
+function mcAbs(m){ if(!isFinite(m)) return null; const d=new Date(); d.setDate(1); d.setMonth(d.getMonth()+m); return d.getFullYear()*12+d.getMonth(); }
 function mcDebt(){ if(!mcLiveDebts().length) return null; try{ const P=pitSim(0); return P.canFinish?{m:P.months,t:monthsToDateLabel(P.months),a:mcAbs(P.months)}:{m:Infinity,t:null,a:null}; }catch(e){ return null; } }
 function mcHome(){ const h=state.homeFund; if(!h||!(h.price>0)) return null; const gap=minDownPayment(h.price)-(h.saved||0);
   if(gap<=0) return {m:0,t:'reached',a:mcAbs(0)}; if(!(h.monthly>0)) return null; const m=Math.ceil(gap/h.monthly); return {m,t:monthsToDateLabel(m),a:mcAbs(m)}; }
@@ -1510,7 +1514,7 @@ function mcOpen(from){
 function mcClose(){ document.getElementById('mc-ov')?.remove(); _mc=null; }
 function mcSave(){
   if(!_mc) return;
-  const err=document.getElementById('mc-err'), today=new Date().toISOString().slice(0,10), vals=[];
+  const err=document.getElementById('mc-err'), today=dpTodayIso(), vals=[];
   for(const {d,i} of mcLiveDebts()){
     const inp=document.getElementById('mc-d'+i); if(!inp) continue;
     const raw=String(inp.value).replace(/[, $]/g,''), v=raw===''?NaN:parseFloat(raw);
@@ -1520,8 +1524,8 @@ function mcSave(){
   let hv=null; const hi=document.getElementById('mc-home');
   if(hi){ const v=parseFloat(String(hi.value).replace(/[, $]/g,'')); if(!isFinite(v)||v<0||v>10000000){ if(err) err.textContent='Check the home savings number.'; hi.focus(); return; } hv=Math.round(v*100)/100; }
   let changed=0, cleared=0;
-  vals.forEach(({d,v})=>{ const old=Math.round((d.balance||0)*100)/100, delta=Math.round((old-v)*100)/100; if(Math.abs(delta)<0.005) return; changed++;
-    d.balance=v; if(v<=0.01){ d.balance=0; cleared++; }
+  vals.forEach(({d,v})=>{ const old=Math.round((d.balance||0)*100)/100, delta=Math.round((old-v)*100)/100; d.intYm=dtYm(); d.intAt=Date.now(); if(Math.abs(delta)<0.005) return; changed++;
+    d.balance=v; if(v<=0.01){ d.balance=0; cleared++; delete d.freed; }
     if(!d.transactions) d.transactions=[];
     d.transactions.unshift({type:delta>0?'payment':'charge', amount:Math.abs(delta), date:today, note:'Monthly check-in', balance:d.balance});
     if(d.transactions.length>20) d.transactions=d.transactions.slice(0,20); });

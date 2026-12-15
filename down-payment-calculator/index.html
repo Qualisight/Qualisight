@@ -176,7 +176,7 @@ footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);
   function $(id){ return document.getElementById(id); }
   function money(n){ return '$'+Math.round(n).toLocaleString('en-CA'); }
   function num(id){ var v=parseFloat($(id).value); return isFinite(v)&&v>0?v:0; }
-  function monthOut(m){ var d=new Date(); d.setMonth(d.getMonth()+m); return d.toLocaleDateString('en-CA',{month:'long',year:'numeric'}); }
+  function monthOut(m){ var d=new Date(); d.setDate(1); d.setMonth(d.getMonth()+m); return d.toLocaleDateString('en-CA',{month:'long',year:'numeric'}); }
   function dur(m){ var y=Math.floor(m/12), r=m%12; return (y?y+' year'+(y>1?'s':'')+(r?' ':''):'')+(r||!y?r+' month'+(r===1?'':'s'):''); }
   function minDown(p){ if(p>=CAP) return p*0.20; if(p<=500000) return p*0.05; return 25000+(p-500000)*0.10; }
   // CMHC standard premiums by loan-to-value, owner-occupied, 25-year amortization.

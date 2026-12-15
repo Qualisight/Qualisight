@@ -4648,6 +4648,25 @@ body.wr-lock{overflow:hidden}
 .dt-move-ok{flex:none;font-size:0.84rem;font-weight:800;color:#4ade80}
 .dt-move-all{width:100%;margin-top:0.75rem;min-height:46px}
 .dt-move-fine{margin:0.6rem 0 0;font-size:0.78rem;color:var(--muted)}.dt-move-fine b{color:var(--text)}
+.dt-err{font-size:0.8rem;color:var(--red);margin-top:0.35rem;flex-basis:100%}.dt-err:empty{display:none}
+.dt-move-link{background:none;border:0;padding:0;color:var(--accent);font:inherit;font-weight:700;text-decoration:underline;cursor:pointer;min-height:32px}
+.dt-move-note{display:flex;gap:0.7rem;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:0.85rem;padding:0.65rem 0.75rem;border-radius:12px;border:1px solid rgba(74,222,128,0.35);background:rgba(74,222,128,0.08);font-size:0.82rem;color:var(--text);line-height:1.45}
+.dt-move-note span{flex:1 1 220px}.dt-move-note button{flex:none;min-height:40px;padding:0 0.85rem;border-radius:10px;border:1px solid rgba(74,222,128,0.5);background:transparent;color:#4ade80;font:inherit;font-weight:800;font-size:0.84rem;cursor:pointer}
+.dt-freed{margin-top:0.8rem;padding:0.7rem 0.75rem;border-radius:12px;border:1px solid var(--border);background:rgba(255,255,255,0.03)}
+.dt-freed label{display:block;font-size:0.8rem;color:var(--muted);margin-bottom:0.4rem}
+.dt-freed-row{display:flex;gap:0.6rem;align-items:center;flex-wrap:wrap}
+.dt-freed-in{display:flex;align-items:center;gap:0.3rem;flex:1 1 120px;max-width:180px;min-height:44px;padding:0 0.7rem;border-radius:12px;border:1px solid var(--border);background:var(--card2,rgba(255,255,255,0.04))}
+.dt-freed-in em{font-style:normal;color:var(--muted)}.dt-freed-in input{flex:1;min-width:0;width:100%;background:none;border:0;outline:0;color:var(--text);font:inherit;font-weight:700;font-variant-numeric:tabular-nums}
+.dt-freed-in:focus-within{border-color:rgba(74,222,128,0.6)}
+.dt-match{padding-top:0.9rem;margin-top:0.9rem;border-top:1px solid var(--border)}
+.dt-match-note{margin:0 0 0.6rem;font-size:0.78rem;color:var(--muted);line-height:1.5}.dt-match-note b{color:var(--text)}
+.dt-match label{display:block;font-size:0.8rem;color:var(--text);font-weight:700;margin-bottom:0.4rem}
+.dt-match-row{display:flex;gap:0.6rem;flex-wrap:wrap;align-items:center}.dt-match-row .dt-log-input{flex:1 1 150px;min-width:0}.dt-match-row .dt-log-pay{min-height:44px}
+.dtq-care{margin:0 0 0.7rem;padding:0.55rem 0.7rem;border-radius:10px;border:1px solid rgba(251,191,36,0.35);background:rgba(251,191,36,0.07);font-size:0.82rem;line-height:1.45;color:var(--text)}
+.dtq .dtq-body{padding:0.4rem 1.2rem 1rem;overflow:auto}
+.dtq-alt{margin-top:0.9rem;padding:0.8rem;border-radius:12px;border:1px solid var(--border);background:rgba(255,255,255,0.03)}.dtq-alt p{margin:0.3rem 0 0.7rem;font-size:0.84rem;color:var(--muted);line-height:1.45}.dtq-alt p b{color:var(--text)}
+.dtq-opt{padding:0.8rem;border-radius:12px;border:1px solid var(--border);background:rgba(255,255,255,0.03);margin-top:0.7rem}.dtq-opt p{margin:0.55rem 0 0;font-size:0.86rem;color:var(--muted);line-height:1.45}.dtq-opt p b{color:var(--text)}
+.dtq-btn{width:100%;min-height:46px;padding:0 1rem;border-radius:12px;border:1px solid rgba(74,222,128,0.5);background:rgba(74,222,128,0.1);color:#4ade80;font:inherit;font-weight:800;cursor:pointer}.dtq-btn.go{background:var(--green,#4ade80);color:#06140b;border-color:transparent}
 .dt-list-h{margin:1.2rem 0 0.5rem;font-size:0.95rem;font-weight:800;color:var(--text)}
 .dt-list-h:has(+ .dt-list:empty){display:none}
 /* Debt Pro: rate call script */

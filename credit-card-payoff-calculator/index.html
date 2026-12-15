@@ -170,7 +170,7 @@ table.sal{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}table.
   function $(id){ return document.getElementById(id); }
   function money(n){ return '$'+Math.round(n).toLocaleString('en-CA'); }
   function num(id,d){ var v=parseFloat($(id).value); return isFinite(v)&&v>=0?v:d; }
-  function monthOut(m){ var d=new Date(); d.setMonth(d.getMonth()+m); return d.toLocaleDateString('en-CA',{month:'long',year:'numeric'}); }
+  function monthOut(m){ var d=new Date(); d.setDate(1); d.setMonth(d.getMonth()+m); return d.toLocaleDateString('en-CA',{month:'long',year:'numeric'}); }
   function dur(m){ var y=Math.floor(m/12), r=m%12; return (y?y+' year'+(y>1?'s':''):'')+(y&&r?' and ':'')+(r||!y?r+' month'+(r===1?'':'s'):''); }
   // Month by month: interest at a twelfth of the yearly rate, then the payment. Matches the FCAC worked example.
   function sim(bal,apr,fixed,pct,floor){ var r=apr/1200, m=0, I=0;
