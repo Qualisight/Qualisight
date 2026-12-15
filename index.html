@@ -678,6 +678,7 @@ window.QS_HERO_SPLIT=null;
       <button type="button" class="auth-back" onclick="lpBackHome()" aria-label="Back to the home page">← Back</button>
       <div class="auth-logo">Qualisight</div>
       <div class="auth-tagline">Budget & Wealth Planner for Canadians</div>
+      <div id="si-welcome" style="display:none;font-size:0.85rem;color:var(--muted);margin:0 0 0.8rem;line-height:1.5">Welcome back. Sign in to see your plan. No password handy? Type your email and tap <b>Email me a sign-in link</b>.</div>
       <label class="auth-label">Email</label>
       <input class="auth-input" id="si-email" type="email" placeholder="you@example.com" autocomplete="email"
         onkeydown="if(event.key==='Enter')document.getElementById('si-pass').focus()">
@@ -689,6 +690,8 @@ window.QS_HERO_SPLIT=null;
         <span class="auth-link" style="font-size:0.75rem" onclick="showForgot()">Forgot password?</span>
       </div>
       <button class="auth-btn" onclick="submitSignIn()">Sign In</button>
+      <button type="button" class="auth-btn-ghost" id="si-magic" onclick="submitMagicLink()" style="margin-top:0.6rem">Email me a sign-in link</button>
+      <div class="auth-error" id="si-magic-ok" role="status" style="color:var(--accent)"></div>
       <div class="auth-divider">or</div>
       <button class="auth-btn-ghost" onclick="showCreate()">Create an account</button>
       <button class="auth-btn-ghost" onclick="startDemo()">Try Demo (no account)</button>
@@ -1556,7 +1559,7 @@ window.QS_HERO_SPLIT=null;
      Supabase is our own copy, pinned to one checked version: the integrity hash makes the browser refuse the file if it is ever changed.
      It used to come from a CDN, with this same file as the fallback; a deferred script cannot fall back and keep the order, so the local copy is now the only one. -->
 <script defer src="/vendor/supabase-2.119.0.js" integrity="sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O"></script>
-<script defer src="/js/app.js?v=14"></script>
+<script defer src="/js/app.js?v=15"></script>
 <script defer src="/js/landing.js?v=8"></script>
 <script defer src="/js/hunt.js?v=2"></script>
 <!-- ═══════════ WALKTHROUGH ═══════════ -->

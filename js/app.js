@@ -296,7 +296,32 @@ function showSignIn(){
   document.getElementById('si-email').value='';
   document.getElementById('si-pass').value='';
   document.getElementById('si-error').textContent='';
+  try{ document.getElementById('si-magic-ok').textContent=''; const m=document.getElementById('si-magic'); m.style.display=''; m.disabled=false; m.textContent='Email me a sign-in link'; }catch(e){}
   setTimeout(()=>document.getElementById('si-email').focus(),50);
+}
+// Passwordless sign-in: emails a one-time link that signs the person in on whatever device they open it on.
+// Never creates an account, and shows the same message whether or not the email has one, so it cannot be used to check who is a user.
+let _magicAt=0;
+async function submitMagicLink(){
+  const email=(document.getElementById('si-email').value||'').trim().toLowerCase();
+  const err=document.getElementById('si-error'), ok=document.getElementById('si-magic-ok'), btn=document.getElementById('si-magic');
+  err.textContent=''; ok.textContent='';
+  if(!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){ err.textContent='Type your email above first, then tap this again.'; try{ document.getElementById('si-email').focus(); }catch(e){} return; }
+  if(Date.now()-_magicAt<60000){ ok.textContent='A link was just sent. Check your inbox and spam folder. You can ask for another in a minute.'; return; }
+  btn.disabled=true; btn.textContent='Sending...';
+  let limited=false, failed=false;
+  try{
+    const { error } = await sb.auth.signInWithOtp({ email, options:{ shouldCreateUser:false, emailRedirectTo:'https://qualisight.ca/' } });
+    if(error){ const m=String(error.message||'').toLowerCase(); const st=error.status||0;
+      if(st===429 || m.includes('rate') || m.includes('seconds')) limited=true;
+      else if(st>=500 || m.includes('fetch') || m.includes('network')) failed=true; /* any other error (such as no account with this email) gets the same neutral message */ }
+  }catch(e){ failed=true; }
+  btn.disabled=false; btn.textContent='Email me a sign-in link';
+  try{ QA.log('magic_send',{ok:!limited&&!failed, lim:limited}); }catch(e){}
+  if(limited){ err.textContent='Too many tries. Wait a minute, then try again.'; return; }
+  if(failed){ err.textContent='That did not send. Check your connection and try again.'; return; }
+  _magicAt=Date.now();
+  ok.textContent='If that email has an account, a sign-in link is on its way. Open it on this device. It works once and expires soon.';
 }
 function showCreate(){
   showPanel('auth-create');
@@ -373,7 +398,7 @@ async function submitSignIn(){
     if(error){
       err.textContent = error.message.includes('not confirmed')
         ? 'Please verify your email first, check your inbox.'
-        : 'Incorrect email or password.';
+        : 'Incorrect email or password. Or tap "Email me a sign-in link" below.';
       return;
     }
     await handleSignedInUser(data.user);
@@ -12606,8 +12631,16 @@ captureSignupSource();
       } else {
         document.getElementById('landing-page').classList.remove('hidden');
         // A tool page's "Save" button sends ?signup=1: open account creation straight away
+        // Links in our emails send ?signin=1: a signed-out person lands on sign-in (with the email-link option), not the sales page
+        let iq=null; try{ iq=new URLSearchParams(location.search).get('signin'); }catch(e){}
+        // A sign-in link that was already used or is too old comes back with an error in the address: say so and offer a fresh one
+        try{ if(hashParams.get('error_code') || hashParams.get('error')){ history.replaceState(null,'',location.pathname+location.search); showSignIn(); document.getElementById('si-error').textContent='That sign-in link was already used or has expired. Type your email and tap "Email me a sign-in link" for a new one.'; iq='x'; } }catch(e){}
+        if(iq==='1'){
+          try{ const u=new URL(location.href); u.searchParams.delete('signin'); history.replaceState(null,'',u.pathname+(u.searchParams.toString()?'?'+u.searchParams:'')+u.hash); }catch(e){}
+          try{ showSignIn(); const w=document.getElementById('si-welcome'); if(w) w.style.display='block'; QA.log('signin_link',{}); }catch(e){}
+        }
         let sq=null; try{ sq=new URLSearchParams(location.search).get('signup'); }catch(e){}
-        if(sq==='1'){
+        if(sq==='1' && iq!=='1'){
           try{ const u=new URL(location.href); u.searchParams.delete('signup'); history.replaceState(null,'',u.pathname+(u.searchParams.toString()?'?'+u.searchParams:'')+u.hash); }catch(e){}
           let t2=0; const go=()=>{ if(typeof lpShowSignup!=='function'){ if(++t2<60) return setTimeout(go,50); return; } try{ lpShowSignup(); }catch(e){} };
           setTimeout(go,60);
