@@ -2081,8 +2081,10 @@ function lpOpenWorld(id){
 // ── Message match: the headline answers the ad they clicked ──
 (function(){
   let camp=''; try{ camp=(new URLSearchParams(location.search).get('utm_campaign')||sessionStorage.getItem('qs_camp')||'').toLowerCase(); }catch(e){}
-  if(!camp || /grove|invest/.test(camp)) return;
-  const V = /emergency|safety/.test(camp) ? {h:'Your safety net, <span class="grad">one month at a time.</span>', s:'Track your cash, your emergency fund and your savings goals next to your budget and debt plan, and see the month you reach each one. Free forever. No bank login.', t:'Start my safety net'}
+  if(!camp || /grove/.test(camp)) return;
+  // an investor arriving from the bank earnings pages (utm_campaign=invest_...): name what they came for, and say what is paid
+  const V = /invest/.test(camp) ? {inv:true, h:'Track your TFSA and your stocks <span class="grad">in one place.</span>', s:'Add what you hold and watch each account grow in your money grove. Tap Check-up on a stock to see the company\'s sales, profit and earnings per share. Investment tracking is part of the 14-day Premium trial with no card, then $12 a month or $99 a year. Budgeting and debt payoff are free forever. No bank login.', t:'Clear debt, then grow'}
+    : /emergency|safety/.test(camp) ? {h:'Your safety net, <span class="grad">one month at a time.</span>', s:'Track your cash, your emergency fund and your savings goals next to your budget and debt plan, and see the month you reach each one. Free forever. No bank login.', t:'Start my safety net'}
     : /rrsp/.test(camp) ? {h:'You know your RRSP room. <span class="grad">Now watch it grow.</span>', s:'Your RRSP, TFSA and FHSA become trees that grow with every deposit. Budgeting and debt payoff are free forever. No bank login.', t:'Clear debt, then grow'}
     : /tfsa/.test(camp) ? {h:'You know your TFSA room. <span class="grad">Now watch it grow.</span>', s:'Your TFSA, RRSP and FHSA become trees that grow with every deposit. Budgeting and debt payoff are free forever. No bank login.', t:'Clear debt, then grow'}
     : /debt|credit|loan|payoff/.test(camp) ? {h:'See the exact month <span class="grad">you\'ll be <span class="nw">debt-free.</span></span>', s:'Add your debts and watch the storm clear with every payment. Snowball or avalanche, built on real interest math. Free forever.', t:'Your debt storm'}
@@ -2092,7 +2094,10 @@ function lpOpenWorld(id){
   if(!V) return;
   const h1=document.getElementById('lp-h1'), sub=document.getElementById('lp-sub'), t=document.getElementById('lpp-title');
   if(h1) h1.innerHTML=V.h; if(sub) sub.textContent=V.s; if(t) t.textContent=V.t;
-  if(/budget|tfsa|rrsp|emergency|safety/.test(camp)){ const al=document.querySelector('.lp-alt'); if(al) al.hidden=true; }
+  if(/budget|tfsa|rrsp|emergency|safety|invest/.test(camp)){ const al=document.querySelector('.lp-alt'); if(al) al.hidden=true; }
+  if(V.inv){ try{ const b=document.getElementById('lp-hero-primary');
+    if(b){ b.textContent='See investments in the demo'; b.dataset.base='See investments in the demo'; b.onclick=e=>{ e.preventDefault(); if(heroSaveMode(b)) lpShowSignup(); else lpOpenWorld('investments'); }; }
+    if(typeof QA!=='undefined') QA.log('lp_match',{src:'invest'}); }catch(e){} }
 })();
 
 // ── Phones: a "Start for free" bar sticks to the bottom once you've scrolled past the main button ──
