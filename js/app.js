@@ -1758,13 +1758,14 @@ async function handleSignedInUser(user){
   state = (row && row.data && Object.keys(row.data).length > 0)
     ? { ...JSON.parse(JSON.stringify(EMPTY_STATE)), ...row.data }
     : JSON.parse(JSON.stringify(EMPTY_STATE));
+  try{ window._qsLoadedFor = user.id; }catch(e){}   // the account's own data is in place: events.js waits for this before judging new vs returning
   // Retention: one app_open per tab session for a signed-in user. Counts and day gaps only, no amounts.
   try{
     const k='qs_open_'+user.id, ss='qs_opened_'+user.id;
     if(!sessionStorage.getItem(ss)){
       sessionStorage.setItem(ss,'1');
       const now=Date.now(), prev=Number(localStorage.getItem(k))||0, signed=Date.parse(user.created_at)||now;
-      const lastAny=Math.max(prev, Date.parse(state.lastOpen||0)||0);
+      const lastAny=Math.max(prev, state.lastOpen ? (Date.parse(state.lastOpen)||0) : 0);
       QA.log('app_open',{ds:Math.floor((now-signed)/864e5), gap:lastAny?Math.floor((now-lastAny)/864e5):-1,
         nd:(state.debts||[]).length, ne:(state.expenses||[]).length, bud:(state.budgets||[]).some(b=>b&&b.goal>0), ni:(state.income||[]).length, act:!!(state.act&&state.act.done)});
       localStorage.setItem(k,String(now)); state.lastOpen=new Date(now).toISOString();

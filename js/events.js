@@ -131,7 +131,7 @@ const QA = (function(){
   // A signed-in user: log once, and remember which kinds of data were empty so we can spot their first real entry.
   // init() can sign someone in before this script runs, so also poll for a little while.
   let seenUser=null;
-  const onUser=()=>{ const u=QA_user(); if(!u || u.isDemo || seenUser===u.id) return; seenUser=u.id; QA.ownerMark();
+  const onUser=()=>{ const u=QA_user(); if(!u || u.isDemo || seenUser===u.id) return; if(window._qsLoadedFor!==u.id) return; /* data still loading: judging now would call every returning user new */ seenUser=u.id; QA.ownerMark();
     // the owner's own accounts switch tracking off on this device by themselves, no special link needed
     try{ if(typeof sb!=='undefined' && sb.rpc) sb.rpc('am_i_internal').then(r=>{ try{ if(r && r.data===true){ localStorage.setItem('qs_notrack','1'); QA.ownerMark(); } }catch(e){} }).catch(()=>{}); }catch(e){}
     const fresh = typeof isNewAccount==='function' && isNewAccount();
