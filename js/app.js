@@ -4920,7 +4920,7 @@ function renderDebtHelp(sim,total){
   dhSos(sg,severe);
   if(!severe && !_dhAsk && el.dataset.open!=='1'){
     el.classList.remove('open'); el.hidden=!sg.debts.length;
-    el.className='dh-askwrap'; el.innerHTML=sg.debts.length?'<button type="button" class="dh-ask" onclick="dhAsk()">Struggling to keep up with payments? See free help options</button>':'';
+    el.className='dh-askwrap'; el.innerHTML=sg.debts.length?'<button type="button" class="dh-ask" onclick="dhAsk()">Struggling to keep up with payments? See your help options</button>':'';
     return;
   }
   el.hidden=false; el.className='dh';
@@ -4931,12 +4931,12 @@ function renderDebtHelp(sim,total){
   el.classList.toggle('open',open); el.dataset.open=open?'1':'';
   el.innerHTML=`
   <button type="button" class="dh-toggle" aria-expanded="${open?'true':'false'}" aria-controls="dh-inner" onclick="dhOpen()">
-    <div><span id="dh-title">When debt gets too heavy</span><small>Bankruptcy, consumer proposals and free help in Canada</small></div><i aria-hidden="true">&#9662;</i>
+    <div><span id="dh-title">When debt gets too heavy</span><small>Credit counselling, consumer proposals and bankruptcy in Canada</small></div><i aria-hidden="true">&#9662;</i>
   </button>
   <div class="dh-inner" id="dh-inner">
     <div class="dh-body">
       <h3>Struck down is not knocked out.</h3>
-      <p class="dh-lead">Debt can get so big that no budget fixes it. That is serious, and it is not a personal failure. Canada has legal ways out, and the first conversation about them is free.</p>
+      <p class="dh-lead">Debt can get so big that no budget fixes it. That is serious, and it is not a personal failure. Canada has legal ways out. A first talk about them is often free. Ask before you book.</p>
 
       <h4>Check yourself honestly</h4>
       <div class="dh-checks">${DH_SIGNS.map(([k,t])=>`<label><input type="checkbox" ${c[k]?'checked':''} onchange="dhCheck('${k}',this.checked)"><span>${escHtml(t)}</span></label>`).join('')}</div>
@@ -4945,12 +4945,12 @@ function renderDebtHelp(sim,total){
 
       <h4>Your options, lightest first</h4>
       <div class="dh-opts">
-        <div class="dh-opt"><div class="dh-opt-h"><span class="dh-opt-n">1</span><span class="dh-opt-t">Free credit counselling</span>${W(1)}</div>
-          <p>A non-profit counsellor reviews your budget and debts with you. The talk is free.</p>
-          <ul><li>They may set up a debt management plan: one monthly payment, arranged with your lenders. You still pay back what you owe. Small fees apply to the plan.</li><li>Best when you could pay it all back with a better plan.</li></ul></div>
+        <div class="dh-opt"><div class="dh-opt-h"><span class="dh-opt-n">1</span><span class="dh-opt-t">Non-profit credit counselling</span>${W(1)}</div>
+          <p>A non-profit counsellor reviews your budget and debts with you. A first talk is often free. Ask before you book.</p>
+          <ul><li>They may set up a debt management plan: one monthly payment, arranged with your lenders. You usually pay back all of what you owe. Fees vary, so ask.</li><li>A plan shows on your credit report until 2 years after you finish.</li><li>Often fits when you could pay it all back with a better plan.</li></ul></div>
         <div class="dh-opt"><div class="dh-opt-h"><span class="dh-opt-n">2</span><span class="dh-opt-t">Consumer proposal</span>${W(2)}</div>
           <p>A legal deal, filed by a Licensed Insolvency Trustee, to pay back part of what you owe.</p>
-          <ul><li>For unsecured debt up to $250,000, not counting a mortgage on your home.</li><li>Payments can run up to 5 years. You can usually keep your home and car if you keep paying for them.</li><li>Stays on your credit report until 3 years after you finish, or 6 years after you file, whichever comes first.</li></ul></div>
+          <ul><li>For unsecured debt up to $250,000, not counting a mortgage on your home.</li><li>Payments can run up to 5 years. You can usually keep your home and car if you keep paying for them.</li><li>Stays on your credit report until 3 years after you finish, or 6 years after you sign, whichever comes first.</li></ul></div>
         <div class="dh-opt"><div class="dh-opt-h"><span class="dh-opt-n">3</span><span class="dh-opt-t">Bankruptcy</span>${W(3)}</div>
           <p>A legal process, run by a Licensed Insolvency Trustee, that wipes out most unsecured debt.</p>
           <ul><li>A first bankruptcy usually ends after 9 months. If your income is above a government standard, you pay part of the extra and it lasts 21 months.</li><li>You must attend money counselling sessions. Some things you own may be sold.</li><li>Stays on your credit report 6 or 7 years after it ends, depending on your province and credit bureau. A second one stays 14 years.</li></ul></div>
@@ -4969,21 +4969,21 @@ function renderDebtHelp(sim,total){
       <p>Neither option clears these. A trustee will tell you exactly which of yours are affected.</p>
       <ul class="dh-stay"><li>Mortgages and car loans, if you keep the home or car</li><li>Child and spousal support</li><li>Court fines and penalties</li><li>Debts from fraud</li><li>Government student loans, if you were a student in the last 7 years</li></ul>
 
-      <h4>Get ready for your free consultation</h4>
+      <h4>Get ready for your first meeting</h4>
       <p>Qualisight cannot give legal advice, but it can make your first meeting faster. This summary is built from the debts on this page. Nothing is sent anywhere.</p>
       <div class="dh-prep"><pre id="dh-prep">${escHtml(dhPrepText(sg))}</pre>
         <div class="dh-btns"><button type="button" class="dh-btn pri" onclick="dhCopy()">Copy my summary</button><button type="button" class="dh-btn" onclick="dhDownload()">Download as a file</button>${coachAllowed()&&sg.debts.length?`<button type="button" class="dh-btn" onclick="dhCoach()">Talk it through with the coach</button>`:''}</div></div>
 
-      <h4>Where to talk to someone, free</h4>
+      <h4>Where to talk to someone</h4>
       <div class="dh-links">
         <a class="dh-link" href="${DH_LINKS.ccc}" target="_blank" rel="noopener" onclick="dhLink('ccc')"><b>Find a non-profit credit counsellor</b>Credit Counselling Canada lists accredited non-profit agencies near you.</a>
         <a class="dh-link" href="${DH_LINKS.lit}" target="_blank" rel="noopener" onclick="dhLink('lit')"><b>Find a Licensed Insolvency Trustee</b>The Government of Canada's official search. Only a trustee can file a consumer proposal or bankruptcy.</a>
         <a class="dh-link" href="${DH_LINKS.osb}" target="_blank" rel="noopener" onclick="dhLink('osb')"><b>Read the government guide</b>The Office of the Superintendent of Bankruptcy explains every option in detail.</a>
       </div>
-      <p class="dh-warn"><b>Watch out:</b> some "debt relief" companies charge big upfront fees and are not trustees. Before you pay anyone, check they are a registered non-profit or a Licensed Insolvency Trustee.</p>
+      <p class="dh-warn"><b>Watch out for debt settlement companies.</b> They are not trustees. The Financial Consumer Agency of Canada warns that they may charge fees in advance, that you may pay even if your lenders refuse to deal, and that they cannot promise to cut your debt by a large amount. In Ontario they cannot ask for more than $50 before you sign. Before you pay anyone, check that they are a non-profit credit counsellor or a Licensed Insolvency Trustee. Sources: <a href="https://www.canada.ca/en/financial-consumer-agency/services/debt/debt-settlement-company.html" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">Financial Consumer Agency of Canada</a>, <a href="https://www.ontario.ca/page/stop-collection-agency-calls" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">Ontario</a>. Checked December 14, 2026.</p>
 
-      <div class="dh-crisis" role="note"><b>If money stress is making you think about hurting yourself,</b> call or text <a href="tel:988">9-8-8</a>, any time, day or night. It is free and in English or French. If you are in danger right now, call 9-1-1.</div>
-      <p class="dh-foot">General information, not legal or financial advice. Rules checked ${DH_CHECKED} with the Office of the Superintendent of Bankruptcy and other Canadian sources. Your situation may differ, so talk to a counsellor or trustee before you decide.</p>
+      <div class="dh-crisis" role="note"><b>If money stress is making you think about hurting yourself,</b> call or text <a href="tel:988">9-8-8</a>, any time, day or night. If you are in danger right now, call 9-1-1.</div>
+      <p class="dh-foot">General information, not legal or financial advice, and not advice about your own case. Rules checked ${DH_CHECKED} with the Office of the Superintendent of Bankruptcy and other Canadian sources. Your situation may differ, so talk to a counsellor or trustee before you decide.</p>
     </div>
   </div>`;
 }
@@ -5910,11 +5910,11 @@ function dpRateCallHtml(D){
   const live=(D.month||[]).map(r=>({r, d:(state.debts||[])[r.i]})).filter(x=>x.d&&x.d.balance>0&&+x.d.rate>=10).sort((a,b)=>b.d.rate-a.d.rate);
   if(!live.length) return '';
   const t=live[0], d=t.d, to=Math.max(0,Math.round((+d.rate-5)*100)/100), nm=escHtml(String(d.name||'my card'));
-  const script=`Hi, I'm calling about my ${String(d.name||'card')}. I'm paying down a balance of about ${fmtPlain(Math.round(d.balance))} and I want to stay with you, but the ${d.rate}% rate makes that hard. Is there anything you can do on the rate, like a lower-rate card I can switch to, a promotional rate, or a balance transfer offer? If not, who else could I talk to?`;
-  return `<div class="dp-wi-f dp-call"><b>Call and ask for a lower rate</b><span>Your most expensive debt is <b>${nm}</b> at ${d.rate}%. Banks say yes more often than people think, especially if you have paid on time.</span>
-    <div class="dp-script" id="dp-script">${escHtml(script)}</div>
+  const script=`Hi, I'm calling about my ${String(d.name||'card')}. I owe about ${fmtPlain(Math.round(d.balance))} and the rate is ${d.rate}%. I am working to pay it off and I would like to ask about my options.\n\n1. Can you lower the rate on this account?\n2. If not, do you have a lower-rate card I could move this balance to? Would that need a credit check, and is there a fee?\n3. Do you have a hardship or payment program I could apply for?\n\nWhat would each option change for me? Can you send me the offer in writing? Thank you.`;
+  return `<div class="dp-wi-f dp-call"><b>Call and ask for a lower rate</b><span>Your most expensive debt is <b>${nm}</b> at ${d.rate}%. It costs nothing to ask. The answer may be no, and your plan here still works if it is.</span>
+    <div class="dp-script" id="dp-script" style="white-space:pre-line">${escHtml(script)}</div>
     <div class="dp-call-acts"><button type="button" class="dp-use" onclick="dpCopyScript()">Copy the script</button><button type="button" class="dp-use" onclick="dpTryCut(${t.r.i},${to})">What a 5-point cut saves</button></div>
-    <ul class="dp-tips"><li>Ask to switch to their low-rate card (often around 12% to 13%) without a new credit check.</li><li>If the first person says no, politely ask for the retention team.</li><li>Write down the date, the name and what they offered.</li></ul></div>`;
+    <ul class="dp-tips"><li>Have your latest statement in front of you and call the number on it.</li><li>Write down the date, the name of the person, and each offer: the new rate, any fee, and how long it lasts.</li><li>You do not have to decide on the call. Ask if a switch needs a credit check before you say yes.</li><li>If the answer is no, that is okay. A non-profit credit counsellor can go over other options with you.</li><li>The Financial Consumer Agency of Canada says to <a href="https://www.canada.ca/en/financial-consumer-agency/services/credit-cards/use-credit-responsibly.html" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">contact your financial institution</a> to discuss your options. Checked December 14, 2026. General information, not advice.</li></ul></div>`;
 }
 function dpCopyScript(){ const el=document.getElementById('dp-script'); const txt=el?el.textContent:''; try{ navigator.clipboard.writeText(txt).then(()=>showToast('Script copied. Good luck on the call.'),()=>showToast('Select the text to copy it.')); }catch(e){ showToast('Select the text to copy it.'); } dpLog('dp_rate_script',{}); }
 function dpTryCut(i,to){ const sel=document.getElementById('dpw-rate-i'), inp=document.getElementById('dpw-rate'); if(sel) sel.value=String(i); if(inp) inp.value=String(to); dpLog('dp_rate_cut',{}); dpWhatIf('rate'); try{ document.getElementById('dpw-o-rate').scrollIntoView({behavior:'smooth',block:'center'}); }catch(e){} }
