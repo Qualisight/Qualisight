@@ -8183,6 +8183,7 @@ function groveCardHtml(p){ return `
               <div style="text-align:right"><div class="grove-k">Worth</div><div class="grove-v" id="gp-${p.id}-v"></div><div class="grove-since" id="gp-${p.id}-since"></div></div>
             </div>
             <div><div class="grove-next" id="gp-${p.id}-next"></div><div class="grove-bar"><i id="gp-${p.id}-bar" style="background:${p.color}"></i></div><div class="gf-steps" id="gp-${p.id}-steps" style="--acc:${p.color}" aria-hidden="true"></div><div class="gf-unlock" id="gp-${p.id}-unlock"></div></div>
+            ${p.id==='tfsa'?'<div class="gtf" id="gp-tfsa-room"></div>':''}
             <details class="grove-plan-wrap"${window.innerWidth>=900?' open':''}>
               <summary>Monthly plan <b id="gp-${p.id}-mo"></b></summary>
               <div class="grove-plan" style="--acc:${p.color}" id="gp-${p.id}-plan">
@@ -8354,6 +8355,131 @@ function renderGrove(){
   groveStart();
 }
 
+// ── TFSA room: official CRA figures, checked Dec 2026 ──
+// Annual limits: canada.ca "Before you contribute to a TFSA" (2009 to 2026) and
+// "Indexation adjustment for personal income tax and benefit amounts" (2027, modified 2026-11-26).
+// Totals since 2009 are the sum of those limits. Add a new year only after CRA publishes it.
+const GROVE_TFSA_LIMITS = { 2026:7000, 2027:7500 };
+const GROVE_TFSA_TOTAL  = { 2026:109000, 2027:116500 };
+const GROVE_TFSA_SRC  = 'https://www.canada.ca/en/revenue-agency/services/tax/individuals/topics/tax-free-savings-account/contributing/before.html';
+const GROVE_TFSA_ROOM_URL = 'https://www.canada.ca/en/revenue-agency/services/tax/individuals/topics/tax-free-savings-account/contributing/calculate-room.html';
+function groveTfsaToday(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function groveTfsaDay(iso){ try{ const [y,m,d]=String(iso).split('-').map(Number); if(!y||!m||!d) return ''; return GROVE_MONTHS[m-1].slice(0,3)+' '+d; }catch(e){ return ''; } }
+// What was put in when we started counting this calendar year. Holdings have no dates,
+// so "added this year" is what grew in this app since that day, never a guess before it.
+function groveTfsaYear(contrib){
+  const y=new Date().getFullYear(), fresh={ y, base:Math.round((+contrib||0)*100)/100, since:groveTfsaToday() };
+  if(window._lpSandbox) return fresh;
+  try{
+    if(!state.grove) return fresh;
+    const cur=state.grove.tfsaYear;
+    if(!cur || cur.y!==y || !isFinite(+cur.base)) state.grove.tfsaYear=fresh;
+    return state.grove.tfsaYear;
+  }catch(e){ return fresh; }
+}
+function groveTfsaRoomOf(){
+  try{
+    const r=state.grove && state.grove.tfsaRoom;
+    if(!r || !isFinite(+r.amt) || +r.amt<0 || !isFinite(+r.base)) return null;
+    return r;
+  }catch(e){ return null; }
+}
+function groveTfsaRender(t){
+  const el=document.getElementById('gp-tfsa-room'); if(!el || !t) return;
+  // never wipe what someone is typing
+  const ae=document.activeElement; if(ae && ae.tagName==='INPUT' && el.contains(ae)) return;
+  const y=new Date().getFullYear(), lim=GROVE_TFSA_LIMITS[y], nextLim=GROVE_TFSA_LIMITS[y+1];
+  const contrib=+t.contrib||0, value=+t.value||0;
+  const yr=groveTfsaYear(contrib), addedYr=Math.max(0, Math.round(contrib-(+yr.base||0)));
+  const saved=groveTfsaRoomOf(), room=saved && saved.y===y ? saved : null, stale=saved && saved.y!==y ? saved : null;
+  const editing=!!_grove.tfsaEdit || !room;
+  const chip = lim ? `${y} limit ${groveFmt(lim)}` : `Check CRA for the ${y} limit`;
+  let top='';
+  if(room && !editing){
+    const amt=+room.amt, used=Math.max(0, Math.round(contrib-(+room.base||0))), left=Math.round(amt-used);
+    const over=left<0, near=!over && (left<=Math.max(500, amt*0.1));
+    const pct = amt>0 ? Math.min(100, used/amt*100) : (used>0?100:0);
+    const cls = over ? 'over' : near ? 'near' : 'ok';
+    const since=groveTfsaDay(room.at);
+    top = `<div class="gtf-big ${cls}">${over?`<b>${groveFmt(-left)}</b> over your room`:`<b>${groveFmt(left)}</b> of room left`}</div>
+      <div class="gtf-meter ${cls}" role="meter" aria-valuemin="0" aria-valuemax="${Math.round(amt)}" aria-valuenow="${Math.min(used,Math.round(amt))}" aria-label="TFSA room used: ${groveFmt(used)} of ${groveFmt(amt)}"><i style="width:${pct.toFixed(1)}%"></i></div>
+      <div class="gtf-sub">You saved ${groveFmt(amt)} of room${since?` on ${since}`:''}. You've added ${groveFmt(used)} here since then.</div>
+      ${over ? `<div class="gtf-warn over" role="alert"><b>You may be over your TFSA room.</b> CRA charges a tax of 1% of the extra amount for each month it stays in. Check CRA My Account and ask your bank how to fix it.</div>`
+        : near ? `<div class="gtf-warn near">${left<=0?'Your room is full.':'Getting close to your room.'} Check CRA My Account before your next deposit.</div>` : ''}
+      <button type="button" class="gtf-link" onclick="groveTfsaRoomEdit()">Update my room</button>`;
+  } else {
+    const prev = room ? groveFmt(room.amt) : '';
+    top = `${stale?`<div class="gtf-warn near">You saved ${groveFmt(stale.amt)} of room in ${escHtml(String(stale.y))}. CRA adds new room every January 1, so update it from CRA My Account.</div>`:''}
+      <p class="gtf-ask"><b>How much TFSA room do you have?</b> Find it in <a href="${GROVE_TFSA_ROOM_URL}" target="_blank" rel="noopener">CRA My Account</a> under Savings and pension plans, then TFSA. If you already put money in this year, take that off first.</p>
+      <form class="gtf-form" onsubmit="groveTfsaRoomSave();return false" novalidate>
+        <label for="gtf-room-in">Room left today</label>
+        <div class="gtf-row"><span class="gtf-dollar" aria-hidden="true">$</span><input id="gtf-room-in" type="text" inputmode="decimal" autocomplete="off" placeholder="7,000" value="${prev?String(Math.round(room.amt)):''}" aria-describedby="gtf-room-err"><button type="submit" class="gtf-save">Save</button>${room?`<button type="button" class="gtf-cancel" onclick="groveTfsaRoomCancel()">Cancel</button>`:''}</div>
+        <div class="gtf-err" id="gtf-room-err" role="alert"></div>
+      </form>
+      ${addedYr>0 ? `<div class="gtf-sub">You've added ${groveFmt(addedYr)} here since ${groveTfsaDay(yr.since)||'you started'}.${lim && addedYr>lim?` That's more than the ${groveFmt(lim)} limit for ${y}, which is fine only if you have unused room from past years.`:''}</div>` : ''}`;
+  }
+  const gain=value-contrib;
+  const growth = contrib>0 || value>0 ? (gain>=0
+      ? `<div class="gtf-line"><span>Tax-free growth so far</span><b class="up">+${groveFmt(gain)}</b></div><div class="gtf-note">What it's worth minus what you put in. No tax on this growth while it stays in your TFSA.</div>`
+      : `<div class="gtf-line"><span>Change so far</span><b class="down">${groveFmt(gain)}</b></div><div class="gtf-note">What it's worth minus what you put in. Prices go up and down.</div>`) : '';
+  const html = `<div class="gtf-head"><span class="gtf-title">TFSA room</span><span class="gtf-chip">${chip}</span></div>
+    ${top}
+    ${growth}
+    <div class="gtf-line gtf-jan"><span>Took money out this year? It comes back as new room on January 1, ${y+1}.</span></div>
+    <details class="gtf-more"><summary>How TFSA room works</summary>
+      <ul>
+        ${lim?`<li>You get new room every January 1. The limit is ${groveFmt(lim)} for ${y}${nextLim?` and ${groveFmt(nextLim)} for ${y+1}`:''}.</li>`:`<li>You get new room every January 1. Check CRA for this year's amount.</li>`}
+        <li>Room you don't use carries forward to later years.</li>
+        ${GROVE_TFSA_TOTAL[y]?`<li>If you were 18 or older and lived in Canada every year since 2009, your total room is ${groveFmt(GROVE_TFSA_TOTAL[y])} through ${y}${GROVE_TFSA_TOTAL[y+1]?`, and ${groveFmt(GROVE_TFSA_TOTAL[y+1])} on January 1, ${y+1}`:''}. That total counts no deposits or withdrawals.</li>`:''}
+        <li>Money you take out comes back as room on January 1 of the next year. Putting it back in the same year uses room.</li>
+        <li>If you go over, CRA charges a tax of 1% of the extra amount for each month it stays in.</li>
+        <li>Qualisight counts what you add to TFSA holdings here. It can't see cash, withdrawals or accounts you haven't added. CRA My Account and your bank have the exact numbers.</li>
+      </ul>
+      ${room&&!editing?`<button type="button" class="gtf-link" onclick="groveTfsaRoomClear()">Remove my saved room</button>`:''}
+      <a class="gtf-src" href="${GROVE_TFSA_SRC}" target="_blank" rel="noopener">Source: CRA, checked Dec 2026</a>
+    </details>`;
+  if(el.dataset.html===html) return;
+  const d=el.querySelector('details.gtf-more'), wasOpen=!!(d && d.open);
+  el.innerHTML=html; el.dataset.html=html;
+  if(wasOpen){ const d2=el.querySelector('details.gtf-more'); if(d2) d2.open=true; }
+}
+function groveTfsaRerender(){ try{ const t=(_grove.tot||groveTotals()).tfsa; const el=document.getElementById('gp-tfsa-room'); if(el) el.dataset.html=''; groveTfsaRender(t); }catch(e){} }
+function groveTfsaRoomSave(){
+  if(window._lpSandbox) return;
+  const inp=document.getElementById('gtf-room-in'), err=document.getElementById('gtf-room-err'); if(!inp) return;
+  const raw=String(inp.value||'').replace(/[$,\s]/g,''), n=Number(raw);
+  let msg='';
+  if(raw==='' || !/^-?(\d+\.?\d*|\.\d+)$/.test(raw) || !isFinite(n)) msg='Type your room as a number, like 7000.';
+  else if(n<0) msg='Room can\'t be below $0. If you think you went over, type 0 and check CRA My Account.';
+  else if(n>1000000) msg='That looks too big. Check the number in CRA My Account.';
+  if(msg){ if(err) err.textContent=msg; inp.setAttribute('aria-invalid','true'); try{ inp.focus(); }catch(e){} return; }
+  try{
+    const tot=_grove.tot||groveTotals();
+    if(!state.grove) state.grove={ history:{}, badges:[], levels:{}, plan:{} };
+    state.grove.tfsaRoom={ amt:Math.round(n*100)/100, at:groveTfsaToday(), y:new Date().getFullYear(), base:Math.round((+tot.tfsa.contrib||0)*100)/100 };
+    _grove.tfsaEdit=false;
+    try{ inp.blur(); }catch(e){}
+    groveTfsaRerender();
+    if(!currentUser?.isDemo) save();
+    if(typeof showToast==='function') showToast('<strong>TFSA room saved.</strong> Update it any time from CRA My Account.');
+  }catch(e){ if(err) err.textContent='Could not save that. Please try again.'; }
+}
+function groveTfsaRoomEdit(){
+  if(window._lpSandbox) return;
+  _grove.tfsaEdit=true; groveTfsaRerender();
+  try{ const i=document.getElementById('gtf-room-in'); if(i){ i.focus(); i.select(); } }catch(e){}
+}
+function groveTfsaRoomCancel(){
+  _grove.tfsaEdit=false;
+  try{ const a=document.activeElement; if(a && a.blur) a.blur(); }catch(e){}
+  groveTfsaRerender();
+}
+function groveTfsaRoomClear(){
+  if(window._lpSandbox) return;
+  try{ if(state.grove) delete state.grove.tfsaRoom; }catch(e){}
+  _grove.tfsaEdit=false; groveTfsaRerender();
+  if(!currentUser?.isDemo) save();
+}
 function groveUpdateText(tot){
   const g=state.grove;
   groveRefreshMoods();
@@ -8403,6 +8529,7 @@ function groveUpdateText(tot){
       const list=Object.entries(t.coins).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`${k} ${groveFmt(v)}`).join(' · ');
       document.getElementById('gp-crypto-desc').textContent = list || p.desc;
     }
+    if(p.id==='tfsa'){ try{ groveTfsaRender(t); }catch(e){ console.error('tfsa room', e); } }
     document.getElementById(`gp-${p.id}-next`).textContent=next;
     document.getElementById(`gp-${p.id}-bar`).style.width=Math.max(0,Math.min(100,pct)).toFixed(1)+'%';
     document.getElementById(`gp-${p.id}-proj`).innerHTML=proj;
@@ -8566,8 +8693,9 @@ function groveFrame(ms){
 // ── drawing ──
 function groveSnow(P,t){
   if(groveSeason(groveSceneMonth())!=='winter'||groveReduce) return;
-  const {ctx,w,h}=P; ctx.fillStyle='rgba(232,237,248,0.7)';
-  for(let i=0;i<30;i++){ const sp=18+groveRand(i)*22, x=(groveRand(i+3)*w+Math.sin(t*0.8+i)*10+w)%w, y=(t*sp+groveRand(i+7)*h)%h; ctx.beginPath(); ctx.arc(x,y,1+groveRand(i+9)*1.4,0,Math.PI*2); ctx.fill(); }
+  const {ctx,w,h}=P; ctx.fillStyle='rgba(232,237,248,0.7)'; ctx.beginPath();
+  for(let i=0;i<30;i++){ const sp=18+groveRand(i)*22, x=(groveRand(i+3)*w+Math.sin(t*0.8+i)*10+w)%w, y=(t*sp+groveRand(i+7)*h)%h, r=1+groveRand(i+9)*1.4; ctx.moveTo(x+r,y); ctx.arc(x,y,r,0,Math.PI*2); }
+  ctx.fill();
 }
 function groveEmpty(P,label){
   const {ctx,w,h}=P; ctx.setLineDash([4,5]); ctx.strokeStyle=groveHexA(P.def.color,0.4); ctx.strokeRect(w/2-60,h-24-70,120,70); ctx.setLineDash([]);
@@ -8582,7 +8710,11 @@ function groveTree(P,t){
   const lvLo=li?GROVE_MILESTONES[li-1]:0, lvHi=GROVE_MILESTONES[li], lvQ=lvHi?Math.min(1,Math.max(0,(c-lvLo)/(lvHi-lvLo))):1;
   const seasonPal={summer:['#14532d','#1f7a45','#3cc472'], spring:['#1f7a45','#2fa760','#6ee7a0'], autumn:['#9a3412','#d9480f','#f59e0b'], winter:null}[season];
   const isOther = P.def.id!=='tfsa';
-  const shake=Math.max(0,1-groveSince(P,t,'tapT')/1.4), gust=groveReduce?0:Math.max(0,Math.sin(t*0.23))*0.6;
+  const shake=Math.max(0,1-groveSince(P,t,'tapT')/1.4), gw=groveReduce?0:0.5-0.5*Math.cos(t*0.23), gust=gw*gw*(3-2*gw)*0.7; // wind eases in and out
+  const lit=GROVE_PHASE[_grove.ph||'day']||GROVE_PHASE.day;
+  // a soft grow animation when the tree reaches a new level
+  if(P.treeLi==null || li<P.treeLi) P.treeLi=li; else if(li>P.treeLi){ P.treeLi=li; if(!groveReduce) P.growT=t; }
+  const gT=groveSince(P,t,'growT'), grow=(gT<0||groveReduce)?0:Math.max(0,1-gT/1.8);
 
   // distant hills
   ctx.fillStyle='rgba(74,222,128,0.05)';
@@ -8626,9 +8758,9 @@ function groveTree(P,t){
   { // big trees: shrink to fit so the crown never runs off the top of the scene
     const reach=trunk*(1-Math.pow(0.78,depth))/0.22 + trunk*Math.pow(0.78,depth)*0.72*part, room=base-(6+s*10)*1.7-10;
     if(reach>room) trunk*=room/reach; }
-  const bounce=1+P.pulse*0.04;
+  const pop=grow>0?Math.sin((1-grow)*Math.PI*2.5)*grow*0.05:0, bounce=1+P.pulse*0.04+pop;
   (function br(x,y,len,ang,d,id){
-    const sway=groveReduce?0:Math.sin(t*1.2+id*0.9)*0.016*(depth-d+1)*(1+gust) + Math.sin(t*24+id)*0.05*shake*(depth-d+1)/Math.max(1,depth)*2.4;
+    const sway=groveReduce?0:(Math.sin(t*1.25-d*0.5+id*0.35)*0.011+gust*0.004)*(depth-d+1)*(1+gust*0.6) + Math.sin(t*24+id)*0.05*shake*(depth-d+1)/Math.max(1,depth)*2.4;
     const a=ang+sway, x2=x+Math.cos(a)*len*bounce, y2=y+Math.sin(a)*len*bounce;
     const bend=(groveRand(id+500)-0.5)*len*0.25;
     segs.push({x,y,x2,y2,mx:(x+x2)/2+Math.cos(a+Math.PI/2)*bend,my:(y+y2)/2+Math.sin(a+Math.PI/2)*bend,d,id});
@@ -8642,10 +8774,10 @@ function groveTree(P,t){
       } else tips.push([x2,y2,id]);
       return;
     }
-    const r1=groveRand(id*2+7), r2=groveRand(id*2+11);
-    br(x2,y2,len*(0.7+r1*0.1),a-0.3-r1*0.3,d-1,id*2);
-    br(x2,y2,len*(0.7+r2*0.1),a+0.3+r2*0.3,d-1,id*2+1);
-    if(d>=4 && groveRand(id+900)<0.35) br(x2,y2,len*0.55,a+(groveRand(id+901)-0.5)*0.4,d-2,id*2+5000);
+    const r1=groveRand(id*2+7), r2=groveRand(id*2+11), ua=a+(-Math.PI/2-ang)*0.12;
+    br(x2,y2,len*(0.7+r1*0.1),ua-0.3-r1*0.3,d-1,id*2);
+    br(x2,y2,len*(0.7+r2*0.1),ua+0.3+r2*0.3,d-1,id*2+1);
+    if(d>=4 && groveRand(id+900)<0.35) br(x2,y2,len*0.55,ua+(groveRand(id+901)-0.5)*0.4,d-2,id*2+5000);
   })(cx,base,trunk,-Math.PI/2,depth,1);
   { const lr=6+s*10; let minX=cx, maxX=cx, minY=base;
     tips.concat(nodes).forEach(([x,y])=>{ if(x<minX) minX=x; if(x>maxX) maxX=x; if(y<minY) minY=y; });
@@ -8656,18 +8788,32 @@ function groveTree(P,t){
       nodes.forEach(q=>{ q[0]=fx(q[0]); q[1]=fy(q[1]); }); tips.forEach(q=>{ q[0]=fx(q[0]); q[1]=fy(q[1]); });
       trunk*=k; }
     P.treeK=k; }
+  let cyT=0; for(const q of tips) cyT+=q[1]; cyT=tips.length?cyT/tips.length:base-trunk;
+  if(grow>0){ const R=Math.max(50,(base-cyT)*1.3), gg=ctx.createRadialGradient(cx,cyT,0,cx,cyT,R);
+    gg.addColorStop(0,`rgba(74,222,128,${0.3*grow})`); gg.addColorStop(1,'rgba(74,222,128,0)'); ctx.fillStyle=gg; ctx.fillRect(cx-R,cyT-R,R*2,R*2); }
   // roots flare at the base
-  if(s>0.15){ ctx.fillStyle='#4a3626'; ctx.beginPath(); const rw=4+depth*1.8; ctx.moveTo(cx-rw*1.9,base); ctx.quadraticCurveTo(cx-rw*0.6,base-3,cx-rw*0.6,base-rw*1.6); ctx.lineTo(cx+rw*0.6,base-rw*1.6); ctx.quadraticCurveTo(cx+rw*0.6,base-3,cx+rw*1.9,base); ctx.closePath(); ctx.fill(); }
+  const bark=[groveMix('#4a3626','#05070b',nn*0.4),groveMix('#5d4430','#05070b',nn*0.4),groveMix('#76573d','#05070b',nn*0.4)], bw=d=>Math.max(1.1,d*(1.05+s*1.7))/2;
+  if(s>0.15){ ctx.fillStyle=bark[0]; ctx.beginPath(); const rw=4+depth*1.8; ctx.moveTo(cx-rw*1.9,base); ctx.quadraticCurveTo(cx-rw*0.6,base-3,cx-rw*0.6,base-rw*1.6); ctx.lineTo(cx+rw*0.6,base-rw*1.6); ctx.quadraticCurveTo(cx+rw*0.6,base-3,cx+rw*1.9,base); ctx.closePath(); ctx.fill(); }
+  // thick limbs are filled tapered shapes; thin twigs are strokes, one per bark tone and thickness
+  const big=Math.max(2,depth-2.5);
+  ctx.lineCap='round';
+  for(let band=0;band<3;band++){ ctx.fillStyle=bark[band]; ctx.strokeStyle=bark[band]; let any=false; ctx.beginPath();
+    for(const sg of segs){ const k=sg.d/depth; if(sg.d<big || (k>0.75?0:k>0.45?1:2)!==band) continue; any=true;
+      const h0=bw(sg.d)*(sg.d===depth?1.25:1); groveLimb(ctx,sg,h0,sg.d<=1?h0*0.55:bw(sg.d-1)*1.05); }
+    if(any) ctx.fill();
+    for(let dd=0;dd<big;dd++){ let n=0; ctx.beginPath();
+      for(const sg of segs){ if(sg.d>=big || sg.d<dd || sg.d>=dd+1) continue; const k=sg.d/depth; if((k>0.75?0:k>0.45?1:2)!==band) continue;
+        n++; ctx.moveTo(sg.x,sg.y); ctx.quadraticCurveTo(sg.mx,sg.my,sg.x2,sg.y2); }
+      if(n){ ctx.lineWidth=bw(dd+0.6)*2; ctx.stroke(); } } }
   segs.forEach(sg=>{
-    const k=sg.d/depth;
-    ctx.strokeStyle = k>0.75 ? '#4a3626' : k>0.45 ? '#5d4430' : '#76573d';
-    ctx.lineCap='round'; ctx.lineWidth=Math.max(1.1, sg.d*(1.05+s*1.7));
-    ctx.beginPath(); ctx.moveTo(sg.x,sg.y); ctx.quadraticCurveTo(sg.mx,sg.my,sg.x2,sg.y2); ctx.stroke();
-    if(sg.d>=depth-1 && depth>=3){ const lw=ctx.lineWidth*0.28; // bark: a shadow line away from the light, a highlight toward it
+    if(sg.d>=depth-1 && depth>=3){ const lw=bw(sg.d)*0.56; // bark: a shadow line away from the light, a highlight toward it
       ctx.lineWidth=Math.max(0.7,lw); ctx.strokeStyle='rgba(20,12,6,0.35)'; ctx.beginPath(); ctx.moveTo(sg.x-L*lw*1.4,sg.y); ctx.quadraticCurveTo(sg.mx-L*lw*1.4,sg.my,sg.x2-L*lw*1.4,sg.y2); ctx.stroke();
       ctx.strokeStyle='rgba(255,226,180,0.16)'; ctx.beginPath(); ctx.moveTo(sg.x+L*lw*1.4,sg.y); ctx.quadraticCurveTo(sg.mx+L*lw*1.4,sg.my,sg.x2+L*lw*1.4,sg.y2); ctx.stroke(); }
-    if(season==='winter' && sg.d<=Math.ceil(depth/2)){ ctx.strokeStyle='rgba(232,237,248,0.75)'; ctx.lineWidth=Math.max(0.8,sg.d*0.6); ctx.beginPath(); ctx.moveTo(sg.x,sg.y-1.2); ctx.quadraticCurveTo(sg.mx,sg.my-1.2,sg.x2,sg.y2-1.2); ctx.stroke(); }
   });
+  if(season==='winter'){ ctx.strokeStyle='rgba(232,237,248,0.75)'; const top=Math.ceil(depth/2); // snow along the thin branches, one stroke per thickness
+    for(let dd=0;dd<=top;dd++){ let n=0; ctx.beginPath();
+      for(const sg of segs){ if(sg.d>top || sg.d<dd || sg.d>=dd+1) continue; n++; ctx.moveTo(sg.x,sg.y-1.2); ctx.quadraticCurveTo(sg.mx,sg.my-1.2,sg.x2,sg.y2-1.2); }
+      if(n){ ctx.lineWidth=Math.max(0.8,(dd+0.5)*0.6); ctx.stroke(); } } }
 
   // foliage: a full crown body first, then clumps with shade, edges and light from the upper left
   const snow = season==='winter';
@@ -8675,10 +8821,12 @@ function groveTree(P,t){
     : isOther
     ? {summer:['#b45309','#d97706','#f59e0b'], spring:['#d97706','#f59e0b','#fcd34d'], autumn:['#9a3412','#c2410c','#ea580c']}[season]
     : {summer:['#14532d','#1f7a45','#3cc472'], spring:['#1f7a45','#2fa760','#6ee7a0'], autumn:['#9a3412','#d9480f','#f59e0b']}[season];
+  const lp=nn>0.15?pal.map((c2,i)=>groveMix(c2,'#05070b',nn*(i===2?0.34:0.42))):pal;
   const leafR=(6+s*10)*Math.pow(P.treeK||1,0.6);
   const clumps = tips.concat(depth>=4 ? nodes : []);
   const bob=(id)=>groveReduce?0:Math.sin(t*1.5+id)*1.1;
   // crown body: a smooth outline around every leaf clump, so a grown tree reads as one full, rounded crown
+  let crown=null;
   if(depth>=4 && tips.length>6){
     let ax=0, ay=0; tips.forEach(([x,y])=>{ ax+=x; ay+=y; }); ax/=tips.length; ay/=tips.length;
     let lowY=-1e9; tips.forEach(([,y])=>{ if(y>lowY) lowY=y; });
@@ -8692,7 +8840,7 @@ function groveTree(P,t){
       if(b===0) ctx.moveTo(X(mx),Y(my)); else ctx.quadraticCurveTo(X(p0[0]),Y(p0[1]),X(mx),Y(my)); } ctx.closePath(); };
     const g=ctx.createLinearGradient(ax-L*leafR*4,ay-leafR*5,ax+L*leafR*3,lowY+leafR);
     g.addColorStop(0,groveMix(pal[1],'#05070b',0.1+nn*0.35)); g.addColorStop(0.55,groveMix(pal[0],'#05070b',0.05+nn*0.35)); g.addColorStop(1,groveMix(pal[0],'#05070b',0.35+nn*0.35));
-    ctx.fillStyle=g; outline(0,0,0.9); ctx.fill();
+    ctx.fillStyle=g; outline(0,0,0.9); ctx.fill(); crown={ax,ay,r:Math.max(leafR*3,(lowY-ay)+leafR*3),outline};
     // inner clumps give the body texture, darker toward the bottom and away from the light
     ctx.save(); outline(0,0,0.9); ctx.clip();
     ctx.globalAlpha=0.3; ctx.fillStyle=groveMix(pal[0],'#05070b',0.25+nn*0.35); ctx.beginPath();
@@ -8706,32 +8854,35 @@ function groveTree(P,t){
   }
   // each layer is one path and one fill (much cheaper than a fill per clump)
   const layer=(col,fn)=>{ ctx.fillStyle=col; ctx.beginPath(); clumps.forEach(q=>{ const c=fn(q); if(c){ ctx.moveTo(c[0]+c[2],c[1]); ctx.arc(c[0],c[1],c[2],0,Math.PI*2); } }); ctx.fill(); };
-  layer(pal[0],([x,y,id,k])=>[x-L*leafR*0.25,y+leafR*0.3+bob(id),leafR*(0.95+groveRand(id)*0.4)*(k??1)]);
-  layer(pal[1],([x,y,id,k])=>[x,y+bob(id),leafR*(0.8+groveRand(id+1)*0.35)*(k??1)]);
-  if(!snow) groveLeafEdges(ctx,clumps,pal,leafR,t);
-  if(snow){ ctx.fillStyle=pal[2]; ctx.beginPath(); clumps.forEach(([x,y,id,k])=>{ if(groveRand(id+2)<0.9){ const r=leafR*(0.72+groveRand(id+3)*0.25)*(k??1), cy=y-r*0.38+bob(id);
+  layer(lp[0],([x,y,id,k])=>[x-L*leafR*0.25,y+leafR*0.3+bob(id),leafR*(0.95+groveRand(id)*0.4)*(k??1)]);
+  layer(lp[1],([x,y,id,k])=>[x,y+bob(id),leafR*(0.8+groveRand(id+1)*0.35)*(k??1)]);
+  if(!snow) groveLeafEdges(ctx,clumps,lp,leafR,t);
+  if(snow){ ctx.fillStyle=lp[2]; ctx.beginPath(); clumps.forEach(([x,y,id,k])=>{ if(groveRand(id+2)<0.9){ const r=leafR*(0.72+groveRand(id+3)*0.25)*(k??1), cy=y-r*0.38+bob(id);
       ctx.moveTo(x+r,cy); ctx.ellipse(x+L*r*0.1,cy,r,r*0.55,0,Math.PI,0); ctx.closePath(); } }); ctx.fill();
     ctx.fillStyle='rgba(255,255,255,0.9)'; ctx.beginPath(); clumps.forEach(([x,y,id,k])=>{ if(groveRand(id+4)<0.5){ const r=leafR*0.3*(k??1), cy=y-leafR*0.62*(k??1)+bob(id); ctx.moveTo(x+L*r+r,cy); ctx.arc(x+L*r,cy,r,0,Math.PI*2); } }); ctx.fill(); }
-  else { ctx.globalAlpha=0.85; layer(pal[2],([x,y,id,k])=>groveRand(id+2)<0.7?[x+L*leafR*0.3,y-leafR*0.3+bob(id),leafR*(0.38+groveRand(id+3)*0.2)*(k??1)]:null); ctx.globalAlpha=1; }
+  else { ctx.globalAlpha=0.85; layer(lp[2],([x,y,id,k])=>groveRand(id+2)<0.7?[x+L*leafR*0.3,y-leafR*0.3+bob(id),leafR*(0.38+groveRand(id+3)*0.2)*(k??1)]:null); ctx.globalAlpha=1; }
+  // sun wash: one soft gradient over the crown, warm on the side facing the sun (cool moonlight at night)
+  if(crown){ const C=crown, ph=_grove.ph||'day', wa=(ph==='night'?0.12:ph==='day'?0.2:0.26)*(snow?0.5:1);
+    const sg=ctx.createLinearGradient(C.ax+L*C.r,C.ay-C.r,C.ax-L*C.r*0.6,C.ay+C.r*0.5);
+    sg.addColorStop(0,`rgba(${lit.warm},${wa})`); sg.addColorStop(0.55,`rgba(${lit.warm},0)`); ctx.fillStyle=sg; C.outline(0,0,0.92); ctx.fill(); }
   if(season==='spring'){ tips.forEach(([x,y,id])=>{ if(groveRand(id+40)<0.6){ ctx.fillStyle=groveRand(id+41)<0.5?'#f9a8d4':'#fce7f3'; ctx.beginPath(); ctx.arc(x+(groveRand(id+42)-0.5)*leafR*1.4,y+(groveRand(id+43)-0.5)*leafR*1.2,1.8+s*1.2,0,Math.PI*2); ctx.fill(); } }); }
   if(snow && !groveReduce){ ctx.fillStyle='rgba(232,240,250,0.85)'; // a little snow sifting off the crown
     for(let i=0;i<6;i++){ const k=(t*0.12+groveRand(i+60))%1, tp=tips[Math.floor(groveRand(i+61)*tips.length)]; if(!tp) break;
       ctx.globalAlpha=1-k; ctx.beginPath(); ctx.arc(tp[0]+Math.sin(t+i)*6,tp[1]+leafR*0.6+k*(base-tp[1])*0.6,1.3,0,Math.PI*2); ctx.fill(); } ctx.globalAlpha=1; }
   if(season==='autumn'&&!groveReduce){
     for(let i=0;i<7;i++){ const k=(t*0.16+groveRand(i))%1, tp=tips[Math.floor(groveRand(i+50)*tips.length)]; if(!tp) break;
-      ctx.fillStyle=pal[1+(i%2)]; ctx.globalAlpha=1-k; ctx.beginPath(); ctx.ellipse(tp[0]+Math.sin(t*1.3+i)*16,tp[1]+k*(base-tp[1]),3.2,1.8,t*2+i,0,Math.PI*2); ctx.fill(); ctx.globalAlpha=1; }
+      ctx.fillStyle=lp[1+(i%2)]; ctx.globalAlpha=1-k; ctx.beginPath(); ctx.ellipse(tp[0]+Math.sin(t*1.3+i)*16,tp[1]+k*(base-tp[1]),3.2,1.8,t*2+i,0,Math.PI*2); ctx.fill(); ctx.globalAlpha=1; }
   }
 
   // gold fruit for market gains (in winter, warm gold lights): enough to see the gain, never so many they hide the tree
   const fruit=Math.min(tips.length,Math.round(gainRatio*tips.length*0.3),18);
   P.geo={tips:tips.map(q=>[q[0],q[1]]), leaf:snow?'#cbd5e1':pal[1], leaf2:snow?'#e2e8f0':pal[2], fruit:fruit>0};
-  for(let i=0;i<fruit;i++){
-    const tp=tips[Math.floor(groveRand(i*13+5)*tips.length)], bob=groveReduce?0:Math.sin(t*2+i)*1.4;
-    const fx=tp[0]+(groveRand(i)-0.5)*leafR, fy=tp[1]+leafR*0.6+bob, fr=2.6+s*1.8;
-    ctx.strokeStyle='#5d4430'; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(fx,fy-fr); ctx.lineTo(fx+1,fy-fr-3); ctx.stroke();
-    ctx.fillStyle='rgba(251,191,36,0.22)'; ctx.beginPath(); ctx.arc(fx,fy,fr*2,0,Math.PI*2); ctx.fill();
-    ctx.fillStyle='#fbbf24'; ctx.beginPath(); ctx.arc(fx,fy,fr,0,Math.PI*2); ctx.fill();
-    ctx.fillStyle='rgba(255,255,255,0.7)'; ctx.beginPath(); ctx.arc(fx-fr*0.35,fy-fr*0.35,fr*0.3,0,Math.PI*2); ctx.fill();
+  if(fruit>0){ const fr=2.6+s*1.8, fp=(i,fn)=>{ const tp=tips[Math.floor(groveRand(i*13+5)*tips.length)]; fn(tp[0]+(groveRand(i)-0.5)*leafR, tp[1]+leafR*0.6+(groveReduce?0:Math.sin(t*2+i)*1.4)); };
+    ctx.strokeStyle='#5d4430'; ctx.lineWidth=1; ctx.beginPath(); for(let i=0;i<fruit;i++) fp(i,(fx,fy)=>{ ctx.moveTo(fx,fy-fr); ctx.lineTo(fx+1,fy-fr-3); }); ctx.stroke();
+    ctx.fillStyle='rgba(251,191,36,0.22)'; ctx.beginPath(); for(let i=0;i<fruit;i++) fp(i,(fx,fy)=>{ ctx.moveTo(fx+fr*2,fy); ctx.arc(fx,fy,fr*2,0,Math.PI*2); }); ctx.fill();
+    ctx.fillStyle=groveMix('#fbbf24','#05070b',nn*0.25); ctx.beginPath(); for(let i=0;i<fruit;i++) fp(i,(fx,fy)=>{ ctx.moveTo(fx+fr,fy); ctx.arc(fx,fy,fr,0,Math.PI*2); }); ctx.fill();
+    ctx.fillStyle='rgba(180,83,9,0.35)'; ctx.beginPath(); for(let i=0;i<fruit;i++) fp(i,(fx,fy)=>{ ctx.moveTo(fx+fr,fy); ctx.arc(fx,fy,fr,0.15,Math.PI-0.15); }); ctx.fill();
+    ctx.fillStyle='rgba(255,255,255,0.7)'; ctx.beginPath(); for(let i=0;i<fruit;i++) fp(i,(fx,fy)=>{ ctx.moveTo(fx-fr*0.05,fy-fr*0.35); ctx.arc(fx-fr*0.35,fy-fr*0.35,fr*0.3,0,Math.PI*2); }); ctx.fill();
   }
 
   if(!isOther && li>=6){ const tk=segs.find(q=>q.d===depth);
@@ -8763,9 +8914,10 @@ function groveTree(P,t){
 
   // grass and flowers along the ground
   if(season!=='winter'){
-    ctx.strokeStyle = season==='autumn' ? 'rgba(180,140,70,0.7)' : 'rgba(60,196,114,0.75)'; ctx.lineWidth=1.2;
+    ctx.strokeStyle = season==='autumn' ? 'rgba(180,140,70,0.7)' : 'rgba(60,196,114,0.75)'; ctx.lineWidth=1.2; ctx.beginPath();
     for(let i=0;i<Math.floor(w/9);i++){ const x=i*9+groveRand(i+700)*6, hh=3+groveRand(i+701)*5, sw=groveReduce?0:Math.sin(t*2+i)*1;
-      ctx.beginPath(); ctx.moveTo(x,base); ctx.lineTo(x+sw-1.5,base-hh); ctx.moveTo(x+2,base); ctx.lineTo(x+2+sw+1.5,base-hh*0.8); ctx.stroke(); }
+      ctx.moveTo(x,base); ctx.lineTo(x+sw-1.5,base-hh); ctx.moveTo(x+2,base); ctx.lineTo(x+2+sw+1.5,base-hh*0.8); }
+    ctx.stroke();
     if(li>=3 && season!=='autumn'){ for(let i=0;i<Math.min(10,li*2);i++){ const x=groveRand(i+800)*w; if(Math.abs(x-cx)<16) continue;
       ctx.fillStyle=['#f9a8d4','#fde68a','#c4b5fd','#ffffff'][i%4]; ctx.beginPath(); ctx.arc(x,base-4-groveRand(i+801)*3,2.2,0,Math.PI*2); ctx.fill(); } }
   }
@@ -8781,7 +8933,33 @@ function groveTree(P,t){
     for(let i=0;i<8;i++){ const fx=cx+Math.sin(t*0.6+i*1.7)*spread*0.9, fy=base-trunk-Math.cos(t*0.5+i)*trunk*0.6, a=0.4+0.6*Math.max(0,Math.sin(t*3+i*2));
       ctx.fillStyle=`rgba(253,230,138,${a})`; ctx.beginPath(); ctx.arc(fx,fy,1.6,0,Math.PI*2); ctx.fill(); }
   }
+  if(!isOther && !groveReduce && tips.length && (c>=500 || grow>0)) groveTreeMotes(ctx,t,tips,leafR,gainRatio,nn,snow,grow,cx,cyT);
   groveSnow(P,t);
+}
+
+// one tapered limb as a closed shape (added to the current path); the round joint covers the fork
+function groveLimb(ctx,q,h0,h1){
+  let tx=q.mx-q.x, ty=q.my-q.y, l=Math.hypot(tx,ty)||1; const ax=-ty/l, ay=tx/l;
+  tx=q.x2-q.mx; ty=q.y2-q.my; l=Math.hypot(tx,ty)||1; const bx=-ty/l, by=tx/l;
+  tx=q.x2-q.x; ty=q.y2-q.y; l=Math.hypot(tx,ty)||1; const nx=-ty/l, ny=tx/l, hc=(h0+h1)/2;
+  ctx.moveTo(q.x-ax*h0,q.y-ay*h0); ctx.quadraticCurveTo(q.mx-nx*hc,q.my-ny*hc,q.x2-bx*h1,q.y2-by*h1);
+  ctx.lineTo(q.x2+bx*h1,q.y2+by*h1); ctx.quadraticCurveTo(q.mx+nx*hc,q.my+ny*hc,q.x+ax*h0,q.y+ay*h0); ctx.closePath();
+  ctx.moveTo(q.x2+h1,q.y2); ctx.arc(q.x2,q.y2,h1,0,Math.PI*2);
+}
+// TFSA sparkle: tax-free growth drifting up as a few small leaves (fireflies after dark); never more than seven
+function groveTreeMotes(ctx,t,tips,leafR,gain,nn,snow,grow,cx,cy){
+  const n=Math.round(1+gain*6), night=nn>0.5;
+  for(let i=0;i<n;i++){
+    const k=(t*0.085+groveRand(i+1900))%1, tp=tips[Math.floor(groveRand(i+1901)*tips.length)], a=Math.sin(k*Math.PI);
+    const x=tp[0]+Math.sin(t*0.8+i*2.1)*9*k, y=tp[1]-leafR*0.6-k*leafR*4;
+    if(night){ ctx.fillStyle=`rgba(190,242,100,${0.2*a})`; ctx.beginPath(); ctx.arc(x,y,4,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle=`rgba(236,252,203,${0.85*a})`; ctx.beginPath(); ctx.arc(x,y,1.2,0,Math.PI*2); ctx.fill(); }
+    else { ctx.globalAlpha=a*0.9; ctx.fillStyle=i%2?(snow?'#e2e8f0':'#86efac'):'#fde68a'; ctx.beginPath(); ctx.ellipse(x,y,2.4,1.15,t*1.6+i,0,Math.PI*2); ctx.fill(); ctx.globalAlpha=1; }
+  }
+  if(grow>0){ const u=1-grow; ctx.globalAlpha=grow*0.95;
+    for(let i=0;i<12;i++){ const a=i/12*Math.PI*2+groveRand(i+1950)*0.5, r=leafR*(1.2+u*4.5);
+      ctx.fillStyle=i%3?'#86efac':'#fde68a'; ctx.beginPath(); ctx.ellipse(cx+Math.cos(a)*r*1.4,cy+Math.sin(a)*r*0.8-u*18,2.6,1.2,a+t*2,0,Math.PI*2); ctx.fill(); }
+    ctx.globalAlpha=1; }
 }
 
 // Crypto: your biggest coin rises like a moon, with your other coins orbiting it. Gains add a brighter halo and shooting stars.
@@ -10710,7 +10888,8 @@ function groveLeafEdges(ctx,clumps,pal,leafR,t){
   for(let j=0;j<2;j++){
     ctx.fillStyle=pal[1+j]; ctx.beginPath();
     for(const [x,y,id] of clumps){ const a=groveRand(id*5+j)*Math.PI*2, d=leafR*(0.85+groveRand(id*7+j)*0.3), r=a+(groveReduce?0:Math.sin(t*1.5+id+j)*0.15);
-      const ex=x+Math.cos(a)*d, ey=y+Math.sin(a)*d; ctx.moveTo(ex+Math.cos(r)*2.6,ey+Math.sin(r)*2.6); ctx.ellipse(ex,ey,2.6,1.3,r,0,Math.PI*2); }
+      const ex=x+Math.cos(a)*d, ey=y+Math.sin(a)*d, cr=Math.cos(r), sr=Math.sin(r); // a pointed leaf: four points, cheaper than an ellipse
+      ctx.moveTo(ex+cr*2.9,ey+sr*2.9); ctx.lineTo(ex-sr*1.3,ey+cr*1.3); ctx.lineTo(ex-cr*2.9,ey-sr*2.9); ctx.lineTo(ex+sr*1.3,ey-cr*1.3); ctx.closePath(); }
     ctx.fill();
   }
 }

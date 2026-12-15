@@ -4669,3 +4669,51 @@ body.wr-lock{overflow:hidden}
 #landing-page .lp-bill button[aria-checked=true]{background:#4ade80;color:#06140b}
 #landing-page .lp-bill em{font-style:normal;font-size:0.7rem;font-weight:800;margin-left:0.25rem;opacity:0.85}
 #landing-page .lp-price-worth{margin:0.2rem 0 0.9rem;padding:0.6rem 0.75rem;border-radius:10px;background:rgba(74,222,128,0.08);border:1px solid rgba(74,222,128,0.25);font-size:0.84rem;line-height:1.45;color:#cfe9d8}
+
+/* TFSA room panel in the money grove (TFSA card only) */
+.gtf{border:1px solid var(--border);border-radius:12px;background:rgba(74,222,128,0.035);padding:0.75rem;display:flex;flex-direction:column;gap:0.5rem;min-width:0}
+.gtf-head{display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap}
+.gtf-title{font-size:0.84rem;font-weight:700;color:var(--text)}
+.gtf-chip{font-size:0.7rem;font-weight:600;color:#4ade80;border:1px solid rgba(74,222,128,0.3);border-radius:999px;padding:0.15rem 0.55rem;white-space:nowrap}
+.gtf-big{font-size:0.84rem;color:var(--muted)}
+.gtf-big b{font-size:1.25rem;font-weight:750;color:var(--text);font-variant-numeric:tabular-nums;margin-right:0.2rem}
+.gtf-big.over b{color:#f87171}
+.gtf-meter{height:8px;border-radius:999px;background:rgba(255,255,255,0.07);overflow:hidden}
+.gtf-meter i{display:block;height:100%;border-radius:inherit;background:#4ade80;transition:width .4s}
+.gtf-meter.near i{background:#fbbf24}
+.gtf-meter.over i{background:#f87171}
+.gtf-sub,.gtf-note{font-size:0.75rem;color:var(--muted);line-height:1.45}
+.gtf-note{margin-top:-0.35rem}
+.gtf-warn{font-size:0.78rem;line-height:1.45;border-radius:10px;padding:0.5rem 0.65rem}
+.gtf-warn.near{background:rgba(251,191,36,0.08);border:1px solid rgba(251,191,36,0.3);color:#f5dfa0}
+.gtf-warn.over{background:rgba(248,113,113,0.1);border:1px solid rgba(248,113,113,0.45);color:#fecaca}
+.gtf-ask{margin:0;font-size:0.8rem;line-height:1.5;color:var(--muted)}
+.gtf-ask b{color:var(--text)}
+.gtf a{color:#4ade80;text-decoration:underline;text-underline-offset:2px}
+.gtf-form{display:flex;flex-direction:column;gap:0.3rem;margin:0}
+.gtf-form label{font-size:0.72rem;color:var(--muted)}
+.gtf-row{display:flex;align-items:stretch;gap:0.4rem;min-width:0}
+.gtf-dollar{display:flex;align-items:center;color:var(--muted);font-weight:600;padding-left:0.1rem}
+.gtf-row input{flex:1 1 auto;min-width:0;min-height:44px;box-sizing:border-box;background:var(--card2);border:1px solid var(--border);border-radius:10px;color:var(--text);font:inherit;font-size:1rem;padding:0 0.7rem;font-variant-numeric:tabular-nums}
+.gtf-row input:focus{outline:2px solid rgba(74,222,128,0.5);outline-offset:1px;border-color:#4ade80}
+.gtf-row input[aria-invalid=true]{border-color:#f87171}
+.gtf-save,.gtf-cancel{flex:none;min-height:44px;min-width:64px;border-radius:10px;font:inherit;font-size:0.84rem;font-weight:700;cursor:pointer;padding:0 0.85rem}
+.gtf-save{background:transparent;border:1px solid #4ade80;color:#4ade80}
+.gtf-save:hover{background:rgba(74,222,128,0.1)}
+.gtf-cancel{background:transparent;border:1px solid var(--border);color:var(--muted)}
+.gtf-err{font-size:0.75rem;color:#f87171;min-height:0}
+.gtf-err:empty{display:none}
+.gtf-line{display:flex;justify-content:space-between;align-items:baseline;gap:0.6rem;font-size:0.8rem;color:var(--muted)}
+.gtf-line b{font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap}
+.gtf-line b.up{color:#4ade80}
+.gtf-line b.down{color:#f87171}
+.gtf-jan{font-size:0.75rem;line-height:1.45}
+.gtf-link{align-self:flex-start;background:none;border:0;color:#4ade80;font:inherit;font-size:0.8rem;font-weight:600;cursor:pointer;min-height:44px;padding:0 0.1rem;text-decoration:underline;text-underline-offset:2px}
+.gtf-more{border-top:1px solid var(--border);padding-top:0.15rem}
+.gtf-more summary{cursor:pointer;list-style:none;font-size:0.8rem;color:var(--muted);min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:0.5rem}
+.gtf-more summary::-webkit-details-marker{display:none}
+.gtf-more summary::after{content:"";width:7px;height:7px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);transition:transform .15s;flex:none}
+.gtf-more[open] summary::after{transform:rotate(-135deg)}
+.gtf-more ul{margin:0 0 0.4rem;padding-left:1.1rem;font-size:0.76rem;line-height:1.5;color:var(--muted)}
+.gtf-more li{margin:0.2rem 0}
+.gtf-src{display:inline-flex;align-items:center;min-height:44px;font-size:0.72rem}
