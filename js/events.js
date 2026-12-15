@@ -144,7 +144,7 @@ const QA = (function(){
   let polls=0; const poll=setInterval(()=>{ onUser(); if(++polls>40) clearInterval(poll); },750);
   wrap('showOnboarding', ()=>QA.log('onboard_open',{}));
   wrap('dismissOnboarding', (skip)=>QA.log('onboard_close',{skip:!!skip}));
-  wrap('showPaywall', ()=>QA.log('paywall',{}));
+  wrap('showPaywall', (src)=>QA.log('paywall',{src:(typeof src==='string'&&src)?src.slice(0,16):'other'}));
   wrap('startCheckout', ()=>{ QA.log('checkout',{}); QA.flush(); });
   let lastPage='';
   wrap('showPage', (id)=>{ if(id===lastPage) return; lastPage=id; QA.log('page',{p:String(id).slice(0,20),demo:!!(QA_user()&&QA_user().isDemo)}); });
@@ -552,7 +552,7 @@ function qiRevHtml(A,paying){
   const maxC=Math.max(1,steps[0].count); let prev=null;
   const rows=steps.map((s,i)=>{ const c=s.count; const sub=(i&&prev)? `<div class="qi-step-sub">${c==null?'':Math.round((c/prev)*100)+'% of the step before'}</div>`:''; if(c!=null) prev=c||prev;
     return `<div class="qi-step"><div class="qi-step-top"><span>${s.label}</span><b>${c==null?'n/a':c}</b></div><div class="qi-step-bar"><i style="width:${c==null?0:Math.max(2,c/maxC*100)}%"></i></div>${i&&c!=null&&steps[i-1].count?`<div class="qi-step-sub">${Math.round(c/steps[i-1].count*100)}% of the step before</div>`:''}</div>`; }).join('');
-  return `<div class="qi-h">Revenue path</div><div class="qi-sm">Every account gets a 14-day premium trial. This shows where people drop between visiting and paying. Steps are counted in this date range; paying counts all time. Your team is never counted.</div><div class="qi-funnel">${rows}</div>`;
+  return `<div class="qi-h">Revenue path</div><div class="qi-sm">Every account gets free trials: 14 days of Investments and Housing from sign-up, 35 days of Debt Pro and the coach from the first logged payment or check-in. This shows where people drop between visiting and paying. Steps are counted in this date range; paying counts all time. Your team is never counted.</div><div class="qi-funnel">${rows}</div>`;
 }
 function qiReport(){
   const A=QI.A; if(!A) return 'No data yet.';

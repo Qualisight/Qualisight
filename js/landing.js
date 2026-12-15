@@ -1461,7 +1461,7 @@ function mcReal(){ return typeof currentUser!=='undefined' && currentUser && !cu
 function mcLiveDebts(){ return (state.debts||[]).map((d,i)=>({d,i})).filter(x=>(x.d.balance||0)>0.01); }
 function mcHasPlan(){ return mcLiveDebts().length>0 || !!(state.homeFund&&state.homeFund.price>0); }
 function mcAbs(m){ if(!isFinite(m)) return null; const d=new Date(); d.setDate(1); d.setMonth(d.getMonth()+m); return d.getFullYear()*12+d.getMonth(); }
-function mcDebt(){ if(!mcLiveDebts().length) return null; try{ const P=pitSim(0); return P.canFinish?{m:P.months,t:monthsToDateLabel(P.months),a:mcAbs(P.months)}:{m:Infinity,t:null,a:null}; }catch(e){ return null; } }
+function mcDebt(){ if(!mcLiveDebts().length) return null; try{ const P=pitSim(dtPlanExtra()); return P.canFinish?{m:P.months,t:monthsToDateLabel(P.months),a:mcAbs(P.months)}:{m:Infinity,t:null,a:null}; }catch(e){ return null; } }
 function mcHome(){ const h=state.homeFund; if(!h||!(h.price>0)) return null; const gap=minDownPayment(h.price)-(h.saved||0);
   if(gap<=0) return {m:0,t:'reached',a:mcAbs(0)}; if(!(h.monthly>0)) return null; const m=Math.ceil(gap/h.monthly); return {m,t:monthsToDateLabel(m),a:mcAbs(m)}; }
 function mcDue(){ const S=mcS(), now=mcMonth(); return mcHasPlan() && S.since && S.since<now && S.last!==now && S.later!==now; }
@@ -1815,7 +1815,7 @@ function wrData(){
   const pct=orig>0?Math.max(0,Math.min(100,Math.round((1-bal/orig)*100))):null;
   const cleared=debts.filter(d=>(+d.origBalance||0)>0 && (+d.balance||0)<=0.01).length;
   let payments=0; debts.forEach(d=>(d.transactions||[]).forEach(t=>{ if(t && t.type==='payment' && String(t.date||'').startsWith(Y)) payments++; }));
-  let freeM=null; try{ if(bal>0.01){ const P=pitSim(0); if(P && P.canFinish) freeM=P.months; } }catch(e){}
+  let freeM=null; try{ if(bal>0.01){ const P=pitSim(dtPlanExtra()); if(P && P.canFinish) freeM=P.months; } }catch(e){}
   const streak=Math.max(+state.longestStreak||0, (typeof currentStreak==='function'?currentStreak():0)||0);
   let level=null, badges=0, golds=0; const totalBadges=(typeof BG_ACH!=='undefined'?BG_ACH.length:0);
   try{ const g=(typeof _bg!=='undefined'&&_bg.game)||state.bgame;
@@ -1943,7 +1943,7 @@ function wrEntryRender(fresh){
 // BEAT MY DATE: a link that challenges a friend to beat your debt-free month
 // ══════════════════════════════════════════
 function chalUrl(){
-  try{ const bal=(state.debts||[]).reduce((s,d)=>s+(+d.balance||0),0); if(bal<=0.01) return null; const P=pitSim(0); if(!P||!P.canFinish||!(P.months>0)) return null;
+  try{ const bal=(state.debts||[]).reduce((s,d)=>s+(+d.balance||0),0); if(bal<=0.01) return null; const P=pitSim(dtPlanExtra()); if(!P||!P.canFinish||!(P.months>0)) return null;
     const d=new Date(); d.setDate(1); d.setMonth(d.getMonth()+P.months); return `https://qualisight.ca/?beat=${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`; }catch(e){ return null; }
 }
 function chalButton(on){ const b=document.getElementById('gs-chal'); if(b) b.hidden=!(on && chalUrl()); }
@@ -2341,6 +2341,6 @@ function lpBill(b){
   const y=b==='y', n=document.getElementById('lp-pnum'), per=document.getElementById('lp-pper'), t=document.getElementById('lp-ptrial');
   document.querySelectorAll('.lp-bill button').forEach(x=>x.setAttribute('aria-checked',String(x.dataset.b===b)));
   if(n) n.textContent=y?'$99':'$12'; if(per) per.textContent=y?'/ year CAD':'/ month CAD';
-  if(t) t.textContent=y?'About $8.25 a month. First 14 days free, no card':'First 14 days free, no card';
+  if(t) t.textContent=y?'About $8.25 a month. Free trials first, no card':'Free trials first, no card';
   try{ QA.log('lp_bill',{b}); }catch(e){}
 }

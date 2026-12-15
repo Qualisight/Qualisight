@@ -953,7 +953,7 @@ function nudgeCheckin(what){
     if(!state.onb) state.onb={};
     if(state.onb.cal || state.onb.calAsked) return false;
     state.onb.calAsked=true; save();
-    setTimeout(()=>{ if(typeof showToast==='function') showToast(`<strong>${what} That is how it starts.</strong><br>Want a nudge to come back?<br>${_mcReady?`<button type="button" class="toast-btn" onclick="mcEmail(true,'toast')">Email me Mondays</button> `:''}<button type="button" class="toast-btn" onclick="calCheckin()">${_mcReady?'Use my calendar':'Add a monthly check-in'}</button>`); try{ QA.log('cal_nudge',{}); }catch(e){} }, 1200);
+    setTimeout(()=>{ if(typeof showToast==='function') showToast(`<strong>${what} That is how it starts.</strong><br>Want a nudge to come back?<br>${_mcReady?`<button type="button" class="toast-btn" onclick="mcEmail(true,'toast')">Email me Mondays</button> `:''}<button type="button" class="toast-btn" onclick="calCheckin()">${_mcReady?'Use my calendar':'Add a monthly reminder'}</button>`); try{ QA.log('cal_nudge',{}); }catch(e){} }, 1200);
     return true;
   }catch(e){ return false; }
 }
@@ -2512,6 +2512,17 @@ function updateDebtMin(i, val){
   save(); renderDebt();
 }
 
+function updateDebtRate(i, val){
+  const debt = state.debts[i]; if(!debt) return;
+  const raw=String(val==null?'':val).replace(/[, $%]/g,'').trim(), v=raw===''?0:Number(raw), err=document.getElementById('dt-min-err-'+i);
+  if(!Number.isFinite(v) || v<0 || v>DT_MAX_RATE){ if(err) err.textContent='The interest rate has to be between 0% and 100%. For 19.99%, type 19.99.'; return; }
+  if(err) err.textContent='';
+  if(v === debt.rate) return;
+  debt.rate = v;
+  try{ QA.log('dt_rate_edit',{}); }catch(e){}
+  save(); renderDebt(); try{ renderDashboard(); }catch(e){}
+}
+
 function deleteDebtTransaction(debtIdx, txIdx){
   const debt = state.debts[debtIdx];
   if(!debt || !debt.transactions) return;
@@ -2530,7 +2541,7 @@ function checkMinPayment(){
   if(balance && min && rate){
     const monthlyInt = balance * (rate/100/12);
     if(min <= monthlyInt){
-      warn.textContent = ` Payment must exceed ${fmtPlain(monthlyInt.toFixed(2))}/mo (monthly interest) to reduce this debt.`;
+      warn.textContent = `Interest on this is about ${fmtPlain(dtR2(monthlyInt))} a month, so a ${fmtPlain(dtR2(min))} payment will not shrink the balance yet. You can still add it and see what it would take.`;
       warn.style.display='block';
     } else {
       warn.style.display='none';
@@ -2540,7 +2551,51 @@ function checkMinPayment(){
   }
 }
 
-function addDebt(){ document.getElementById('debt-form').style.display='block'; }
+// Open the add form right where the person tapped: under the title, or under the list. The first box gets the cursor.
+function addDebt(src){
+  const f=document.getElementById('debt-form'); if(!f) return;
+  src = typeof src==='string' ? src : 'top';
+  if(f.style.display==='none') window._dtFormFrom=document.activeElement;
+  try{ const a=document.getElementById(src==='list'?'dt-add-row':'dt-form-slot'); if(a && a.nextElementSibling!==f) a.after(f); }catch(e){}
+  f.style.display='block';
+  const pg=document.getElementById('page-debt'); if(pg) pg.classList.add('dt-adding');
+  dtFormErrClear();
+  try{ QA.log('dt_add_open',{src}); }catch(e){}
+  if(window._lpSandbox) return;
+  try{ const n=document.getElementById('d-name'); if(n) n.focus({preventScroll:true}); f.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth', block:'start'}); }catch(e){}
+}
+function dtFormClose(){
+  const f=document.getElementById('debt-form'); if(f) f.style.display='none';
+  const pg=document.getElementById('page-debt'); if(pg) pg.classList.remove('dt-adding');
+  dtFormErrClear();
+  dtFocusBack('_dtFormFrom');
+}
+function dtFormErrClear(){
+  ['d-name','d-balance','d-min','d-rate'].forEach(id=>{ const e=document.getElementById(id+'-err'), i=document.getElementById(id); if(e) e.textContent=''; if(i) i.removeAttribute('aria-invalid'); });
+  const err=document.getElementById('d-err'), f=document.getElementById('debt-form'); if(err){ err.textContent=''; if(f && err.parentNode!==f) f.appendChild(err); }
+}
+// One rule per box, the same limits the plan and the server use. Returns the message to show, or '' when the value is fine.
+function dtFieldMsg(id, submit){
+  const el=document.getElementById(id); if(!el) return '';
+  if(id==='d-name') return el.value.trim() ? '' : (submit ? 'Give this debt a name, for example TD Visa.' : '');
+  const raw=String(el.value).replace(/[, $%]/g,'').trim(), v=raw==='' ? null : Number(raw), bad=el.validity && el.validity.badInput;
+  if(id==='d-balance'){
+    if(v===null && !bad) return submit ? 'Type the balance you owe. It has to be more than $0.' : '';
+    if(v===null || !Number.isFinite(v) || !(dtR2(v)>0)) return 'Type the balance you owe. It has to be more than $0.';
+    return v>DT_MAX_BAL ? 'That balance looks too big. Please check the number.' : '';
+  }
+  if(id==='d-min') return (bad || (v!==null && (!Number.isFinite(v) || v<0 || v>DT_MAX_MIN))) ? 'The minimum payment has to be $0 or more. Leave it blank if there is none.' : '';
+  if(id==='d-rate') return (bad || (v!==null && (!Number.isFinite(v) || v<0 || v>DT_MAX_RATE))) ? 'The interest rate has to be between 0% and 100%. For 19.99%, type 19.99.' : '';
+  return '';
+}
+// While typing: a message that was showing goes away as soon as the value is fine. On leaving a box: say what is wrong, right under it.
+function dtFormLive(id, blur){
+  const el=document.getElementById(id), slot=document.getElementById(id+'-err'), err=document.getElementById('d-err'); if(!el || !slot) return;
+  const msg=dtFieldMsg(id,false), mine=err && err.parentNode===el.parentNode;
+  if(!msg){ slot.textContent=''; el.removeAttribute('aria-invalid'); if(mine) err.textContent=''; return; }
+  // shown a moment after leaving the box, so a tap on "Add debt" is never pushed out from under the finger
+  if(blur && !(mine && err.textContent)){ clearTimeout(window._dtFormT); window._dtFormT=setTimeout(()=>{ try{ const f=document.getElementById('debt-form'), e2=document.getElementById('d-err'); if(!f || f.style.display==='none' || (e2 && e2.textContent)) return; const m2=dtFieldMsg(id,false); if(m2){ slot.textContent=m2; el.setAttribute('aria-invalid','true'); } }catch(e){} }, 350); }
+}
 // ══════════════════════════════════════════
 // SCREENSHOT IMPORT: read debts from a banking screenshot (image is never stored)
 // ══════════════════════════════════════════
@@ -4596,22 +4651,26 @@ function updateYearly(ri,mi,val){ state.yearly[ri].monthly[mi]=parseFloat(val)||
 // ══════════════════════════════════════════
 function saveDebt(){
   const $=id=>document.getElementById(id), err=$('d-err');
-  const fail=(msg,id)=>{ if(err) err.textContent=msg; try{ $(id).focus(); }catch(e){} };
   const num=id=>{ const raw=String($(id).value).replace(/[, $%]/g,'').trim(); return raw==='' ? null : Number(raw); };
-  const name=$('d-name').value.trim(), type=$('d-type').value, balance=num('d-balance'), min=num('d-min'), rate=num('d-rate');
   // the same limits the plan and the server use: a balance above $0, a minimum of $0 or more, a rate from 0% to 100%
-  if(!name) return fail('Give this debt a name, for example TD Visa.','d-name');
-  if(balance===null || !Number.isFinite(balance) || !(dtR2(balance)>0)) return fail('Type the balance you owe. It has to be more than $0.','d-balance');
-  if(balance>DT_MAX_BAL) return fail('That balance looks too big. Please check the number.','d-balance');
-  if(min!==null && (!Number.isFinite(min) || min<0 || min>DT_MAX_MIN)) return fail('The minimum payment has to be $0 or more. Leave it blank if there is none.','d-min');
-  if(rate!==null && (!Number.isFinite(rate) || rate<0 || rate>DT_MAX_RATE)) return fail('The interest rate has to be between 0% and 100%. For 19.99%, type 19.99.','d-rate');
-  if(err) err.textContent='';
+  dtFormErrClear();
+  const bad=['d-name','d-balance','d-min','d-rate'].map(id=>[id,dtFieldMsg(id,true)]).filter(x=>x[1]);
+  if(bad.length){
+    // every box that needs fixing says so under itself; the first one also gets the cursor (and the form's alert, for screen readers)
+    bad.forEach(([id,msg],k)=>{ const el=$(id); if(el) el.setAttribute('aria-invalid','true'); if(k>0){ const sl=$(id+'-err'); if(sl) sl.textContent=msg; } });
+    const first=$(bad[0][0]);
+    if(err){ try{ first.parentNode.appendChild(err); }catch(e){} err.textContent=bad[0][1]; }
+    try{ first.focus(); }catch(e){}
+    return;
+  }
+  const name=$('d-name').value.trim(), type=$('d-type').value, balance=num('d-balance'), min=num('d-min'), rate=num('d-rate');
   const b=dtR2(balance);
   dtFreshStart();
   state.debts.push({name, type, balance:b, origBalance:b, min:dtR2(min||0), rate:rate||0});
-  document.getElementById('debt-form').style.display='none';
+  dtFormClose();
   ['d-name','d-balance','d-min','d-rate'].forEach(id=>document.getElementById(id).value='');
   document.getElementById('d-type').value='credit_card';
+  const w=document.getElementById('d-min-warn'); if(w) w.style.display='none';
   save(); renderDebt();
   wtAutoAdvance(5);
 }
@@ -4743,6 +4802,7 @@ function calcPayoff(balance,min,rate){
 
 // ── Debt strategy + combined payoff simulation ──
 function setDebtStrategy(s){
+  if(s!==state.debtStrategy){ try{ QA.log('dt_strategy',{s}); }catch(e){} }
   state.debtStrategy = s;
   save();
   renderDebt();
@@ -4825,9 +4885,9 @@ function dhSignals(sim,total){
 function dhScore(){ const c=(state.dhChecks||{}); return DH_SIGNS.filter(([k])=>c[k]).length; }
 function dhVerdict(auto){
   const c=state.dhChecks||{}, n=dhScore()+(auto.length?1:0);
-  if(c.legal) return ['v3','Talk to a Licensed Insolvency Trustee this week.','A legal letter or a garnishment has a clock on it. A trustee can explain your options, and filing a consumer proposal or bankruptcy can stop most collection action. The first meeting is usually free.'];
-  if(n>=3) return ['v3','This is the time to get help, not later.','Book a free talk with a non-profit credit counsellor or a Licensed Insolvency Trustee in the next few days. Waiting usually makes the hole deeper, and neither one costs anything to talk to.'];
-  if(n>=1) return ['v2','Worth a free conversation soon.','You are showing early signs. A non-profit credit counsellor can look at your whole picture for free and tell you if a plan, a proposal or nothing formal makes sense.'];
+  if(c.legal) return ['v3','A legal letter has a clock on it, so talk to someone soon.','A non-profit credit counsellor or a Licensed Insolvency Trustee can explain your options. Only a trustee can file a consumer proposal or bankruptcy, and filing one can stop most collection action. Many trustees offer a free first meeting.'];
+  if(n>=3) return ['v3','This is the time to get help, not later.','Book a talk with a non-profit credit counsellor or a Licensed Insolvency Trustee in the next few days. A first talk is often free, so ask before you book. Waiting usually makes the hole deeper.'];
+  if(n>=1) return ['v2','Worth a conversation soon.','You are showing early signs. A non-profit credit counsellor can look at your whole picture and tell you if a plan, a proposal or nothing formal makes sense. A first talk is often free, so ask before you book.'];
   return ['','No warning signs ticked.','Good. Keep this page in your back pocket. If things change, the earlier you ask for help, the more options you keep.'];
 }
 function dhPrepText(sg){
@@ -4862,11 +4922,11 @@ function renderDebtHelp(sim,total){
   dhSos(sg,severe);
   if(!severe && !_dhAsk && el.dataset.open!=='1'){
     el.classList.remove('open'); el.hidden=!sg.debts.length;
-    el.className='dh-askwrap'; el.innerHTML=sg.debts.length?'<button type="button" class="dh-ask" onclick="dhAsk()">Struggling to keep up with payments? See your help options</button>':'';
+    el.className='dh-askwrap'; el.innerHTML=sg.debts.length?'<button type="button" class="dh-ask dh-ask2" onclick="dhAsk()"><span>Hard to keep up with payments?<b>See your help options</b></span><i aria-hidden="true"></i></button>':'';
     return;
   }
   el.hidden=false; el.className='dh';
-  const open=_dhAsk || el.dataset.open==='1' || (severe && !el.dataset.seen);
+  const open=_dhAsk || el.dataset.open==='1';   // opened by the person, never on its own
   el.dataset.seen='1';
   const [vc,vt,vb]=dhVerdict(sg.auto), c=state.dhChecks||{};
   const W=n=>`<span class="dh-weight" aria-label="${['','Lightest','Medium','Heaviest'][n]} option">${[1,2,3].map(i=>`<i class="${i<=n?'on':''}"></i>`).join('')}</span>`;
@@ -4877,10 +4937,11 @@ function renderDebtHelp(sim,total){
   </button>
   <div class="dh-inner" id="dh-inner">
     <div class="dh-body">
-      <h3>Struck down is not knocked out.</h3>
+      <div class="dh-crisis" role="note"><b>If money stress is making you think about hurting yourself,</b> call or text <a href="tel:988">9-8-8</a>, any time, day or night. If you are in danger right now, call 9-1-1.</div>
+      <h3>There are ways out, and a first talk is often free.</h3>
       <p class="dh-lead">Debt can get so big that no budget fixes it. That is serious, and it is not a personal failure. Canada has legal ways out. A first talk about them is often free. Ask before you book.</p>
 
-      <h4>Check yourself honestly</h4>
+      <h4>Does any of this sound like you?</h4>
       <div class="dh-checks">${DH_SIGNS.map(([k,t])=>`<label><input type="checkbox" ${c[k]?'checked':''} onchange="dhCheck('${k}',this.checked)"><span>${escHtml(t)}</span></label>`).join('')}</div>
       ${sg.auto.map(a=>`<p class="dh-auto">From your numbers: ${escHtml(a)}</p>`).join('')}
       <div class="dh-verdict ${vc}" role="status"><b>${escHtml(vt)}</b>${escHtml(vb)}</div>
@@ -4924,7 +4985,6 @@ function renderDebtHelp(sim,total){
       </div>
       <p class="dh-warn"><b>Watch out for debt settlement companies.</b> They are not trustees. The Financial Consumer Agency of Canada warns that they may charge fees in advance, that you may pay even if your lenders refuse to deal, and that they cannot promise to cut your debt by a large amount. In Ontario they cannot ask for more than $50 before you sign. Before you pay anyone, check that they are a non-profit credit counsellor or a Licensed Insolvency Trustee. Sources: <a href="https://www.canada.ca/en/financial-consumer-agency/services/debt/debt-settlement-company.html" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">Financial Consumer Agency of Canada</a>, <a href="https://www.ontario.ca/page/stop-collection-agency-calls" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">Ontario</a>. Checked December 14, 2026.</p>
 
-      <div class="dh-crisis" role="note"><b>If money stress is making you think about hurting yourself,</b> call or text <a href="tel:988">9-8-8</a>, any time, day or night. If you are in danger right now, call 9-1-1.</div>
       <p class="dh-foot">General information, not legal or financial advice, and not advice about your own case. Rules checked ${DH_CHECKED} with the Office of the Superintendent of Bankruptcy and other Canadian sources. Your situation may differ, so talk to a counsellor or trustee before you decide.</p>
     </div>
   </div>`;
@@ -4933,7 +4993,7 @@ let _dhAsk=false;
 function dhAsk(){ _dhAsk=true; try{QA.log('debt_help_open',{from:'ask'});}catch(e){} renderDebtHelp(dtHeroSim(),(state.debts||[]).reduce((a,d)=>a+dtBal(d),0)); _dhAsk=false; const el=document.getElementById('dh'); if(el) el.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'}); }
 function dhSos(sg,severe){
   const el=document.getElementById('ds-sos'); if(!el) return;
-  if(!severe){ el.hidden=true; el.innerHTML=''; return; }
+  if(true){ el.hidden=true; el.innerHTML=''; return; }
   const c=state.dhChecks||{}, never=sg.auto.some(a=>a.startsWith('Your minimum payments do not cover'));
   const hard=never || c.legal || dhScore()>=3;
   el.className='ds-sos'+(hard?'':' v2'); el.hidden=false;
@@ -4981,6 +5041,16 @@ function dtBal(d){ return dtClamp(d&&d.balance,0,DT_MAX_BAL); }
 function dtMin(d){ return dtClamp(d&&d.min,0,DT_MAX_MIN); }
 function dtRate(d){ return dtClamp(d&&d.rate,0,DT_MAX_RATE); }
 function dtCleanExtra(v){ return Math.min(100000, Math.max(0, Math.round(Number(v)||0))); }
+// state.debtExtra is the extra a month the person chose to put in their plan. It is saved with the account.
+// _pit.extra is the amount on screen: the same number, or a what-if being tried (labelled as one until it is saved).
+function dtPlanExtra(){ try{ return dtCleanExtra(state && state.debtExtra); }catch(e){ return 0; } }
+function dtWhatIf(){ return dtCleanExtra(_pit.extra)!==dtPlanExtra(); }
+// A new account, a reload or the demo: the amount on screen starts at the saved one.
+function dtExtraSync(){
+  if(window._lpSandbox) return;
+  const k=((typeof currentUser!=='undefined' && currentUser && currentUser.id)||'')+'|'+dtPlanExtra();
+  if(_pit.svKey!==k){ _pit.svKey=k; _pit.extra=dtPlanExtra(); }
+}
 function dtYm(){ return dpTodayIso().slice(0,7); }   // this calendar month on the person's own clock, "YYYY-MM"
 function dtCmp(strat){ return strat==='avalanche' ? (a,b)=>(b.rate-a.rate)||(a.bal-b.bal) : (a,b)=>(a.bal-b.bal)||(b.rate-a.rate); }
 
@@ -5105,14 +5175,23 @@ function dtMatch(i){
 }
 
 // ── Short questions asked in a sheet over the page: an out-of-date balance, and removing a debt that still owes money ──
-function dtqClose(){ const o=document.getElementById('dtq-ov'); if(o) o.remove(); window._dtq=null; }
+function dtqClose(){ const o=document.getElementById('dtq-ov'); if(o) o.remove(); window._dtq=null; dtFocusBack('_dtqFrom'); }
+// Put the cursor back where it was before a sheet or the add form opened (or on the page's Add button if that spot is gone).
+function dtFocusBack(k){ const el=window[k]; window[k]=null; try{ if(el && document.contains(el) && el.offsetParent!==null) el.focus({preventScroll:true}); else if(el){ const b=document.getElementById('add-debt-btn'); if(b && b.offsetParent!==null) b.focus({preventScroll:true}); } }catch(e){} }
+if(!window._dtEsc){ window._dtEsc=true; document.addEventListener('keydown', e=>{
+  if(e.key!=='Escape') return;
+  if(document.getElementById('dtq-ov')){ dtqClose(); return; }
+  const f=document.getElementById('debt-form'), pg=document.getElementById('page-debt');
+  if(f && f.style.display!=='none' && pg && pg.classList.contains('active') && f.contains(document.activeElement)) dtFormClose();
+}); }
 function dtqOpen(title, sub, body, foot){
   const o=document.getElementById('dtq-ov'); if(o) o.remove();
+  if(!window._dtqFrom) window._dtqFrom=document.activeElement;
   const ov=document.createElement('div'); ov.id='dtq-ov'; ov.className='imp-ov';
   ov.innerHTML=`<div class="imp-box dtq" role="dialog" aria-modal="true" aria-labelledby="dtq-t"><div class="imp-head"><h3 id="dtq-t">${title}</h3><p>${sub}</p></div><div class="mc-body dtq-body">${body}</div><div class="imp-foot">${foot}</div></div>`;
   ov.addEventListener('click',e=>{ if(e.target===ov) dtqClose(); });
   document.body.appendChild(ov);
-  setTimeout(()=>{ try{ const f=ov.querySelector('input, .go'); if(f) f.focus(); }catch(e){} },50);
+  try{ const f=ov.querySelector('input, .go, button'); if(f) f.focus(); }catch(e){}
 }
 // Gentle notes for the hero and the move card: a balance that has not been updated for a while, or one above the plan's limit.
 function dtCareHtml(brief){
@@ -5159,13 +5238,13 @@ function dtStaleUse(how){
 // D4. Removing a debt that still shows a balance: one question first, with what each answer does to the date.
 function dtWithout(i, addFreed){          // the plan if debt i were gone (and, for "paid off", its payment kept)
   const keep=state.debts, kf=state.debtFreed;
-  try{ state.debts=keep.filter((x,k)=>k!==i); if(addFreed>0) state.debtFreed=dtR2(dtClamp(kf,0,DT_MAX_MIN)+addFreed); return pitSim(0); }
+  try{ state.debts=keep.filter((x,k)=>k!==i); if(addFreed>0) state.debtFreed=dtR2(dtClamp(kf,0,DT_MAX_MIN)+addFreed); return pitSim(dtPlanExtra()); }   // the saved extra, the same plan the hero shows
   finally{ state.debts=keep; if(kf===undefined) delete state.debtFreed; else state.debtFreed=kf; }
 }
 function dtRemoveAsk(i){
   const d=state.debts[i]; if(!d || window._lpSandbox) return;
   const nm=escHtml(String(d.name||'this debt')), min=dtMin(d), others=state.debts.some((x,k)=>k!==i && x && dtBal(x)>0);
-  const now=pitSim(0), lab=p=>p.canFinish?monthsToDateLabel(p.months):null;
+  const now=pitSim(dtPlanExtra()), lab=p=>p.canFinish?monthsToDateLabel(p.months):null;   // the hero's plan: the saved extra counts
   let yes='', no='';
   if(!others){ yes='Wonderful. That leaves nothing owed.'; no=`It leaves your plan, along with its ${fmtPlain(min)} a month. Nothing else is in the plan.`; }
   else {
@@ -5269,8 +5348,9 @@ function pitSim(extra, opt){
   const why = done ? null : debts.reduce((s,x)=>s+x.bal,0) < start-0.01 ? 'long' : 'never';
   return {months:done?months:Infinity, interest:done?interest:Infinity, canFinish:done, why, series, clearAt, freed};
 }
-// The plan the page promises: no extra amount. The hero, the share card and the "beat my date" link all read this one.
-function dtHeroSim(){ const p=pitSim(0); return {months:p.months, totalInterest:p.interest, canFinish:p.canFinish, why:p.why}; }
+// The plan the page promises: the minimums plus the extra the person saved in their plan (none unless they chose one).
+// The hero, the share card, the email line and the "beat my date" link all read this one.
+function dtHeroSim(){ const p=pitSim(dtPlanExtra()); return {months:p.months, totalInterest:p.interest, canFinish:p.canFinish, why:p.why}; }
 
 function pitData(){
   const order = orderedDebts();
@@ -5279,15 +5359,16 @@ function pitData(){
   const orig = all.reduce((s,d)=>s+Math.max(d.origBalance||0,d.balance||0),0);
   const denom = Math.max(orig, bal, 1);
   const base = pitSim(0), plan = pitSim(_pit.extra);
+  const saved = dtPlanExtra(), promise = saved>0 ? pitSim(saved) : base;   // promise: the saved plan, the date the hero shows
   // storm strength: how much is left, pushed up by expensive debt, maxed out if interest is winning
   const r = bal/denom;
   const wRate = bal>0 ? all.reduce((s,d)=>s+Math.max(0,d.balance||0)*(d.rate||0),0)/bal : 0;
   let chaos = bal<=0 ? 0 : Math.pow(r,0.8)*(0.72+0.28*Math.min(1,wRate/20));
   if(bal>0 && !plan.canFinish) chaos = Math.max(chaos, 0.92);
   if(bal>0) chaos = Math.max(chaos, 0.08);
-  return { order, all, bal, orig, denom, base, plan, r, chaos, wRate };
+  return { order, all, bal, orig, denom, base, plan, promise, saved, r, chaos, wRate };
 }
-function dsLevel(c){ return c<=0 ? 'Calm' : c<0.2 ? 'Clearing' : c<0.42 ? 'Light' : c<0.62 ? 'Moderate' : c<0.82 ? 'Heavy' : 'Severe'; }
+function dsLevel(c){ return c<=0 ? 'Calm' : c<0.2 ? 'Clearing' : c<0.42 ? 'Light' : c<0.62 ? 'Moderate' : 'Heavy'; }
 
 // ── Achievements ──
 const DEBT_ACH = [
@@ -5365,24 +5446,18 @@ function renderDebtPit(){
       </div>
       <div class="ds-stage" id="pit-stage" role="img" aria-label="Your debt storm"><canvas></canvas></div>
       <div class="ds-sos" id="ds-sos" role="note" hidden></div>
-      <div class="ds-foot">
+      <div class="ds-foot ds-foot2">
         <div class="ds-stats">
           <div><span id="ds-date-k">Calm waters by</span><b id="ds-date"></b></div>
           <div><span>Left to pay</span><b id="ds-left"></b></div>
         </div>
-        <div class="ds-slider">
-          <label for="pit-extra"><span>Calm it faster: pay extra each month</span><b id="ds-extra">+$0</b></label>
-          <input type="range" id="pit-extra" min="0" max="1000" step="25" value="${_pit.extra}">
-          <div class="ds-chips" role="group" aria-label="Try an extra amount">${[25,50,100,200].map(x=>`<button type="button" onclick="pitTry(${x})">+$${x}</button>`).join('')}</div>
-          <div class="ds-msg" id="ds-msg"></div>
-        </div>
+        <div class="ds-msg" id="ds-msg"></div>
       </div>
       <div class="ds-ach" id="ds-ach"></div>
     </div>`;
     _pit.built = true;
     _pit.cv = mount.querySelector('canvas'); _pit.ctx = _pit.cv.getContext('2d');
     const stage = document.getElementById('pit-stage');
-    document.getElementById('pit-extra').addEventListener('input', e=>{ _pit.extra = +e.target.value; pitText(); if(pitReduce) pitDraw(0); try{ renderDebtMove(); }catch(err){} try{ dtChipRefresh(); }catch(err){} try{ renderDebtPro(); }catch(err){} });
     if('ResizeObserver' in window){ _pit.ro && _pit.ro.disconnect(); _pit.ro = new ResizeObserver(()=>{ pitSize(); pitDraw(0); }); _pit.ro.observe(stage); }
     if('IntersectionObserver' in window){ _pit.io && _pit.io.disconnect(); _pit.io = new IntersectionObserver(en=>{ _pit.visible = en[0].isIntersecting; if(_pit.visible) pitStart(); }); _pit.io.observe(stage); }
     pitSize();
@@ -5392,11 +5467,7 @@ function renderDebtPit(){
   pitStart();
 }
 
-function pitTry(x){
-  const r=document.getElementById('pit-extra'); if(!r) return;
-  r.value=String(x); r.dispatchEvent(new Event('input'));
-  try{ QA.log('debt_try',{x}); }catch(e){}
-}
+function pitTry(x){ dtExtraTry(x,'coach'); }   // the coach's "try $X extra": shown as a what-if in the hero
 function pitText(){
   const D = pitData(); _pit.D = D;
   _pit.rT = D.r; _pit.cT = D.chaos;
@@ -5426,12 +5497,12 @@ function pitText(){
   set('ds-extra', `+${fmtW(_pit.extra)}`);
   set('ds-date', D.bal<=0 ? 'Now' : p.canFinish ? pitShortDate(p.months) : p.why==='long' ? '50+ years' : 'Not yet');
   // with the slider above $0 this date is a what-if, not the plan in the hero, so it says so
-  set('ds-date-k', D.bal>0 && _pit.extra>0 ? `If you add ${fmtW(_pit.extra)} a month` : 'Calm waters by');
+  set('ds-date-k', D.bal>0 && _pit.extra!==D.saved ? (_pit.extra>0 ? `If you add ${fmtW(_pit.extra)} a month` : 'With no extra') : 'Calm waters by');
   let msg;
-  if(D.bal<=0) msg = `Point that money at your TFSA now.`;
-  else if(!p.canFinish && p.why==='long') msg = `At these payments the storm takes more than 50 years to clear. Slide right to bring it closer.`;
-  else if(!p.canFinish) msg = `Interest is feeding the storm faster than you pay. Slide right until it starts to clear.`;
-  else if(_pit.extra<=0) msg = `Slide to see how much sooner the storm clears.`;
+  if(D.bal<=0) msg = `Calm waters from here on. That money is yours again.`;
+  else if(!p.canFinish && p.why==='long') msg = `At these payments the storm takes more than 50 years to clear. Try an extra amount at the top of the page to bring it closer.`;
+  else if(!p.canFinish) msg = `Interest is feeding the storm faster than you pay right now. Try an extra amount at the top of the page to see it start to clear.`;
+  else if(_pit.extra<=0) msg = `Each payment you log calms the storm a little more.`;
   else if(!b.canFinish) msg = `That's enough to start clearing the storm. Calm in <b>${monthsToDuration(p.months)}</b>.`;
   else {
     const sooner = b.months - p.months, saved = Math.max(0, b.interest - p.interest);
@@ -5440,7 +5511,7 @@ function pitText(){
   set('ds-msg', msg);
   debtAchRender();
   const st=document.getElementById('pit-stage');
-  if(st) st.setAttribute('aria-label', D.bal<=0 ? 'Calm water at sunset: you are debt-free' : `Debt storm level ${lvl}. You have paid off ${outPct}% of your debt.`);
+  if(st) st.setAttribute('aria-label', D.bal<=0 ? 'Calm water at sunset: you are debt-free' : `Your debt storm. You have paid off ${outPct}% of your debt.`);
 }
 
 function pitSize(){
@@ -5582,8 +5653,8 @@ function pitDraw(dt){
   const wv=still?0:Math.sin(t*(3+c*6))*(2+4*c)*k;
   ctx.fillStyle='#4ade80'; ctx.beginPath(); ctx.moveTo(fX,fBase-30*k); ctx.quadraticCurveTo(fX+10*k,fBase-30*k+wv,fX+20*k,fBase-26*k); ctx.quadraticCurveTo(fX+10*k,fBase-20*k-wv,fX,fBase-19*k); ctx.fill();
   {
-    const pl = (_pit.share || !(_pit.extra>0)) ? D.base : D.plan;   // the share card always shows the plan, never a slider what-if
-    const lbl = free ? 'Debt-free!' : pl.canFinish ? `${pl===D.base?'Calm by':'With +$'+_pit.extra+':'} ${pitShortDate(pl.months)}` : pl.why==='long' ? 'Over 50 years away' : 'Not in sight yet';
+    const pl = (_pit.share || _pit.extra===D.saved) ? D.promise : D.plan;   // the share card always shows the saved plan, never a what-if
+    const lbl = free ? 'Debt-free!' : pl.canFinish ? `${pl===D.promise?'Calm by':'With +$'+_pit.extra+':'} ${pitShortDate(pl.months)}` : pl.why==='long' ? 'Over 50 years away' : 'Not in sight yet';
     ctx.font=`700 ${11*k}px ${DS_FONT}`; const tw=ctx.measureText(lbl).width+16*k;
     const tx=Math.max(6, Math.min(W-tw-6, fX-tw+12*k)), ty=fBase-56*k;
     ctx.fillStyle='rgba(8,12,18,0.78)'; dsRR(ctx,tx,ty,tw,21*k,10.5*k); ctx.fill();
@@ -5746,11 +5817,13 @@ function pitDraw(dt){
   // ── Storm level, payments, banners ──
   if(!share){
     const lvl=dsLevel(_pit.cT), col=free?'#4ade80':_pit.cT>=0.82?'#f87171':_pit.cT>=0.62?'#fb923c':_pit.cT>=0.42?'#fbbf24':'#86efac';
-    ctx.font=`700 ${11*k}px ${DS_FONT}`; const txt=free?'Calm waters':`Storm: ${lvl}`; const tw=ctx.measureText(txt).width+32*k;
+    if(free){
+    ctx.font=`700 ${11*k}px ${DS_FONT}`; const txt='Calm waters'; const tw=ctx.measureText(txt).width+32*k;
     ctx.fillStyle='rgba(8,12,18,0.74)'; dsRR(ctx,10*k,10*k,tw,24*k,12*k); ctx.fill(); ctx.strokeStyle='rgba(255,255,255,0.12)'; ctx.lineWidth=1; ctx.stroke();
     const pulse=still?1:0.75+0.25*Math.sin(t*(2+4*c));
     ctx.fillStyle=col; ctx.globalAlpha=pulse; ctx.beginPath(); ctx.arc(22*k,22*k,4.2*k,0,Math.PI*2); ctx.fill(); ctx.globalAlpha=1;
     ctx.fillStyle='#f1f5f9'; ctx.textAlign='left'; ctx.textBaseline='middle'; ctx.fillText(txt,32*k,22.5*k); ctx.textBaseline='alphabetic';
+    }
     _pit.floats=_pit.floats.filter(f=>{ f.life-=dt; if(f.life<=0) return false; const u=1-f.life/f.max; ctx.globalAlpha=Math.min(1,f.life/0.5); ctx.font=`800 ${19*k}px ${DS_FONT}`; ctx.textAlign='center'; ctx.lineWidth=4*k; ctx.strokeStyle='rgba(6,20,11,0.6)'; ctx.strokeText(f.txt,bx,by-68*k-u*36*k); ctx.fillStyle='#4ade80'; ctx.fillText(f.txt,bx,by-68*k-u*36*k); ctx.globalAlpha=1; return true; });
     if(_pit.banner){ const B=_pit.banner; B.life-=dt; if(B.life<=0) _pit.banner=null; else {
       ctx.globalAlpha=Math.max(0,Math.min(1,B.life/0.4,(3-B.life)/0.25));
@@ -5817,7 +5890,7 @@ async function pitShareImage(){
   x.fillStyle='#4ade80'; x.font=`800 ${free?160:210}px ${disp}`; x.fillText(free?'Debt-free':`${pct}%`, pad-8, 340);
   x.fillStyle='#ffffff'; x.font=`800 58px ${disp}`; x.fillText(free?'The storm is over.':'of my debt paid off', pad, 420);
   x.fillStyle='#9aa4b8'; x.font=`500 32px ${body}`;
-  x.fillText(free?'Calm waters from here on.':`Storm level: ${lvl}.${D.base.canFinish?` Calm by ${monthsToDateLabel(D.base.months)}.`:''}`, pad, 474);
+  x.fillText(free?'Calm waters from here on.':`Storm level: ${lvl}.${D.promise.canFinish?` Calm by ${monthsToDateLabel(D.promise.months)}.`:''}`, pad, 474);
   const ty=530, tw=W-pad*2, th=H-ty-150, sw=560, sh=Math.round(sw*th/tw), scale=tw/sw;
   const tile=document.createElement('canvas'); tile.width=Math.round(sw*scale); tile.height=Math.round(sh*scale);
   const keep={cv:_pit.cv,ctx:_pit.ctx,W:_pit.W,H:_pit.H,parts:_pit.parts,drops:_pit.drops,r:_pit.r,c:_pit.c,bx:_pit.bx,floats:_pit.floats,banner:_pit.banner,bolt:_pit.bolt,flash:_pit.flash};
@@ -5834,7 +5907,7 @@ function pitShareCaption(){
   const D=_pit.D||pitData();
   if(D.bal<=0) return `My debt storm is over. Every debt paid off. Track yours at qualisight.ca`;
   const cu=chalUrl();
-  return `My debt storm is down to "${dsLevel(D.chaos)}". ${_pit.outPct??0}% paid off${D.base.canFinish?`, calm by ${monthsToDateLabel(D.base.months)}`:''}. ${cu?`Can you beat my date? ${cu.replace('https://','')}`:'Track yours at qualisight.ca'}`;
+  return `My debt storm is down to "${dsLevel(D.chaos)}". ${_pit.outPct??0}% paid off${D.promise.canFinish?`, calm by ${monthsToDateLabel(D.promise.months)}`:''}. ${cu?`Can you beat my date? ${cu.replace('https://','')}`:'Track yours at qualisight.ca'}`;
 }
 async function pitShare(){
   groveShareEnsureModal();
@@ -5857,30 +5930,48 @@ async function pitShare(){
 }
 
 // ══════════════════════════════════════════
-// DEBT PRO TOOLS (part of Premium)
-// Compare plans, a month-by-month plan, payment-date reminders, milestones and coach questions.
+// DEBT PRO (part of Premium)
+// A monthly check-in, balance transfer and loan break-even, a payday schedule, the freed-money roll plan,
+// milestones and certificates, plus the plan tables, reminders and what-ifs.
 // The plan is worked out by the debt-pro server function, which also checks access. The browser only
 // draws what comes back, so there is no second payoff calculation here and nothing to unlock in the console.
 // The free debt tools above (date, storm, slider, snowball or avalanche, payment logging) do not depend on this.
 // ══════════════════════════════════════════
 const _dp = { key:'', data:null, lock:null, st:'idle', t:null, seq:0, seen:'', stale:false, rows:{} };
-let serverDebtTrial = null; // start of this account's Debt Pro trial, as the server recorded it
+// The Debt Pro trial. The server keeps two times in debt_trials and is the one that decides access:
+//   started_at: the row's first day. Rows from before v2 started at the first plan and keep that 14-day promise.
+//   clock_at:   the first logged payment or the first check-in. Debt Pro is free for 35 days from here.
+// Access ends at the later of the two, so nobody has less time than they were told.
+const DP_TRIAL_DAYS = 35;
+let serverDebtTrial = null, serverDebtClock = null;
 async function loadDebtTrial(){
-  serverDebtTrial = null;
+  serverDebtTrial = null; serverDebtClock = null;
   if(!currentUser || currentUser.isDemo) return null;
   try{
-    const { data } = await sb.from('debt_trials').select('started_at').eq('user_id', currentUser.id).maybeSingle();
+    let r = await sb.from('debt_trials').select('started_at, clock_at').eq('user_id', currentUser.id).maybeSingle();
+    if(r.error) r = await sb.from('debt_trials').select('started_at').eq('user_id', currentUser.id).maybeSingle();   // before the clock_at column exists
+    const data = r.data;
     serverDebtTrial = (data && data.started_at) || null;
+    serverDebtClock = (data && data.clock_at) || null;
   }catch(e){}
   return serverDebtTrial;
 }
+// The older 14-day window on its own (kept for anything that still reads it). The coach uses debtProMsLeft below.
 function debtTrialMsLeft(){
   if(!serverDebtTrial) return 0;
   const t = new Date(serverDebtTrial).getTime();
   return isNaN(t) ? 0 : t + TRIAL_DAYS*864e5 - Date.now();
 }
-// The coach is open to subscribers, the sign-up trial and the Debt Pro trial. The server checks the same three.
-function canUseCoach(){ try{ return canAccessPremium() || debtTrialMsLeft() > 0; }catch(e){ return false; } }
+// Debt Pro itself: the later of the older 14-day promise and 35 days from the first logged payment or check-in.
+function debtProMsLeft(){
+  const ms = v => { const t = v ? new Date(v).getTime() : NaN; return isNaN(t) ? 0 : t; };
+  const a = ms(serverDebtTrial), c = ms(serverDebtClock);
+  const end = Math.max(a ? a + TRIAL_DAYS*864e5 : 0, c ? c + DP_TRIAL_DAYS*864e5 : 0);
+  return end ? end - Date.now() : 0;
+}
+// The coach is open to subscribers, the sign-up trial and the Debt Pro trial (the same end date as Debt Pro).
+// The coach's server function checks the same three, with the same debt_trials rule.
+function canUseCoach(){ try{ return canAccessPremium() || debtProMsLeft() > 0; }catch(e){ return false; } }
 
 function dpLog(n,p){ try{ QA.log(n,p||{}); }catch(e){} }
 function dpMonth(m){ try{ return pitShortDate(m); }catch(e){ return m+' months'; } }
@@ -5890,7 +5981,11 @@ function dpInputs(){
   const debts = (state.debts||[]).map((d,i)=>({ i, name:String(d.name||'Debt').slice(0,60), balance:dtBal(d), rate:dtRate(d), min:dtMin(d), due:d.due||null })).filter(d=>d.balance>0);
   const freed = dtFreed();   // payments freed by paid-off debts: the server adds them to the plan exactly as pitSim does
   const extra = Math.max(0, Math.round(+_pit.extra||0)), strategy = state.debtStrategy==='avalanche' ? 'avalanche' : 'snowball';
-  return { demo, n:debts.length, body: demo ? { action:'plan', demo:true, extra, strategy, v:2 } : { action:'plan', debts, extra, strategy, freed, v:2 } };
+  // v:2 tells the server this app starts the 35-day clock at the first logged payment (paid) or the first check-in.
+  // q carries what the one-line previews need: the pay schedule, the first plan, and what is already logged this month.
+  let pay=null, q={};
+  try{ pay=dpPay(); q = demo ? { pay } : { pay, base:dpBase(), paid:dpPaidThisMonth(), skip:dpSkip() }; }catch(e){}
+  return { demo, n:debts.length, body: demo ? { action:'plan', demo:true, v:2, extra, strategy, q } : { action:'plan', v:2, debts, extra, strategy, freed, paid:dpHasPaid(), q } };
 }
 function dpOnDebtPage(){ const p=document.getElementById('page-debt'); return !!(p && p.classList.contains('active')); }
 
@@ -5899,12 +5994,12 @@ function renderDebtPro(){
   if(window._lpSandbox) return;                       // landing previews never call the server
   if(!currentUser){ el.innerHTML=''; return; }
   const inp = dpInputs();
-  if(!inp.n){ el.innerHTML=''; _dp.key=''; _dp.data=null; _dp.lock=null; _dp.st='idle'; clearTimeout(_dp.t); _dp.seq++; return; }
+  if(!inp.n){ let done=''; try{ done=dpOnDebtPage()?dpFreeHtml():''; }catch(e){} el.innerHTML=done; _dp.key=''; _dp.data=null; _dp.lock=null; _dp.st='idle'; _dp.ck=null; clearTimeout(_dp.t); _dp.seq++; return; }
   if(!dpOnDebtPage()) return;                         // only when the person is looking at the Debt page
   const key = (currentUser.id||'demo')+'|'+JSON.stringify(inp.body);
   if(key===_dp.key && _dp.st!=='idle'){ if(!el.firstChild) dpDraw(); return; }
   const fresh = !_dp.key || _dp.key.split('|')[0] !== String(currentUser.id||'demo');
-  if(fresh){ _dp.data=null; _dp.lock=null; }
+  if(fresh){ _dp.data=null; _dp.lock=null; _dp.ck=null; _dp.pd=null; _dp.roll=null; _dp.bt=null; _dp.pdKey=''; _dp.rollKey=''; }
   _dp.key = key;
   if(!_dp.data){ _dp.st='loading'; dpDraw(); } else { const s=el.querySelector('.dp'); if(s) s.setAttribute('aria-busy','true'); }
   clearTimeout(_dp.t); const seq = ++_dp.seq;
@@ -5926,10 +6021,15 @@ async function dpFetch(seq, body){
   if(status===200 && d && d.plans){
     _dp.data = d; _dp.lock = null; _dp.st = 'open';
     if(d.trial_started) serverDebtTrial = d.trial_started;
+    if(d.clock_started) serverDebtClock = d.clock_started;
     if(d.started){ dpLog('dp_trial_start'); try{ renderCoachAsk(); }catch(e){} }
+    if(d.clock_now){ dpTrialStarted(d); try{ renderCoachAsk(); }catch(e){} }
+    // The first plan is kept at the first logged payment, so the check-in has something to compare with from day 1.
+    try{ dpBaseMake(d, body); }catch(e){}
   } else if(status===402){
     _dp.data = null; _dp.lock = d || {}; _dp.st = 'locked';
     if(d && d.trial_started) serverDebtTrial = d.trial_started;
+    if(d && d.clock_started) serverDebtClock = d.clock_started;
   } else if(_dp.data){
     _dp.st = 'open'; _dp.stale = true; _dp.key = '';   // keep the last good plan on screen and try again on the next change
   } else {
@@ -5938,52 +6038,50 @@ async function dpFetch(seq, body){
   dpDraw();
 }
 function dpRetry(){ _dp.key=''; _dp.st='idle'; renderDebtPro(); }
+// The saved plan's extra amount. A what-if being tried on screen is not the plan until it is saved.
+function dpSavedExtra(){ try{ return typeof dtPlanExtra==='function' ? dtPlanExtra() : Math.max(0, Math.round(+_pit.extra||0)); }catch(e){ return 0; } }
+function dpIsWhatIf(){ try{ return typeof dtWhatIf==='function' && dtWhatIf(); }catch(e){ return false; } }
+// Keep the first plan once, at the first logged payment. It is always worked out from the saved plan: if a what-if
+// amount is on screen, the saved plan is asked for separately, so an amount that was only tried never becomes the yardstick.
+async function dpBaseMake(d, body){
+  if((currentUser&&currentUser.isDemo) || window._lpSandbox || dpBase() || !dpHasPaid() || !(d.total>0) || _dp.baseBusy) return;
+  let src=d;
+  if(d.extra!==dpSavedExtra()){
+    _dp.baseBusy=true;
+    try{ const r=await dpCall({ ...body, action:'plan', extra:dpSavedExtra() }); src=(r.status===200 && r.d && r.d.plans) ? r.d : null; } finally { _dp.baseBusy=false; }
+    if(!src || dpBase()) return;
+  }
+  const pl=src.plans[src.strategy]||{};
+  dpCk().base={ d:dpTodayIso(), total:src.total, months:pl.canFinish?pl.months:null, path:(src.path||[]).slice(0,120), paid:dpPaidThisMonth() };
+  try{ save(); }catch(e){}
+}
 
 function dpDraw(){
   const el = document.getElementById('dt-pro-mount'); if(!el) return;
   const demo = !!(currentUser && currentUser.isDemo);
-  const head = (tag, sub) => `<div class="dp-head"><div><h3 id="dp-title">Debt Pro tools</h3><p>${sub}</p></div>${tag?`<span class="dp-tag">${tag}</span>`:''}</div>`;
+  const head = (tag, sub) => `<div class="dp-head"><div><h3 id="dp-title">Debt Pro</h3><p>${sub}</p></div>${tag?`<span class="dp-tag">${tag}</span>`:''}</div>`;
   if(_dp.st==='loading'){
     el.innerHTML = `<section class="dp" aria-labelledby="dp-title" aria-busy="true">${head('', 'Working out your plan…')}<div class="dp-skel"><i></i><i></i><i></i></div></section>`;
     return;
   }
   if(_dp.st==='error'){
-    el.innerHTML = `<section class="dp" aria-labelledby="dp-title">${head('', 'Compare plans and see what to pay each month.')}
+    el.innerHTML = `<section class="dp" aria-labelledby="dp-title">${head('', 'A monthly check-in, and tools to check offers and plan your paydays.')}
       <p class="dp-note">We could not load your plan just now. Your debts are safe, and the free tools above still work. Check your connection, then try again.</p>
       <button type="button" class="btn dp-btn" onclick="dpRetry()">Try again</button></section>`;
     return;
   }
-  if(_dp.st==='locked'){
-    const t = _dp.lock && _dp.lock.teaser;
-    const mine = t && t.interest>0 ? `<p class="dp-save">On your numbers, ${t.vs==='no_extra'?'the extra you set':'your plan'} costs about <b>${fmtW(t.interest)} less interest</b>${t.months>0?` and ends <b>${t.months} month${t.months===1?'':'s'} sooner</b>`:''} than ${t.vs==='no_extra'?'paying no extra':'minimums with no roll-over'}. Debt Pro tools show you how, month by month.</p>` : '';
-    el.innerHTML = `<section class="dp dp-locked" aria-labelledby="dp-title">${head('Premium', 'Your free trial of these tools has ended.')}
-      <p class="dp-note">Your debt-free date, the storm and payment logging are still free, and they always will be.</p>
-      ${mine}
-      <ul class="dp-list">
-        <li><b>Compare plans side by side.</b> Minimums only, snowball and avalanche, with any extra amount.</li>
-        <li><b>Your month-by-month plan.</b> What to pay on each debt, this month and the next 12.</li>
-        <li><b>A reminder for each payment date.</b> In your own calendar, no email.</li>
-        <li><b>A coach that answers from your numbers.</b> Which debt first, and what an extra $50 does.</li>
-        <li><b>Am I on track?</b> Each month, see if you are ahead of your plan or behind it.</li>
-        <li><b>What-ifs.</b> What a tax refund, a lower rate or a consolidation loan would really do.</li>
-        <li><b>A script to call your bank for a lower rate.</b> Plus what a 5-point cut would save you.</li>
-        <li><b>Your whole plan as a spreadsheet.</b> Every month, every debt, ready for Excel or Google Sheets.</li>
-      </ul>
-      <button type="button" class="btn btn-primary dp-btn" onclick="dpUpgrade()">See Premium, CA$12 a month</button>
-      <p class="dp-fine">Nothing is charged unless you choose to subscribe. Cancel anytime in Settings.</p></section>`;
-    dpSeen('locked');
-    return;
-  }
+  if(_dp.st==='locked'){ el.innerHTML = dpLockedHtml(head); dpSeen('locked'); return; }
   const D = _dp.data; if(!D){ el.innerHTML=''; return; }
-  const P = D.plans, strat = D.strategy, cur = P[strat];
-  let endTxt=''; try{ if(D.ends) endTxt = new Date(D.ends).toLocaleDateString('en-CA',{month:'long',day:'numeric'}); }catch(e){}
+  const P = D.plans, strat = D.strategy, cur = P[strat], PV = D.previews || null;
+  const endTxt = dpEndsTxt(D.ends);
   const tag = demo ? 'Sample' : D.why==='trial' ? (endTxt ? 'Free until '+endTxt : 'Free trial') : 'Premium';
-  const note = demo ? `<p class="dp-note">This is the plan for the sample debts. With a free account you see your own.</p>`
-    : D.why==='trial' ? `<p class="dp-note">These tools are free for you${endTxt?' until <b>'+endTxt+'</b>':''}. No card needed and nothing is charged. After that they are part of Premium (CA$12 a month). Your debt-free date, the storm and payment logging stay free.</p>` : '';
+  // The trial, said the same way everywhere: Debt Pro and the AI coach are free for 35 days, starting the day you log your first payment or do your first check-in.
+  const note = demo ? `<p class="dp-note">This is Debt Pro on the sample debts. With a free account you see your own.</p>`
+    : D.why==='trial' ? `<p class="dp-note dp-free"><b>Debt Pro and the AI coach are free until ${endTxt||'your trial ends'}.</b> ${D.can_start===true?`Log your first payment or do your first check-in and they are free for ${DP_TRIAL_DAYS} days from that day instead. `:''}No card needed and nothing is charged. After that they are part of Premium (CA$12 a month or CA$99 a year). Your debt-free date, the storm and payment logging stay free.</p>` : '';
   const stale = _dp.stale ? `<p class="dp-note dp-warn">We could not refresh your plan just now, so this is the last one we worked out. <button type="button" class="dp-link" onclick="dpRetry()">Try again</button></p>` : '';
 
   // Extra amount
-  const extra = `<p class="dp-using">${D.extra>0?`Using <b>+$${Number(D.extra).toLocaleString('en-CA')} a month</b> from the slider above.`:'Using minimums plus no extra. Move the slider above to add an extra amount.'}${D.freed>0?` It counts the ${fmtPlain(D.freed)} a month freed by debts you paid off.`:''} <button type="button" class="dp-link" onclick="dpToSlider()">Change</button></p>`;
+  const extra = `<p class="dp-using">${D.extra>0?`Using <b>+$${Number(D.extra).toLocaleString('en-CA')} a month</b> from the top card.`:'Using minimums plus no extra. Tap an extra amount in the top card to add one.'}${D.freed>0?` It counts the ${fmtPlain(D.freed)} a month freed by debts you paid off.`:''} <button type="button" class="dp-link" onclick="dpToSlider()">Change</button></p>`;
 
   // Compare cards
   // With one debt, snowball and avalanche are the same thing, so show one plan card instead of two.
@@ -5995,7 +6093,7 @@ function dpDraw(){
     const big = p.canFinish ? dpMonth(p.months) : p.long ? 'Over 50 years' : 'Not finishing';
     const lines = p.canFinish
       ? `<div class="dp-kv"><span>Time</span><b>${monthsToDuration(p.months)}</b></div><div class="dp-kv"><span>Interest</span><b>${fmtW(p.interest)}</b></div>${p.first?`<div class="dp-kv"><span>First debt gone</span><b>${escHtml(p.first.name)}, ${dpMonth(p.first.months)}</b></div>`:''}`
-      : `<div class="dp-kv dp-kv-wide"><span>${p.long?'At these payments it takes more than 50 years. Add an extra amount above.':'The payments do not cover the interest yet. Add an extra amount above.'}</span></div>`;
+      : `<div class="dp-kv dp-kv-wide"><span>${p.long?'At these payments it takes more than 50 years. Add an extra amount in the top card.':'The payments do not cover the interest yet. Add an extra amount in the top card.'}</span></div>`;
     const badge = one ? '' : mine ? '<em class="dp-badge">Your plan</em>' : (D.best===k ? '<em class="dp-badge alt">Least interest</em>' : '');
     const act = k==='min' ? '' : mine ? '' : `<button type="button" class="dp-use" onclick="dpUse('${k}')">Use ${title.toLowerCase()}</button>`;
     return `<div class="dp-card ${mine?'mine':''} ${k==='min'?'base':''}"><div class="dp-card-top"><b>${title}</b>${badge}</div><div class="dp-card-how">${how}${k==='min'?'':D.extra>0?` Plus $${Number(D.extra).toLocaleString('en-CA')} a month.`:''}</div><div class="dp-card-date ${p.canFinish?'':'never'}">${big}</div>${lines}${act}</div>`;
@@ -6011,33 +6109,28 @@ function dpDraw(){
         : `<p class="dp-save">Compared with minimums and no roll-over, your plan ends <b>${S.months} month${S.months===1?'':'s'} sooner</b> and costs <b>${fmtW(S.interest)} less interest</b>.</p>`)
     : `<p class="dp-save">This is your plan with no extra amount. Tap an extra amount to see what it changes.</p>`;
 
-  // This month
-  const mTotal = D.month.reduce((s,r)=>s+r.pay,0);
-  const month = `<h4>This month</h4><div class="dp-rows">${D.month.map((r,k)=>`<div class="dp-row"><div><b>${escHtml(r.name)}</b><span>${r.over>0.5?`Minimum ${fmtPlain(r.pay-r.over)} plus ${fmtPlain(r.over)} extra`:k===0&&D.month.length>1?'Minimum for now. Extra money goes here first.':'Minimum'}</span></div><strong>${fmtPlain(r.pay)}</strong></div>`).join('')}<div class="dp-row total"><div><b>Total this month</b></div><strong>${fmtPlain(Math.round(mTotal*100)/100)}</strong></div></div>`;
-
-  // Next 12 months and when each debt is gone
-  const sched = D.schedule.length ? `<details class="dp-more" ontoggle="if(this.open)dpLog('dp_months_open')"><summary>See the next ${D.schedule.length} months</summary><div class="dp-table" role="table" aria-label="Month by month plan"><div class="dp-tr dp-th" role="row"><span role="columnheader">Month</span><span role="columnheader">You pay</span><span role="columnheader">Still owed</span></div>${D.schedule.map(r=>`<div class="dp-tr" role="row"><span role="cell">${dpMonth(r.m)}</span><span role="cell">${fmtPlain(r.total)}</span><span role="cell">${fmtW(r.left)}</span></div>`).join('')}</div><p class="dp-fine">When a debt is gone, its payment moves to the next one, so the total stays the same until the end.</p></details>` : '';
-  const miles = cur.canFinish && D.milestones.length ? `<h4>Milestones ahead</h4><div class="dp-miles">${D.milestones.map(m=>`<div><b>${m.pct===100?'Debt-free':m.pct+'% paid off'}</b><span>${dpMonth(m.months)}</span></div>`).join('')}</div>${D.clear.length>1?`<div class="dp-clear">${D.clear.map(c=>`<span><b>${escHtml(c.name)}</b> gone ${dpMonth(c.months)}</span>`).join('')}</div>`:''}` : '';
+  // Next 12 months
+  const sched = D.schedule.length ? `<details class="dp-more" ontoggle="if(this.open)dpLog('dp_months_open')"><summary>See the next ${D.schedule.length===1?'month':D.schedule.length+' months'}</summary><div class="dp-table" role="table" aria-label="Month by month plan"><div class="dp-tr dp-th" role="row"><span role="columnheader">Month</span><span role="columnheader">You pay</span><span role="columnheader">Still owed</span></div>${D.schedule.map(r=>`<div class="dp-tr" role="row"><span role="cell">${dpMonth(r.m)}</span><span role="cell">${fmtPlain(r.total)}</span><span role="cell">${fmtW(r.left)}</span></div>`).join('')}</div><p class="dp-fine">When a debt is gone, its payment moves to the next one, so the total stays the same until the end.</p></details>` : '';
 
   // Payment dates
   let dates='';
   if(demo){
-    dates = `<h4>Payment dates</h4><div class="dp-rows">${D.due.map(u=>`<div class="dp-row"><div><b>${escHtml(u.name)}</b><span>Due ${dpDay(u.date)}${u.inDays===0?', today':u.inDays===1?', tomorrow':', in '+u.inDays+' days'}</span></div><strong>${fmtPlain(u.pay)}</strong></div>`).join('')}</div><p class="dp-fine">With an account you set each payment date and add reminders to your own calendar.</p>`;
+    dates = `<div class="dp-rows">${D.due.map(u=>`<div class="dp-row"><div><b>${escHtml(u.name)}</b><span>Due ${dpDay(u.date)}${u.inDays===0?', today':u.inDays===1?', tomorrow':', in '+u.inDays+' days'}</span></div><strong>${fmtPlain(u.pay)}</strong></div>`).join('')}</div><p class="dp-fine">With an account you set each payment date and add reminders to your own calendar.</p>`;
   } else {
     const opt = v => `<option value="">Not set</option>`+Array.from({length:28},(_,k)=>k+1).map(n=>`<option value="${n}" ${v===n?'selected':''}>${n}</option>`).join('')+`<option value="31" ${v===31?'selected':''}>Last day</option>`;
     const dueBy = {}; D.due.forEach(u=>{ dueBy[u.i]=u; });
     const live = (state.debts||[]).map((d,i)=>({d,i})).filter(x=>x.d.balance>0);
     _dp.rows = {}; live.forEach(({d,i})=>{ _dp.rows[i]=d; });   // the list can be re-sorted elsewhere, so remember which debt each row is
     const soon = D.due.filter(u=>u.inDays<=7);
-    dates = `<h4>Payment dates</h4>${soon.length?`<div class="dp-soon"><b>Due this week</b>${soon.map(u=>`<span>${escHtml(u.name)}: ${fmtPlain(u.pay)} ${u.inDays===0?'today':u.inDays===1?'tomorrow':'on '+dpDay(u.date)}</span>`).join('')}</div>`:''}
+    dates = `${soon.length?`<div class="dp-soon"><b>Due this week</b>${soon.map(u=>`<span>${escHtml(u.name)}: ${fmtPlain(u.pay)} ${u.inDays===0?'today':u.inDays===1?'tomorrow':'on '+dpDay(u.date)}</span>`).join('')}</div>`:''}
       <div class="dp-rows">${live.map(({d,i})=>`<div class="dp-row"><div><b>${escHtml(String(d.name||'Debt'))}</b><span>${dueBy[i]?'Next: '+dpDay(dueBy[i].date):'Pick the day your payment is due'}</span></div><label class="dp-due"><select onchange="dpDue(${i},this.value)" aria-label="Day of the month the ${escHtml(String(d.name||'debt'))} payment is due">${opt(+d.due||0)}</select></label></div>`).join('')}</div>
       <button type="button" class="btn dp-btn" id="dp-ics" onclick="dpIcs()" ${D.due.length?'':'disabled'}>${D.due.length?'Add reminders to my calendar':'Pick a date to add reminders'}</button>
-      <p class="dp-fine">You get a reminder 2 days before each payment and on the day. It goes in your own calendar. We never email you.</p>`;
+      <p class="dp-fine">You get a reminder 2 days before each payment and on the day. It goes in your own calendar. We never email you. Your payday schedule above uses these dates too.</p>`;
   }
 
-  // Coach
+  // Coach: only while the coach is open for this account (the same end date as Debt Pro, checked by the coach's server function)
   const many = D.month.length>1;
-  const coach = `<h4>Ask the coach</h4><div class="dp-ask">${[['first', many?'Which debt first, and why?':'How do I finish sooner?'],['extra','What if I pay $50 more?'],['real','Is my plan realistic?']].map(([k,l])=>`<button type="button" onclick="dpAsk('${k}')">${l}</button>`).join('')}</div>`;
+  const coach = (demo || canUseCoach()) ? `<h4>Ask the coach</h4><div class="dp-ask">${[['first', many?'Which debt first, and why?':'How do I finish sooner?'],['extra','What if I pay $50 more?'],['real','Is my plan realistic?']].map(([k,l])=>`<button type="button" onclick="dpAsk('${k}')">${l}</button>`).join('')}</div>` : '';
 
   // Honest worth-it line, for people still in the free trial
   let worth='';
@@ -6045,74 +6138,618 @@ function dpDraw(){
     const w=D.worth;
     const vsTxt = (D.saved && D.saved.vs==='no_extra') ? 'compared with paying no extra' : 'compared with minimums and no roll-over';
     worth = w.saved > w.cost
-      ? `<p class="dp-worth"><b>Is Premium worth it for you?</b> Your plan saves about ${fmtW(w.saved)} in interest ${vsTxt}. Premium for the whole plan would cost about ${fmtW(w.cost)} ($${w.price} a month for ${cur.months} months). The free tools already give you your date. Premium adds this breakdown, the reminders and the coach.</p>`
+      ? `<p class="dp-worth"><b>Is Premium worth it for you?</b> Your plan costs about ${fmtW(w.saved)} less interest ${vsTxt}. Premium for the whole plan would cost about ${fmtW(w.cost)} ($${w.price} a month for ${cur.months} months). The free tools already give you your date. Premium adds the monthly check-in, the transfer and payday tools, and the coach.</p>`
       : w.saved < 1
       ? `<p class="dp-worth"><b>Is Premium worth it for you?</b> Maybe not. Premium for the whole plan would cost about ${fmtW(w.cost)}, and with no extra payment there is no interest saving to set against it. The free tools may be all you need.</p>`
-      : `<p class="dp-worth"><b>Is Premium worth it for you?</b> Maybe not. Premium for the whole plan would cost about ${fmtW(w.cost)}, and your plan saves about ${fmtW(w.saved)} in interest ${vsTxt}. For a debt this size, the free tools may be all you need.</p>`;
+      : `<p class="dp-worth"><b>Is Premium worth it for you?</b> Maybe not. Premium for the whole plan would cost about ${fmtW(w.cost)}, and your plan costs about ${fmtW(w.saved)} less interest ${vsTxt}. For a debt this size, the free tools may be all you need.</p>`;
   }
 
   // Where this month's payment goes
   const SP = D.split;
-  const split = SP && SP.pay > 0 ? (()=>{ const ip=Math.max(2,Math.min(98,Math.round(SP.interest/SP.pay*100)));
+  const split = SP && SP.pay > 0 && !cur.canFinish ? `<div class="dp-split"><div class="dp-split-bar" role="img" aria-label="This month's interest is ${SP.interest>=SP.pay?'more than':'most of'} this month's payment"><i style="width:98%"></i></div>
+      <p>${cur.long ? `Of your <b>${fmtW(SP.pay)}</b> this month, about <b class="neg">${fmtW(SP.interest)}</b> goes to interest, so what you owe goes down very slowly. At these payments the plan takes more than 50 years.`
+        : `Your payments this month are <b>${fmtW(SP.pay)}</b>, and about <b class="neg">${fmtW(SP.interest)}</b> of interest is added. ${SP.interest>SP.pay?'The interest is more than the payments, so what you owe is going up, not down.':'That leaves nothing to bring down what you owe.'}`} An extra amount in the top card can change that. If money is tight, the help section on this page lists free places to talk it through.</p></div>`
+    : SP && SP.pay > 0 ? (()=>{ const ip=Math.max(2,Math.min(98,Math.round(SP.interest/SP.pay*100)));
     return `<div class="dp-split"><div class="dp-split-bar" role="img" aria-label="${Math.round(SP.interest/SP.pay*100)} percent of this month's payment goes to interest"><i style="width:${ip}%"></i></div>
       <p>Of your <b>${fmtW(SP.pay)}</b> this month, about <b class="neg">${fmtW(SP.interest)}</b> goes to interest (about ${fmtPlain(Math.round(SP.perDay*100)/100)} a day) and <b>${fmtW(SP.principal)}</b> pays down what you owe. That interest share shrinks every month you stick to the plan.</p></div>`; })() : '';
 
-  const track = dpTrackHtml(D, demo);
-  const whatif = dpSec('wi','What if...', dpWhatIfHtml(D));
+  const whatif = dpSec('wi','What if...', dpWhatIfHtml(D), 'A one-time payment, or a lower rate on one debt');
   const csvBtn = cur.canFinish ? `<button type="button" class="btn dp-btn dp-csv" onclick="dpCsv()">Download my whole plan (spreadsheet)</button><p class="dp-fine">Every month until you are debt-free: what to pay on each debt, the interest, and what is left. Opens in Excel, Numbers or Google Sheets.</p>` : '';
 
-  el.innerHTML = `<section class="dp" aria-labelledby="dp-title">${head(tag, 'Compare plans, see what to pay each month, and get a reminder for each payment.')}
-    ${note}${stale}${track}${extra}
-    ${split}${saved}
+  el.innerHTML = `<section class="dp dp2" aria-labelledby="dp-title">${head(tag, 'A 60-second check-in each month, and tools to check offers and plan your paydays.')}
+    ${note}${stale}
+    ${dpCkHtml(D, demo)}
+    <div class="dp-tools">
+    ${dpSec('bt','Balance transfer or loan: does it pay off?', dpBtHtml(D), dpPvLine('bt',PV))}
+    ${dpSec('pd','Your payday schedule', dpPdHtml(D, demo), dpPvLine('pd',PV))}
+    ${dpSec('roll','Where your freed-up money goes', dpRollHtml(D), dpPvLine('roll',PV))}
+    ${dpSec('cert','Milestones and payoff certificates', dpCertHtml(D), dpPvLine('cert',PV))}
+    </div>
+    <h4 class="dp-h-more">Your plan in detail</h4>
+    ${extra}${split}${saved}
     ${dpSec('cmp','Compare plans side by side',`<div class="dp-cards ${one?'dp-two':''}">${cards}</div>${same}`)}
     ${whatif}
-    ${dpSec('due','Payment dates and reminders',dates.replace('<h4>Payment dates</h4>',''))}
-    ${miles?dpSec('mile','Milestones ahead',miles.replace('<h4>Milestones ahead</h4>','')):''}
+    ${dpSec('due','Payment dates and reminders',dates)}
     ${sched}${csvBtn}${coach}${worth}
-    <p class="dp-fine">These are estimates. They assume your payments stay the same, today's interest rates and no new borrowing. This is not financial advice.</p></section>`;
+    <p class="dp-fine">These are estimates. They assume your payments stay the same, today's interest rates and no new borrowing. This is general information, not financial advice.</p></section>`;
   dpSeen(demo ? 'demo' : D.why);
+  dpAfterDraw();
 }
-function dpSec(k,title,body){
+function dpSec(k,title,body,sub){
   if(!_dp.open) _dp.open={};
-  return `<details class="dp-sec" ${_dp.open[k]?'open':''} ontoggle="_dp.open['${k}']=this.open;if(this.open)dpLog('dp_sec',{k:'${k}'})"><summary>${title}</summary><div class="dp-sec-body">${body}</div></details>`;
+  return `<details class="dp-sec" id="dp-sec-${k}" ${_dp.open[k]?'open':''} ontoggle="dpSecToggle('${k}',this.open)"><summary><span class="dp-sec-t"><b>${title}</b>${sub?`<em>${sub}</em>`:''}</span></summary><div class="dp-sec-body">${body}</div></details>`;
 }
-// ── Am I on track? A snapshot of the plan's expected balances, compared with what is owed now ──
+function dpSecToggle(k, open){
+  if(!_dp.open) _dp.open={};
+  const was=!!_dp.open[k]; _dp.open[k]=!!open; if(!open || was) return;
+  dpLog('dp_sec',{k}); if(k==='roll') dpLog('dp_roll_open',{});
+  dpAfterDraw();
+}
+// Tools that need their own answer from the server ask for it when their section is open, once per plan.
+function dpAfterDraw(){
+  try{
+    if(_dp.st!=='open' || !_dp.data) return;
+    const o=_dp.open||{};
+    if(o.roll && _dp.rollKey!==_dp.key) dpRollLoad();
+    if(o.pd && dpPay() && !_dp.pdEdit && _dp.pdKey!==_dp.key) dpPdLoad();
+  }catch(e){}
+}
 function dpTodayIso(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
-function dpTrackHtml(D, demo){
-  const T = state.debtTrack, owed = (state.debts||[]).reduce((s,d)=>s+Math.max(0,+d.balance||0),0);
-  const startBtn = `<button type="button" class="btn btn-primary dp-btn" onclick="dpTrackStart()">Start tracking this plan</button>`;
-  if(!T || !Array.isArray(T.path) || !T.path.length){
-    if(!D.path || !D.path.length) return '';
-    return `<div class="dp-track"><b>Am I on track?</b><p>Lock in this plan and Qualisight checks it every month: are you ahead of it or behind? Log your payments and it stays right.</p>${startBtn}</div>`;
-  }
-  const started = new Date(T.d+'T12:00:00'), el = Math.max(0,(Date.now()-started.getTime())/(30.44*864e5));
-  const when = started.toLocaleDateString('en-CA',{month:'long',day:'numeric',year:'numeric'});
-  const restart = `<button type="button" class="dp-link" onclick="dpTrackStart(true)">Restart with today's numbers</button>`;
-  if(owed > T.total + Math.max(50, T.total*0.02)){
-    if(!_dp.tl){ _dp.tl=1; dpLog('dp_track_view',{s:'more'}); }
-    return `<div class="dp-track warn"><b>You owe more than when you started tracking</b><p>You started on ${when} owing ${fmtW(T.total)}. You owe ${fmtW(owed)} now, maybe because a debt was added or a balance went up. Restart tracking so the check matches your plan.</p>${restart}</div>`;
-  }
-  const idx = T.path.findIndex(l=>l<=owed+0.5);           // the month the plan expected you to reach what you owe now
-  const planMonth = idx<0 ? T.path.length : idx+1, at = Math.min(T.path.length, Math.floor(el));
-  const expected = at<=0 ? T.total : T.path[at-1];
-  const diff = Math.round((planMonth - el)*10)/10;
-  let cls='', head='', line='';
-  if(el < 0.75){ head='Tracking started'; line=`You started on ${when} owing ${fmtW(T.total)}. Check back after your next payment. Log each payment so this stays right.`; }
-  else if(owed<=0.5){ cls='good'; head='Debt-free'; line='You finished the plan. Every dollar that went to debt is yours again.'; }
-  else if(diff>=1){ cls='good'; const n=Math.round(diff); head=`About ${n} month${n===1?'':'s'} ahead of plan`; line=`The plan expected you to owe about ${fmtW(expected)} by now. You owe ${fmtW(owed)}. Keep going.`; }
-  else if(diff>-1){ cls='good'; head='Right on plan'; line=`The plan expected about ${fmtW(expected)} by now, and you owe ${fmtW(owed)}.`; }
-  else { cls='behind'; const n=Math.round(-diff); head=`About ${n} month${n===1?'':'s'} behind plan`; line=`The plan expected about ${fmtW(expected)} by now. You owe ${fmtW(owed)}. If you made payments you have not logged yet, log them and this will catch up. If money is tight, a smaller extra amount still moves your date.`; }
-  if(el>=0.75 && !_dp.tl){ _dp.tl=1; dpLog('dp_track_view',{s:cls||'start'}); }
-  return `<div class="dp-track ${cls}"><span class="dp-track-k">Am I on track?</span><b>${head}</b><p>${line}</p><p class="dp-fine">Tracking since ${when}. ${restart}</p></div>`;
+
+// ── Small helpers for Debt Pro v2 ──
+function dpPlural(n,w){ return n+' '+w+(n===1?'':'s'); }
+function dpDayLong(iso){ try{ return new Date(iso+'T12:00:00').toLocaleDateString('en-CA',{weekday:'short',month:'short',day:'numeric'}); }catch(e){ return iso; } }
+function dpEndsTxt(iso){ try{ if(!iso) return ''; const d=new Date(iso), o={month:'long',day:'numeric'}; if(d.getFullYear()!==new Date().getFullYear()) o.year='numeric'; return d.toLocaleDateString('en-CA',o); }catch(e){ return ''; } }
+function dpNum(v){ const raw=String(v==null?'':v).replace(/[, $%]/g,'').trim(); return raw==='' ? NaN : Number(raw); }
+function dpCk(){ if(!state.dpCk || typeof state.dpCk!=='object') state.dpCk={}; if(!Array.isArray(state.dpCk.log)) state.dpCk.log=[]; return state.dpCk; }
+function dpPay(){ const p=state.dpPay; return p && typeof p==='object' && p.f ? p : null; }
+// Has this person ever logged a payment? Payment histories are trimmed, so once seen it is remembered.
+function dpHasPaid(){
+  try{
+    if(state.dpCk && state.dpCk.paid) return true;
+    const yes=(state.debts||[]).some(d=>d && (d.transactions||[]).some(t=>t && t.type==='payment' && !dtIsMatch(t)));
+    if(yes && !(currentUser&&currentUser.isDemo) && !window._lpSandbox) dpCk().paid=true;
+    return yes;
+  }catch(e){ return false; }
 }
-function dpTrackStart(again){
-  const D=_dp.data; if(!D || !D.path || !D.path.length) return;
-  state.debtTrack={ d:dpTodayIso(), total:Math.round(D.total), path:D.path.slice(0,120), strategy:D.strategy, extra:D.extra };
-  save(); dpLog('dp_track_start',{again:!!again}); dpDraw();
-  showToast(`<strong>Tracking started.</strong> Log your payments and come back each month to see if you are ahead of plan.`);
+function dpPaidThisMonth(){ try{ const ym=dtYm(); return (state.debts||[]).some(d=>d && (d.transactions||[]).some(t=>t && t.type==='payment' && !dtIsMatch(t) && String(t.date||'').startsWith(ym))); }catch(e){ return false; } }
+function dpSkip(){ try{ const P=dtMonthPlan(); return P ? P.rows.filter(r=>r.done).map(r=>r.idx) : []; }catch(e){ return []; } }
+function dpSeenDate(){ try{ return !!(state.act && state.act.p) || !!document.querySelector('#dt-hero .dt-hero-date'); }catch(e){ return false; } }
+// The upgrade prompt only shows once the person has seen their date and logged at least one payment.
+function dpCanUpsell(){ return dpSeenDate() && dpHasPaid(); }
+// The first plan, kept so every later check-in has something to compare with. An older "tracking" plan carries over.
+function dpBase(){
+  try{
+    const C=state.dpCk; if(C && C.base && C.base.d) return C.base;
+    const T=state.debtTrack;
+    if(T && T.d && Array.isArray(T.path) && T.path.length){ const k=T.path.findIndex(l=>l<=0.5); return { d:T.d, total:T.total, months:k>=0?k+1:null, path:T.path.slice(0,120), paid:false }; }
+  }catch(e){}
+  return null;
+}
+function dpStreak(log){
+  const have=new Set((log||[]).map(x=>x.ym)); const d=new Date(); d.setDate(1);
+  const ym=x=>x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0');
+  if(!have.has(ym(d))) d.setMonth(d.getMonth()-1);     // this month not done yet: the streak is still alive until the month ends
+  let n=0; while(have.has(ym(d)) && n<120){ n++; d.setMonth(d.getMonth()-1); }
+  return n;
+}
+function dpToMove(){ const m=document.getElementById('dt-move-mount'); if(m && m.firstChild){ try{ m.scrollIntoView({behavior:'smooth',block:'center'}); }catch(e){} } }
+function dpLocked(d){ _dp.data=null; _dp.lock=d||{}; _dp.st='locked'; _dp.ck=null; dpDraw(); }
+
+// One real line per tool, from the person's own numbers (the server sends them with the plan and with the locked reply).
+function dpPvLine(k, PV, locked){
+  try{
+    if(k==='cert'){
+      const paid=(state.debts||[]).filter(d=>d && !(dtBal(d)>0));
+      if(paid.length) return `${dpPlural(paid.length,'debt')} cleared. ${locked?'':'Your certificate is ready.'}`.trim();
+      const s=PV && PV.roll && PV.roll.step; return s ? `First certificate: ${escHtml(s.name)}, ${dpMonth(s.months)} on your plan` : 'A share-ready image for each debt you clear';
+    }
+    if(!PV) return k==='bt' ? 'Type in an offer and see if it really costs less' : k==='pd' ? 'Split this month across your paydays' : k==='roll' ? 'When each debt clears, and where its payment goes' : '';
+    if(k==='ck'){ const c=PV.ck; if(!c) return '';
+      const st = dpIsWhatIf() ? '' : c.status==='ahead' ? `You are <b>${c.monthsDiff>=1?dpPlural(c.monthsDiff,'month')+' ':''}ahead</b> of your first plan. ` : c.status==='behind' ? `You are <b>${c.monthsDiff<=-1?'about '+dpPlural(-c.monthsDiff,'month')+' ':''}behind</b> your first plan. ` : c.status==='on' ? 'You are <b>right on plan</b>. ' : '';
+      const s=c.s;
+      if(s && s.kind==='finish') return st+`One change could give your plan an end date: <b>${dpMonth(s.months)}</b>.`;
+      if(s && s.monthsSooner>0) return st+`One change we measured on your debts could end your plan <b>${dpPlural(s.monthsSooner,'month')} sooner</b>${s.interestSaved>=1?` and could save about <b>${fmtW(s.interestSaved)}</b> in interest`:''}.`;
+      if(s && s.interestSaved>=1) return st+`One change we measured on your debts could save about <b>${fmtW(s.interestSaved)}</b> in interest.`;
+      return st+(c.months?`Your plan ends <b>${dpMonth(c.months)}</b>. A check-in each month keeps that date true.`:'A check-in each month keeps your plan true.');
+    }
+    if(k==='bt'){ const b=PV.bt; if(!b) return 'Type in an offer and see if it really costs less';
+      const ex=`a ${b.example.rate}% rate for ${b.example.months} months with a ${b.example.fee}% fee`;
+      if(b.rescues) return `Example: ${ex} on ${escHtml(b.name)} would give your plan an end date`;
+      if(b.saved===null) return 'Type in an offer and see if it really costs less';
+      return b.saved>=1 ? `Example: ${ex} on ${escHtml(b.name)} would cost about <b>${fmtW(b.saved)} less</b>` : `Example: ${ex} on ${escHtml(b.name)} would cost about <b>${fmtW(-b.saved)} more</b>. Not every offer pays.`;
+    }
+    if(k==='pd'){ const p=PV.pd; if(!p) return 'Tell us when you are paid to see what each pay covers';
+      return p.total>0 ? `Next payday, ${dpDayLong(p.date)}: <b>${fmtPlain(p.total)}</b> to your plan${p.first?`, starting with ${escHtml(p.first.name)}`:''}` : `Next payday, ${dpDayLong(p.date)}: nothing has to come out of it`;
+    }
+    if(k==='roll'){ const r=PV.roll; if(!r) return 'Add an extra amount to give your plan an end date first';
+      const s=r.step; return `${escHtml(s.name)} clears ${dpMonth(s.months)}, then its <b>${fmtPlain(s.frees)} a month</b> ${s.to?'moves to '+escHtml(s.to.name):'is yours again'}`;
+    }
+  }catch(e){}
+  return '';
 }
 
-// ── What-ifs: a lump sum, a lower rate on one debt, a consolidation loan ──
+// ══ 1. THE MONTHLY CHECK-IN ══
+// Step 1: confirm or fix each balance (the same "match my statement" settle the debt cards use).
+// Step 2: the server compares today with the first plan, re-plans next month and measures one change.
+function dpCkHtml(D, demo){
+  const K=_dp.ck, mon=new Date().toLocaleDateString('en-CA',{month:'long'});
+  if(K && K.step===1) return dpCkBalHtml();
+  if(K && K.step===2) return dpCkResHtml(demo);
+  const C=state.dpCk||{}, log=(C.log||[]), ym=dtYm(), done=log.find(x=>x.ym===ym), streak=demo?0:dpStreak(log);
+  const chip = streak>0 ? `<span class="dp-ck-streak" title="Months checked in, in a row">${dpPlural(streak,'month')} in a row</span>` : '';
+  const pv = dpPvLine('ck', D && D.previews);
+  const hist = log.length ? `<details class="dp-ck-hist"><summary>Your check-ins (${log.length})</summary><ul>${log.slice().reverse().slice(0,12).map(x=>`<li><b>${dpYmLabel(x.ym)}</b><span>${dpCkWord(x)}</span><em>${fmtW(x.owed)} owed</em></li>`).join('')}</ul></details>` : '';
+  if(done && !demo){
+    const nx=new Date(); nx.setDate(1); nx.setMonth(nx.getMonth()+1);
+    return `<div class="dp-ck ${done.st==='behind'||done.st==='more'?'warn':'good'}"><div class="dp-ck-top"><span class="dp-ck-k">${mon} check-in done</span>${chip}</div>
+      <b class="dp-ck-h">${dpCkWord(done)}</b>
+      <p>${done.m?`Debt-free by <b>${dpMonth(done.m)}</b> on today's plan. `:''}Your next check-in opens on ${nx.toLocaleDateString('en-CA',{month:'long',day:'numeric'})}.</p>
+      <button type="button" class="dp-link" onclick="dpCkStart()">Check in again</button>${hist}</div>`;
+  }
+  const first = !log.length;
+  return `<div class="dp-ck"><div class="dp-ck-top"><span class="dp-ck-k">${demo?'Monthly check-in':first?'Your first check-in':mon+' check-in'}</span>${chip}</div>
+    <b class="dp-ck-h">${demo?'See what a check-in looks like':first?'Lock in your plan in 60 seconds':`It is ${mon}. Time for your 60-second check-in`}</b>
+    <p>${pv?pv+' ':''}Confirm your balances, see if you are ahead of your plan or behind it, and get next month's plan.</p>
+    <button type="button" class="btn btn-primary dp-btn" onclick="dpCkStart()">${demo?'Show me a check-in':first?'Start my first check-in':'Start my '+mon+' check-in'}</button>${hist}</div>`;
+}
+function dpYmLabel(ym){ try{ return new Date(ym+'-15T12:00:00').toLocaleDateString('en-CA',{month:'short',year:'numeric'}); }catch(e){ return ym; } }
+function dpCkWord(x){
+  const n=Math.abs(Math.round(+x.md||0));
+  return x.st==='start' ? 'Plan locked in' : x.st==='ahead' ? (n>=1?dpPlural(n,'month')+' ahead of your first plan':'Ahead of your first plan')
+    : x.st==='behind' ? (n>=1?'About '+dpPlural(n,'month')+' behind your first plan':'A little behind your first plan') : x.st==='more' ? 'Owing more than when the plan was made' : 'Right on plan';
+}
+function dpCkStart(){
+  const demo=!!(currentUser&&currentUser.isDemo);
+  dpLog('dp_checkin_start',{ first:!((state.dpCk||{}).log||[]).length });
+  if(demo){ _dp.ck={step:2,busy:true}; dpDraw(); dpCkRun(); }
+  else { _dp.ck={step:1,vals:{},err:''}; dpDraw(); }
+  setTimeout(()=>{ try{ const c=document.getElementById('dp-ck'); c.scrollIntoView({behavior:'smooth',block:'start'}); dpCkFocus(); }catch(e){} },30);
+}
+// Keyboard and screen reader: focus goes to the step's heading; Escape leaves the balances step; focus comes back to the card.
+function dpCkFocus(){ try{ const h=document.querySelector('#dp-ck .dp-ck-h'); if(h){ h.tabIndex=-1; h.focus({preventScroll:true}); } }catch(e){} }
+function dpCkKey(e){ if(e && e.key==='Escape' && _dp.ck && _dp.ck.step===1){ e.stopPropagation(); dpCkCancel(); } }
+function dpCkCancel(){ _dp.ck=null; dpDraw(); setTimeout(()=>{ try{ const b=document.querySelector('#dt-pro-mount .dp-ck .dp-btn, #dt-pro-mount .dp-ck .dp-link, #dt-pro-mount .dp-start .dp-btn'); if(b) b.focus({preventScroll:true}); }catch(e){} },30); }
+function dpCkVal(i,v){ if(_dp.ck && _dp.ck.vals) _dp.ck.vals[i]=v; }
+function dpCkBalHtml(){
+  const K=_dp.ck, live=(state.debts||[]).map((d,i)=>({d,i})).filter(x=>x.d && dtBal(x.d)>0);
+  K.rows={}; live.forEach(({d,i})=>{ K.rows[i]=d; });
+  return `<form class="dp-ck dp-ck-flow" id="dp-ck" novalidate onkeydown="dpCkKey(event)" onsubmit="event.preventDefault();dpCkConfirm()">
+    <div class="dp-ck-top"><span class="dp-ck-k">Check-in, step 1 of 2</span></div>
+    <b class="dp-ck-h">Do these match your statements?</b>
+    <p>Open your banking app or latest statements. Fix any balance that is different. If they match, just continue.</p>
+    <div class="dp-ck-rows">${live.map(({d,i})=>{ const b=dtR2(dtBal(d)), v=K.vals[i]!=null?K.vals[i]:b; return `<label class="dp-ck-row"><span><b>${escHtml(String(d.name||'Debt'))}</b><em>The app has ${fmtPlain(b)}</em></span><span class="dp-wi-in"><em>$</em><input id="dp-ck-b-${i}" type="number" inputmode="decimal" min="0" step="any" value="${escHtml(String(v))}" oninput="dpCkVal(${i},this.value)" aria-label="Balance on your ${escHtml(String(d.name||'debt'))} statement"></span></label>`; }).join('')}</div>
+    <div class="dp-wi-err" id="dp-ck-err" role="alert">${K.err||''}</div>
+    <button type="submit" class="btn btn-primary dp-btn">These are right, continue</button>
+    <button type="button" class="dp-link dp-ck-cancel" onclick="dpCkCancel()">Not now</button>
+    <p class="dp-fine">A balance you confirm here counts this month's interest as already in it, so it is never added twice. Use 0 for a debt that is paid off.</p></form>`;
+}
+async function dpCkConfirm(){
+  const K=_dp.ck; if(!K || K.step!==1) return;
+  const rows=K.rows||{}, set=[];
+  for(const i of Object.keys(rows)){
+    const d=rows[i]; if((state.debts||[]).indexOf(d)<0) continue;
+    const inp=document.getElementById('dp-ck-b-'+i), v=dpNum(inp?inp.value:K.vals[i]);
+    if(!Number.isFinite(v) || v<0 || v>DT_MAX_BAL){ K.err=`Type the balance on your ${escHtml(String(d.name||'debt'))} statement, for example 4850.25. Use 0 if it is paid off.`; const e=document.getElementById('dp-ck-err'); if(e) e.innerHTML=K.err; try{ inp.focus(); }catch(e2){} return; }
+    set.push([d, dtR2(v)]);
+  }
+  let changed=0;
+  set.forEach(([d,v])=>{ if(Math.abs(v-dtR2(dtBal(d)))>=0.005) changed++; dtSetBalance(d, v, 'Monthly check-in'); });
+  _dp.ck={step:2,busy:true,changed};
+  try{ save(); renderDebt(); renderDashboard(); }catch(e){}
+  dpDraw();
+  await dpCkRun();
+}
+async function dpCkRun(rebase){
+  const demo=!!(currentUser&&currentUser.isDemo), inp=dpInputs();
+  if(!inp.n){ _dp.ck=null; dpDraw(); return; }                       // everything was set to $0: nothing left to plan
+  const q = demo ? {} : { base: rebase?null:dpBase(), paid:dpPaidThisMonth(), rebase:!!rebase };
+  // The check-in is about the saved plan. A what-if amount on screen is not sent.
+  const { d, status } = await dpCall({ ...inp.body, action:'checkin', q, ...(demo?{}:{extra:dpSavedExtra()}) });
+  if(!_dp.ck || _dp.ck.step!==2) return;
+  if(status===402){ dpLocked(d); return; }
+  if(status!==200 || !d || !d.plan || !d.status){ _dp.ck={step:2,fail:true}; dpDraw(); return; }
+  let streak=0;
+  if(!demo){
+    const C=dpCk(), ym=dtYm();
+    if((d.newBase || !C.base) && d.base){ C.base=d.base; delete state.debtTrack; }
+    C.log=C.log.filter(x=>x.ym!==ym); C.log.push({ ym, d:dpTodayIso(), st:d.status, md:d.monthsDiff, dd:d.dollars, owed:Math.round(d.owed), m:d.plan.months });
+    if(C.log.length>36) C.log=C.log.slice(-36);
+    streak=dpStreak(C.log);
+    try{ save(); }catch(e){}
+    if(d.clock_now){ dpTrialStarted(d); }
+  }
+  dpLog('dp_checkin_done',{ st:d.status, streak, k:(d.suggest&&d.suggest.kind)||'none' });
+  _dp.ck={step:2,res:d,streak,changed:_dp.ck.changed||0};
+  if(!demo){ if(_dp.st==='locked') _dp.st='idle'; renderDebtPro(); }      // the plan (and the trial date) follow the new balances
+  dpDraw(); dpCkFocus();
+}
+function dpTrialStarted(d){
+  try{
+    if(d.clock_started) serverDebtClock=d.clock_started;
+    let day=null; try{ day=Math.floor((Date.now()-new Date(currentUser.createdAt).getTime())/864e5); }catch(e){}
+    dpLog('dp_trial_start',{ v:2, day });
+    try{ renderCoachAsk(); }catch(e){}
+    // On the first logged payment the payment message is already on screen: add to it, do not replace it.
+    // (The first-payment nudge appears 1.2 seconds after the payment, so this waits for it.)
+    const end=dpEndsTxt(d.ends); if(end) setTimeout(()=>dpToastAdd(`<strong>Debt Pro and the AI coach are free until ${end}.</strong> No card needed.`), 1600);
+  }catch(e){}
+}
+// Show a message without wiping one that is still on screen: the new line goes under it and both stay a little longer.
+function dpToastAdd(html){
+  try{
+    const t=document.getElementById('rollover-toast'), x=document.getElementById('rollover-toast-text');
+    if(t && x && t.classList.contains('show') && x.innerHTML.trim()){
+      const old=x.querySelector('.dp-toast-add'); if(old) old.remove();
+      x.insertAdjacentHTML('beforeend', `<span class="dp-toast-add">${html}</span>`);
+      clearTimeout(window._toastTimer); window._toastTimer=setTimeout(dismissToast, 11000);
+      return;
+    }
+  }catch(e){}
+  showToast(html);
+}
+function dpCkRebase(){ _dp.ck={step:2,busy:true}; dpDraw(); dpCkRun(true); }
+function dpCkResHtml(demo){
+  const K=_dp.ck, R=K.res;
+  if(K.fail) return `<div class="dp-ck warn" id="dp-ck"><b class="dp-ck-h">We could not finish your check-in just now</b><p>Your balances are saved. Check your connection and try again.</p><button type="button" class="btn dp-btn" onclick="dpCkRebaseRetry()">Try again</button><button type="button" class="dp-link dp-ck-cancel" onclick="dpCkCancel()">Close</button></div>`;
+  if(!R) return `<div class="dp-ck" id="dp-ck" aria-busy="true"><div class="dp-ck-top"><span class="dp-ck-k">Check-in, step 2 of 2</span></div><b class="dp-ck-h">Comparing with your plan…</b><div class="dp-skel"><i></i><i></i><i></i></div></div>`;
+  const P=R.plan, B=R.base||{}, n=Math.abs(Math.round(+R.monthsDiff||0)), mon=new Date().toLocaleDateString('en-CA',{month:'long'});
+  let since=''; try{ since=new Date(B.d+'T12:00:00').toLocaleDateString('en-CA',{month:'long',day:'numeric'}); }catch(e){}
+  const dateTxt = P.canFinish ? `<b>${dpMonth(P.months)}</b>` : '';
+  const exp = R.expected!=null ? `Your first plan${since?` (${since})`:''} expected about <b>${fmtW(R.expected)}</b> owing by now. You owe <b>${fmtW(R.owed)}</b>` : '';
+  let cls='good', h='', p='';
+  if(R.status==='start'){ h = demo?'The sample plan is locked in':'Your plan is locked in';
+    p = P.canFinish ? `Debt-free by ${dateTxt} if you keep paying ${fmtPlain(R.monthly)} a month. From now on, each check-in compares what you owe with this plan.` : `At these payments your plan has no end date yet. The one change below gives it one. Each check-in compares what you owe with today.`; }
+  else if(R.status==='ahead'){ h = n>=1 ? `${dpPlural(n,'month')} ahead of your first plan` : 'Ahead of your first plan'; p = exp + (R.dollars>0?`, which is <b>${fmtW(R.dollars)} less</b>.`:'.') + ' Keep going.'; }
+  else if(R.status==='on'){ h='Right on plan'; p = exp + '. That is where the plan said you would be.'; }
+  else if(R.status==='behind'){ cls='warn'; h = n>=1 ? `About ${dpPlural(n,'month')} behind your first plan` : 'A little behind your first plan';
+    p = exp + (R.dollars<0?`, which is ${fmtW(-R.dollars)} more`:'') + '. That happens. If you made payments you have not logged yet, log them and check in again. Below is the plan from where you are today.'; }
+  else { cls='warn'; h='You owe more than when your plan was made'; p = `Your first plan${since?` (${since})`:''} started at ${fmtW(B.total||0)} and you owe ${fmtW(R.owed)} now. A new debt or a higher balance changes the plan, so a fresh one compares more fairly.`; }
+  const fresh = R.status==='more' ? `<button type="button" class="btn dp-btn" onclick="dpCkRebase()">Start a fresh plan from today</button>` : '';
+  const next = (R.next||[]).length ? `<div class="dp-ck-next"><span class="dp-ck-k">Your next month, re-planned</span><div class="dp-rows">${R.next.map(r=>`<div class="dp-row"><div><b>${escHtml(r.name)}</b><span>${r.over>0.5?`Minimum ${fmtPlain(r.pay-r.over)} plus ${fmtPlain(r.over)} more`:'Minimum'}</span></div><strong>${fmtPlain(r.pay)}</strong></div>`).join('')}<div class="dp-row total"><div><b>Total${P.canFinish?`, debt-free by ${dpMonth(P.months)}`:''}</b></div><strong>${fmtPlain(R.nextTotal)}</strong></div></div></div>` : '';
+  const S=R.suggest; let sug='';
+  if(S){
+    const canSlide = S.extra!=null && S.extra<=1000 && !demo, eff = `${S.monthsSooner>0?`be debt-free <b>${dpPlural(S.monthsSooner,'month')} sooner</b>`:''}${S.monthsSooner>0&&S.interestSaved>=1?' and ':''}${S.interestSaved>=1?`pay about <b>${fmtW(S.interestSaved)} less interest</b>`:''}`;
+    const btn = (lbl)=> canSlide ? `<button type="button" class="dp-use" onclick="dpCkUse('extra',${S.extra})">${lbl}</button>` : '';
+    const txt = S.kind==='strategy' ? `<b>Switch to ${S.to==='avalanche'?'avalanche (highest rate first)':'snowball (smallest balance first)'}.</b> With the same payments you could ${eff||'pay a little less interest'}.`
+      : S.kind==='extra' ? `<b>Add $${S.add} a month.</b> You could ${eff}.`
+      : S.kind==='catchup' ? `<b>About $${Number(S.add).toLocaleString('en-CA')} more a month</b> puts you back on your first date. Any part of that helps, and so does more time.`
+      : `<b>Add about $${Number(S.add).toLocaleString('en-CA')} a month</b> and your plan gets an end date: <b>${dpMonth(S.months)}</b>.`;
+    const act = S.kind==='strategy' ? (demo?'':`<button type="button" class="dp-use" onclick="dpCkUse('strategy','${S.to}')">Switch my plan</button>`) : btn(S.kind==='extra'?`Try $${S.add} more on my plan`:'Show it on my plan');
+    sug = `<div class="dp-ck-sug"><span class="dp-ck-k">One change to try</span><p>${txt}</p>${act}<p class="dp-fine">Measured on your own debts with the same math as your plan. It is your call.</p></div>`;
+  } else sug = `<div class="dp-ck-sug"><span class="dp-ck-k">One change to try</span><p>Nothing to change this month. Keep doing what you are doing.</p></div>`;
+  const streak = !demo && K.streak>0 ? `<p class="dp-ck-streakline"><b>${dpPlural(K.streak,'month')} in a row.</b> ${K.streak===1?'Come back next month to keep it going.':'Nice work coming back.'}</p>` : '';
+  return `<div class="dp-ck dp-ck-flow ${cls}" id="dp-ck"><div class="dp-ck-top"><span class="dp-ck-k">${demo?'Sample check-in':mon+' check-in, step 2 of 2'}</span></div>
+    <b class="dp-ck-h">${h}</b><p>${p}</p>${fresh}${next}${sug}${streak}
+    <button type="button" class="btn btn-primary dp-btn" onclick="dpCkCancel()">${demo?'Close':'Done for '+mon}</button></div>`;
+}
+function dpCkRebaseRetry(){ _dp.ck={step:2,busy:true}; dpDraw(); dpCkRun(); }
+function dpCkUse(kind, v){
+  dpLog('dp_checkin_use',{k:kind});
+  _dp.ck=null;
+  if(kind==='strategy') dpUse(v); else { dpExtra(+v||0); dpToSlider(); }
+}
+
+// ══ 2. BALANCE TRANSFER OR CONSOLIDATION LOAN: DOES IT PAY OFF? ══
+// Every number typed here is the person's own offer. Nothing is filled in for them.
+const DP_BT_SRC='https://www.canada.ca/en/financial-consumer-agency/services/debt/debt-consolidation.html';
+// Which debt a form means. The option carries the debt's place in the list; the name is only a fallback if the list moved.
+function dpPickDebt(i, nm){
+  const cur=dpInputs().body.debts||[]; const at=cur.find(x=>x.i===i);
+  if(!nm || (at && at.name===nm)) return i;
+  const same=cur.filter(x=>x.name===nm);
+  return same.length===1 ? same[0].i : i;
+}
+function dpBtIn(k,v){ if(!_dp.bt) _dp.bt={in:{}}; _dp.bt.in[k]=v; }
+function dpBtTab(t){ if(!_dp.bt) _dp.bt={in:{}}; _dp.bt.tab=t; dpDraw(); }
+function dpBtHtml(D){
+  const B=_dp.bt||(_dp.bt={in:{}}), I=B.in, tab=B.tab==='loan'?'loan':'card';
+  const rows=(D.month||[]).slice(), rateOf=r=>{ const d=(state.debts||[])[r.i]; return d&&String(d.name||'Debt').slice(0,60)===r.name?dtRate(d):null; };
+  const top=rows.slice().sort((a,b)=>(rateOf(b)||0)-(rateOf(a)||0))[0];
+  const sel = I.i!=null ? String(I.i) : top ? String(top.i) : '';
+  const opts=rows.map(r=>{ const rt=rateOf(r); return `<option value="${r.i}" data-name="${escHtml(r.name)}" ${String(r.i)===sel?'selected':''}>${escHtml(r.name)}${rt!=null?` (${rt}%)`:''}</option>`; }).join('');
+  const f=(k,lbl,ph,unit)=>`<label class="dp-bt-f"><span>${lbl}</span><span class="dp-wi-in"><input id="dpb-${k}" type="number" inputmode="decimal" min="0" step="any" value="${escHtml(String(I[k]??''))}" placeholder="${ph}" oninput="dpBtIn('${k}',this.value)"><em>${unit}</em></span></label>`;
+  const tabs=`<div class="dp-bt-tabs" role="tablist"><button type="button" role="tab" aria-selected="${tab==='card'}" onclick="dpBtTab('card')">Balance transfer</button><button type="button" role="tab" aria-selected="${tab==='loan'}" onclick="dpBtTab('loan')">Consolidation loan</button></div>`;
+  const form = tab==='card'
+    ? `<form class="dp-bt" novalidate onsubmit="event.preventDefault();dpBtCalc('card')">
+        <p class="dp-note">Got an offer to move a balance to a lower rate? Type in the offer exactly as it is written and see what it really costs next to staying put.</p>
+        <label class="dp-bt-f dp-bt-wide"><span>Which debt would you move?</span><select id="dpb-i" onchange="dpBtIn('i',this.value)" aria-label="Which debt would you move">${opts}</select></label>
+        <div class="dp-bt-grid">${f('promoRate','Promo rate','From your offer','%')}${f('promoMonths','Promo lasts','From your offer','months')}${f('feePct','Transfer fee','From your offer','%')}${f('afterRate','Rate after the promo','From your offer','%')}</div>
+        <button type="submit" class="btn btn-primary dp-btn">Work it out</button></form>`
+    : `<form class="dp-bt" novalidate onsubmit="event.preventDefault();dpBtCalc('loan')">
+        <p class="dp-note">One loan that pays off all ${rows.length>1?rows.length+' debts':'of this debt'} (${fmtW(D.total)}). Type in the loan you were offered.</p>
+        <div class="dp-bt-grid">${f('lRate','Loan rate','From your offer','%')}${f('lYears','Loan length','From your offer','years')}${f('lFee','Fee, if any','0 if none','%')}</div>
+        <button type="submit" class="btn btn-primary dp-btn">Compare with my plan</button></form>`;
+  return `${tabs}${form}<div class="dp-bt-out" id="dpb-out" aria-live="polite">${B.out&&B.out[tab]||''}</div>
+    <p class="dp-fine">General math, not advice and not a recommendation. Approval, limits and terms vary by lender. A missed payment can end a promo rate, and a balance transfer has no interest-free period. The transfer keeps this debt's minimum the same and adds the fee to the balance. Source for the cautions: the <a href="${DP_BT_SRC}" target="_blank" rel="noopener">Financial Consumer Agency of Canada</a>, checked December 14, 2026. For other options, see <a href="/debt-help-canada/" target="_blank" rel="noopener">debt help in Canada</a>.</p>`;
+}
+async function dpBtCalc(kind){
+  const B=_dp.bt||(_dp.bt={in:{}}), $=id=>document.getElementById(id), out=$('dpb-out'); if(!out) return;
+  const err=m=>{ out.innerHTML=`<span class="dp-wi-err">${m}</span>`; };
+  const val=k=>dpNum(($('dpb-'+k)||{}).value);
+  let q;
+  if(kind==='card'){
+    const sel=$('dpb-i'), nm=sel&&sel.selectedOptions[0]&&sel.selectedOptions[0].dataset.name; let i=parseInt(sel&&sel.value,10);
+    try{ i=dpPickDebt(i, nm); }catch(e){}
+    const pr=val('promoRate'), pm=val('promoMonths'), fee=val('feePct'), ar=val('afterRate');
+    if(!(pr>=0 && pr<=100)) return err('Type the promo rate from your offer, for example 0 or 3.99.');
+    if(!(pm>=1 && pm<=60)) return err('Type how many months the promo rate lasts, from 1 to 60.');
+    if(!(fee>=0 && fee<=25)) return err('Type the transfer fee as a percent of the amount moved. Use 0 if the offer has no fee.');
+    if(!(ar>=0 && ar<=100)) return err('Type the rate the card charges after the promo ends. It is in the offer.');
+    q={ kind:'card', i, promoRate:pr, promoMonths:Math.round(pm), feePct:fee, afterRate:ar };
+  } else {
+    const r=val('lRate'), y=val('lYears'), fee=val('lFee');
+    if(!(r>=0 && r<=60)) return err('Type the loan rate you were offered, for example 9.99.');
+    if(!(y>=0.5 && y<=10)) return err('Type the loan length in years, from 1 to 10.');
+    if(!(Number.isNaN(fee) || (fee>=0 && fee<=25))) return err('Type the fee as a percent of the loan, or leave it empty.');
+    q={ kind:'loan', rate:r, months:Math.round(y*12), feePct:Number.isNaN(fee)?0:fee };
+  }
+  out.innerHTML='<span class="dp-wi-wait">Working it out…</span>';
+  const inp=dpInputs(); const { d, status } = await dpCall({ ...inp.body, action:'transfer', q });
+  if(status===402){ dpLocked(d); return; }
+  const o2=document.getElementById('dpb-out')||out;
+  if(status!==200 || !d || !d.kind){ o2.innerHTML='<span class="dp-wi-err">We could not work that out just now. Please try again.</span>'; return; }
+  const h = d.kind==='loan' ? dpLoanText(d) : dpCardText(d);
+  if(!B.out) B.out={}; B.out[kind]=h; o2.innerHTML=h;
+  dpLog('dp_bt_calc',{ k:kind, win:d.saved==null?null:d.saved>0 });
+}
+function dpCardText(d){
+  const nm=escHtml(d.name), be = (d.saved!==null && d.saved<=-1) ? `<li><span>Break-even</span><b>Not by the end</b><em>${d.breakEven?`The move is ahead for a while from month ${d.breakEven}, but once the promo ends it falls behind. Over the whole plan it costs about ${fmtW(-d.saved)} more.`:`The fee and the new rate cost more than staying put the whole way: about ${fmtW(-d.saved)} more.`}</em></li>` : d.breakEven ? `<li><span>Break-even</span><b>Month ${d.breakEven}${d.breakEven<=d.promoMonths?'':' (after the promo ends)'}</b><em>From ${dpMonth(d.breakEven)} the fee has paid for itself.</em></li>` : `<li><span>Break-even</span><b>Never</b><em>The fee and the new rate cost more than staying put the whole way.</em></li>`;
+  let headline;
+  if(d.rescues) headline=`At your payments now, your plan has no end date. With this offer it would end <b>${dpMonth(d.move.months)}</b>, at a cost of about ${fmtW(d.move.cost)} in fee and interest.`;
+  else if(d.saved===null) headline=`Even with this offer, the plan does not finish at these payments. Add an extra amount with the buttons in the top card first.`;
+  else if(d.saved>=1) headline=`Moving <b>${nm}</b> would cost about <b>${fmtW(d.saved)} less</b> than staying put${d.monthsSooner>0?`, and end your plan <b>${dpPlural(d.monthsSooner,'month')} sooner</b>`:''}.`;
+  else if(d.saved>-1) headline=`Moving <b>${nm}</b> comes out about the same as staying put.`;
+  else headline=`Moving <b>${nm}</b> would cost about <b class="neg">${fmtW(-d.saved)} more</b> than staying put. This offer does not pay for you.`;
+  const cost = d.saved!==null ? `<li><span>Total cost, staying put</span><b>${fmtW(d.stay.interest)}</b><em>Interest on your whole plan as it is.</em></li><li><span>Total cost, moving it</span><b>${fmtW(d.move.cost)}</b><em>${fmtPlain(d.fee)} fee plus ${fmtW(d.move.interest)} interest.</em></li>` : `<li><span>The fee</span><b>${fmtPlain(d.fee)}</b><em>Added to the balance you move.</em></li>`;
+  const clear = `<li><span>To clear it inside the ${d.promoMonths} months</span><b>${fmtPlain(d.payToClear)} a month</b><em>${d.clearsInPromo?'Your plan already does this.':`Your plan pays ${fmtPlain(d.planPays)} a month on it now${d.leftAtPromoEnd>0?`, which would leave about ${fmtW(d.leftAtPromoEnd)} owing when the rate goes to ${d.afterRate}%`:''}.`}</em></li>`;
+  return `<p class="dp-bt-head">${headline}</p><ul class="dp-bt-list">${cost}${be}${clear}</ul>`;
+}
+function dpLoanText(d){
+  const yrs=d.months%12===0?dpPlural(d.months/12,'year'):dpPlural(d.months,'month');
+  const chg = Math.abs(d.paymentChange)<1 ? 'about the same as you pay now' : d.paymentChange<0 ? `${fmtW(-d.paymentChange)} less than you pay now` : `${fmtW(d.paymentChange)} more than you pay now`;
+  let headline;
+  if(d.rescues) headline=`At your payments now, your plan has no end date. This loan would end in ${yrs} and cost about ${fmtW(d.cost)} in ${d.fee>0?'fee and ':''}interest.`;
+  else if(d.saved>=1) headline=`This loan would cost about <b>${fmtW(d.saved)} less</b> than your plan${d.monthsSooner>0?` and end <b>${dpPlural(d.monthsSooner,'month')} sooner</b>`:d.monthsSooner<0?`, but end ${dpPlural(-d.monthsSooner,'month')} later`:''}.`;
+  else if(d.saved>-1) headline=`This loan comes out about the same as your plan.`;
+  else headline=`This loan would cost about <b class="neg">${fmtW(-d.saved)} more</b> than your plan${d.monthsSooner<0?` and take ${dpPlural(-d.monthsSooner,'month')} longer`:''}. A lower payment is not always a cheaper loan.`;
+  const be = d.rescues ? '' : d.breakEven ? `<li><span>Break-even</span><b>Month ${d.breakEven}</b><em>From ${dpMonth(d.breakEven)} the loan is ahead of your plan${d.saved<=-1?` for a while, but by the end it costs about ${fmtW(-d.saved)} more`:''}.</em></li>` : `<li><span>Break-even</span><b>Never</b><em>Your plan stays ahead of the loan the whole way.</em></li>`;
+  return `<p class="dp-bt-head">${headline}</p><ul class="dp-bt-list">
+    <li><span>Loan payment</span><b>${fmtPlain(d.payment)} a month</b><em>For ${yrs}, ${chg}.</em></li>
+    ${d.stay.canFinish?`<li><span>Total cost, your plan</span><b>${fmtW(d.stay.interest)}</b><em>Interest on your plan as it is.</em></li>`:''}
+    <li><span>Total cost, the loan</span><b>${fmtW(d.cost)}</b><em>${d.fee>0?`${fmtPlain(d.fee)} fee plus `:''}${fmtW(d.interest)} interest.</em></li>${be}</ul>
+    <p class="dp-fine">A loan only helps if the cards it pays off stay paid off.</p>`;
+}
+
+// ══ 3. PAYDAY SCHEDULE ══
+function dpPdIn(k,v){ if(!_dp.pdIn) _dp.pdIn={}; _dp.pdIn[k]=v; if(k==='f') dpDraw(); }
+function dpPdFormHtml(locked){
+  const cur=dpPay()||{}, I=Object.assign({ f:cur.f||(state.fr&&state.fr.f)||'', anchor:cur.anchor||(state.fr&&state.fr.next)||'', d1:cur.d1||'', d2:cur.d2||'' }, _dp.pdIn||{});
+  const dayOpt=v=>`<option value="">Pick a day</option>`+Array.from({length:28},(_,k)=>k+1).map(n=>`<option value="${n}" ${+v===n?'selected':''}>${n}</option>`).join('')+`<option value="31" ${+v===31?'selected':''}>Last day</option>`;
+  const fOpt=[['','Pick one'],['w','Every week'],['2w','Every 2 weeks'],['sm','Twice a month'],['m','Once a month']].map(([v,l])=>`<option value="${v}" ${I.f===v?'selected':''}>${l}</option>`).join('');
+  const more = (I.f==='w'||I.f==='2w') ? `<label class="dp-bt-f"><span>Your next payday</span><input class="dp-date" id="dpp-anchor" type="date" value="${escHtml(String(I.anchor||''))}" onchange="dpPdIn('anchor',this.value)"></label>`
+    : I.f==='sm' ? `<label class="dp-bt-f"><span>First payday of the month</span><select id="dpp-d1" onchange="dpPdIn('d1',this.value)">${dayOpt(I.d1)}</select></label><label class="dp-bt-f"><span>Second payday</span><select id="dpp-d2" onchange="dpPdIn('d2',this.value)">${dayOpt(I.d2)}</select></label>`
+    : I.f==='m' ? `<label class="dp-bt-f"><span>Day you are paid</span><select id="dpp-d1" onchange="dpPdIn('d1',this.value)">${dayOpt(I.d1)}</select></label>` : '';
+  return `<form class="dp-bt dp-pd-form" novalidate onsubmit="event.preventDefault();dpPdSave()">
+    <div class="dp-bt-grid"><label class="dp-bt-f"><span>How often are you paid?</span><select id="dpp-f" onchange="dpPdIn('f',this.value)">${fOpt}</select></label>${more}</div>
+    <div class="dp-wi-err" id="dpp-err" role="alert"></div>
+    <button type="submit" class="btn ${locked?'':'btn-primary'} dp-btn">${locked?'Show my next payday':'Show my schedule'}</button>${dpPay()?`<button type="button" class="dp-link dp-ck-cancel" onclick="dpPdEdit(false)">Keep what I had</button>`:''}</form>`;
+}
+function dpPdEdit(on){ _dp.pdEdit=!!on; _dp.pdIn=null; dpDraw(); }
+function dpPdSave(){
+  const $=id=>document.getElementById(id), e=$('dpp-err'), bad=m=>{ if(e) e.textContent=m; };
+  const f=($('dpp-f')||{}).value||''; let p=null;
+  if(f==='w'||f==='2w'){ const a=($('dpp-anchor')||{}).value||''; if(!/^\d{4}-\d{2}-\d{2}$/.test(a)) return bad('Pick the date of your next payday.'); p={f,anchor:a}; }
+  else if(f==='sm'){ const a=parseInt(($('dpp-d1')||{}).value,10), b=parseInt(($('dpp-d2')||{}).value,10); if(!(a>=1)||!(b>=1)) return bad('Pick both days you are paid.'); if(a===b) return bad('Pick two different days.'); p={f,d1:Math.min(a,b),d2:Math.max(a,b)}; }
+  else if(f==='m'){ const a=parseInt(($('dpp-d1')||{}).value,10); if(!(a>=1)) return bad('Pick the day you are paid.'); p={f,d1:a}; }
+  else return bad('Pick how often you are paid.');
+  state.dpPay=p; _dp.pdEdit=false; _dp.pdIn=null; _dp.pd=null; _dp.pdKey='';
+  try{ save(); }catch(err){}
+  dpLog('dp_payday_set',{ f });
+  if(!_dp.open) _dp.open={}; _dp.open.pd=true;
+  renderDebtPro();          // the plan request carries the pay schedule, so the one-line preview and the schedule both refresh
+  dpDraw();
+}
+async function dpPdLoad(){
+  const key=_dp.key; _dp.pdKey=key;
+  const inp=dpInputs(); const { d, status } = await dpCall({ ...inp.body, action:'payday', q:{ pay:dpPay(), skip:dpSkip() } });
+  if(status===402){ dpLocked(d); return; }
+  _dp.pd = (status===200 && d && d.ok && Array.isArray(d.paydays)) ? d : { fail:true };
+  if(_dp.st==='open') dpDraw();
+}
+function dpPdHtml(D, demo){
+  if(!dpPay() || _dp.pdEdit) return `<p class="dp-note">Tell us when you are paid. Each pay then shows what to send to which debt, so the money is there before each payment is due.</p>${dpPdFormHtml(false)}`;
+  const R=_dp.pd, F={w:'every week','2w':'every 2 weeks',sm:'twice a month',m:'once a month'}[dpPay().f]||'';
+  const change=`<button type="button" class="dp-link" onclick="dpPdEdit(true)">Change</button>`;
+  if(!R || (_dp.pdKey!==_dp.key && !R.fail)) return `<p class="dp-note">Working out your paydays…</p><div class="dp-skel"><i></i><i></i><i></i></div>`;
+  if(R.fail) return `<p class="dp-note">We could not work out your paydays just now. <button type="button" class="dp-link" onclick="_dp.pdKey='';dpAfterDraw()">Try again</button> or ${change} your pay schedule.</p>`;
+  const E=R.early||[];
+  const before = E.length ? `<div class="dp-soon"><b>Due before your next payday</b>${E.map(b=>`<span>${escHtml(b.name)}: ${fmtPlain(b.amount)}${b.date?', due '+dpDay(b.date):', due by month end'}</span>`).join('')}<span>These are counted in your first payday below. If one is already paid, log it and it drops off.</span></div>` : '';
+  const cards = R.paydays.map((p,k)=>`<div class="dp-pd"><div class="dp-pd-top"><b>${dpDayLong(p.date)}</b><span>${p.total>0?fmtPlain(p.total)+' to your plan':'Nothing due'}</span></div>
+    ${p.items.length?`<ul>${p.items.map(x=>`<li><span>${escHtml(x.name)}<em>${x.due?(x.early?'was due ':'due ')+dpDay(x.due):(x.early?'due before this pay':'no date set, by month end')}</em></span><b>${fmtPlain(x.amount)}</b></li>`).join('')}</ul>`:`<p>No payment has to come out of this pay. Anything extra you send now goes straight to what you owe.</p>`}</div>`).join('');
+  return `<p class="dp-note">You are paid ${F}. ${change} Your next ${R.paydays.length} paydays, with what to send from each:</p>${before}<div class="dp-pds">${cards}</div>
+    <button type="button" class="btn dp-btn" id="dp-pd-ics" onclick="dpPdIcs()" ${demo?'disabled':''}>${demo?'Calendar export comes with an account':'Add my paydays to my calendar'}</button>
+    <p class="dp-fine">Each payment comes out of the last payday on or before its payment date. A debt with no date is treated as due on the last day of the month. A payment due before your next payday is put on that payday so it is not missed. Payments already logged this month are left out. Set payment dates under "Payment dates and reminders" below. The calendar file covers about 3 months and stays in your own calendar.</p>`;
+}
+async function dpPdIcs(){
+  const b=document.getElementById('dp-pd-ics'); if(b){ b.disabled=true; b.textContent='Making your calendar file…'; }
+  const inp=dpInputs(); const { d, status } = await dpCall({ ...inp.body, action:'ics', q:{ pay:dpPay(), skip:dpSkip() } });
+  if(status===200 && d && d.ics){
+    try{
+      const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([d.ics],{type:'text/calendar'})); a.download='qualisight-paydays.ics';
+      document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },1500);
+      dpLog('dp_ics',{ n:d.count, k:'payday' }); dpLog('cal_add',{ kind:'debt_payday' });
+      showToast(`<strong>${dpPlural(d.count,'payday')} downloaded.</strong> Open the file to add ${d.count===1?'it':'them'} to your calendar.`);
+    }catch(e){ showToast('<strong>That did not download.</strong> Please try again.'); }
+  } else if(status===402){ dpLocked(d); return; }
+  else showToast('<strong>We could not make your calendar file just now.</strong> Please try again in a minute.');
+  if(b){ b.disabled=false; b.textContent='Add my paydays to my calendar'; }
+}
+
+// ══ 4. FREED-MONEY ROLL PLAN ══
+async function dpRollLoad(){
+  const key=_dp.key; _dp.rollKey=key;
+  const inp=dpInputs(); const { d, status } = await dpCall({ ...inp.body, action:'roll', q:{ spend:+((state.dpCk||{}).spend)||0 } });
+  if(status===402){ dpLocked(d); return; }
+  _dp.roll = (status===200 && d && Array.isArray(d.steps)) ? d : { fail:true };
+  if(_dp.st==='open') dpDraw();
+}
+function dpRollSpend(){
+  const v=dpNum((document.getElementById('dp-roll-spend')||{}).value);
+  dpCk().spend = v>0 ? Math.min(1e6,Math.round(v)) : 0; try{ save(); }catch(e){}
+  _dp.rollKey=''; dpLog('dp_roll_spend',{}); dpAfterDraw();
+}
+function dpRollHtml(D){
+  const R=_dp.roll;
+  if(!R || (_dp.rollKey!==_dp.key && !R.fail)) return `<p class="dp-note">When a debt is paid off, its payment does not disappear. It moves to the next debt. Open this to see each step.</p>`;
+  if(R.fail) return `<p class="dp-note">We could not work this out just now. <button type="button" class="dp-link" onclick="_dp.rollKey='';dpAfterDraw()">Try again</button></p>`;
+  if(!R.canFinish) return `<p class="dp-note">${R.long?'At these payments your plan takes more than 50 years, so there is no payoff order to show yet.':'Your payments do not cover the interest yet, so no debt clears on this plan.'} Add an extra amount with the buttons in the top card and this fills in.</p>`;
+  const E=R.end, sp=+((state.dpCk||{}).spend)||0;
+  const steps=R.steps.map(s=>`<li><span class="dp-roll-when">${dpMonth(s.months)}</span><div><b>${escHtml(s.name)} is gone</b><p>${s.to?`Its ${fmtPlain(s.frees)} a month moves to <b>${escHtml(s.to.name)}</b>${s.toPay?`, which then gets ${fmtPlain(s.toPay)} a month`:''}.`:`That was the last one.`}</p></div></li>`).join('');
+  const cushion = E.cushion ? `<p>Your months cost about ${fmtW(E.cushion.spend)}. Setting the ${fmtPlain(E.monthly)} aside would build a 3-month cushion (${fmtW(E.cushion.target)}) in about <b>${dpPlural(E.cushion.months,'month')}</b>.</p>` : '';
+  return `<ol class="dp-roll">${steps}<li class="end"><span class="dp-roll-when">${dpMonth(E.months)}</span><div><b>Debt-free. ${fmtPlain(E.monthly)} a month is yours again</b>
+      <p>Set aside, that is <b>${fmtW(E.in6)}</b> in 6 months and <b>${fmtW(E.in12)}</b> in a year.</p>${cushion}
+      <form class="dp-roll-f" novalidate onsubmit="event.preventDefault();dpRollSpend()"><label for="dp-roll-spend">What does a month cost you? (optional)</label><span class="dp-wi-in"><em>$</em><input id="dp-roll-spend" type="number" inputmode="decimal" min="0" step="any" value="${sp>0?sp:''}" placeholder="Rent, food, bills"></span><button type="submit" class="dp-use">Show my cushion</button></form></div></li></ol>
+    <p class="dp-fine">Many people keep 3 to 6 months of costs set aside for emergencies. What you do with the money after that is your call. This is general information, not investment advice.</p>`;
+}
+
+// ══ 5. MILESTONES AND PAYOFF CERTIFICATES ══
+// The image has no dollar amounts unless the person ticks the box.
+function dpCertFacts(){
+  const all=(state.debts||[]).filter(d=>d), paid=all.map((d,i)=>({d,i:(state.debts||[]).indexOf(d)})).filter(x=>!(dtBal(x.d)>0));
+  const orig=all.reduce((s,d)=>s+Math.max(dtBal(d), +d.origBalance||0),0), owed=all.reduce((s,d)=>s+dtBal(d),0);
+  return { all, paid, owed, orig, pct: orig>0 ? Math.max(0,Math.min(100,Math.floor((1-owed/orig)*100))) : 0, free: all.length>0 && owed<=0 };
+}
+function dpCertHtml(D){
+  const F=dpCertFacts(), lock=_dp.st==='locked';
+  const miles = D && D.milestones && D.milestones.length && D.plans[D.strategy].canFinish ? `<div class="dp-miles">${D.milestones.map(m=>`<div><b>${m.pct===100?'Debt-free':m.pct+'% paid off'}</b><span>${dpMonth(m.months)}</span></div>`).join('')}</div>${D.clear.length>1?`<div class="dp-clear">${D.clear.map(c=>`<span><b>${escHtml(c.name)}</b> gone ${dpMonth(c.months)}</span>`).join('')}</div>`:''}` : '';
+  const reached=[25,50,75].filter(p=>F.pct>=p);
+  const got = F.paid.map(({d,i})=>`<div class="dp-row"><div><b>${escHtml(String(d.name||'Debt'))}</b><span>Paid off${dpPaidOn(d)?' '+dpPaidOn(d):''}</span></div><button type="button" class="dp-use dp-cert-b" onclick="dpCert('debt',${i})">Certificate</button></div>`).join('')
+    + reached.map(p=>`<div class="dp-row"><div><b>${p}% of your debt is gone</b><span>Milestone reached</span></div><button type="button" class="dp-use dp-cert-b" onclick="dpCert('pct',${p})">Share image</button></div>`).join('');
+  const none = !got ? `<p class="dp-note">Your first certificate is waiting${D&&D.clear&&D.clear[0]?`: <b>${escHtml(D.clear[0].name)}</b>, ${dpMonth(D.clear[0].months)} on your plan`:''}. You are ${F.pct}% of the way there. Each debt you clear gets its own image to keep or share.</p>` : '';
+  return `${miles?`<span class="dp-ck-k">On your plan</span>${miles}`:''}${got?`<span class="dp-ck-k dp-cert-k">Reached</span><div class="dp-rows">${got}</div>`:none}
+    ${got?`<label class="dp-cert-amt"><input type="checkbox" id="dp-cert-amt" ${_dp.certAmt?'checked':''} onchange="_dp.certAmt=this.checked"> Show the dollar amount on the image</label>`:''}
+    <p class="dp-fine">Images show the debt's name, the date and how many debts you have cleared. No dollar amounts unless you tick the box.</p>`;
+}
+function dpPaidOn(d){ try{ const t=(d.transactions||[]).find(x=>x && (x.type==='payment'||dtIsMatch(x)) && x.date); return t ? 'on '+new Date(t.date+'T12:00:00').toLocaleDateString('en-CA',{month:'long',day:'numeric',year:'numeric'}) : ''; }catch(e){ return ''; } }
+function dpCertCaption(){ return (_dp.cert && _dp.cert.cap) || 'One step closer to debt-free. Track yours at qualisight.ca'; }
+async function dpCertImage(kind, v){
+  try{ await document.fonts.ready; }catch(e){}
+  const F=dpCertFacts(), W=1080, H=1350, pad=70, amt=!!_dp.certAmt;
+  const cv=document.createElement('canvas'); cv.width=W; cv.height=H; const x=cv.getContext('2d');
+  const disp="'Bricolage Grotesque', Geist, sans-serif", body="Geist, Inter, sans-serif";
+  x.fillStyle='#0b0f17'; x.fillRect(0,0,W,H);
+  const gl=x.createRadialGradient(W/2,H*0.36,0,W/2,H*0.36,W*0.75); gl.addColorStop(0,'rgba(74,222,128,0.20)'); gl.addColorStop(1,'rgba(0,0,0,0)'); x.fillStyle=gl; x.fillRect(0,0,W,H);
+  x.strokeStyle='rgba(74,222,128,0.85)'; x.lineWidth=5; dsRR(x,34,34,W-68,H-68,40); x.stroke();
+  x.strokeStyle='rgba(74,222,128,0.28)'; x.lineWidth=2; dsRR(x,52,52,W-104,H-104,30); x.stroke();
+  x.fillStyle='#4ade80'; dsRR(x,pad+10,pad+14,54,54,14); x.fill();
+  x.fillStyle='#06140b'; x.font=`800 34px ${disp}`; x.textAlign='center'; x.textBaseline='middle'; x.fillText('Q',pad+37,pad+43);
+  x.textAlign='left'; x.fillStyle='#e8edf8'; x.font=`700 30px ${disp}`; x.fillText('Qualisight',pad+82,pad+42); x.textBaseline='alphabetic';
+  // the seal
+  const cx=W/2, cy=430, r=150;
+  x.fillStyle='rgba(74,222,128,0.12)'; x.beginPath(); x.arc(cx,cy,r+34,0,Math.PI*2); x.fill();
+  x.fillStyle='#4ade80'; x.beginPath(); x.arc(cx,cy,r,0,Math.PI*2); x.fill();
+  x.strokeStyle='#06140b'; x.lineWidth=26; x.lineCap='round'; x.lineJoin='round'; x.beginPath(); x.moveTo(cx-66,cy+6); x.lineTo(cx-18,cy+54); x.lineTo(cx+72,cy-48); x.stroke();
+  x.textAlign='center';
+  const fit=(txt,size,weight,maxW,font)=>{ let s=size; do{ x.font=`${weight} ${s}px ${font}`; s-=4; }while(x.measureText(txt).width>maxW && s>28); return txt; };
+  let k='', big='', sub='', cap='', money='';
+  const d = kind==='debt' ? (state.debts||[])[v] : null, nPaid=F.paid.length, nAll=F.all.length;
+  if(kind==='free'){ k='DEBT-FREE'; big='Every debt paid off'; sub=`${dpPlural(nAll,'debt')} cleared. Done.`; cap='I am debt-free. Every debt paid off. Track yours at qualisight.ca'; money=F.orig>0?`${fmtPlain(Math.round(F.orig))} paid off`:''; }
+  else if(kind==='debt' && d){ k='PAID OFF'; big=String(d.name||'Debt').slice(0,40); sub=`${nPaid} of ${nAll} debt${nAll===1?'':'s'} cleared`; cap=`One debt down: ${nPaid} of ${nAll} cleared. Track yours at qualisight.ca`; money=(+d.origBalance>0)?`${fmtPlain(Math.round(+d.origBalance))} paid off`:''; }
+  else { const p=+v||F.pct; k='MILESTONE'; big=`${p}% of my debt is gone`; sub=nPaid?`${nPaid} of ${nAll} debt${nAll===1?'':'s'} cleared so far`:'On the way to debt-free'; cap=`${p}% of my debt is gone. Track yours at qualisight.ca`; money=F.orig>0?`${fmtPlain(Math.round(F.orig-F.owed))} paid off so far`:''; }
+  x.fillStyle='#4ade80'; x.font=`800 44px ${disp}`; try{ x.letterSpacing='10px'; }catch(e){} x.fillText(k,cx,700); try{ x.letterSpacing='0px'; }catch(e){}
+  x.fillStyle='#ffffff'; fit(big,96,800,W-pad*2-40,disp); x.fillText(big,cx,820);
+  x.fillStyle='#9aa4b8'; x.font=`500 38px ${body}`; x.fillText(sub,cx,900);
+  if(amt && money){ x.fillStyle='#4ade80'; x.font=`700 46px ${disp}`; x.fillText(money,cx,985); }
+  const when=(kind==='debt'&&d&&dpPaidOn(d)) ? dpPaidOn(d).replace(/^on /,'') : new Date().toLocaleDateString('en-CA',{month:'long',day:'numeric',year:'numeric'});
+  x.fillStyle='#e8edf8'; x.font=`600 34px ${body}`; x.fillText(when,cx,1090);
+  x.fillStyle='rgba(255,255,255,0.16)'; x.fillRect(cx-170,1130,340,2);
+  x.fillStyle='#ffffff'; x.font=`800 36px ${disp}`; x.fillText('See your debt-free date at qualisight.ca',cx,H-110);
+  x.textAlign='left';
+  return { cv, cap };
+}
+async function dpCert(kind, v){
+  const lock = _dp.st==='locked' && kind!=='free';            // the debt-free certificate is free for everyone
+  if(lock){ dpPreviewTap('cert'); return; }
+  groveShareEnsureModal();
+  const ov=document.getElementById('gs-overlay'), img=document.getElementById('gs-img');
+  _grove.shareVariant='cert';
+  document.getElementById('gs-title').textContent = kind==='free' ? 'Your debt-free certificate' : kind==='debt' ? 'Your payoff certificate' : 'Share your milestone';
+  document.getElementById('gs-sub').textContent = _dp.certAmt ? 'With the dollar amount, because you ticked the box.' : 'The name, the date and your count. No dollar amounts.';
+  try{ chalButton(false); }catch(e){ const c=document.getElementById('gs-chal'); if(c) c.hidden=true; }
+  document.getElementById('gs-loading').textContent='Drawing your certificate…';
+  img.removeAttribute('src'); img.alt='Your payoff certificate'; document.getElementById('gs-loading').hidden=false;
+  try{ _dp.certBack=document.activeElement; }catch(e){}
+  ov.classList.add('open');
+  try{ const x=ov.querySelector('.gs-x'); if(x) x.focus({preventScroll:true});
+    if(!_dp.certWatch){ _dp.certWatch=new MutationObserver(()=>{ if(!ov.classList.contains('open') && _dp.certBack){ const b=_dp.certBack; _dp.certBack=null; try{ if(document.contains(b)) b.focus({preventScroll:true}); }catch(e){} } }); _dp.certWatch.observe(ov,{attributes:true,attributeFilter:['class']}); } }catch(e){}
+  const { cv, cap } = await dpCertImage(kind, v);
+  _dp.cert={ cap }; document.getElementById('gs-cap').textContent=cap;
+  _grove.shareBlob=await new Promise(r=>cv.toBlob(r,'image/png'));
+  if(_grove.shareUrl) URL.revokeObjectURL(_grove.shareUrl);
+  _grove.shareUrl=URL.createObjectURL(_grove.shareBlob); img.src=_grove.shareUrl;
+  document.getElementById('gs-loading').hidden=true;
+  try{ const file=new File([_grove.shareBlob],'my-payoff-certificate.png',{type:'image/png'}); document.getElementById('gs-share').hidden=!(navigator.canShare && navigator.canShare({files:[file]})); }catch(e){}
+  dpLog('dp_cert',{ k:kind, amt:!!_dp.certAmt });
+}
+// Every debt is paid off: the Pro panel has nothing left to plan, so it shows the certificate. Free for everyone.
+function dpFreeHtml(){
+  const F=dpCertFacts(); if(!F.free || !F.paid.length) return '';
+  return `<section class="dp dp2 dp-done" aria-labelledby="dp-title"><div class="dp-head"><div><h3 id="dp-title">You are debt-free</h3><p>${dpPlural(F.paid.length,'debt')} cleared. That took real work.</p></div><span class="dp-tag">Free</span></div>
+    <button type="button" class="btn btn-primary dp-btn" onclick="dpCert('free')">Get my debt-free certificate</button>
+    <label class="dp-cert-amt"><input type="checkbox" id="dp-cert-amt" ${_dp.certAmt?'checked':''} onchange="_dp.certAmt=this.checked"> Show the dollar amount on the image</label>
+    <p class="dp-fine">An image to keep or share. No dollar amounts unless you tick the box.</p></section>`;
+}
+
+// ══ 6. LOCKED: one real line per tool from the person's own debts, the rest behind the upgrade ══
+function dpLockedHtml(head){
+  const L=_dp.lock||{}, t=L.teaser, PV=L.previews||null, canStart=L.can_start===true, ok=dpCanUpsell();
+  if(_dp.ck && _dp.ck.step) return `<section class="dp dp2 dp-locked" aria-labelledby="dp-title">${head(canStart?'35 days free':'Premium', 'A 60-second check-in each month, and tools to check offers and plan your paydays.')}${dpCkHtml(null,false)}</section>`;
+  const mine = t && t.interest>0 ? `<p class="dp-save">On your numbers, ${t.vs==='no_extra'?'the extra you set':'your plan'} costs about <b>${fmtW(t.interest)} less interest</b>${t.months>0?` and ends <b>${t.months} month${t.months===1?'':'s'} sooner</b>`:''} than ${t.vs==='no_extra'?'paying no extra':'minimums with no roll-over'}.</p>` : '';
+  const ex = PV && PV.bt ? ' The example fee is the one the Financial Consumer Agency of Canada uses.' : '';
+  const defs = [
+    ['ck','Monthly check-in', dpPvLine('ck',PV)||'Confirm your balances and see if you are ahead of your plan or behind it.', 'the change itself, next month re-planned, and your streak'],
+    ['bt','Balance transfer or loan: does it pay off?', dpPvLine('bt',PV), 'the break-even month, the payment that clears it in time, and your own offer.'+ex],
+    ['pd','Your payday schedule', dpPvLine('pd',PV), 'every payday after this one, and the calendar file'],
+    ['roll','Where your freed-up money goes', dpPvLine('roll',PV), 'every step after the first, and what the freed money adds up to'],
+    ['cert','Milestones and payoff certificates', dpPvLine('cert',PV,true), 'an image for each debt you clear. Your debt-free certificate stays free'],
+  ];
+  const cards = defs.map(([k,title,line,held])=>{
+    const inner = `<span class="dp-pv-t">${title}</span><span class="dp-pv-line">${line}</span><span class="dp-pv-lock">${canStart?'Opens with your free 35 days':'Locked'}: ${held}${/[.]$/.test(held)?'':'.'}</span>`;
+    if(k==='pd' && !(PV && PV.pd)) return `<div class="dp-pv dp-pv-open"><span class="dp-pv-t">${title}</span><span class="dp-pv-line">Tell us when you are paid and see what your next pay should cover.</span>${dpPdFormHtml(true)}</div>`;
+    return `<button type="button" class="dp-pv" onclick="dpPreviewTap('${k}')">${inner}</button>`;
+  }).join('');
+  const price = `CA$12 a month or CA$99 a year. If it is not what you expected, email us within 7 days of your first payment for a refund. Nothing is charged unless you choose to subscribe, and you can cancel anytime in Settings.`;
+  const cta = canStart
+    ? `<div class="dp-start"><b>Debt Pro and the AI coach are free for ${DP_TRIAL_DAYS} days, starting the day you log your first payment or do your first check-in.</b><p>No card needed. Nothing is charged unless you choose to subscribe later.</p>
+        <button type="button" class="btn btn-primary dp-btn" onclick="dpCkStart()">Do my first check-in</button><button type="button" class="btn dp-btn" onclick="dpToMove()">Log my first payment</button></div>`
+    : ok ? `<button type="button" class="btn btn-primary dp-btn" onclick="dpUpgrade('debt_locked')">Unlock Debt Pro, CA$12 a month</button><p class="dp-fine">${price}</p>`
+    : `<p class="dp-note dp-pv-wait">Log a payment with the card above first. It is free, and it keeps your date true.</p>`;
+  return `<section class="dp dp2 dp-locked" aria-labelledby="dp-title">${head(canStart?'35 days free':'Premium', canStart?'A 60-second check-in each month, and tools to check offers and plan your paydays.':'Your free time with Debt Pro has ended.')}
+    <p class="dp-note">Your debt-free date, the storm and payment logging are still free, and they always will be. ${canStart?'Below is what Debt Pro already sees in your numbers.':'Below is what Debt Pro sees in your numbers today.'}</p>
+    ${mine}<div class="dp-pvs">${cards}</div>${cta}</section>`;
+}
+function dpPreviewTap(k){
+  dpLog('dp_preview_tap',{ k });
+  const L=_dp.lock||{};
+  if(L.can_start===true){ showToast(`<strong>Debt Pro and the AI coach are free for ${DP_TRIAL_DAYS} days.</strong> It starts when you log your first payment or do your first check-in.`); try{ document.querySelector('#dt-pro-mount .dp-start').scrollIntoView({behavior:'smooth',block:'center'}); }catch(e){} return; }
+  if(dpCanUpsell()) dpUpgrade('debt_'+k);
+  else { showToast('Log a payment with the card above first. It is free.'); dpToMove(); }
+}
+// One concrete outcome in the person's own numbers, for the paywall.
+function dpOutcome(){
+  try{
+    const PV=(_dp.lock&&_dp.lock.previews)||(_dp.data&&_dp.data.previews); if(!PV) return '';
+    const c=PV.ck, s=c&&c.s;
+    if(s && s.kind==='change' && s.monthsSooner>0) return `On your debts, one change we measured could end your plan <b>${dpPlural(s.monthsSooner,'month')} sooner</b>${s.interestSaved>=1?` and save about <b>${fmtW(s.interestSaved)}</b> in interest`:''}.`;
+    if(s && s.kind==='finish') return `On your debts, one change could give your plan an end date: <b>${dpMonth(s.months)}</b>.`;
+    const b=PV.bt; if(b && b.saved>=1) return `On your debts, a ${b.example.rate}% balance transfer for ${b.example.months} months with a ${b.example.fee}% fee (an example) would cost about <b>${fmtW(b.saved)} less</b> than staying put.`;
+    const r=PV.roll; if(r && r.step) return `Your ${escHtml(r.step.name)} clears in <b>${dpMonth(r.step.months)}</b>. Debt Pro shows where its ${fmtPlain(r.step.frees)} a month goes next.`;
+  }catch(e){}
+  return '';
+}
+
+// ── What-ifs: a lump sum, or a lower rate on one debt. (A consolidation loan and a balance transfer have their own tool above.) ──
 function dpWhatIfHtml(D){
   const opts = (D.month||[]).map(r=>{ const d=(state.debts||[]).find(x=>String(x.name||'Debt').slice(0,60)===r.name && x.balance>0) || (state.debts||[])[r.i]; const rt=d?+d.rate:null; return `<option value="${r.i}" data-name="${escHtml(r.name)}">${escHtml(r.name)}${rt!=null?` (${rt}%)`:''}</option>`; }).join('');
   const w=_dp.wi||{};
@@ -6121,17 +6758,12 @@ function dpWhatIfHtml(D){
     <form class="dp-wi-f" novalidate onsubmit="event.preventDefault();dpWhatIf('lump')"><b>A one-time payment</b><span>A tax refund, a bonus, a gift.</span>
       <label class="dp-wi-in"><em>$</em><input id="dpw-lump" type="number" inputmode="decimal" min="0" step="any" value="${w.lumpIn||1000}" aria-label="One-time payment amount"></label>
       <button type="submit" class="dp-use">See what it does</button><div class="dp-wi-out" id="dpw-o-lump" aria-live="polite">${w.lump||''}</div></form>
-    <form class="dp-wi-f" novalidate onsubmit="event.preventDefault();dpWhatIf('rate')"><b>A lower interest rate</b><span>A balance transfer, or a lower rate your lender agrees to.</span>
+    <form class="dp-wi-f" novalidate onsubmit="event.preventDefault();dpWhatIf('rate')"><b>A lower interest rate</b><span>For example, a lower rate your lender agrees to.</span>
       <select id="dpw-rate-i" aria-label="Which debt">${opts}</select>
       <label class="dp-wi-in"><input id="dpw-rate" type="number" inputmode="decimal" min="0" step="any" value="${w.rateIn??''}" placeholder="New rate, e.g. 3.99" aria-label="New interest rate"><em>%</em></label>
       <button type="submit" class="dp-use">See what it does</button><div class="dp-wi-out" id="dpw-o-rate" aria-live="polite">${w.rate||''}</div></form>
-    <form class="dp-wi-f" novalidate onsubmit="event.preventDefault();dpWhatIf('consol')"><b>A consolidation loan</b><span>All your debts rolled into one loan.</span>
-      <label class="dp-wi-in"><input id="dpw-c-rate" type="number" inputmode="decimal" min="0" step="any" value="${w.cRateIn??''}" placeholder="Loan rate, e.g. 9.99" aria-label="Loan interest rate"><em>%</em></label>
-      <select id="dpw-c-yrs" aria-label="Loan length">${[2,3,4,5,6,7].map(y=>`<option value="${y}" ${(w.cYrsIn||5)==y?'selected':''}>${y} years</option>`).join('')}</select>
-      <button type="submit" class="dp-use">Compare with my plan</button><div class="dp-wi-out" id="dpw-o-consol" aria-live="polite">${w.consol||''}</div></form>
-    ${dpRateCallHtml(D)}
   </div>
-  <p class="dp-fine">Estimates. They leave out fees, and assume no new borrowing. A consolidation loan only helps if the paid-off cards stay paid off. Before you sign anything, see <a href="/debt-help-canada/" target="_blank" rel="noopener">how to choose debt help in Canada</a>. Not financial advice.</p>`;
+  <p class="dp-fine">Estimates. They leave out fees and assume no new borrowing. To check a real offer with its fee and promo period, use "Balance transfer or loan" above. Before you sign anything, see <a href="/debt-help-canada/" target="_blank" rel="noopener">how to choose debt help in Canada</a>. General information, not financial advice.</p>`;
 }
 
 // ── Ask your lender for a lower rate: a short call script for the most expensive debt, and what a cut is worth ──
@@ -6155,24 +6787,24 @@ async function dpWhatIf(k){
   if(k==='lump'){ const v=num('dpw-lump'); if(!(v>0)){ out.innerHTML='<span class="dp-wi-err">Type an amount above $0.</span>'; return; } q={lump:v}; _dp.wi.lumpIn=v; }
   if(k==='rate'){ const v=num('dpw-rate'), sel=$('dpw-rate-i'), nm=sel.selectedOptions[0]&&sel.selectedOptions[0].dataset.name; let i=parseInt(sel.value,10);
     // the debt list can be re-sorted between drawing and tapping, so find the debt by name in what is sent now
-    try{ const cur=dpInputs().body.debts; if(cur && nm){ const hit=cur.find(x=>x.name===nm); if(hit) i=hit.i; } }catch(e){} if(!(v>=0) || isNaN(v)){ out.innerHTML='<span class="dp-wi-err">Type the new rate, for example 3.99.</span>'; return; } q={rate:{i,rate:v}}; _dp.wi.rateIn=v; }
+    try{ i=dpPickDebt(i, nm); }catch(e){} if(!(v>=0) || isNaN(v)){ out.innerHTML='<span class="dp-wi-err">Type the new rate, for example 3.99.</span>'; return; } q={rate:{i,rate:v}}; _dp.wi.rateIn=v; }
   if(k==='consol'){ const v=num('dpw-c-rate'), y=parseInt($('dpw-c-yrs').value,10); if(!(v>=0) || isNaN(v)){ out.innerHTML='<span class="dp-wi-err">Type the loan rate you were offered, for example 9.99.</span>'; return; } q={consol:{rate:v,years:y}}; _dp.wi.cRateIn=v; _dp.wi.cYrsIn=y; }
   out.innerHTML='<span class="dp-wi-wait">Working it out…</span>';
   const inp=dpInputs(); const { d, status } = await dpCall({ ...inp.body, action:'whatif', q });
-  if(status===402){ _dp.data=null; _dp.lock=d||{}; _dp.st='locked'; dpDraw(); return; }
+  if(status===402){ dpLocked(d); return; }
   if(status!==200 || !d){ (document.getElementById('dpw-o-'+k)||out).innerHTML='<span class="dp-wi-err">We could not work that out just now. Please try again.</span>'; return; }
   const B=d.base; let h='';
   const dateOf=m=>m?dpMonth(m):'';
   if(k==='lump' && d.lump){ const L=d.lump;
-    h = !L.canFinish ? 'Even with this payment, the plan does not finish yet. Add an extra amount each month with the slider above.'
+    h = !L.canFinish ? 'Even with this payment, the plan does not finish yet. Add an extra amount each month with the buttons in the top card.'
       : L.monthsSooner===null ? `With this payment you would be debt-free by <b>${dateOf(L.months)}</b>.`
-      : `Putting <b>${fmtW(L.amount)}</b> on your debt now makes you debt-free by <b>${dateOf(L.months)}</b>, ${L.monthsSooner>0?`<b>${L.monthsSooner} month${L.monthsSooner===1?'':'s'} sooner</b>`:'about the same month'}, and saves about <b>${fmtW(L.interestSaved)}</b> in interest.`;
+      : `Putting <b>${fmtW(L.amount)}</b> on your debt now would make you debt-free by <b>${dateOf(L.months)}</b>, ${L.monthsSooner>0?`<b>${L.monthsSooner} month${L.monthsSooner===1?'':'s'} sooner</b>`:'about the same month'}, and save about <b>${fmtW(L.interestSaved)}</b> in interest.`;
     _dp.wi.lump=h; }
   if(k==='rate' && d.rate){ const R=d.rate;
     h = !R.canFinish ? `At ${R.to}% on ${escHtml(R.name)}, the plan still does not finish. Try a bigger extra amount.`
       : R.interestSaved===null ? `At ${R.to}% on ${escHtml(R.name)}, you would be debt-free by <b>${dateOf(R.months)}</b>.`
       : R.interestSaved<=0 ? `${escHtml(R.name)} is already at ${R.from}%, so ${R.to}% would not save anything.`
-      : `Dropping <b>${escHtml(R.name)}</b> from ${R.from}% to ${R.to}% saves about <b>${fmtW(R.interestSaved)}</b> in interest${R.monthsSooner>0?` and ends your plan <b>${R.monthsSooner} month${R.monthsSooner===1?'':'s'} sooner</b>`:''}. Balance transfers often have a fee (often 1% to 3%) and a promo rate that ends, so check both.`;
+      : `Dropping <b>${escHtml(R.name)}</b> from ${R.from}% to ${R.to}% would save about <b>${fmtW(R.interestSaved)}</b> in interest${R.monthsSooner>0?` and ends your plan <b>${R.monthsSooner} month${R.monthsSooner===1?'':'s'} sooner</b>`:''}. A balance transfer usually has a fee and a promo rate that ends, so check a real offer with the transfer tool above.`;
     _dp.wi.rate=h; }
   if(k==='consol' && d.consol){ const C=d.consol, pay=`<b>${fmtW(C.payment)} a month</b> for ${C.years} years`;
     const chg = Math.abs(C.paymentChange)<1 ? 'about the same as you pay now' : C.paymentChange<0 ? `${fmtW(-C.paymentChange)} less than you pay now` : `${fmtW(C.paymentChange)} more than you pay now`;
@@ -6198,11 +6830,11 @@ async function dpCsv(){
   else showToast('<strong>We could not make your spreadsheet just now.</strong> Please try again in a minute.');
   if(b){ b.disabled=false; b.textContent='Download my whole plan (spreadsheet)'; }
 }
-function dpToSlider(){ const r=document.getElementById('pit-extra'); if(r){ r.scrollIntoView({behavior:'smooth',block:'center'}); setTimeout(()=>{ try{ r.focus({preventScroll:true}); }catch(e){} },400); } }
+function dpToSlider(){ const r=document.getElementById('dt-x')||document.getElementById('pit-extra'); if(r){ r.scrollIntoView({behavior:'smooth',block:'center'}); setTimeout(()=>{ try{ r.focus({preventScroll:true}); }catch(e){} },400); } }
 function dpSeen(st){ if(_dp.seen===st || !dpOnDebtPage()) return; _dp.seen=st; dpLog('dp_view',{ st, n:(state.debts||[]).filter(d=>d.balance>0).length }); }
-function dpExtra(x){ const r=document.getElementById('pit-extra'); _pit.extra=x; if(r){ r.value=String(x); r.dispatchEvent(new Event('input')); } else renderDebtPro(); dpLog('dp_extra',{x}); }
+function dpExtra(x){ if(typeof dtExtraTry==='function'){ dtExtraTry(x,'pro'); dpLog('dp_extra',{x}); return; } const r=document.getElementById('pit-extra'); _pit.extra=x; if(r){ r.value=String(x); r.dispatchEvent(new Event('input')); } else renderDebtPro(); dpLog('dp_extra',{x}); }
 function dpUse(s){ dpLog('dp_strategy',{s}); setDebtStrategy(s); }
-function dpUpgrade(){ dpLog('dp_locked_cta'); showPaywall('debt'); }
+function dpUpgrade(src){ src = typeof src==='string' && src ? src : 'debt'; dpLog('dp_locked_cta',{src}); showPaywall(src); }
 function dpDue(i, v){
   const d=(_dp.rows && _dp.rows[i]) || (state.debts||[])[i]; if(!d || (state.debts||[]).indexOf(d)<0) return;
   const n=parseInt(v,10); if(n>=1 && (n<=28 || n===31)) d.due=n; else delete d.due;
@@ -6291,6 +6923,7 @@ function dtMonthPlan(){
 function dtDueTxt(d){ const day=+d.due||0; if(!day) return ''; const n=new Date(), y=n.getFullYear(), m=n.getMonth(); const last=new Date(y,m+1,0).getDate(); let dt=new Date(y,m,Math.min(day===31?last:day,last)); if(dt<new Date(y,m,n.getDate())){ const l2=new Date(y,m+2,0).getDate(); dt=new Date(y,m+1,Math.min(day===31?l2:day,l2)); } return 'Due '+dt.toLocaleDateString('en-CA',{month:'short',day:'numeric'}); }
 function renderDebtMove(){
   const el=document.getElementById('dt-move-mount'); if(!el) return;
+  if(!(state.debts||[]).some(d=>d && dtBal(d)>0)){ el.innerHTML=''; return; }   // every debt is paid off: nothing left to pay, and no next debt for a payment to move to
   const P=dtMonthPlan(); if(!P||!P.rows.length){ el.innerHTML=''; return; }
   const mon=new Date().toLocaleDateString('en-CA',{month:'long'}), act=P.rows.filter(r=>r.pay>0), done=act.filter(r=>r.done).length, left=act.filter(r=>!r.done);
   const strat=state.debtStrategy==='avalanche'?'highest rate':'smallest balance';
@@ -6298,7 +6931,7 @@ function renderDebtMove(){
   const paidOff=(state.debts||[]).filter(d=>d&&!(dtBal(d)>0)), couldFree=Math.max(paidOff.reduce((s,d)=>s+dtMin(d),0), dtClamp(state.debtFreedWas,0,DT_MAX_MIN));
   const change=`<button type="button" class="dt-move-link" onclick="dtFreedEdit()">Change</button>`;
   const freedAll=dtFreed(), soon=dtR2(Math.max(0,freedAll-P.freed));   // soon: freed by a debt paid off this month, so it starts next month
-  const head = allDone ? `All paid for ${mon}` : P.logged>0.004 ? `${fmtPlain(P.left)} left to pay this month` : `Pay ${fmtW(P.total)} this month`;
+  const head = allDone ? `All paid for ${mon}. ${fmtPlain(P.logged)} logged.` : P.logged>0.004 ? `${fmtPlain(P.left)} left to pay this month` : `Pay ${fmtW(P.total)} this month`;
   const how = (many?'Your minimums':'Your minimum payment')
     + (P.freed>0?`, plus <b>${fmtPlain(P.freed)}</b> a month freed up by debts you paid off`:'')
     + (P.extra>0?`, plus <b>${fmtW(P.extra)}</b> extra`:'')
@@ -6314,18 +6947,22 @@ function renderDebtMove(){
   const offer = !window._dtFreedOpen && freedAll<=0 && couldFree>0 ? `<p class="dt-move-fine">The ${fmtPlain(dtR2(couldFree))} a month from debts you paid off is not in this plan. <button type="button" class="dt-move-link" onclick="dtFreedEdit()">Add it</button></p>` : '';
   const intLine = P.pend>0 ? `<p class="dt-move-fine" id="dt-move-int">The first payment you log ${many?'on each debt ':''}in ${mon} also adds that month's interest, about <b>${fmtPlain(P.pend)}</b>${many?' in all':''}. We estimate it as your yearly rate divided by 12, so your balances stay close to your statements.</p>`
     : P.intAdded>0 ? `<p class="dt-move-fine" id="dt-move-int">Your balances include about <b>${fmtPlain(P.intAdded)}</b> of estimated interest for ${mon}. Statement shows something else? Open the debt below and tap Match my statement.</p>` : '';
+  // a what-if from the chips is shown here too, and says so; a plan that is not shrinking yet says what these payments do
+  const wiNote = dtWhatIf() && !allDone ? `<div class="dt-move-wi"><span class="dt-x-tag">What if</span> ${P.extra>0?`This includes ${fmtW(P.extra)} extra you are trying. It is not in your plan yet.`:'This is shown with no extra, as a what-if.'} <button type="button" class="dt-linkbtn" onclick="dtExtraSave()">Use this in my plan</button></div>` : '';
+  let stuck=''; try{ if(!allDone && window._dtPlan && window._dtPlan.why==='never') stuck='<div class="dt-move-wi">These payments keep you up to date. They do not shrink what you owe yet.</div>'; }catch(e){}
+  const canRemind = allDone && currentUser && !currentUser.isDemo && !(state.onb && state.onb.payCal);
   el.innerHTML=`<section class="dt-move" aria-labelledby="dt-move-h">
     ${note}${dtCareHtml()}
     <div class="dt-move-top"><div><div class="dt-move-k">Your move for ${mon}</div><h3 id="dt-move-h">${head}</h3>
-      <p>${how}</p></div>
+      <p>${how}</p>${wiNote}${stuck}</div>
       <div class="dt-move-prog" aria-label="${done} of ${act.length} payments logged this month"><b>${done}/${act.length}</b><span>logged</span></div></div>
     ${freedEd}${offer}
     <div class="dt-move-rows">${P.rows.map(r=>`<div class="dt-move-row ${r.done?'done':''}"><div class="dt-move-name"><b>${escHtml(String(r.d.name||'Debt'))}</b><span>${!r.done&&r.logged>0.004?`${fmtPlain(r.logged)} of ${fmtPlain(r.pay)} logged`:r.extra>0?`Minimum ${fmtPlain(dtR2(r.pay-r.extra))} + ${fmtPlain(r.extra)} more`:'Minimum'}${dtDueTxt(r.d)&&!r.done?' · '+dtDueTxt(r.d):''}</span></div>
       ${r.done?`<span class="dt-move-ok">Paid ✓</span>`:r.pay>0?`<button type="button" class="dt-move-log" onclick="dtQuickLog(${r.idx},${r.left})">Log ${fmtPlain(r.left)}</button>`:''}</div>`).join('')}</div>
     ${left.length>1?`<button type="button" class="btn btn-primary dt-move-all" onclick="dtQuickLogAll()">I paid them all, log ${fmtPlain(dtR2(left.reduce((s,r)=>s+r.left,0)))}</button>`:''}
-    ${allDone?`<p class="dt-move-fine"><b>All done for ${mon}.</b> Your date moves closer every month you do this.</p>`:`<p class="dt-move-fine">Paid a different amount? Tap the debt below and type it in.</p>`}
+    ${allDone?`<p class="dt-move-fine"><b>All done for ${mon}.</b> Your date moves closer every month you do this.${canRemind?' <button type="button" class="dt-linkbtn" onclick="dtRemindOpen()">Remind me on payday</button>':''}</p>`:`<p class="dt-move-fine">Paid a different amount? Tap the debt below and type it in.</p>`}
     ${intLine}
-  </section>`;
+  </section>${dtJumpHtml()}`;
 }
 function dtFreedEdit(){ window._dtFreedOpen=!window._dtFreedOpen; renderDebtMove(); if(window._dtFreedOpen) setTimeout(()=>{ try{ document.getElementById('dt-freed-in').focus(); }catch(e){} },40); }
 function dtFreedSave(v){
@@ -6339,18 +6976,27 @@ function dtFreedSave(v){
   save(); renderDebt(); renderDashboard();
   showToast(v>0 ? `<strong>${fmtPlain(dtR2(v))} a month</strong> from paid-off debts goes to your next debt.` : 'Done. Money from paid-off debts is no longer added to your plan.');
 }
-function dtPayToast(d, res){
+function dtPayToast(d, res, moved){
   const nm=escHtml(String(d.name||'your debt')), mon=new Date().toLocaleDateString('en-CA',{month:'long'});
   if(res.cleared){
     const f=dtFreedOf(d), next=orderedDebts()[0];
-    return `<strong>${nm} paid off!</strong><br>Congratulations, one less debt.${f>0&&next?` Its ${fmtPlain(f)} a month now goes to ${escHtml(String(next.d.name||'your next debt'))}, so your date holds.`:''}`;
+    return `<strong>${nm} is paid off.</strong><br>One less debt.${f>0&&next?` From next month its ${fmtPlain(f)} a month goes to ${escHtml(String(next.d.name||'your next debt'))}, so your date holds.`:''}`;
   }
-  return `✓ Payment of ${fmt(res.pay)} logged on ${nm}.${res.int>0?` It includes about ${fmt(res.int)} of estimated interest for ${mon}.`:''} Balance: ${fmt(d.balance)}.`;
+  const now=dtHeroSim(), on=now.canFinish && orderedDebts().length;
+  const dateLine = on && moved>0 ? `<br>Your debt-free date moved <strong>${dtMo(moved)} closer</strong>: ${monthsToDateLabel(now.months)}.` : on ? `<br>Debt-free date: ${monthsToDateLabel(now.months)}.` : '';
+  return `<strong>${fmt(res.pay)} logged on ${nm}.</strong> ${fmt(d.balance)} left.${res.int>0?` That counts about ${fmt(res.int)} of estimated interest for ${mon}.`:''}${dateLine}`;
+}
+// How far the date on the hero moved since it was last drawn (0 when it did not, or when the page has not been drawn yet).
+function dtMovedBy(){
+  try{ const was=window._dtHeroM, now=dtHeroSim(); return (typeof was==='number' && now.canFinish && was>now.months) ? was-now.months : 0; }catch(e){ return 0; }
 }
 function dtAfterPay(d, res, quiet){
+  const moved=dtMovedBy();
+  if(moved>0) window._dtMoved={n:moved, until:Date.now()+6000};
+  if(res.cleared) dtCelebrate(d);
   if(!quiet){
     const firstPay = (state.debts||[]).reduce((n,x)=>n+(x.transactions||[]).filter(t=>t.type==='payment').length,0)===1;
-    if(res.cleared || !(firstPay && nudgeCheckin('First payment logged.'))) showToast(dtPayToast(d,res));
+    if(res.cleared || !(firstPay && nudgeCheckin(`${fmtPlain(res.pay)} logged on ${escHtml(String(d.name||'your debt'))}.`))) showToast(dtPayToast(d,res,moved));
   }
   // A debt payment counts as activity (streak) and may complete the debt-free stage
   try{ recordActivity(); checkJourneyMilestone(); }catch(e){}
@@ -6367,12 +7013,16 @@ function dtQuickLog(i, amt, quiet){
 function dtQuickLogAll(){
   const P=dtMonthPlan(); if(!P) return; const left=P.rows.filter(r=>!r.done&&r.pay>0&&r.left>0); let n=0, t=0, int=0;
   const old=left.find(r=>dtStale(r.d)); if(old){ dtStaleAsk(old.idx, old.left); return; }
-  left.forEach(r=>{ const res=dtPay(r.d, r.left); if(res){ n++; t+=res.pay; int+=res.int; } });
+  let gone=null;
+  left.forEach(r=>{ const res=dtPay(r.d, r.left); if(res){ n++; t+=res.pay; int+=res.int; if(res.cleared) gone=r.d; } });
   if(!n) return;
+  const moved=dtMovedBy(), nowSim=dtHeroSim();
+  if(moved>0) window._dtMoved={n:moved, until:Date.now()+6000};
+  if(gone) dtCelebrate(gone);
   try{ QA.log('dt_quicklog_all',{n}); }catch(e){}
   try{ recordActivity(); checkJourneyMilestone(); }catch(e){}
   save(); renderDebt(); renderDashboard();
-  showToast(`Logged ${n} payment${n===1?'':'s'}, ${fmtPlain(dtR2(t))} in total.${int>0?` That includes about ${fmtPlain(dtR2(int))} of estimated interest for this month.`:''} Nice work.`);
+  showToast(`<strong>${fmtPlain(dtR2(t))} logged across ${n} payment${n===1?'':'s'}.</strong>${int>0?` That counts about ${fmtPlain(dtR2(int))} of estimated interest for this month.`:''}${moved>0&&nowSim.canFinish&&orderedDebts().length?`<br>Your debt-free date moved <strong>${dtMo(moved)} closer</strong>: ${monthsToDateLabel(nowSim.months)}.`:''}`);
 }
 // The "Payoff" chip on a debt card: when the plan clears it (the slider counts), or its own minimum if the plan cannot finish.
 function dtPayoffChip(d, idx){
@@ -6380,26 +7030,336 @@ function dtPayoffChip(d, idx){
   const planM = (window._dtPlan && window._dtPlan.canFinish) ? window._dtPlan.clearAt[idx] : null;
   if(planM) return monthsToDuration(planM);
   const pf = calcPayoffFull(d.balance, d.min, d.rate);
-  return pf.canPayOff ? monthsToDuration(pf.months) : '∞';
+  return pf.canPayOff ? monthsToDuration(pf.months) : 'no end yet';
 }
 // The slider moved: work the plan out again and refresh the chips, without redrawing the cards (a form may be open).
 function dtChipRefresh(){
   try{ window._dtPlan = pitSim(_pit.extra||0); }catch(e){ window._dtPlan=null; }
   document.querySelectorAll('#debt-list [data-payoff]').forEach(e=>{ const k=+e.getAttribute('data-payoff'), d=(state.debts||[])[k]; if(d) e.textContent=dtPayoffChip(d,k); });
 }
+// ══════════════════════════════════════════
+// DEBT PAGE v2: the first screen (date, one move, what a little extra changes) and the free tools.
+// Nothing here works out a payoff: every date and total is a call to pitSim, every payment goes through dtPay.
+// ══════════════════════════════════════════
+function dtMo(n){ return `${n} month${n===1?'':'s'}`; }
+function dtDur(m){ const y=Math.floor(m/12), r=m%12; return (y?`${y} year${y===1?'':'s'}`:'')+(y&&r?' ':'')+(r||!y?dtMo(r):''); }
+function dtReduce(){ try{ return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }catch(e){ return false; } }
+function dtLog(n,p){ try{ QA.log(n,p||{}); }catch(e){} }
+// Run the one engine on a changed copy of the inputs (a lower rate, the other payoff order) without touching what is saved.
+function dtWithState(patch, fn){ const keep=state; try{ state=Object.assign({}, keep, patch); return fn(); } finally{ state=keep; } }
+
+// The smallest whole-dollar extra a month that makes the total start to fall, found by asking pitSim. 0 when it already falls.
+function dtNeedExtra(){
+  try{
+    const key=JSON.stringify([(state.debts||[]).map(d=>[dtBal(d),dtMin(d),dtRate(d)]), dtFreed(), state.debtStrategy||'']);
+    if(_pit.needK===key) return _pit.needV;
+    let v=0;
+    if(pitSim(0).why==='never'){
+      let lo=0, hi=16; while(hi<100000 && pitSim(hi).why==='never') hi*=2; hi=Math.min(hi,100000);
+      if(pitSim(hi).why==='never') v=null;
+      else { while(hi-lo>1){ const mid=Math.floor((lo+hi)/2); if(pitSim(mid).why==='never') lo=mid; else hi=mid; } v=hi; }
+    }
+    _pit.needK=key; _pit.needV=v; return v;
+  }catch(e){ return null; }
+}
+// The amounts on the chips: +$25, +$50, +$100, or, when the balance is not falling yet, amounts that start at what it takes.
+function dtChipList(){
+  const need=dtNeedExtra(), more=need?Math.max(0,need-dtPlanExtra()):0;
+  if(!more) return [25,50,100];
+  const up=(v,s)=>Math.ceil(v/s)*s, a=up(more,5);
+  return [...new Set([a, up(a*1.5,25), up(a*2,25)])].sort((x,y)=>x-y).slice(0,3);
+}
+
+// The line under the chips. A what-if always says "What if" and never changes the saved plan until "Use this in my plan".
+function dtExtraLine(){
+  const x=dtCleanExtra(_pit.extra), saved=dtPlanExtra(), cur=pitSim(saved), wi=x!==saved;
+  if(!wi){
+    if(saved>0){
+      const b=pitSim(0);
+      const gain = cur.canFinish && b.canFinish ? ` That is <b>${b.months-cur.months>0?dtMo(b.months-cur.months)+' sooner':'the same month'}</b> and about <b>${fmtW(Math.max(0,b.interest-cur.interest))}</b> less interest than your minimums alone.` : cur.canFinish ? ' It is what gives your plan an end date.' : '';
+      return `<span class="dt-x-tag in">In your plan</span> <b>+${fmtW(saved)} a month.</b>${gain} <button type="button" class="dt-linkbtn" onclick="dtExtraSave(0,'remove')">Remove</button>`;
+    }
+    if(!cur.canFinish) return cur.why==='long' ? 'Tap an amount to see how much sooner you could be done.' : 'Tap an amount to see when the balance starts to fall.';
+    const p=pitSim(50), s=cur.months-p.months, sv=Math.max(0,cur.interest-p.interest);
+    return (p.canFinish && (s>0 || sv>=1)) ? `For example, <b>+$50 a month</b>: done <b>${s>0?dtMo(s)+' sooner':'the same month'}</b>, about <b>${fmtW(sv)}</b> less interest. Tap an amount to try it.` : 'Tap an amount to see what it changes.';
+  }
+  const p=pitSim(x), what=x>0?`+${fmtW(x)} a month`:'No extra';
+  const clear=`<button type="button" class="dt-linkbtn" onclick="dtExtraTry(${saved},'clear')">Clear</button>`;
+  const use=`<button type="button" class="btn btn-primary dt-x-use" onclick="dtExtraSave()">Use this in my plan</button>`;
+  let body, ok=true;
+  if(!p.canFinish && p.why==='long') body=`<b>${what}</b>: the balance falls, but it would still take more than 50 years. A bit more makes a big difference.`;
+  else if(!p.canFinish){ ok=false; const need=dtNeedExtra(); body=`<b>${what}</b>: interest still grows faster than you pay.${need?` It takes about ${fmtW(need)} a month extra for the balance to start falling.`:''}`; }
+  else if(!cur.canFinish) body=`<b>${what}</b>: debt-free by <b>${monthsToDateLabel(p.months)}</b>, with about ${fmtW(p.interest)} of interest on the way.`;
+  else { const s=cur.months-p.months, di=cur.interest-p.interest;
+    body=`<b>${what}</b>: debt-free by <b>${monthsToDateLabel(p.months)}</b>, ${s>0?`<b>${dtMo(s)} sooner</b>`:s<0?`<b>${dtMo(-s)} later</b>`:'the same month'}, about <b>${fmtW(Math.abs(di))}</b> ${di>=0?'less':'more'} interest.`; }
+  return `<span class="dt-x-tag">What if</span> ${body}<span class="dt-x-acts">${ok?use:''}${clear}</span>${ok?'<span class="dt-x-fine">Not in your plan until you tap the button.</span>':''}`;
+}
+// Refresh the chips, the box and the line after the amount on screen changes. The hero is not rebuilt, so a slider can be mid-drag.
+function dtExtraPaint(skipNum){
+  const box=document.getElementById('dt-x'); if(!box) return;
+  const x=dtCleanExtra(_pit.extra), saved=dtPlanExtra(); let onChip=false;
+  box.querySelectorAll('[data-x]').forEach(b=>{ const v=+b.getAttribute('data-x'), on=v===x&&x>0; if(on) onChip=true; b.classList.toggle('on',on); b.classList.toggle('saved',on&&x===saved); b.setAttribute('aria-pressed',on?'true':'false'); });
+  const cb=document.getElementById('dt-x-custom-btn'); if(cb){ const on=x>0&&!onChip; cb.classList.toggle('on',on); cb.classList.toggle('saved',on&&x===saved); cb.textContent=on?`+${fmtW(x)}`:'Custom'; }
+  const r=document.getElementById('pit-extra'); if(r && +r.value!==Math.min(1000,x)) r.value=String(Math.min(1000,x));
+  const n=document.getElementById('dt-x-num'); if(n && !skipNum && document.activeElement!==n) n.value=x>0?String(x):'';
+  const out=document.getElementById('dt-x-out'); if(out) out.innerHTML=dtExtraLine();
+  const lw=document.getElementById('dt-list-wi'); if(lw) lw.textContent = x!==saved ? `Payoff times below use your what-if (${x>0?'+'+fmtW(x)+' a month':'no extra'})` : '';
+}
+// The amount on screen changed: the storm, the move card, the payoff chips and Debt Pro follow it, as they always have.
+function dtExtraSet(v, skipNum){
+  _pit.extra=dtCleanExtra(v);
+  try{ pitText(); if(pitReduce) pitDraw(0); }catch(e){}
+  try{ renderDebtMove(); }catch(e){}
+  try{ dtChipRefresh(); }catch(e){}
+  try{ renderDebtPro(); }catch(e){}
+  try{ dtExtraPaint(skipNum); }catch(e){}
+}
+function dtExtraTry(x, src){
+  x=dtCleanExtra(x);
+  if(src==='chip' && x===dtCleanExtra(_pit.extra) && x!==dtPlanExtra()) x=dtPlanExtra();   // tapping the lit chip again puts the plan back
+  dtExtraSet(x);
+  if(src==='chip'){ dtLog('dt_extra',{amt:x, src}); dtLog('debt_try',{x}); } else dtLog('dt_extra',{src:src||'other'});
+}
+// The slider (kept as #pit-extra, which Debt Pro and the coach also move) and the "your own amount" box.
+function dtExtraInput(v, fromSlider){
+  const err=document.getElementById('dt-x-err');
+  if(!fromSlider){
+    const raw=String(v==null?'':v).replace(/[, $]/g,'').trim(), n=raw===''?0:Number(raw);
+    if(!Number.isFinite(n) || n<0 || n>100000){ if(err) err.textContent='Type an amount from $0 to $100,000, for example 75.'; return; }
+    v=n;
+  }
+  if(err) err.textContent='';
+  dtExtraSet(v, !fromSlider);
+}
+function dtExtraLog(src){ dtLog('dt_extra',{src}); }
+function dtExtraCustom(open){
+  const box=document.getElementById('dt-x'); if(!box) return;
+  _pit.customOpen = open===true ? true : !_pit.customOpen;
+  box.classList.toggle('custom-open', !!_pit.customOpen);
+  const cb=document.getElementById('dt-x-custom-btn'); if(cb) cb.setAttribute('aria-expanded', _pit.customOpen?'true':'false');
+  if(_pit.customOpen && open!==true){ const n=document.getElementById('dt-x-num'); if(n){ try{ n.focus({preventScroll:true}); }catch(e){} } }
+}
+// "Use this in my plan": the extra is saved with the account, so it is still there after a reload.
+function dtExtraSave(v, src){
+  if(window._lpSandbox) return;
+  const x=dtCleanExtra(v===undefined?_pit.extra:v);
+  if(x>0) state.debtExtra=x; else delete state.debtExtra;
+  _pit.extra=x; _pit.svKey=null;
+  dtLog('dt_extra_save',{src:src||'use', on:x>0});
+  save(); renderDebt(); try{ renderDashboard(); }catch(e){}
+  const p=pitSim(x);
+  showToast(x>0 ? `<strong>+${fmtW(x)} a month is in your plan.</strong>${p.canFinish?` Your debt-free date is now ${monthsToDateLabel(p.months)}.`:''} It is saved. You can change it any time.` : 'Done. Your plan is back to your regular payments.');
+}
+function dtAssume(btn){
+  const el=document.getElementById('dt-assume-more'); if(!el) return;
+  el.hidden=!el.hidden; if(btn) btn.setAttribute('aria-expanded', el.hidden?'false':'true');
+}
+
+// ── The hero when money is owed: the date, what is owed, the chips with their result line, and the honest note ──
+function dtHeroHtml(sim, order, totalDebt){
+  const saved=dtPlanExtra(), x=dtCleanExtra(_pit.extra), canFinish=sim.canFinish, tooLong=!canFinish && sim.why==='long';
+  const all=state.debts||[], cleared=all.filter(d=>!(dtBal(d)>0)).length, freedNow=dtFreed();
+  const orig=all.reduce((s,d)=>s+Math.max(+d.origBalance||0,dtBal(d)),0), pct=orig>0?Math.max(0,Math.min(99,Math.floor((1-totalDebt/orig)*100))):0;
+  let date, sub;
+  if(canFinish){
+    const b=saved>0?pitSim(0):null;
+    date=monthsToDateLabel(sim.months);
+    sub = saved>0 ? `${dtDur(sim.months)} away with your extra ${fmtW(saved)} a month.${b&&b.canFinish?` On minimums alone: ${monthsToDateLabel(b.months)}.`:''}` : `${dtDur(sim.months)} away at your current payments.`;
+  } else if(tooLong){
+    date='More than 50 years';
+    sub='Your payments only just cover the interest, so this would take more than 50 years. A little extra each month changes that a lot. Try an amount below.';
+  } else {
+    const need=dtNeedExtra(), more=need?Math.max(1,need-saved):0;
+    date='No end date yet';
+    sub=(more ? `Right now interest grows faster than you pay. About <b>${fmtW(more)} more a month</b> and the balance starts to fall.` : 'Right now interest grows faster than you pay. A higher payment on one debt gets the balance falling.')
+      + `<button type="button" class="dt-linkbtn dt-h2-help" onclick="dhAsk()">See your help options</button>`;
+  }
+  const mv=window._dtMoved, moved = mv && mv.until>Date.now() && canFinish ? `<span class="dt-h2-moved" role="status">${dtMo(mv.n)} closer</span>` : '';
+  const chips=dtChipList(), onChip=chips.includes(x)&&x>0, open=!!_pit.customOpen || (x>0&&!onChip);
+  const chipBtn=v=>`<button type="button" data-x="${v}" class="${v===x?'on':''}${v===x&&x===saved?' saved':''}" aria-pressed="${v===x?'true':'false'}" onclick="dtExtraTry(${v},'chip')">+$${v}</button>`;
+  return `<div class="dt-h2">
+    <div class="dt-h2-main">
+      <div class="dt-hero-eyebrow">Your debt-free date</div>
+      <div class="dt-h2-daterow"><div class="dt-hero-date ${canFinish?'':'never'}" id="dt-hero-date">${date}</div>${moved}</div>
+      <div class="dt-hero-sub">${sub}</div>
+      ${dtCareHtml(true)}
+      <div class="dt-h2-owed"><span><b class="dt-hero-stat-val">${fmtW(totalDebt)}</b> owed on ${order.length} debt${order.length===1?'':'s'}</span>${canFinish?`<span>about <b class="dt-hero-stat-val amb">${fmtW(sim.totalInterest)}</b> interest on this plan</span>`:''}</div>
+      <div class="dt-h2-prog"><i role="img" aria-label="${pct}% of your debt paid off"><u style="width:${Math.max(2,pct)}%"></u></i><span>${pct}% paid off${cleared>0?`, ${cleared} of ${all.length} debts cleared`:''}</span></div>
+    </div>
+    <div class="dt-x${open?' custom-open':''}" id="dt-x">
+      <div class="dt-x-k" id="dt-x-k">What if you paid a little extra each month?</div>
+      <div class="dt-x-chips" role="group" aria-labelledby="dt-x-k">${chips.map(chipBtn).join('')}<button type="button" id="dt-x-custom-btn" class="${x>0&&!onChip?'on':''}${x>0&&!onChip&&x===saved?' saved':''}" aria-expanded="${open?'true':'false'}" aria-controls="dt-x-custom" onclick="dtExtraCustom()">${x>0&&!onChip?`+${fmtW(x)}`:'Custom'}</button></div>
+      <div class="dt-x-custom" id="dt-x-custom">
+        <label for="dt-x-num">Your own amount, each month</label>
+        <div class="dt-x-row"><span class="dt-x-in"><em>$</em><input id="dt-x-num" type="number" inputmode="numeric" min="0" max="100000" step="5" placeholder="75" value="${x>0?x:''}" aria-describedby="dt-x-err" oninput="dtExtraInput(this.value)" onchange="dtExtraLog('custom')"></span>
+          <input type="range" id="pit-extra" min="0" max="1000" step="25" value="${Math.min(1000,x)}" aria-label="Extra each month, slider" oninput="dtExtraInput(this.value,1)" onchange="dtExtraLog('slider')" onfocus="dtExtraCustom(true)"></div>
+        <div class="dt-err" id="dt-x-err" role="alert"></div>
+      </div>
+      <div class="dt-x-out" id="dt-x-out" aria-live="polite">${dtExtraLine()}</div>
+    </div>
+    <p class="dt-hero-assume" id="dt-assume">An estimate: interest is added monthly and your minimums stay the same. Real cards charge daily. <button type="button" class="dt-linkbtn" aria-expanded="false" aria-controls="dt-assume-more" onclick="dtAssume(this)">How we work this out</button></p>
+    <div class="dt-assume-more" id="dt-assume-more" hidden>Each month we add one month of interest to every debt (its yearly rate divided by 12), take off your payments, and repeat until every debt is gone. Your total payment stays the same each month: every minimum${freedNow>0?`, the ${fmtPlain(freedNow)} a month freed by debts you paid off`:''}${saved>0?`, and your extra ${fmtW(saved)}`:''}. When one debt is paid off, its payment moves to the next one. We count your next payment as about a month from now. Real cards work out interest every day, and a card's minimum often shrinks as the balance falls, so your statement may differ a little. New purchases and fees are not counted.</div>
+  </div>`;
+}
+
+// ── Every debt is paid off: one warm moment. Counts and a monthly amount, no balances, and nothing that does nothing. ──
+function dtFreeHtml(){
+  const all=state.debts||[], n=all.length, freedUp=dtR2(all.reduce((s,d)=>s+dtMin(d),0));
+  let last=''; all.forEach(d=>(d.transactions||[]).forEach(t=>{ const dt=String(t&&t.date||''); if(/^\d{4}-\d{2}/.test(dt) && dt>last) last=dt; }));
+  let since=''; try{ if(last) since=new Date(+last.slice(0,4), +last.slice(5,7)-1, 1).toLocaleDateString('en-CA',{month:'long',year:'numeric'}); }catch(e){}
+  return `<div class="dt-free">
+    <div class="dt-hero-eyebrow">You are debt-free${since?`, since ${since}`:''}</div>
+    <div class="dt-hero-date" style="color:var(--accent)">All paid off</div>
+    <div class="dt-hero-sub">You cleared <b>${n===1?'your debt':`all ${n} debts`}</b>. That took real work.${freedUp>0?` The <b>${fmtPlain(freedUp)} a month</b> that went to ${n===1?'it':'them'} is yours again.`:''}</div>
+    <div class="dt-free-next"><b>One idea for what comes next</b><p>Many people start with an emergency cushion, so a surprise bill does not have to go back on a card. Your budget page can set some of that money aside each month. General information, not advice.</p>
+      <button type="button" class="btn btn-primary dt-empty-btn" onclick="showPage('monthly')">Open my budget</button></div>
+    <div class="dt-free-acts"><button type="button" class="btn dt-cele-share" onclick="dtShareWin(this)">Share the news</button><span>The share has no dollar amounts.</span></div>
+    <p class="dt-free-again">Borrowed again? It happens. <button type="button" class="dt-linkbtn" onclick="addDebt('top')">Add a debt</button> and your plan starts fresh.</p>
+  </div>`;
+}
+
+// ── A debt just hit $0: one full-width moment that names the payment it frees ──
+function dtCelebrate(d){
+  if(window._lpSandbox || !d) return;
+  const all=state.debts||[], n=all.filter(x=>!(dtBal(x)>0)).length, f=dtFreedOf(d), next=orderedDebts()[0];
+  window._dtCele={ name:String(d.name||'This debt'), f, next:next?String(next.d.name||'your next debt'):'', n, of:all.length };
+  dtLog('dt_cleared',{ n, left:all.length-n });
+}
+function dtCeleRender(){
+  const el=document.getElementById('dt-cele-mount'); if(!el) return;
+  const C=window._dtCele; if(!C){ el.innerHTML=''; return; }
+  const last=C.n>=C.of, bits=Array.from({length:14},(_,i)=>`<i style="--i:${i}"></i>`).join('');
+  const roll = last ? 'That was your last one. You are debt-free.'
+    : C.f>0 && C.next ? `From next month its <b>${fmtPlain(C.f)} a month</b> goes to <b>${escHtml(C.next)}</b>. You pay the same total, so the next debt falls faster.`
+    : 'One less payment to think about each month.';
+  el.innerHTML=`<section class="dt-cele" role="status" aria-labelledby="dt-cele-h">
+    <div class="dt-cele-bits" aria-hidden="true">${bits}</div>
+    <div class="dt-cele-k">${last?'Every debt cleared':`${C.n} of ${C.of} debts cleared`}</div>
+    <h3 id="dt-cele-h">${escHtml(C.name)} is gone.</h3>
+    <p>${roll}</p>
+    <div class="dt-cele-acts"><button type="button" class="btn btn-primary" onclick="dtCeleClose()">${last?'Done':'Keep going'}</button><button type="button" class="btn dt-cele-share" onclick="dtShareWin(this)">Share</button></div>
+  </section>`;
+}
+function dtCeleClose(){ window._dtCele=null; dtCeleRender(); }
+// Share the milestone in words only: no balances, no dollar amounts.
+async function dtShareWin(btn){
+  const C=window._dtCele||{n:1,of:1}, last=C.n>=C.of;   // from the debt-free hero there is no cleared-debt card: it is the last one
+  const txt=(last?'I just paid off my last debt. Debt-free.':`I just paid off a debt. ${C.n} of ${C.of} cleared.`)+' I am tracking my plan on qualisight.ca';
+  dtLog('dt_share',{k:last?'free':'cleared'});
+  try{ if(navigator.share && /Mobi|Android|iPhone/i.test(navigator.userAgent)){ await navigator.share({text:txt}); return; } }catch(e){ return; }
+  try{ await navigator.clipboard.writeText(txt); if(btn){ btn.textContent='Copied'; setTimeout(()=>{ try{ btn.textContent='Share'; }catch(e){} },1800); } else showToast('Copied. Paste it anywhere.'); }
+  catch(e){ showToast('Copy this: '+escHtml(txt)); }
+}
+
+// ── Free tools under the storm: lower your rate, the next 12 months, the minimum payment trap, reminders ──
+const _dtTool={open:{}};
+function dtToolToggle(k, el){ _dtTool.open[k]=el.open; if(el.open){ if(k==='table') dtLog('dt_table',{}); else dtLog('dt_tool',{k}); } }
+function dtTool(k, title, sub, body){
+  return `<details class="dt-tool" id="dt-tool-${k}" ${_dtTool.open[k]?'open':''} ontoggle="dtToolToggle('${k}',this)"><summary><span><b>${title}</b><em>${sub}</em></span><i aria-hidden="true"></i></summary><div class="dt-tool-body">${body}</div></details>`;
+}
+// The debt the call script is about: the same pick dpRateCallHtml makes (highest rate, 10% or more).
+function dtRateTarget(){
+  const rows=orderedDebts().map(o=>({i:o.idx, name:String(o.d.name||'Debt').slice(0,60)}));
+  const live=rows.map(r=>({r, d:(state.debts||[])[r.i]})).filter(x=>x.d&&x.d.balance>0&&+x.d.rate>=10).sort((a,b)=>b.d.rate-a.d.rate);
+  return { rows, t:live[0]||null };
+}
+function dtRateHtml(){
+  const R=dtRateTarget(); if(!R.t) return '';
+  let h=''; try{ h=dpRateCallHtml({month:R.rows}); }catch(e){ h=''; }
+  if(!h) return '';
+  // the free card uses its own buttons: the copy is counted as dt_script_copy, and the 5-point what-if runs here, not on the server
+  h=h.replace('onclick="dpCopyScript()"','onclick="dtScriptCopy()"').replace(/onclick="dpTryCut\([^"]*\)"/,'onclick="dtRateCut()"').replace('>What a 5-point cut saves<','>What a 5-point cut could save<');
+  return h+`<div class="dt-cut-out" id="dt-cut-out" aria-live="polite">${_dtTool.cut||''}</div>`;
+}
+function dtScriptCopy(){ try{ dpCopyScript(); }catch(e){} dtLog('dt_script_copy',{}); }
+// "What a 5-point cut could save": the same plan with one rate changed, run through pitSim. An estimate, and it says so.
+function dtRateCut(){
+  const out=document.getElementById('dt-cut-out'), R=dtRateTarget(); if(!out || !R.t) return;
+  const i=R.t.r.i, d=state.debts[i], from=dtRate(d), to=Math.max(0,dtR2(from-5)), ex=dtPlanExtra(), nm=escHtml(String(d.name||'this debt'));
+  const now=pitSim(ex), cut=dtWithState({debts:state.debts.map((q,k)=>k===i?Object.assign({},q,{rate:to}):q)}, ()=>pitSim(ex));
+  let h;
+  if(now.canFinish && cut.canFinish){ const s=now.months-cut.months, sv=Math.max(0,now.interest-cut.interest);
+    h=`If <b>${nm}</b> went from ${from}% to ${to}%, you would pay about <b>${fmtW(sv)} less interest</b> and finish ${s>0?`<b>${dtMo(s)} sooner</b>`:'in the same month'}.`; }
+  else if(cut.canFinish) h=`If <b>${nm}</b> went from ${from}% to ${to}%, your plan would get an end date: <b>${monthsToDateLabel(cut.months)}</b>.`;
+  else h=`Even at ${to}% on <b>${nm}</b>, the balance would not fall fast enough yet. A lower rate plus a little extra each month is what moves it.`;
+  h=`<span class="dt-x-tag">Estimate</span> ${h} <span class="dt-cut-fine">It assumes the lower rate lasts until the debt is gone and counts no fee. Your bank may say no.</span>`;
+  _dtTool.cut=h; out.innerHTML=h; dtLog('dt_rate_cut',{});
+}
+// The next 12 months of the saved plan, straight from pitSim's own series and payoff months.
+function dtTableHtml(){
+  const ex=dtPlanExtra(), P=pitSim(ex), S=P.series||[]; if(!(P.canFinish || P.why==='long') || S.length<2) return '';
+  const names={}; Object.keys(P.clearAt||{}).forEach(k=>{ const m=P.clearAt[k], d=(state.debts||[])[k]; if(d && m<=12) (names[m]=names[m]||[]).push(escHtml(String(d.name||'Debt'))); });
+  const pay=dtR2(orderedDebts().reduce((s,o)=>s+o.min,0)+ex+dtFreed());
+  let rows='', done=false; const any=Object.keys(names).length>0 || S.slice(1,13).some(v=>v<=0.005);
+  for(let m=1;m<S.length && m<=12 && !done;m++){
+    done = S[m]<=0.005;
+    rows+=`<tr${names[m]?' class="win"':''}><th scope="row">${pitShortDate(m)}</th><td>${done?'$0':fmtW(S[m])}</td>${any?`<td>${done?'Debt-free':names[m]?names[m].join(', ')+' paid off':''}</td>`:''}</tr>`;
+  }
+  return `<p class="dt-tool-p">You pay about <b>${fmtPlain(pay)}</b> a month in total${ex>0?`, counting your extra ${fmtW(ex)}`:''}. Today you owe <b>${fmtW(S[0])}</b>.</p>
+    <div class="dt-tbl-wrap"><table class="dt-tbl${any?'':' two'}"><thead><tr><th scope="col">Month</th><th scope="col">You would owe</th>${any?'<th scope="col">What happens</th>':''}</tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="dt-tool-fine">What you would owe at the end of each month if you make every payment. An estimate from the same plan as your date at the top.</p>`;
+}
+// Facts from the Financial Consumer Agency of Canada, read on December 14, 2026. Only the "on your card" line uses the person's numbers.
+const DT_TRAP_SRC='https://www.canada.ca/en/financial-consumer-agency/services/credit-cards/pay-off-credit-card.html';
+function dtTrapHtml(){
+  const cards=orderedDebts().filter(o=>(o.d.type||'credit_card')==='credit_card' && o.min>0); if(!cards.length) return '';
+  const c=cards.slice().sort((a,b)=>b.rate-a.rate)[0], int=dtR2(monthlyInterest(c.bal,c.rate)), nm=escHtml(String(c.d.name||'your card'));
+  const mine = int<=0 ? '' : int<c.min ? `<p class="dt-tool-p"><b>On ${nm}:</b> about <b>${fmtW(int)}</b> of your ${fmtPlain(c.min)} payment covers this month's interest. About <b>${fmtW(c.min-int)}</b> comes off what you owe.</p>`
+    : `<p class="dt-tool-p"><b>On ${nm}:</b> this month's interest is about <b>${fmtW(int)}</b> and your payment is ${fmtPlain(c.min)}, so the balance is not falling yet.</p>`;
+  return `${mine}<ul class="dt-tool-list"><li>A card's minimum is often a flat amount (usually $10) plus interest and fees, or the higher of $10 or about 3% of your balance.</li><li>Banks and other federally regulated card issuers must show on your statement how long it would take if you only paid the minimum.</li><li>In Quebec, the minimum is 5% of your balance (since August 1, 2025).</li></ul>
+    <p class="dt-tool-fine">Source: <a href="${DT_TRAP_SRC}" target="_blank" rel="noopener">Financial Consumer Agency of Canada</a>. Checked December 14, 2026. General information, not advice. The line about your card is an estimate from the numbers you typed.</p>`;
+}
+function dtRemindHtml(){
+  let cal='', mail=''; try{ cal=payCalHtml('debt'); }catch(e){} try{ mail=dtMailHtml(); }catch(e){}
+  return (cal||mail) ? cal+mail : '';
+}
+// Shortcuts to things that sit lower on the page now: the payday reminder, the slider and Debt Pro.
+function dtJumpHtml(){
+  try{
+    const sig=currentUser && !currentUser.isDemo, pro=!!currentUser;
+    const b=(fn,t)=>`<button type="button" onclick="${fn}">${t}</button>`;
+    return `<nav class="dt-jump" aria-label="More on this page">${sig && !(state.onb&&state.onb.payCal)?b("dtJump('remind')",'Remind me on payday'):''}${b("dtJump('slider')",'Try any amount with the slider')}${pro?b("dtJump('pro')",'Debt Pro tools'):''}</nav>`;
+  }catch(e){ return ''; }
+}
+function dtJump(k){
+  dtLog('dt_jump',{k});
+  if(k==='remind'){ dtRemindOpen(); return; }
+  if(k==='slider'){ dtExtraCustom(true); const r=document.getElementById('pit-extra'); if(r){ try{ r.scrollIntoView({behavior:dtReduce()?'auto':'smooth', block:'center'}); r.focus({preventScroll:true}); }catch(e){} } return; }
+  const el=document.getElementById('dt-pro-mount'); if(el){ try{ el.scrollIntoView({behavior:dtReduce()?'auto':'smooth', block:'start'}); const h=document.getElementById('dp-title'); if(h){ h.setAttribute('tabindex','-1'); h.focus({preventScroll:true}); } }catch(e){} }
+}
+function dtRemindOpen(){
+  const el=document.getElementById('dt-tool-remind'); if(!el) return;
+  el.open=true; try{ el.scrollIntoView({behavior:dtReduce()?'auto':'smooth', block:'center'}); const sm=el.querySelector('summary'); if(sm) sm.focus({preventScroll:true}); }catch(e){}
+}
+function renderDebtTools(){
+  const el=document.getElementById('dt-tools-mount'); if(!el) return;
+  if(window._lpSandbox) return;
+  if(!orderedDebts().length){ el.innerHTML=''; return; }
+  const rate=dtRateHtml(), table=dtTableHtml(), trap=dtTrapHtml(), remind=dtRemindHtml();
+  const parts=[
+    rate ? dtTool('rate','Lower your rate','A short script for calling your bank, and what a lower rate could save',rate) : '',
+    table ? dtTool('table','Your next 12 months','What you would owe each month on this plan',table) : '',
+    trap ? dtTool('trap','Why minimum payments take so long','How card minimums work in Canada',trap) : '',
+    remind ? dtTool('remind','Remind me on payday','A nudge to log your payment and see your date move',remind) : ''
+  ].filter(Boolean);
+  el.innerHTML = parts.length ? `<div class="dt-tools"><div class="dt-tools-h">More free tools</div>${parts.join('')}</div>` : '';
+}
+
 function renderDebt(){
   dtSync();
+  dtExtraSync();
   const strat = state.debtStrategy || 'snowball';
   const order = orderedDebts(); // [{d, idx, bal, rate, min}] in priority order, balance>0 only
   const allDebts = state.debts;
   const totalDebt = allDebts.reduce((s,d)=>s+dtBal(d),0);
 
-  // ── Combined payoff simulation (current minimums, no extra): the same pitSim the storm, the share card and Debt Pro use ──
+  // ── The plan the page promises: minimums plus the saved extra, from the same pitSim the storm, the share card and Debt Pro use ──
   const sim = dtHeroSim();
-  const debtFreeDate = monthsToDateLabel(sim.months);
   const canFinish = sim.canFinish && order.length>0;
-  const tooLong = !sim.canFinish && sim.why==='long' && order.length>0;   // still shrinking, but more than 50 years away
-  const freedNow = dtFreed();
+  window._dtHeroM = canFinish ? sim.months : null;   // remembered so a logged payment can say how far the date moved
+
+  const pageEl=document.getElementById('page-debt');
+  if(pageEl){ pageEl.classList.toggle('dt-is-empty', !allDebts.length); pageEl.classList.toggle('dt-is-paid', allDebts.length>0 && totalDebt<=0); }
 
   // ── HERO ──
   const heroEl=document.getElementById('dt-hero');
@@ -6409,11 +7369,11 @@ function renderDebt(){
         <div class="dt-hero-main">
           <div class="dt-hero-eyebrow">Debt-free date</div>
           <div class="dt-hero-date dt-empty-q">When will your debt be gone?</div>
-          <div class="dt-hero-sub">Add your debts to see the exact month you'll be done, and what an extra $50 a month changes.</div>
-          <div class="dt-empty-art"><canvas id="dt-empty-cv" aria-hidden="true"></canvas><span>Example</span></div>
-          <div class="dt-empty-steps"><div><b>1</b>Add each debt: balance, rate and minimum payment</div><div><b>2</b>Pick a payoff plan</div><div><b>3</b>Log payments and watch your date move closer</div></div>
-          <div class="dt-empty-acts"><button class="btn btn-primary dt-empty-btn" onclick="addDebt()">Add a debt</button>
+          <div class="dt-hero-sub">Add your debts to see the month you could be done, what to pay this month, and what an extra $50 a month changes.</div>
+          <div class="dt-empty-acts"><button class="btn btn-primary dt-empty-btn" onclick="addDebt('empty')">Add a debt</button>
           <button class="btn dt-empty-btn dt-empty-alt" onclick="shotOpen('debt_empty')">Fill it in from a screenshot</button></div>
+          <div class="dt-empty-art"><canvas id="dt-empty-cv" aria-hidden="true"></canvas><span>Example</span></div>
+          <div class="dt-empty-steps"><div><b>1</b>Add each debt: balance, rate and minimum payment</div><div><b>2</b>See your date and this month's move</div><div><b>3</b>Log payments and watch your date move closer</div></div>
           <div class="dt-empty-note">Typing it in takes about a minute. Qualisight never asks for your bank login or card number. If you use a screenshot, we only read the balance, rate and minimum, and the picture isn't kept.</div>
           <div class="dt-empty-note">No debt? Skip ahead to Investments.</div>
           ${setupOfferHtml('debt_empty')}
@@ -6421,88 +7381,51 @@ function renderDebt(){
       setTimeout(()=>{ try{ const cv=document.getElementById('dt-empty-cv'); if(!cv||typeof lpPath!=='function') return; const b=lpPath(200)[8];
         lpWithState({debts:LP_DEBTS.map((d,i)=>({...d,balance:b[i]})), debtStrategy:'snowball'}, ()=>dbThumb('debt', cv)); }catch(e){ console.warn('debt empty art',e); } },60);
     } else if(totalDebt<=0){
-      heroEl.innerHTML=`<div class="dt-hero-grid" style="grid-template-columns:1fr">
-        <div class="dt-hero-main">
-          <div class="dt-hero-eyebrow">You're debt-free</div>
-          <div class="dt-hero-date" style="color:var(--accent)">All paid off</div>
-          <div class="dt-hero-sub">Every debt cleared. Time to redirect that money toward investing.</div>
-        </div></div>`;
+      heroEl.innerHTML=dtFreeHtml();
     } else {
-      heroEl.innerHTML=`
-        <div class="dt-hero-grid">
-          <div class="dt-hero-main">
-            <div class="dt-hero-eyebrow">Projected debt-free date</div>
-            <div class="dt-hero-date ${canFinish?'':'never'}">${canFinish?debtFreeDate:tooLong?'More than 50 years':'Not on track'}</div>
-            <div class="dt-hero-sub">${canFinish
-              ? `That's ${monthsToDuration(sim.months)} away at your current payments.`
-              : tooLong ? `At your current payments this takes more than 50 years, because they only just cover the interest. A little more each month brings the date much closer. Try the slider below.`
-              : `Your payments don't cover the interest yet. Increase a payment below to make progress.`}</div>
-            ${dtCareHtml(true)}
-            ${canFinish?`<div class="dt-hero-assume" id="dt-assume">An estimate. It assumes the same payments every month${freedNow>0?`, counting the ${fmtPlain(freedNow)} a month freed by debts you paid off`:''}, your next payment about a month from now, today's interest rates and no new borrowing.</div>`:''}
-            ${canFinish?dtMailHtml():''}
-          </div>
-          <div class="dt-hero-stat">
-            <div class="dt-hero-stat-label">Total owed</div>
-            <div class="dt-hero-stat-val neg">${fmtW(totalDebt)}</div>
-            <div class="dt-hero-stat-sub">across ${order.length} debt${order.length===1?'':'s'}</div>
-          </div>
-          <div class="dt-hero-stat">
-            <div class="dt-hero-stat-label">Interest you'll pay</div>
-            <div class="dt-hero-stat-val ${canFinish?'neg':''}">${canFinish?fmtW(sim.totalInterest):tooLong?'n/a':'∞'}</div>
-            <div class="dt-hero-stat-sub">${canFinish?'before you finish':tooLong?'too far out to estimate':'at current rate'}</div>
-          </div>
-        </div>
-        <div class="dt-count ${canFinish?'':'never'}" aria-hidden="true">${canFinish?`<b>${sim.months}</b><span>month${sim.months===1?'':'s'} to go</span><i style="--p:${Math.max(4,Math.min(100,Math.round((1-totalDebt/Math.max(totalDebt,order.reduce((a,o)=>a+Math.max(+o.d.origBalance||0,o.bal),0)))*100)))}%"></i>`:tooLong?`<b>50+</b><span>years to go</span>`:`<b>!</b><span>not finishing</span>`}</div>`;
+      heroEl.innerHTML=dtHeroHtml(sim, order, totalDebt);
+      if(window._dtMoved){ clearTimeout(window._dtMovedT); window._dtMovedT=setTimeout(()=>{ window._dtMoved=null; const c=document.querySelector('.dt-h2-moved'); if(c) c.remove(); }, Math.max(500, window._dtMoved.until-Date.now())); }
     }
   }
 
-  if(canFinish && order.length){ try{ heroEl.insertAdjacentHTML('beforeend', payCalHtml('debt')); }catch(e){} }
   if(canFinish && typeof qaProjWatch==='function') qaProjWatch(document.getElementById('dt-assume'),'debt');
+  try{ dtCeleRender(); }catch(e){ console.warn('debt cleared', e); }
   // ── DIG-OUT PIT ──
   try{ renderDebtPit(); }catch(e){ console.warn('pit', e); }
   try{ renderDebtHelp(sim, totalDebt); }catch(e){ console.warn('debt help', e); }
   try{ renderDebtMove(); }catch(e){ console.warn('debt move', e); }
+  try{ renderDebtTools(); }catch(e){ console.warn('debt tools', e); }
   try{ renderDebtPro(); }catch(e){ console.warn('debt pro', e); }
 
   try{ window._dtPlan = pitSim(_pit.extra||0); }catch(e){ window._dtPlan=null; }
-  // ── ATTACK-FIRST CALLOUT ──
+  // The move card says which debt gets the extra, so the old "attack this one first" callout stays empty
   const attackEl=document.getElementById('dt-attack-mount');
-  if(attackEl){
-    if(order.length>=1 && totalDebt>0){
-      const focus=order[0].d;
-      const reason = strat==='avalanche'
-        ? `it has the <strong>highest interest rate</strong> at ${focus.rate}%, so it's costing you the most`
-        : `it has the <strong>smallest balance</strong>, so you'll clear it fastest and build momentum`;
-      const planNow = pitSim(_pit.extra||0), focusM = planNow.clearAt[order[0].idx];
-      const clearLine = (planNow.canFinish && focusM)
-        ? ` On your current plan it's gone in about ${monthsToDuration(focusM)}.`
-        : '';
-      // The move card at the top now says which debt gets the extra, so this callout only shows for one debt with nothing logged yet
-      if(document.getElementById('dt-move-mount')){ attackEl.innerHTML=''; } else attackEl.innerHTML=`<div class="dt-attack">
-        <div class="dt-attack-icon"></div>
-        <div class="dt-attack-body">
-          <div class="dt-attack-label">Attack this one first</div>
-          <div class="dt-attack-text">Put every extra dollar toward <strong>${escHtml(focus.name)}</strong>, ${reason}.${clearLine} Keep paying the minimums on the rest.</div>
-        </div>
-      </div>`;
-    } else {
-      attackEl.innerHTML='';
-    }
-  }
+  if(attackEl) attackEl.innerHTML='';
 
-  // ── STRATEGY TOGGLE ──
+  // ── LIST HEADING AND PAYOFF ORDER ──
+  const listH=document.getElementById('dt-list-h'); if(listH) listH.hidden=!allDebts.length;
+  const lw=document.getElementById('dt-list-wi'); if(lw) lw.textContent = allDebts.length && totalDebt>0 && dtWhatIf() ? `Payoff times below use your what-if (${_pit.extra>0?'+'+fmtW(_pit.extra)+' a month':'no extra'})` : '';
   const stratEl=document.getElementById('dt-strategy-mount');
   if(stratEl){
-    if(allDebts.length>=2 && totalDebt>0){
-      const hint = strat==='avalanche'
-        ? 'Avalanche pays the highest-interest debt first, saves the most money overall.'
-        : 'Snowball pays the smallest debt first, quick wins that keep you motivated. Recommended.';
+    if(order.length>=2){
+      // the other order, run through the same engine, so the choice shows what it costs or saves
+      let cmp='';
+      try{
+        const ex=dtPlanExtra(), other=strat==='avalanche'?'snowball':'avalanche', A=pitSim(ex), B=dtWithState({debtStrategy:other}, ()=>pitSim(ex));
+        if(A.canFinish && B.canFinish){
+          const di=Math.round(A.interest-B.interest), dm=A.months-B.months;   // above zero: the other order is cheaper or sooner
+          cmp = Math.abs(di)<1 && dm===0 ? ' Both orders finish in the same month here, so pick the one that keeps you going.'
+            : di>0 ? ` ${other==='avalanche'?'Avalanche':'Snowball'} would cost about <b>${fmtW(di)} less interest</b>${dm>0?` and finish ${dtMo(dm)} sooner`:''}.`
+            : ` It costs about <b>${fmtW(-di)} less interest</b> than ${other==='avalanche'?'avalanche':'snowball'}${dm<0?` and finishes ${dtMo(-dm)} sooner`:''}.`;
+        }
+      }catch(e){}
+      const hint = strat==='avalanche' ? 'Avalanche: highest interest rate first.' : 'Snowball: smallest balance first, for quick wins.';
       stratEl.innerHTML=`
-        <div class="dt-toggle">
-          <button class="dt-toggle-btn ${strat==='snowball'?'active':''}" onclick="setDebtStrategy('snowball')">Snowball</button>
-          <button class="dt-toggle-btn ${strat==='avalanche'?'active':''}" onclick="setDebtStrategy('avalanche')">Avalanche</button>
+        <div class="dt-toggle" role="group" aria-label="Payoff order">
+          <button type="button" class="dt-toggle-btn ${strat==='snowball'?'active':''}" aria-pressed="${strat==='snowball'?'true':'false'}" onclick="setDebtStrategy('snowball')">Snowball</button>
+          <button type="button" class="dt-toggle-btn ${strat==='avalanche'?'active':''}" aria-pressed="${strat==='avalanche'?'true':'false'}" onclick="setDebtStrategy('avalanche')">Avalanche</button>
         </div>
-        <div class="dt-strategy-hint">${hint}</div>`;
+        <div class="dt-strategy-hint">${hint}${cmp}</div>`;
     } else {
       stratEl.innerHTML='';
     }
@@ -6550,7 +7473,7 @@ function renderDebt(){
             </div>
             <div class="dt-mini-bar dt-mile-bar"><div class="dt-mini-fill" style="width:${paidPct}%"></div>${[25,50,75].map(m=>`<span class="dt-tick ${paidPct>=m?'on':''}" style="left:${m}%" title="${m}% paid"></span>`).join('')}</div>
             <div class="dt-card-metarow">
-              ${!isPaid&&paidPct>=25?`<span class="dt-mile-chip">${paidPct>=75?'75% paid':paidPct>=50?'Halfway':'25% paid'}</span>`:''}<span class="chip">${d.rate}% APR</span>
+              ${!isPaid&&paidPct>=25?`<span class="dt-mile-chip">${Math.floor(paidPct)}% paid</span>`:''}<span class="chip">${d.rate}% APR</span>
               <span class="chip">Min <strong>${fmt(d.min||0)}/mo</strong></span>
               <span class="chip ${tooLow?'warn':''}">Payoff <strong data-payoff="${i}">${payoffChip}</strong></span>
               ${origBalance!==d.balance&&!isPaid?`<span class="chip">${fmtW(origBalance-d.balance)} paid down</span>`:''}
@@ -6563,8 +7486,8 @@ function renderDebt(){
       let detail='';
       if(!isPaid){
         // scenarios
-        const minSceneTime = pf.canPayOff ? monthsToDuration(pf.months) : 'Never paid off';
-        const minSceneInt  = pf.canPayOff ? fmt(Math.round(pf.totalInterest))+' interest' : 'Below monthly interest';
+        const minSceneTime = pf.canPayOff ? monthsToDuration(pf.months) : 'No end date yet';
+        const minSceneInt  = pf.canPayOff ? fmt(Math.round(pf.totalInterest))+' interest' : 'This payment is less than the monthly interest';
         const recSceneTime = pfRec.canPayOff ? monthsToDuration(pfRec.months) : 'n/a';
         const recSceneInt  = pfRec.canPayOff ? fmt(Math.round(pfRec.totalInterest))+' interest' : '';
 
@@ -6574,11 +7497,11 @@ function renderDebt(){
             <div class="dt-scenario-time">${minSceneTime}</div>
             <div class="dt-scenario-int">${minSceneInt}</div>
           </div>
-          <div class="dt-scenario rec">
+          ${extraNeeded>0?`<div class="dt-scenario rec">
             <div class="dt-scenario-label">At ${fmt(rec24)}/mo (pay off in 2 yrs)</div>
             <div class="dt-scenario-time">${recSceneTime}</div>
             <div class="dt-scenario-int">${recSceneInt}</div>
-          </div>
+          </div>`:''}
         </div>`;
 
         const insight = (interestSaved!==null && interestSaved>0)
@@ -6592,9 +7515,12 @@ function renderDebt(){
         // editable minimum
         const payEdit = `<div class="dt-payment-edit">
           <label>Monthly payment:</label>
-          <input class="dt-pay-input" type="number" aria-label="Monthly payment for ${escHtml(d.name||'this debt')}" value="${d.min||''}" placeholder="0.00" step="0.01" min="0"
+          <input class="dt-pay-input" type="number" inputmode="decimal" aria-label="Monthly payment for ${escHtml(d.name||'this debt')}" value="${d.min||''}" placeholder="0.00" step="0.01" min="0"
             onblur="updateDebtMin(${i},this.value)" onkeydown="if(event.key==='Enter')this.blur()">
-          <span style="font-size:0.72rem;color:var(--muted)">edit to update your plan</span>
+          <label for="dt-rate-in-${i}">Interest rate (%):</label>
+          <input class="dt-pay-input dt-rate-input" id="dt-rate-in-${i}" type="number" inputmode="decimal" value="${dtRate(d)}" step="0.01" min="0" max="100"
+            onblur="updateDebtRate(${i},this.value)" onkeydown="if(event.key==='Enter')this.blur()">
+          <span class="dt-pay-hint">Change either one and your plan updates.</span>
           <div class="dt-err" id="dt-min-err-${i}" role="alert"></div>
         </div>`;
 
@@ -6604,10 +7530,10 @@ function renderDebt(){
         // log payment form (hidden until "Log payment" clicked)
         const logForm = `<div id="debt-payment-form-${i}" style="display:none" class="dt-logform">
           <div class="dt-logform-row">
-            <input id="debt-pay-amt-${i}" class="dt-log-input" type="number" placeholder="Amount ($)" min="0.01" step="0.01">
+            <input id="debt-pay-amt-${i}" class="dt-log-input" type="number" inputmode="decimal" aria-label="Amount" placeholder="Amount ($)" min="0.01" step="0.01">
             <button class="dt-log-pay" onclick="applyDebtTransaction(${i},'payment')">✓ Made a payment</button>
             <button class="dt-log-charge" onclick="applyDebtTransaction(${i},'charge')">+ New charge</button>
-            <button class="dt-txn-del" onclick="document.getElementById('debt-payment-form-${i}').style.display='none'" style="font-size:0.85rem">✕</button>
+            <button class="dt-txn-del" aria-label="Close" onclick="document.getElementById('debt-payment-form-${i}').style.display='none'" style="font-size:0.85rem">✕</button>
           </div>
           <div id="debt-pay-error-${i}" style="font-size:0.75rem;color:var(--red)" role="alert"></div>
         </div>`;
@@ -6638,7 +7564,7 @@ function renderDebt(){
             </span>
             <span class="dt-txn-right">
               <span class="dt-txn-amt ${tx.type==='payment'||(tx.type==='match'&&!tx.up)?'pay':'charge'}">${tx.type==='payment'||(tx.type==='match'&&!tx.up)?'-':'+'}${fmt(tx.amount)}</span>
-              <button class="dt-txn-del" onclick="deleteDebtTransaction(${i},${ti})" title="Remove">✕</button>
+              <button class="dt-txn-del" onclick="deleteDebtTransaction(${i},${ti})" title="Remove" aria-label="Remove this entry">✕</button>
             </span>
           </div>`).join('')}
         </div>` : '';
@@ -10161,6 +11087,7 @@ async function groveShareImage(variant){
 
 function groveShareCaption(variant){
   if(variant==='pit') return pitShareCaption();
+  if(variant==='cert') return dpCertCaption();
   if(variant==='wrapped') return wrCaption();
   const S=groveShareStats();
   if(variant==='mecha') return `I just found the 1 in 1,000 mecha bull in my money grove  Grow yours at qualisight.ca`;
@@ -12237,10 +13164,10 @@ function updateTrialBanner(){
   const textEl = document.getElementById('trial-banner-text');
   if(days <= 0){
     banner.style.display='flex';
-    textEl.innerHTML = `<span class="trial-urgent">Your free trial has ended.</span> Subscribe to keep access to Investments, Housing, and the AI coach.`;
+    textEl.innerHTML = `<span class="trial-urgent">Your 14 free days of Investments and Housing have ended.</span> Subscribe to keep them. ${(typeof canUseCoach==='function' && canUseCoach()) ? 'Debt Pro and the AI coach are still free for you.' : (typeof serverDebtClock!=='undefined' && !serverDebtClock) ? 'Debt Pro and the AI coach are free for 35 days, starting the day you log your first payment or do your first check-in.' : ''}`;
   } else if(days <= 3){
     banner.style.display='flex';
-    textEl.innerHTML = `<span class="trial-urgent">${days} day${days!==1?'s':''} left in your trial.</span> Subscribe to keep access.`;
+    textEl.innerHTML = `<span class="trial-urgent">${days} day${days!==1?'s':''} left in your free trial of Investments and Housing.</span> Subscribe to keep them.`;
   } else {
     // First 11 days: no payment banner. Day one is about their own numbers, not pricing.
     banner.style.display='none';
@@ -12254,14 +13181,29 @@ function showPaywall(src){
   const days = getTrialDaysLeft(), inTrial = days > 0;
   let endTxt=''; try{ const end=new Date(new Date(currentUser.createdAt).getTime()+TRIAL_DAYS*864e5); endTxt=end.toLocaleDateString('en-CA',{month:'long',day:'numeric'}); }catch(e){}
   const deferred = inTrial && trialMsLeft() > 49*3600e3;
-  // Sign-up trial over, but the Debt Pro trial (14 days from the first debt plan) is still running
-  let dEnd=''; const dLeft = (typeof debtTrialMsLeft==='function') ? debtTrialMsLeft() : 0, debtOnly = !inTrial && dLeft > 0;
+  // Sign-up trial over, but the Debt Pro trial (35 days from the first logged payment or check-in) is still running
+  let dEnd=''; const dLeft = (typeof debtProMsLeft==='function') ? debtProMsLeft() : 0, debtOnly = !inTrial && dLeft > 0;
   if(debtOnly){ try{ dEnd=new Date(Date.now()+dLeft).toLocaleDateString('en-CA',{month:'long',day:'numeric'}); }catch(e){} }
   if(sub) sub.innerHTML = deferred
     ? `<b style="color:var(--text)">Nothing to pay now.</b> Your free trial runs until <b style="color:var(--text)">${endTxt||days+' more days'}</b>. All of this is yours until then:`
     : inTrial ? `Your free trial ends on <b style="color:var(--text)">${endTxt||'in '+days+' days'}</b>. Subscribe to keep access to:`
-    : debtOnly ? `Your Debt Pro tools and the coach are free until <b style="color:var(--text)">${dEnd||'your trial ends'}</b>. Investments and Housing need Premium. Subscribing gets you:`
-    : 'Your 14-day free trial has ended. Subscribe to keep access to:';
+    : debtOnly ? `Debt Pro and the AI coach are free until <b style="color:var(--text)">${dEnd||'your trial ends'}</b>. Investments and Housing need Premium. Subscribing gets you:`
+    : 'Your free trial has ended. Subscribe to keep access to:';
+  // Someone whose 35 days have not started yet: say how to get Debt Pro and the coach free
+  try{
+    if(src!=='coach' && !/^debt/.test(src) && sub && !inTrial && !debtOnly && !serverDebtClock && !(currentUser&&currentUser.isDemo) && (state.debts||[]).some(d=>d && d.balance>0))
+      sub.innerHTML = `Your 14 free days of Investments and Housing have ended. Debt Pro and the AI coach are free for ${DP_TRIAL_DAYS} days, starting the day you log your first payment or do your first check-in. Subscribing gets you:`;
+    if(src==='coach' && sub && !inTrial && !serverDebtClock && !(currentUser&&currentUser.isDemo) && (state.debts||[]).some(d=>d && d.balance>0))
+      sub.innerHTML = `<b style="color:var(--text)">Debt Pro and the AI coach are free for ${DP_TRIAL_DAYS} days, starting the day you log your first payment or do your first check-in.</b> No card needed. Or subscribe now to get:`;
+  }catch(e){}
+  // Opened from Debt Pro: the price, the refund and one outcome in this person's own numbers
+  const fromDebt = /^debt/.test(src), ttl = document.getElementById('paywall-title');
+  if(ttl) ttl.textContent = fromDebt ? 'Debt Pro, part of Premium' : 'Premium Features';
+  if(fromDebt && sub){
+    let out=''; try{ out = dpOutcome(); }catch(e){}
+    sub.innerHTML = `${out ? out+' ' : 'Debt Pro checks your plan every month and re-plans from your real balances. '}<b style="color:var(--text)">CA$12 a month or CA$99 a year</b>, with a refund if you email us within 7 days of your first payment.${debtOnly ? ` Free until <b style="color:var(--text)">${dEnd}</b>, so there is nothing to pay yet.` : ''}`;
+  }
+  if(box) box.classList.toggle('pw-debt', fromDebt);
   if(box) box.classList.toggle('in-trial', inTrial || debtOnly);
   if(close) close.textContent = (inTrial || debtOnly) ? 'Keep using my free trial' : 'Maybe later';
   // Lead with what this person came for: debt tools first for anyone with a debt
@@ -12270,7 +13212,14 @@ function showPaywall(src){
   window._pwCtx={deferred,endTxt};
   pwRender();
   try{ QA.log('paywall_view',{trial:inTrial,days,src:src||'other',dtrial:debtOnly}); }catch(e){}
-  document.getElementById('paywall-overlay').classList.add('open');
+  const ov=document.getElementById('paywall-overlay');
+  try{ window._pwBack = document.activeElement; }catch(e){}
+  ov.classList.add('open'); ov.scrollTop=0;
+  // keyboard: focus moves into the sheet, Escape closes it, and focus goes back where it was
+  try{
+    if(box){ box.setAttribute('role','dialog'); box.setAttribute('aria-modal','true'); box.setAttribute('aria-labelledby','paywall-title'); box.tabIndex=-1; box.focus({preventScroll:true}); }
+    if(!window._pwEsc){ window._pwEsc=true; document.addEventListener('keydown',e=>{ if(e.key==='Escape' && document.getElementById('paywall-overlay').classList.contains('open')) closePaywall(); }); }
+  }catch(e){}
 }
 // Monthly or yearly. The button and the fine print always state exactly what is charged and when.
 let _pwPlan='month';
@@ -12288,6 +13237,7 @@ function pwRender(){
 }
 function closePaywall(){
   document.getElementById('paywall-overlay').classList.remove('open');
+  try{ const b=window._pwBack; window._pwBack=null; if(b && document.contains(b) && b.focus) b.focus({preventScroll:true}); }catch(e){}
 }
 
 function gateCheck(page){
@@ -12774,7 +13724,7 @@ function renderDashboardPlus(){
   try{ mcReadyCheck(); const oc=document.getElementById('ob-checklist'); if(oc) oc.innerHTML=obChecklistHtml(); }catch(e){ console.warn('starter quests', e); }
   const N=dbNetWorth(), hist=dbHistory(N.nw), sc=dbScore();
   // Someone who owes more than they own sees their finish line first, not a negative number
-  let lead=null; try{ if(N.nw<0 && (state.debts||[]).some(d=>(d.balance||0)>0)){ const P=pitSim(0); if(P && P.canFinish!==false && P.months>0) lead={months:P.months}; } }catch(e){}
+  let lead=null; try{ if(N.nw<0 && (state.debts||[]).some(d=>(d.balance||0)>0)){ const P=pitSim(dtPlanExtra()); if(P && P.canFinish!==false && P.months>0) lead={months:P.months}; } }catch(e){}
   const name=(typeof currentUser!=='undefined'&&currentUser&&currentUser.name&&!currentUser.isDemo)?String(currentUser.name).split(' ')[0]:'';
   const hr=new Date().getHours(), greet=hr<12?'Good morning':hr<18?'Good afternoon':'Good evening';
   // change over the last ~30 days

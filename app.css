@@ -4736,3 +4736,374 @@ body.wr-lock{overflow:hidden}
 .gtf-more ul{margin:0 0 0.4rem;padding-left:1.1rem;font-size:0.76rem;line-height:1.5;color:var(--muted)}
 .gtf-more li{margin:0.2rem 0}
 .gtf-src{display:inline-flex;align-items:center;min-height:44px;font-size:0.72rem}
+
+/* debt pro v2 */
+.dp2 .dp-free{padding:0.65rem 0.8rem;border-radius:12px;background:rgba(74,222,128,0.07);color:var(--muted)}
+.dp-sec>summary .dp-sec-t{display:flex;flex-direction:column;gap:0.15rem;min-width:0;text-align:left}
+.dp-sec>summary .dp-sec-t b{font-size:0.97rem;color:var(--text)}
+.dp-sec>summary .dp-sec-t em{font-style:normal;font-weight:500;font-size:0.82rem;line-height:1.4;color:var(--muted);overflow-wrap:anywhere}
+.dp-sec>summary .dp-sec-t em b{font-size:inherit;color:var(--accent)}
+.dp-tools{margin-top:0.9rem}
+.dp-h-more{margin-top:1.5rem!important;padding-top:1.1rem;border-top:1px solid var(--border)}
+.dp-ck{margin:0.2rem 0 0.4rem;padding:1rem;border:1px solid rgba(74,222,128,0.45);border-radius:var(--r-md);background:rgba(74,222,128,0.06);display:block}
+.dp-ck.warn{border-color:rgba(251,191,36,0.5);background:rgba(251,191,36,0.06)}
+.dp-ck-top{display:flex;justify-content:space-between;align-items:center;gap:0.6rem;flex-wrap:wrap;margin-bottom:0.25rem}
+.dp-ck-k{display:block;font-size:0.74rem;font-weight:700;letter-spacing:0.02em;color:var(--muted)}
+.dp-ck-streak{font-size:0.72rem;font-weight:700;padding:0.25rem 0.6rem;border-radius:999px;background:var(--accent);color:var(--on-accent,#06140b);white-space:nowrap}
+.dp-ck-h{display:block;font-size:1.12rem;line-height:1.3;color:var(--text)}
+.dp-ck.good .dp-ck-h{color:var(--accent)}
+.dp-ck.warn .dp-ck-h{color:#fbbf24}
+.dp-ck p{margin:0.35rem 0 0;font-size:0.88rem;line-height:1.5;color:var(--muted)}
+.dp-ck p b{color:var(--text)}
+.dp-ck .dp-btn{margin-top:0.75rem}
+.dp-ck-cancel{display:block;margin:0.5rem auto 0;min-height:44px}
+.dp-ck-rows{display:grid;gap:0.5rem;margin-top:0.7rem}
+.dp-ck-row{display:flex;justify-content:space-between;align-items:center;gap:0.7rem;padding:0.6rem 0.7rem;border:1px solid var(--border);border-radius:12px;background:var(--surface)}
+.dp-ck-row>span:first-child{min-width:0;flex:1}
+.dp-ck-row b{display:block;font-size:0.92rem;color:var(--text);overflow-wrap:anywhere}
+.dp-ck-row em{display:block;font-style:normal;font-size:0.76rem;color:var(--muted)}
+.dp-ck-row .dp-wi-in{flex:0 0 132px;width:132px}
+.dp-ck-row .dp-wi-in em{display:inline}
+.dp-ck-next,.dp-ck-sug{margin-top:0.9rem}
+.dp-ck-next .dp-rows{margin-top:0.35rem;background:var(--surface)}
+.dp-ck-sug{padding:0.75rem 0.8rem;border:1px dashed rgba(74,222,128,0.5);border-radius:12px;background:var(--surface)}
+.dp-ck-sug p{color:var(--text)}
+.dp-ck-sug p b{color:var(--accent)}
+.dp-ck-sug .dp-use{margin-top:0.6rem;width:100%;padding:0 0.9rem}
+.dp-ck-sug .dp-fine{color:var(--muted)}
+.dp-ck-streakline{color:var(--text)!important}
+.dp-ck-hist{margin-top:0.6rem}
+.dp-ck-hist summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-size:0.84rem;font-weight:700;color:var(--accent)}
+.dp-ck-hist ul{list-style:none;margin:0;padding:0;border:1px solid var(--border);border-radius:12px;overflow:hidden;background:var(--surface)}
+.dp-ck-hist li{display:grid;grid-template-columns:5.2rem 1fr auto;gap:0.5rem;align-items:center;padding:0.5rem 0.7rem;border-top:1px solid var(--border);font-size:0.82rem;color:var(--text)}
+.dp-ck-hist li:first-child{border-top:0}
+.dp-ck-hist li span{color:var(--muted);min-width:0}
+.dp-ck-hist li em{font-style:normal;color:var(--muted);white-space:nowrap}
+.dp-bt-tabs{display:flex;gap:0.4rem;margin-bottom:0.8rem}
+.dp-bt-tabs button{flex:1;min-height:44px;border-radius:10px;border:1px solid var(--border);background:transparent;color:var(--muted);font:inherit;font-size:0.88rem;font-weight:700;cursor:pointer}
+.dp-bt-tabs button[aria-selected="true"]{border-color:var(--accent);color:var(--accent);background:rgba(74,222,128,0.08)}
+.dp-bt-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0.6rem}
+.dp-bt-f{display:flex;flex-direction:column;gap:0.3rem;min-width:0;font-size:0.8rem;font-weight:600;color:var(--muted)}
+.dp-bt-f.dp-bt-wide{margin-bottom:0.6rem}
+.dp-bt-f select,.dp-bt-f .dp-date{min-height:44px;width:100%;padding:0 0.6rem;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text);font:inherit;font-size:0.9rem;box-sizing:border-box}
+.dp-bt-f .dp-wi-in input::placeholder{font-size:0.78rem}
+.dp-bt-out{margin-top:0.8rem}
+.dp-bt-out:empty{display:none}
+.dp-bt-head{margin:0;padding:0.75rem 0.85rem;border-radius:12px;background:rgba(74,222,128,0.08);font-size:0.95rem;line-height:1.5;color:var(--text)}
+.dp-bt-head b{color:var(--accent)}
+.dp-bt-list{list-style:none;margin:0.6rem 0 0;padding:0;border:1px solid var(--border);border-radius:12px;overflow:hidden}
+.dp-bt-list li{display:grid;grid-template-columns:1fr auto;gap:0.15rem 0.7rem;padding:0.6rem 0.8rem;border-top:1px solid var(--border);font-size:0.86rem}
+.dp-bt-list li:first-child{border-top:0}
+.dp-bt-list li span{color:var(--muted)}
+.dp-bt-list li b{color:var(--text);text-align:right;white-space:nowrap}
+.dp-bt-list li em{grid-column:1/-1;font-style:normal;font-size:0.78rem;line-height:1.45;color:var(--muted)}
+.dp-pd-form{margin-top:0.2rem}
+.dp-pds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0.6rem}
+.dp-pd{padding:0.75rem 0.8rem;border:1px solid var(--border);border-radius:12px;background:rgba(255,255,255,0.02);min-width:0}
+.dp-pd-top{display:flex;flex-direction:column;gap:0.1rem;margin-bottom:0.4rem}
+.dp-pd-top b{font-size:0.95rem;color:var(--text)}
+.dp-pd-top span{font-size:0.84rem;font-weight:700;color:var(--accent)}
+.dp-pd ul{list-style:none;margin:0;padding:0;display:grid;gap:0.35rem}
+.dp-pd li{display:flex;justify-content:space-between;gap:0.6rem;font-size:0.84rem;color:var(--text)}
+.dp-pd li span{min-width:0;overflow-wrap:anywhere}
+.dp-pd li em{display:block;font-style:normal;font-size:0.74rem;color:var(--muted)}
+.dp-pd li b{white-space:nowrap}
+.dp-pd p{margin:0;font-size:0.8rem;line-height:1.45;color:var(--muted)}
+.dp-roll{list-style:none;margin:0;padding:0;display:block}
+.dp-roll li{display:grid;grid-template-columns:5.4rem minmax(0,1fr);gap:0.7rem;padding:0.7rem 0;border-top:1px solid var(--border)}
+.dp-roll li:first-child{border-top:0;padding-top:0.2rem}
+.dp-roll-when{font-size:0.82rem;font-weight:700;color:var(--accent);padding-top:0.1rem}
+.dp-roll li b{font-size:0.92rem;color:var(--text)}
+.dp-roll li p{margin:0.2rem 0 0;font-size:0.84rem;line-height:1.5;color:var(--muted)}
+.dp-roll li p b{font-size:inherit}
+.dp-roll li.end>div>b{color:var(--accent)}
+.dp-roll-f{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0.4rem 0.5rem;margin-top:0.6rem;align-items:center}
+.dp-roll-f label{grid-column:1/-1;font-size:0.8rem;font-weight:600;color:var(--muted)}
+.dp-roll-f .dp-use{margin:0;padding:0 0.9rem}
+.dp-cert-k{margin-top:0.9rem}
+.dp-cert-b{margin:0;padding:0 0.9rem;flex-shrink:0}
+.dp-cert-amt{display:flex;align-items:center;gap:0.5rem;min-height:44px;margin-top:0.4rem;font-size:0.86rem;color:var(--text);cursor:pointer}
+.dp-cert-amt input{width:20px;height:20px;accent-color:var(--accent)}
+.dp-done .dp-btn{margin-top:0.2rem}
+.dp-pvs{display:grid;gap:0.55rem;margin-top:0.8rem}
+.dp-pv{display:flex;flex-direction:column;gap:0.25rem;width:100%;text-align:left;padding:0.8rem 0.85rem;border:1px solid var(--border);border-radius:12px;background:rgba(255,255,255,0.02);color:var(--text);font:inherit;cursor:pointer;min-height:44px;box-sizing:border-box}
+button.dp-pv:hover,button.dp-pv:focus-visible{border-color:var(--accent)}
+.dp-pv-open{cursor:default}
+.dp-pv-t{font-size:0.78rem;font-weight:700;color:var(--muted)}
+.dp-pv-line{font-size:0.95rem;line-height:1.45;color:var(--text)}
+.dp-pv-line b{color:var(--accent)}
+.dp-pv-lock{font-size:0.78rem;line-height:1.45;color:var(--muted);padding-top:0.35rem;border-top:1px dashed var(--border);margin-top:0.2rem}
+.dp-start{margin-top:0.9rem;padding:0.9rem;border:1px solid rgba(74,222,128,0.45);border-radius:var(--r-md);background:rgba(74,222,128,0.06)}
+.dp-start>b{display:block;font-size:1rem;line-height:1.4;color:var(--text)}
+.dp-start p{margin:0.3rem 0 0;font-size:0.84rem;color:var(--muted)}
+.dp-pv-wait{margin-top:0.9rem}
+.dp-toast-add{display:block;margin-top:0.45rem;padding-top:0.45rem;border-top:1px solid rgba(255,255,255,0.14)}
+@media(max-width:760px){
+  .dp-pds{grid-template-columns:1fr}
+  .dp-bt-grid{grid-template-columns:1fr 1fr}
+  .dp-roll li{grid-template-columns:4.6rem minmax(0,1fr)}
+}
+@media(max-width:380px){.dp-bt-grid{grid-template-columns:1fr}.dp-ck-row .dp-wi-in{flex-basis:112px;width:112px}}
+@media(min-width:721px){.dp-ck .dp-btn,.dp-start .dp-btn{margin-right:0.5rem}.dp-ck-cancel{display:inline-block;margin:0.75rem 0 0 0.4rem}.dp-ck-sug .dp-use{width:auto}}
+/* debt page v2 */
+/* Order on a phone: title row, hero (date, owed, extra chips, note), your move, debts, storm and free tools, Debt Pro, help. */
+#page-debt .dt-top{display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:0.75rem}
+#page-debt .dt-top .hero-title{margin-bottom:0}
+#page-debt .dt-add-btn{min-height:44px;padding:0 1rem;border-radius:999px;background:transparent;color:var(--accent);border:1px solid rgba(74,222,128,0.5);box-shadow:none;font-weight:700;white-space:nowrap}
+#page-debt .dt-add-btn:hover,#page-debt .dt-add-btn:focus-visible{background:rgba(74,222,128,0.1)}
+#page-debt .dt-tagline{margin:-0.2rem 0 0.9rem;font-size:0.92rem}
+#page-debt.dt-is-empty .dt-add-btn,#page-debt.dt-is-empty #dt-add-row,#page-debt.dt-is-empty .dt-cols .dt-col-b{display:none}
+.dt-cols{display:block;min-width:0}
+.dt-col-a,.dt-col-b{min-width:0}
+@media(max-width:759px){#page-debt .dt-tagline{display:none}#page-debt{padding-top:1.1rem}}
+@media(min-width:1000px){
+  #page-debt:not(.dt-is-empty) .dt-cols{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,0.88fr);gap:1.4rem;align-items:start}
+  #page-debt .dt-col-b{position:sticky;top:76px}
+  #page-debt .dt-col-b .ds-stage{height:300px}
+}
+
+/* hero */
+#page-debt .dt-hero{padding:1rem 1.1rem 0.8rem;margin-bottom:0.9rem;overflow:visible}
+.dt-h2-daterow{display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap}
+#page-debt .dt-h2 .dt-hero-eyebrow{margin-bottom:0.3rem;font-size:0.82rem}
+#page-debt .dt-h2 .dt-hero-date{font-size:clamp(2rem,9vw,2.7rem);line-height:1.05}
+#page-debt .dt-h2 .dt-hero-date.never{font-size:clamp(1.55rem,7vw,2rem);color:var(--text)}
+#page-debt .dt-h2 .dt-hero-sub{font-size:0.9rem;line-height:1.45;margin-top:0.35rem;color:#c4ccdb;max-width:40rem}
+#page-debt .dt-h2 .dt-hero-sub b{color:var(--text)}
+.dt-h2-moved{display:inline-flex;align-items:center;min-height:28px;padding:0 0.7rem;border-radius:999px;background:#4ade80;color:#06140b;font-size:0.8rem;font-weight:800}
+.dt-h2-owed{display:flex;flex-wrap:wrap;gap:0.15rem 0.9rem;margin-top:0.55rem;font-size:0.88rem;color:var(--muted);line-height:1.4}
+#page-debt .dt-h2-owed .dt-hero-stat-val{font-size:1rem;font-weight:800;color:var(--text);letter-spacing:0}
+#page-debt .dt-h2-owed .dt-hero-stat-val.amb{color:var(--amber)}
+.dt-h2-prog{display:flex;align-items:center;gap:0.6rem;margin-top:0.55rem;font-size:0.76rem;color:var(--muted)}
+.dt-h2-prog i{flex:1 1 auto;height:6px;border-radius:6px;background:rgba(255,255,255,0.08);overflow:hidden;display:block;min-width:60px}
+.dt-h2-prog u{display:block;height:100%;border-radius:6px;background:linear-gradient(90deg,#60a5fa,#4ade80);transition:width 0.6s ease}
+.dt-h2-prog span{flex:none;white-space:nowrap}
+.dt-x{margin-top:0.85rem;padding-top:0.8rem;border-top:1px solid var(--border)}
+.dt-x-k{font-size:0.88rem;font-weight:700;color:var(--text);margin-bottom:0.5rem}
+.dt-x-chips{display:flex;flex-wrap:wrap;gap:0.45rem}
+.dt-x-chips button{flex:1 1 4.2rem;min-height:48px;padding:0 0.6rem;border-radius:12px;border:1px solid var(--border2,rgba(255,255,255,0.16));background:rgba(255,255,255,0.03);color:var(--text);font:inherit;font-size:0.95rem;font-weight:700;cursor:pointer;font-variant-numeric:tabular-nums}
+.dt-x-chips button:hover,.dt-x-chips button:focus-visible{border-color:#4ade80}
+.dt-x-chips button.on{background:rgba(74,222,128,0.16);border-color:#4ade80;color:#4ade80}
+.dt-x-chips button.on.saved{background:#4ade80;color:#06140b}
+.dt-x-custom{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.dt-x.custom-open .dt-x-custom{position:static;width:auto;height:auto;overflow:visible;clip-path:none;white-space:normal;margin-top:0.65rem}
+.dt-x{position:relative}
+.dt-x-custom label{display:block;font-size:0.8rem;color:var(--muted);margin-bottom:0.3rem}
+.dt-x-row{display:flex;align-items:center;gap:0.8rem}
+.dt-x-in{display:flex;align-items:center;flex:0 0 8.2rem;min-height:44px;border-radius:10px;border:1px solid var(--border2,rgba(255,255,255,0.16));background:var(--card2);padding:0 0.6rem}
+.dt-x-in em{font-style:normal;color:var(--muted);margin-right:0.25rem}
+.dt-x-in input{width:100%;min-width:0;min-height:44px;border:0;background:transparent;color:var(--text);font:inherit;font-size:1rem;font-weight:700;outline:none}
+.dt-x-in:focus-within{border-color:#4ade80}
+.dt-x-row input[type=range]{flex:1 1 auto;min-width:0;height:44px;margin:0;accent-color:#4ade80}
+.dt-x-out{margin-top:0.65rem;font-size:0.95rem;line-height:1.5;color:#c4ccdb;min-height:2.9em}
+.dt-x-out b{color:var(--text)}
+.dt-x-tag{display:inline-block;padding:0.05rem 0.5rem;border-radius:999px;border:1px dashed rgba(251,191,36,0.7);color:var(--amber);font-size:0.72rem;font-weight:800;vertical-align:1px;white-space:nowrap}
+.dt-x-tag.in{border:1px solid rgba(74,222,128,0.6);color:#4ade80}
+.dt-x-acts{display:flex;flex-wrap:wrap;align-items:center;gap:0.4rem 1rem;margin-top:0.55rem}
+.dt-x-use{min-height:44px;padding:0 1.1rem;border-radius:12px;font-size:0.92rem;font-weight:800}
+.dt-x-fine{display:block;margin-top:0.3rem;font-size:0.76rem;color:var(--muted)}
+.dt-linkbtn{display:inline-flex;align-items:center;min-height:44px;padding:0 0.15rem;background:none;border:0;color:var(--accent);font:inherit;font-weight:700;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+#page-debt .dt-hero-assume{margin:0.5rem 0 0;font-size:0.78rem;line-height:1.45;max-width:none}
+#page-debt .dt-hero-assume .dt-linkbtn{font-size:0.78rem;font-weight:600;color:var(--muted);margin:-0.75rem 0 -0.85rem;vertical-align:middle}
+.dt-assume-more{margin-top:0.2rem;padding:0.7rem 0.8rem;border-radius:12px;background:rgba(255,255,255,0.03);border:1px solid var(--border);font-size:0.8rem;line-height:1.55;color:var(--muted)}
+.dt-assume-more[hidden]{display:none}
+#page-debt .dt-hero .dt-empty-acts{margin-top:0.9rem}
+#page-debt .dt-empty-btn{min-height:48px}
+#page-debt .setup-offer-btn{min-height:44px}
+
+/* your move */
+#page-debt .dt-move{margin:0 0 1rem}
+#page-debt .dt-move-log{min-height:44px;padding:0 0.95rem;font-size:0.9rem}
+#page-debt .dt-move-link{min-height:44px;display:inline-flex;align-items:center}
+#page-debt .dt-move-note button{min-height:44px}
+.dt-move-wi{margin-top:0.45rem;font-size:0.8rem;line-height:1.45;color:#c4ccdb}
+.dt-move-wi .dt-linkbtn{font-size:0.8rem}
+#page-debt .dt-move-fine .dt-linkbtn{font-size:0.78rem}
+#page-debt .dt-freed-row input{min-height:44px}
+
+/* debts */
+#page-debt .dt-list-h{display:flex;align-items:baseline;justify-content:space-between;gap:0.4rem 1rem;flex-wrap:wrap;margin:1.1rem 0 0.5rem}
+#page-debt .dt-list-h[hidden]{display:none}
+#page-debt .dt-list-h em{font-style:normal;font-size:0.76rem;font-weight:600;color:var(--amber)}
+#page-debt .dt-strategy{margin-bottom:0.7rem;gap:0.5rem 0.9rem}
+#page-debt .dt-strategy:empty{display:none}
+#page-debt .dt-toggle{padding:0.2rem}
+#page-debt .dt-toggle-btn{min-height:44px;padding:0 1.05rem;font-size:0.88rem}
+#page-debt .dt-strategy-hint{font-size:0.82rem;min-width:0;flex:1 1 220px}
+#page-debt .dt-strategy-hint b{color:var(--text)}
+#page-debt .dt-quickpay{min-height:44px;padding:0 0.9rem;font-size:0.84rem}
+#page-debt .dt-card-summary{min-height:64px}
+#page-debt .dt-payment-edit label{min-height:0}
+#page-debt .dt-pay-input{min-height:44px}
+#page-debt .dt-rate-input{width:90px;color:var(--text)}
+.dt-pay-hint{font-size:0.72rem;color:var(--muted);flex-basis:100%}
+#page-debt .dt-log-input,#page-debt .dt-log-pay,#page-debt .dt-log-charge{min-height:44px}
+#page-debt .dt-txn-del{min-width:44px;min-height:44px;font-size:0.85rem}
+#page-debt .dt-remove-link{min-height:44px;padding:0 0.2rem;font-size:0.82rem;text-decoration:underline;text-underline-offset:2px}
+.dt-add-row{display:flex;align-items:center;justify-content:center;width:100%;min-height:48px;margin:0 0 1rem;border-radius:14px;border:1px dashed var(--border2,rgba(255,255,255,0.18));background:transparent;color:var(--accent);font:inherit;font-size:0.92rem;font-weight:700;cursor:pointer}
+.dt-add-row:hover,.dt-add-row:focus-visible{border-color:#4ade80;background:rgba(74,222,128,0.06)}
+
+/* add a debt form: opens where the person tapped */
+#page-debt .dt-form{margin:0 0 1rem;scroll-margin-top:84px;border-color:rgba(74,222,128,0.4)}
+.dt-form-head{display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:0.4rem}
+.dt-form-head .card-title{margin:0}
+.dt-form-x{min-width:44px;min-height:44px;border-radius:10px;border:1px solid var(--border);background:transparent;color:var(--muted);font-size:1rem;cursor:pointer}
+.dt-form-x:hover,.dt-form-x:focus-visible{color:var(--text);border-color:var(--border2,rgba(255,255,255,0.2))}
+#page-debt .dt-form .shot-inline{min-height:44px}
+#page-debt .dt-form .form-group label{font-size:0.82rem;letter-spacing:0;color:var(--text);font-weight:600}
+#page-debt .dt-form input,#page-debt .dt-form select{min-height:46px;font-size:1rem}
+#page-debt .dt-form input[aria-invalid="true"]{border-color:#fbbf24}
+.dt-ferr{font-size:0.8rem;line-height:1.4;color:#fcd34d}.dt-ferr:empty{display:none}
+#page-debt .dt-form .dt-err{color:#fcd34d;margin-top:0;flex-basis:auto}
+.dt-fhint{font-size:0.8rem;line-height:1.4;color:var(--muted)}
+.dt-form-acts{flex-direction:row!important;align-items:flex-end;gap:0.6rem!important;flex-wrap:wrap}
+.dt-form-acts .btn{min-height:46px;flex:1 1 8rem;font-size:0.95rem}
+.dt-form-cancel{background:transparent!important;color:var(--text)!important;border:1px solid var(--border)!important;box-shadow:none!important}
+#page-debt.dt-is-empty.dt-adding #dt-hero{display:none}
+
+/* a debt reached $0 */
+.dt-cele{position:relative;overflow:hidden;margin:0 0 1rem;padding:1.2rem 1.2rem 1.1rem;border-radius:20px;border:1px solid #4ade80;background:linear-gradient(160deg,rgba(74,222,128,0.2),rgba(74,222,128,0.04) 60%),var(--card)}
+.dt-cele-k{font-size:0.8rem;font-weight:800;color:#4ade80}
+.dt-cele h3{margin:0.2rem 0 0.35rem;font-family:var(--font-display);font-size:clamp(1.5rem,6vw,2rem);line-height:1.1;color:#fff;overflow-wrap:anywhere}
+.dt-cele p{margin:0;font-size:0.95rem;line-height:1.5;color:#dbe2ee;max-width:38rem}
+.dt-cele p b{color:#fff}
+.dt-cele-acts{display:flex;flex-wrap:wrap;gap:0.6rem;margin-top:0.9rem}
+.dt-cele-acts .btn{min-height:46px;padding:0 1.2rem;font-size:0.95rem}
+.dt-cele-share{background:transparent!important;color:var(--text)!important;border:1px solid var(--border2,rgba(255,255,255,0.2))!important;box-shadow:none!important}
+.dt-cele-bits{position:absolute;inset:0;pointer-events:none}
+.dt-cele-bits i{position:absolute;top:-12px;left:calc(4% + var(--i) * 6.9%);width:7px;height:12px;border-radius:2px;opacity:0;background:hsl(calc(110 + var(--i) * 37) 85% 62%)}
+@media(prefers-reduced-motion:no-preference){
+  .dt-cele{animation:dtCeleIn 0.45s cubic-bezier(0.2,0.9,0.3,1.2) both}
+  .dt-cele-bits i{animation:dtCeleFall 1.9s ease-in calc(var(--i) * 70ms) 2 both}
+  .dt-h2-moved{animation:dtPop 0.5s cubic-bezier(0.2,0.9,0.3,1.4) both}
+  .dt-h2-daterow:has(.dt-h2-moved) .dt-hero-date{animation:dtDateFlash 1.4s ease both}
+  @keyframes dtCeleIn{from{opacity:0;transform:translateY(10px) scale(0.98)}to{opacity:1;transform:none}}
+  @keyframes dtCeleFall{0%{opacity:0;transform:translateY(0) rotate(0)}12%{opacity:1}100%{opacity:0;transform:translateY(230px) rotate(320deg)}}
+  @keyframes dtPop{from{opacity:0;transform:scale(0.6)}to{opacity:1;transform:none}}
+  @keyframes dtDateFlash{0%{color:#4ade80}100%{color:var(--ink)}}
+}
+
+/* storm: the extra moved to the top, so the foot is the two numbers and one line */
+#page-debt .ds-foot2{grid-template-columns:1fr;gap:0.5rem}
+#page-debt .ds-share{min-height:44px}
+#page-debt .ds-badge{width:44px;height:44px}
+
+/* free tools */
+.dt-tools{margin:0 0 1rem}
+.dt-tools-h{font-size:0.95rem;font-weight:800;color:var(--text);margin:1.1rem 0 0.5rem}
+.dt-tool{border:1px solid var(--border);border-radius:14px;background:var(--card);margin-bottom:0.5rem;overflow:hidden}
+.dt-tool>summary{display:flex;align-items:center;justify-content:space-between;gap:0.8rem;min-height:56px;padding:0.55rem 0.95rem;cursor:pointer;list-style:none}
+.dt-tool>summary::-webkit-details-marker{display:none}
+.dt-tool>summary b{display:block;font-size:0.95rem;color:var(--text)}
+.dt-tool>summary em{display:block;font-style:normal;font-size:0.78rem;color:var(--muted);line-height:1.35;margin-top:0.1rem}
+.dt-tool>summary i{flex:none;width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);transition:transform 0.15s;margin-right:0.2rem}
+.dt-tool[open]>summary i{transform:rotate(-135deg)}
+.dt-tool>summary:focus-visible{outline:2px solid #4ade80;outline-offset:-2px}
+.dt-tool-body{padding:0 0.95rem 0.95rem;min-width:0}
+.dt-tool-body .dp-call{border:0;padding:0}
+.dt-tool-body .dp-use{padding:0 0.9rem;margin-top:0}
+.dt-tool-body .dp-script{max-height:15rem;overflow:auto}
+.dt-tool-body .dp-tips a{display:inline}
+.dt-tool-p{margin:0 0 0.6rem;font-size:0.88rem;line-height:1.5;color:#c4ccdb}
+.dt-tool-p b{color:var(--text)}
+.dt-tool-list{margin:0 0 0.6rem;padding-left:1.1rem;font-size:0.86rem;line-height:1.55;color:#c4ccdb}
+.dt-tool-list li{margin:0.25rem 0}
+.dt-tool-fine{margin:0.5rem 0 0;font-size:0.76rem;line-height:1.5;color:var(--muted)}
+.dt-tool-fine a{color:inherit;text-decoration:underline}
+.dt-cut-out{margin-top:0.7rem;font-size:0.9rem;line-height:1.5;color:#c4ccdb}
+.dt-cut-out:empty{display:none}
+.dt-cut-out b{color:var(--text)}
+.dt-cut-fine{display:block;margin-top:0.25rem;font-size:0.76rem;color:var(--muted)}
+.dt-tbl-wrap{border:1px solid var(--border);border-radius:12px;overflow:hidden}
+.dt-tbl{width:100%;border-collapse:collapse;font-size:0.84rem;font-variant-numeric:tabular-nums;table-layout:fixed}
+.dt-tbl th,.dt-tbl td{padding:0.5rem 0.6rem;text-align:left;border-bottom:1px solid var(--border);vertical-align:top;overflow-wrap:anywhere}
+.dt-tbl thead th{font-size:0.74rem;font-weight:600;color:var(--muted);background:rgba(255,255,255,0.03)}
+.dt-tbl tbody th{font-weight:600;color:var(--text);width:28%}
+.dt-tbl td:nth-child(2){width:30%;color:var(--text);font-weight:700}
+.dt-tbl td:nth-child(3){color:#4ade80;font-weight:600}
+.dt-tbl tr:last-child th,.dt-tbl tr:last-child td{border-bottom:0}
+.dt-tbl tr.win{background:rgba(74,222,128,0.07)}
+.dt-tool-body .pay-cal{margin-top:0}
+.dt-tool-body .dt-mail button{min-height:44px}
+#page-debt .coach-ask button{min-height:44px}
+
+/* help: one clear row when closed */
+#page-debt .dh-ask2{display:flex;align-items:center;justify-content:space-between;gap:0.8rem;width:100%;min-height:56px;margin:1.2rem 0 0;padding:0.55rem 0.95rem;border:1px solid var(--border);border-radius:14px;background:var(--card);color:#c4ccdb;font-size:0.86rem;text-align:left;text-decoration:none}
+#page-debt .dh-ask2 b{display:block;color:var(--text);font-size:0.95rem}
+#page-debt .dh-ask2 i{flex:none;width:8px;height:8px;border-right:2px solid var(--muted);border-top:2px solid var(--muted);transform:rotate(45deg);margin-right:0.2rem}
+#page-debt .dh-ask2:hover,#page-debt .dh-ask2:focus-visible{border-color:rgba(74,222,128,0.5)}
+#page-debt .dh .dh-body>.dh-crisis:first-child{margin:0 0 1.2rem}
+.dt-h2-help{display:flex;margin-top:0.1rem}
+#page-debt .dt-x-out>.dt-linkbtn{margin:-0.8rem 0;vertical-align:middle}
+/* debt pro fix1 */
+/* The paywall fits and scrolls on small phones; "Maybe later" is always reachable. */
+.paywall-overlay{align-items:flex-start;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.paywall-box{margin:auto;outline:0}
+.paywall-close{min-height:44px;font-size:0.88rem}
+.paywall-box:not(.in-trial) .paywall-close{position:sticky;bottom:0;background:var(--surface);margin:0.2rem 0 -0.6rem;padding:0.3rem 0 0.6rem;box-shadow:0 -10px 14px -8px var(--surface)}
+@media (max-width:480px), (max-height:760px){
+  .paywall-overlay{padding:0.6rem}
+  .paywall-box{padding:1.1rem 1.1rem 0.9rem;border-radius:18px}
+  .paywall-logo{font-size:1.05rem;margin-bottom:0.15rem}
+  .paywall-title{font-size:1.05rem;margin-bottom:0.35rem}
+  .paywall-sub{font-size:0.84rem;line-height:1.45;margin-bottom:0.7rem}
+  .paywall-features{gap:0.35rem;margin-bottom:0.6rem}
+  .paywall-features li{font-size:0.8rem;line-height:1.4;padding:0.4rem 0.65rem}
+  .paywall-free-note{margin-bottom:0.7rem;padding:0.4rem 0.6rem}
+  .paywall-box.pw-debt .paywall-features li:not(#pw-li-debt){display:none}
+  .paywall-box.pw-debt .paywall-features::after{content:"Plus the AI coach, Investments and Housing.";font-size:0.78rem;color:var(--muted);padding:0 0.2rem}
+}
+/* Pro links: brand green, never browser blue; tap targets at least 44 px */
+.dp a{color:var(--accent);text-decoration:underline}
+.dp-link{min-height:44px;min-width:44px;display:inline-flex;align-items:center}
+.dp-ck-cancel{display:flex;justify-content:center}
+.dp-ck-h:focus{outline:0}
+.gs-x{min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center}
+#rollover-toast button[onclick*="dismissToast"]{min-width:44px;min-height:44px}
+
+/* debt page v2: review fixes */
+.dt-free .dt-hero-sub{font-size:0.95rem;line-height:1.5;color:#c4ccdb;margin-top:0.4rem}
+.dt-free .dt-hero-sub b{color:var(--text)}
+.dt-free-next{margin-top:0.9rem;padding:0.85rem 0.95rem;border-radius:14px;border:1px solid var(--border);background:rgba(255,255,255,0.03)}
+.dt-free-next b{display:block;font-size:0.95rem;color:var(--text)}
+.dt-free-next p{margin:0.3rem 0 0.7rem;font-size:0.88rem;line-height:1.5;color:#c4ccdb}
+.dt-free-acts{display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem 0.8rem;margin-top:0.8rem;font-size:0.8rem;color:var(--muted)}
+.dt-free-acts .btn{min-height:46px;padding:0 1.1rem;font-size:0.92rem}
+.dt-free-again{margin:0.6rem 0 0;font-size:0.84rem;color:var(--muted);line-height:1.5}
+.dt-free-again .dt-linkbtn{margin:-0.8rem 0;vertical-align:middle;font-size:0.84rem}
+/* shortcuts under the move card */
+.dt-jump{display:flex;flex-wrap:wrap;gap:0.45rem;margin:-0.3rem 0 1rem}
+.dt-jump button{min-height:44px;padding:0 0.9rem;border-radius:999px;border:1px solid var(--border);background:var(--card);color:var(--text);font:inherit;font-size:0.84rem;font-weight:600;cursor:pointer}
+.dt-jump button:hover,.dt-jump button:focus-visible{border-color:rgba(74,222,128,0.5)}
+/* links inside a sentence keep a 44 px tap area without opening a gap between the lines */
+#page-debt .dt-move-link,#page-debt .dtq-care .dt-move-link{display:inline-block;min-height:0;padding:0.8rem 0.15rem;margin:-0.8rem 0;vertical-align:baseline}
+#page-debt .dh-crisis a{display:inline-block;padding:0.85rem 0.3rem;margin:-0.85rem 0;font-weight:800}
+/* colour is never the only signal: the picked chip and the picked order carry a check mark */
+.dt-x-chips button.on.saved::before,#page-debt .dt-toggle-btn.active::before{content:"\2713\00a0"}
+.dt-x-chips button.on:not(.saved){border-style:dashed;border-width:2px}
+/* the whole call script shows, no inner scroll */
+.dt-tool-body .dp-script{max-height:none;overflow:visible}
+/* confetti stays behind the words */
+.dt-cele>*{position:relative;z-index:1}
+.dt-cele>.dt-cele-bits{position:absolute;z-index:0}
+.dt-cele-bits i{left:auto;right:calc(2% + var(--i) * 3.2%);width:6px;height:10px}
+/* one error colour across the page */
+.dt-ferr,#page-debt .dt-form .dt-err{color:var(--red)}
+#page-debt .dt-form input[aria-invalid="true"]{border-color:var(--red)}
+/* big text (200%): the date and the chips wrap, nothing runs off the side */
+#page-debt .dt-h2 .dt-hero-date,#page-debt .dt-free .dt-hero-date{overflow-wrap:anywhere;font-size:clamp(1.6rem,min(9vw,2.7rem),2.7rem)}
+#page-debt .dt-h2-prog{flex-wrap:wrap}
+#page-debt .dt-h2-prog span{white-space:normal}
+#page-debt .dt-x-row{flex-wrap:wrap}
+.dt-tbl.two tbody th{width:45%}.dt-tbl.two td:nth-child(2){width:55%}
+/* the "what does a month cost you" box in the roll plan was 19 px wide on a phone */
+#page-debt .dp-roll-f{grid-template-columns:minmax(7.5rem,1fr) auto}
+#page-debt .dp-roll-f .dp-wi-in{min-width:7.5rem}
+#page-debt .dp-roll-f .dp-wi-in input{width:100%;min-width:4.5rem}
+@media(max-width:380px){#page-debt .dp-roll-f{grid-template-columns:1fr}}
+/* the slider shows without a tap where there is room */
+@media(min-width:760px){.dt-x .dt-x-custom{position:static;width:auto;height:auto;overflow:visible;clip-path:none;white-space:normal;margin-top:0.65rem}}
+@media(max-width:380px){.dt-x-chips{gap:0.35rem}.dt-x-chips button{flex:1 1 3.4rem;padding:0 0.25rem;font-size:0.9rem}#page-debt .dt-hero{padding:0.9rem 0.9rem 0.7rem}}
+#page-debt .dt-top,#page-debt .dt-card-toprow,#page-debt .ds-head,#page-debt .dt-move-top{flex-wrap:wrap}
+#page-debt .dt-toggle{flex-wrap:wrap;max-width:100%}
+#page-debt .dt-card-main,#page-debt .dt-card-name{min-width:0;overflow-wrap:anywhere}
