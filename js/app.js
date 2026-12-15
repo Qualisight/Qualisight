@@ -806,7 +806,14 @@ function lpMatchCalc(){
   if(btn) btn.textContent='Save my plan free';
   try{ QA.log('lp_match',{src:'calc',n}); }catch(e){}
 }
-if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',()=>setTimeout(lpMatchCalc,0)); else setTimeout(lpMatchCalc,0);
+// Run fn once the page is parsed and every script file has run. Scripts loaded with "defer" run while readyState is
+// already "interactive" but before DOMContentLoaded, so readyState alone cannot tell; ask whether that event has fired yet.
+function qsDomReady(fn){
+  let fired=document.readyState==='complete';
+  if(!fired && document.readyState!=='loading'){ try{ fired=performance.getEntriesByType('navigation')[0].domContentLoadedEventStart>0; }catch(e){ fired=true; } }
+  if(fired) fn(); else document.addEventListener('DOMContentLoaded',fn);
+}
+qsDomReady(()=>setTimeout(lpMatchCalc,0));
 function obImportCalc(){
   const plan=obCalcPlan(); if(!plan) return;
   if(!state.onb) state.onb={};
@@ -2042,9 +2049,37 @@ async function confirmDeleteAccount(){
   }
 }
 
-function showTerms(){ document.getElementById('terms-overlay').classList.add('open'); }
+// Terms and Privacy. The page holds only the short version of each. The full text is loaded from /terms/ or /privacy/
+// the first time the box opens, so the home page does not repeat those pages. If it cannot load (offline, say),
+// the short version and its link to the full page stay as they are.
+const _legal={};
+function legalOpen(kind){
+  const ov=document.getElementById(kind+'-overlay'); if(!ov) return;
+  ov.classList.add('open');
+  const body=ov.querySelector('.pp-body[data-legal]');
+  if(!body || _legal[kind]) return;   // already loaded or loading (or an older page that still has the full text inline)
+  _legal[kind]='loading';
+  fetch(body.dataset.legal).then(r=>{ if(!r.ok) throw new Error('HTTP '+r.status); return r.text(); }).then(html=>{
+    const doc=new DOMParser().parseFromString(html,'text/html');
+    const parts=[...doc.querySelectorAll('.pp-intro,.pp-tldr,.pp-section')].map(n=>document.importNode(n,true));
+    if(parts.length<8 || !doc.querySelector('.pp-tldr')) throw new Error('unexpected page');
+    parts.forEach(n=>{
+      n.querySelectorAll('script,style,iframe').forEach(x=>x.remove());
+      n.querySelectorAll('a[href]').forEach(a=>{
+        const h=a.getAttribute('href')||'';
+        // links between the two documents switch boxes, so a half-filled sign-up form is never left behind
+        if(/^\/(privacy|terms)\/?$/.test(h)){ const to=h.indexOf('privacy')>0?'privacy':'terms'; a.addEventListener('click',e=>{ e.preventDefault(); ov.classList.remove('open'); legalOpen(to); }); }
+        else if(!/^mailto:/i.test(h)){ a.target='_blank'; a.rel='noopener'; }
+      });
+    });
+    body.replaceChildren(...parts); body.scrollTop=0;
+    const up=doc.querySelector('p.src'), upEl=ov.querySelector('.pp-updated'); if(up && upEl) upEl.textContent=up.textContent.trim();
+    _legal[kind]='done';
+  }).catch(e=>{ _legal[kind]=null; console.warn('legal text did not load',e); });
+}
+function showTerms(){ legalOpen('terms'); }
 function closeTerms(){ document.getElementById('terms-overlay').classList.remove('open'); }
-function showPrivacy(){ document.getElementById('privacy-overlay').classList.add('open'); }
+function showPrivacy(){ legalOpen('privacy'); }
 function closePrivacy(){ document.getElementById('privacy-overlay').classList.remove('open'); }
 
 function showPage(id){

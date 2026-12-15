@@ -26,7 +26,6 @@
 <meta name="twitter:description" content="Watch your debt storm clear, your coin jars fill and your TFSA grow. Built on Canadian rules. Free to start.">
 <meta name="twitter:image" content="https://qualisight.ca/og-image.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="preload" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&family=Geist:wght@400;500;600;700&display=swap" as="style" onload="this.onload=null;this.rel='stylesheet'"><noscript><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
-<link rel="preload" href="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js" as="script" integrity="sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O" crossorigin="anonymous">
 <script>/* returning visitors with a saved login: keep the landing page out of sight until the app decides (fail-safe 4 s) */
 try{ if(localStorage.getItem('sb-bsjyqecneeptlfrsyesf-auth-token')){ document.documentElement.classList.add('qs-returning'); setTimeout(function(){ document.documentElement.classList.remove('qs-returning'); },4000); } }catch(e){}</script>
 <style>.qs-returning #landing-page{visibility:hidden}
@@ -61,6 +60,10 @@ try{ if(localStorage.getItem('sb-bsjyqecneeptlfrsyesf-auth-token')){ document.do
 .ai-tone{margin-left:0;white-space:nowrap}
 .ai-notes{background:none;border:1px solid rgba(255,255,255,.18);color:inherit;border-radius:8px;padding:5px 10px;font-size:12px;cursor:pointer;margin-left:auto;margin-right:8px;min-height:32px}
 .ai-logged{margin-top:10px;padding:10px 12px;border:1px solid rgba(74,222,128,.35);background:rgba(74,222,128,.08);border-radius:12px;font-size:13px}.ai-logged ul{margin:6px 0 8px;padding-left:18px}.ai-logged li{margin:3px 0}.ai-logged button{background:none;border:1px solid rgba(255,255,255,.22);color:inherit;border-radius:8px;padding:6px 12px;font-size:12.5px;cursor:pointer;min-height:36px}.ai-guide{color:#4ade80;text-decoration:underline}.ai-src{margin-top:8px;font-size:12px;opacity:.75}.ai-src a{color:#4ade80}.ai-mem{margin-top:8px;font-size:12.5px;opacity:.85;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.ai-mem button,.ai-earlier button,.cm-list button{background:none;border:1px solid rgba(255,255,255,.18);color:inherit;border-radius:8px;padding:4px 9px;font-size:12px;cursor:pointer;min-height:30px}.ai-earlier{display:flex;justify-content:space-between;align-items:center;font-size:12px;opacity:.7;margin:6px 2px 8px}.cm-list{padding-left:18px;margin:6px 0}.cm-list li{margin:6px 0}.cm-small{font-size:12px;opacity:.7}
+/* keyword line inside the landing H1; it replaces the old badge above the headline (the grove ad page keeps its badge) */
+#landing-page .lp-hero h1 .lp-h1-kw{display:block;font-family:var(--font-body);font-size:0.86rem;font-weight:600;line-height:1.3;letter-spacing:0;color:#7ee29a;margin:0 0 0.5rem;font-variation-settings:normal}
+#landing-page .lp-hero--v4:not(.lp-hero--grove) .lp-badge{display:none}
+@media(min-width:1000px){#landing-page .lp-hero h1 .lp-h1-kw{font-size:0.95rem;margin-bottom:0.9rem}}
 .cn-card .cn-t{font-size:15px;line-height:1.5;margin:6px 0 10px}.cn-card .cn-t p{margin:0 0 8px}
 </style>
 <link rel="stylesheet" href="/app.css?v=160">
@@ -74,9 +77,6 @@ try{ if(localStorage.getItem('sb-bsjyqecneeptlfrsyesf-auth-token')){ document.do
   <link rel="icon" href="/favicon.ico" sizes="48x48">
   <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96.png">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2214%22 fill=%22%234ade80%22/%3E%3Cpath transform=%22translate%2816.64 42.48%29 scale%280.0423 -0.0423%29%22 fill=%22%2308140c%22 d=%22M681 -157Q606 -172 553.5 -176.0Q501 -180 460.5 -176.0Q420 -172 382.0 -164.0Q344 -156 300.0 -148.0Q256 -140 196.0 -136.0Q136 -132 49 -136V-5Q76 -7 116.5 -6.5Q157 -6 203.5 -2.5Q250 1 296.0 7.0Q342 13 380.5 22.5Q419 32 441 45V58Q359 34 294.5 35.0Q230 36 182.5 58.0Q135 80 105.0 120.0Q75 160 60.0 214.0Q45 268 45 332Q45 405 65.0 467.5Q85 530 125.0 576.0Q165 622 225.0 648.0Q285 674 366 674Q466 674 536.5 633.0Q607 592 644.5 516.0Q682 440 682 334Q682 238 655.0 173.5Q628 109 580.5 69.0Q533 29 468.5 7.5Q404 -14 329 -23V-37Q384 -43 429.0 -47.0Q474 -51 515.0 -51.0Q556 -51 596.0 -46.0Q636 -41 681 -29ZM367 111Q419 111 453.0 134.5Q487 158 503.5 205.0Q520 252 520 323Q520 396 502.5 445.0Q485 494 449.5 519.5Q414 545 361 545Q311 545 276.5 520.5Q242 496 225.0 448.0Q208 400 208 328Q208 256 225.5 207.5Q243 159 279.0 135.0Q315 111 367 111Z%22/%3E%3C/svg%3E">
-<link rel="preload" href="/js/app.js?v=13" as="script">
-<link rel="preload" href="/js/landing.js?v=7" as="script">
-<link rel="preload" href="/js/events.js?v=3" as="script">
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebPage", "@id": "https://qualisight.ca/#webpage", "url": "https://qualisight.ca/", "name": "Free Budget App and Debt Payoff Planner for Canada | Qualisight", "description": "Free Canadian budget app and debt payoff planner. See the month you will be debt-free. Coin-jar budgets, TFSA, RRSP and FHSA tracking. No bank login.", "inLanguage": "en-CA", "dateModified": "2026-11-26", "isPartOf": {"@type": "WebSite", "@id": "https://qualisight.ca/#site", "url": "https://qualisight.ca/", "name": "Qualisight"}}</script>
 </head>
 <body>
@@ -113,7 +113,7 @@ try{ if(localStorage.getItem('sb-bsjyqecneeptlfrsyesf-auth-token')){ document.do
     <div class="lp-hero-grid"></div>
     <span class="lp-badge"><span class="lp-badge-dot"></span>Free budget and debt app for Canadians</span>
     <!-- HERO: the headline, subheadline and button text come from QS_HERO below, so versions can be swapped or A/B tested -->
-    <h1 id="lp-h1">See the month you'll be <span class="grad"><span class="nw">debt-free.</span></span></h1>
+    <h1><span class="lp-h1-kw">Free Canadian budget app</span> <span id="lp-h1">See the month you'll be <span class="grad"><span class="nw">debt-free.</span></span></span></h1>
     <p class="lp-hero-sub" id="lp-sub">Free for Canadians. See your date, then watch it move when you pay a little more. No bank login.</p>
 
     <!-- Live demo: the real debt storm plays on its own in the first screen -->
@@ -506,6 +506,8 @@ window.QS_HERO_SPLIT=null;
         <a href="/emergency-fund-calculator/"><b>Emergency fund calculator</b><span>Your 3 to 6 month target, and the month you reach it</span></a>
         <a href="/down-payment-calculator/"><b>Down payment calculator</b><span>The least you need, and the month you get there</span></a>
         <a href="/fhsa-calculator/"><b>FHSA calculator</b><span>Your tax refund and balance when you buy</span></a>
+        <a href="/salary-needed-to-buy-a-home-toronto/"><b>Salary needed to buy a home in Toronto</b><span>The income the stress test asks for, condo or house</span></a>
+        <a href="/mortgage-renewal-calculator/"><b>Mortgage renewal calculator</b><span>Your payment after renewal, and what a lump sum saves</span></a>
         <a href="/tfsa-limit-2027/"><b>TFSA limit 2027</b><span>Your room on January 1, under both outcomes</span></a>
         <a href="/rrsp-limit-2027/"><b>RRSP limit 2027</b><span>$35,390 and your own room</span></a>
         <a href="/rrsp-deadline-2027/"><b>RRSP deadline 2027</b><span>March 1, and which year your money counts for</span></a>
@@ -515,6 +517,7 @@ window.QS_HERO_SPLIT=null;
         <a href="/tax-refund-calculator-ontario/"><b>Tax refund calculator Ontario</b><span>Estimate your 2026 refund and what an RRSP adds</span></a>
         <a href="/canadian-budgeting-apps-compared/"><b>Budgeting apps compared</b><span>Qualisight, Monarch, YNAB, Wealthica, Neontra</span></a>
         <a href="/debt-payoff-apps-canada/"><b>Debt payoff apps compared</b><span>Qualisight, Undebt.it, Debt Payoff Planner, YNAB, Butterfly</span></a>
+        <a href="/why-canadians-feel-broke/"><b>Why Canadians feel broke</b><span>Pay, rent, groceries and home costs, 2015 to 2026</span></a>
         <a href="/pay-off-debt-or-invest-calculator/"><b>Pay off debt or invest?</b><span>Debt, TFSA or RRSP: where your next dollar goes</span></a>
         <a href="/ontario-trillium-benefit-payment-dates-2027/"><b>Ontario Trillium Benefit dates 2027</b><span>Next payment December 10</span></a>
         <a href="/tax-deadline-2027/"><b>Tax deadline 2027</b><span>April 30, June 15 if self-employed, all your dates</span></a>
@@ -632,6 +635,7 @@ window.QS_HERO_SPLIT=null;
 <a class="lp-footer-link" href="/cpp-ei-2027/" style="text-decoration:none">CPP and EI 2027</a>
         <a class="lp-footer-link" href="/line-of-credit-calculator/" style="text-decoration:none">Line of credit calculator</a>
         <a class="lp-footer-link" href="/ynab-alternatives-canada/" style="text-decoration:none">YNAB alternatives in Canada</a>
+        <a class="lp-footer-link" href="/debt-payoff-apps-canada/" style="text-decoration:none">Debt payoff apps compared</a>
         <a class="lp-footer-link" href="/why-canadians-feel-broke/" style="text-decoration:none">Why Canadians feel broke (2015 vs 2026)</a>
         <a class="lp-footer-link" href="/money-limits-2027/" style="text-decoration:none">2027 money limits</a>
         <a class="lp-footer-link" href="/tfsa-limit-2027/" style="text-decoration:none">TFSA limit 2027</a>
@@ -647,6 +651,7 @@ window.QS_HERO_SPLIT=null;
         <a class="lp-footer-link" href="/fhsa-calculator/" style="text-decoration:none">FHSA calculator</a>
         <a class="lp-footer-link" href="/mortgage-affordability-calculator/" style="text-decoration:none">Mortgage affordability calculator</a>
         <a class="lp-footer-link" href="/mortgage-renewal-calculator/" style="text-decoration:none">Mortgage renewal calculator</a>
+        <a class="lp-footer-link" href="/salary-needed-to-buy-a-home-toronto/" style="text-decoration:none">Salary needed to buy a home in Toronto</a>
         <a class="lp-footer-link" href="/year-end-money-deadlines-2026/" style="text-decoration:none">Year-end deadlines 2026</a><a class="lp-footer-link" href="/january-2027-payment-dates/" style="text-decoration:none">January 2027 payment dates</a>
         <a class="lp-footer-link" href="/ai-money-coach/" style="text-decoration:none">AI money coach</a>
         <a class="lp-footer-link" href="/ontario-land-transfer-tax-calculator/" style="text-decoration:none">Land transfer tax calculator</a>
@@ -1547,12 +1552,13 @@ window.QS_HERO_SPLIT=null;
   </div>
 </div>
 
-<!-- Pinned to one checked version. The integrity hash makes the browser refuse the file if it is ever changed. -->
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js" integrity="sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O" crossorigin="anonymous"></script>
-<script>/* if the CDN is blocked or down, load the identical copy from this site */ window.supabase||document.write('<script src="/vendor/supabase-2.119.0.js" integrity="sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O"><\/script>')</script>
-<script src="/js/app.js?v=13"></script>
-<script src="/js/landing.js?v=7"></script>
-<script src="/js/hunt.js?v=2"></script>
+<!-- App code. "defer" lets the rest of the page finish first, then runs these files in this order (events.js, further down, runs last). Keep the order.
+     Supabase is our own copy, pinned to one checked version: the integrity hash makes the browser refuse the file if it is ever changed.
+     It used to come from a CDN, with this same file as the fallback; a deferred script cannot fall back and keep the order, so the local copy is now the only one. -->
+<script defer src="/vendor/supabase-2.119.0.js" integrity="sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O"></script>
+<script defer src="/js/app.js?v=14"></script>
+<script defer src="/js/landing.js?v=8"></script>
+<script defer src="/js/hunt.js?v=2"></script>
 <!-- ═══════════ WALKTHROUGH ═══════════ -->
 <nav id="mobile-nav">
   <button class="mob-tab active" onclick="showPage('dashboard')" data-page="dashboard">
@@ -1654,23 +1660,22 @@ window.addEventListener('resize', ()=>{
   }
 });
 </script>
-<script src="/js/events.js?v=3"></script>
+<script defer src="/js/events.js?v=3"></script>
 
 <!-- ═══════════ PRIVACY POLICY MODAL ═══════════ -->
-<div class="tos-overlay" id="privacy-overlay">
+<div class="tos-overlay" id="privacy-overlay" style="z-index:800">
   <div class="pp-box">
     <div class="pp-header">
       <div>
         <div class="pp-logo">Qualisight</div>
         <div class="pp-title">Privacy Policy</div>
-        <div class="pp-updated">Last updated: November 26, 2026 &nbsp;·&nbsp; Effective date: November 26, 2026</div>
+        <div class="pp-updated"></div>
       </div>
       <button class="pp-close" onclick="closePrivacy()" aria-label="Close">✕</button>
     </div>
 
-    <div class="pp-body">
-      <p class="pp-intro">Qualisight ("Qualisight", "we", "us", or "our") is a Canadian personal finance web application operated by Lucas Jacobs, a sole proprietor based in Ontario, Canada, under the registered Ontario business name Qualisight. We take the privacy of your financial information seriously. This Privacy Policy explains what personal information we collect, why we collect it, how we use and protect it, and the rights you have over it. We handle your personal information in accordance with Canada's Personal Information Protection and Electronic Documents Act (PIPEDA) and applicable Ontario law.</p>
-
+    <!-- Only the short version lives here. The full text is loaded from /privacy/ when this opens (legalOpen in js/app.js), so this page does not repeat that one. -->
+    <div class="pp-body" data-legal="/privacy/">
       <div class="pp-tldr">
         <div class="pp-tldr-title">The short version</div>
         <ul>
@@ -1681,136 +1686,7 @@ window.addEventListener('resize', ()=>{
           <li>You're always in control, and you can close your account whenever you want.</li>
         </ul>
       </div>
-
-      <div class="pp-section">
-        <h3><span class="pp-num">1</span>Who is responsible for your information</h3>
-        <p>Qualisight is the organization accountable for the personal information under its control. We have designated a Privacy Officer who is responsible for our compliance with this policy and with PIPEDA. If you have any questions, concerns, or requests about your privacy, you can reach our Privacy Officer at <a href="mailto:privacy@qualisight.ca">privacy@qualisight.ca</a>.</p>
-      </div>
-
-      <div class="pp-section">
-        <h3><span class="pp-num">2</span>What personal information we collect</h3>
-        <p>We collect only what we need to provide the service. This includes:</p>
-        <table class="pp-table">
-          <tr><th>Category</th><th>What it includes</th></tr>
-          <tr><td><strong>Account information</strong></td><td>Your email address and a securely hashed password, used to create and secure your account.</td></tr>
-          <tr><td><strong>Financial information you enter</strong></td><td>Income, expenses, budgets, debts, savings, investment holdings, account types (such as TFSA, RRSP, or FHSA), and financial goals that you choose to input. This is sensitive personal information and we treat it accordingly.</td></tr>
-          <tr><td><strong>AI coach conversations</strong></td><td>The questions you ask our AI coach and the financial context used to answer them, so the feature can respond to you.</td></tr>
-          <tr><td><strong>Subscription information</strong></td><td>Whether you are on a trial or paid plan, and billing status. Payment card numbers are handled directly by our payment processor and are never seen or stored by us.</td></tr>
-          <tr><td><strong>Technical information</strong></td><td>Basic information your browser sends automatically, such as device and browser type, and information needed to keep you securely logged in. We also record anonymous usage events on our own servers, such as which pages are opened, which buttons are tapped, and errors, tied to a random ID rather than your name or email. These never include the dollar amounts you enter. We do not use advertising trackers.</td></tr>
-        </table>
-        <p>We do <strong>not</strong> connect to your bank accounts, and we do not collect your Social Insurance Number, government identification, or any payment card numbers.</p>
-      </div>
-
-      <div class="pp-section">
-        <h3><span class="pp-num">3</span>Why we collect it and your consent</h3>
-        <p>We identify the purposes for collecting your information at or before the time we collect it. We use your personal information to:</p>
-        <ul class="pp-list">
-          <li>Create, secure, and operate your account;</li>
-          <li>Provide the budgeting, debt, investment, housing, and savings-planning features you use;</li>
-          <li>Generate calculations, projections, and AI coach responses based on the figures you enter;</li>
-          <li>Process your subscription and trial through our payment processor;</li>
-          <li>Respond to your support requests and communicate with you about your account;</li>
-          <li>Send you the optional Monday money note and check-in on the 1st, only if you turn them on. They show dates, your streak and whether spending is on pace, never dollar amounts, and you can stop them any time from the email or in Settings;</li>
-          <li>Send the emails you sign up for on our public pages, such as the bank earnings results recap. That email address is kept for that list only, never shared, and every email has a one-click unsubscribe;</li>
-          <li>Maintain the security of the service and meet our legal obligations.</li>
-        </ul>
-        <p>Because your financial information is sensitive, we rely on your <strong>express consent</strong>, which you give by creating an account and choosing to enter your data. You may withdraw your consent at any time by closing your account, subject to any legal or contractual restrictions and reasonable notice. Withdrawing consent may mean we can no longer provide the service to you.</p>
-        <p>We only use your information for the purposes described here. If we ever want to use it for a new purpose, we will ask for your consent first.</p>
-      </div>
-
-      <div class="pp-section">
-        <h3><span class="pp-num">4</span>How we share information with service providers</h3>
-        <p>We do not sell, rent, or trade your personal information. We never share it with advertisers or data brokers. We share it only with the trusted third-party service providers that make the app work, and only to the extent they need it to perform their function on our behalf:</p>
-        <table class="pp-table">
-          <tr><th>Provider</th><th>Purpose</th></tr>
-          <tr><td><strong>Supabase</strong></td><td>Secure database, authentication, and storage of your account and financial data. Stored in Canada (Canada Central region, Montreal), encrypted at rest and in transit.</td></tr>
-          <tr><td><strong>Stripe</strong></td><td>Payment processing for subscriptions. Stripe collects and handles your payment card details directly under its own privacy policy.</td></tr>
-          <tr><td><strong>Zoho Mail</strong></td><td>Sending and receiving account and support email.</td></tr>
-          <tr><td><strong>GitHub Pages</strong></td><td>Hosting and serving the application to your browser.</td></tr>
-          <tr><td><strong>Anthropic</strong></td><td>Powering the AI coach with its Claude models. Your question and the financial figures needed to answer it are sent to Anthropic, in the United States, to generate a reply. Only when you use the coach.</td></tr>
-        </table>
-        <p>We require our service providers to protect your personal information using safeguards comparable to our own, and to use it only for the purposes we specify. We remain accountable for your information while it is being processed by them.</p>
-        <p>We may also disclose personal information if required to do so by law, by a valid court order, or by a lawful request from a government or regulatory authority, or where necessary to protect our legal rights or the safety of others.</p>
-      </div>
-
-      <div class="pp-section">
-        <h3><span class="pp-num">5</span>Storage outside Canada (cross-border transfer)</h3>
-        <p>Your account and the financial figures you enter are stored in <strong>Canada</strong>, in Supabase's Canada Central region (Montreal). Some of our other service providers, such as Stripe, Anthropic and Zoho, may store and process data on servers located outside Canada, primarily in the <strong>United States</strong>, and the information they handle may be transferred to, stored in, or processed in those countries.</p>
-        <div class="pp-callout">
-          <span class="pp-callout-icon"></span>
-          <span>While your information is in another country, it is subject to the laws of that country and may be accessible to that country's courts, law enforcement, and regulatory authorities under their applicable laws. We use providers that apply strong security and contractual protections, but we want you to be clearly aware of this before you provide your information.</span>
-        </div>
-        <p>Regardless of where your information is processed, Qualisight remains responsible for protecting it and requires comparable protections through our agreements with these providers, as required by PIPEDA.</p>
-      </div>
-
-      <div class="pp-section">
-        <h3><span class="pp-num">6</span>How we protect your information</h3>
-        <p>We use security safeguards appropriate to the sensitivity of financial information, including:</p>
-        <ul class="pp-list">
-          <li><strong>Encryption</strong> of your data in transit (HTTPS) and at rest;</li>
-          <li><strong>Secure authentication</strong> with hashed passwords, so we never store your password in readable form;</li>
-          <li><strong>Access controls</strong> that limit who and what can reach your data;</li>
-          <li>Reliance on established providers that maintain industry-standard security practices.</li>
-        </ul>
-        <p>No method of transmission or storage is ever completely secure, and we cannot guarantee absolute security. However, we work to protect your information and to limit the amount of personal information we collect in the first place.</p>
-      </div>
-
-      <div class="pp-section">
-        <h3><span class="pp-num">7</span>If there is a data breach</h3>
-        <p>If a breach of security safeguards occurs involving your personal information and it creates a real risk of significant harm to you, we will report the breach to the Office of the Privacy Commissioner of Canada and notify you as soon as feasible, as required by PIPEDA. Our notice will give you enough information to understand the risk and take steps to protect yourself. We also keep records of security breaches as required by law.</p>
-      </div>
-
-      <div class="pp-section">
-        <h3><span class="pp-num">8</span>How long we keep your information</h3>
-        <p>We keep your personal information only as long as needed to provide the service and for a reasonable period afterward, or as required to meet legal, accounting, or reporting obligations. When you delete your account, we delete your associated personal data from our active systems within <strong>30 days</strong>. Some information may remain in encrypted backups for a limited additional period until those backups are cycled out, and limited records (such as billing records) may be retained where the law requires.</p>
-      </div>
-
-      <div class="pp-section">
-        <h3><span class="pp-num">9</span>Your privacy rights</h3>
-        <p>Under PIPEDA, you have the right to:</p>
-        <ul class="pp-list">
-          <li><strong>Access</strong> the personal information we hold about you and learn how it has been used and disclosed;</li>
-          <li><strong>Correct</strong> information that is inaccurate or incomplete;</li>
-          <li><strong>Export</strong> a copy of the financial data you have entered;</li>
-          <li><strong>Delete</strong> your account and associated personal data;</li>
-          <li><strong>Withdraw consent</strong> to our use of your information, subject to legal or contractual limits;</li>
-          <li><strong>Challenge our compliance</strong> with this policy and with PIPEDA.</li>
-        </ul>
-        <p>You can download your data yourself any time from Settings (a full copy, or your spending as a CSV file), and delete your account there too. To exercise any of these rights another way, email <a href="mailto:privacy@qualisight.ca">privacy@qualisight.ca</a>. We will respond within <strong>30 days</strong> and will verify your identity before acting on a request. There is no cost for most requests.</p>
-      </div>
-
-      <div class="pp-section">
-        <h3><span class="pp-num">10</span>Email communications</h3>
-        <p>We send you essential service messages related to your account, such as sign-in confirmations, password resets, billing notices, and security alerts. These are required to operate your account and are not marketing.</p>
-        <p>We will only send you promotional or marketing emails if you have given consent, in line with Canada's Anti-Spam Legislation (CASL). Every marketing email includes a clear, no-questions-asked unsubscribe link, and we honour unsubscribe requests promptly.</p>
-      </div>
-
-      <div class="pp-section">
-        <h3><span class="pp-num">11</span>Cookies and similar technologies</h3>
-        <p>We use only the cookies and local browser storage necessary to keep you securely signed in, to make the app function, and to hold the random ID used for the anonymous usage events described above. We do not use third-party advertising cookies or cross-site tracking. Because we rely on strictly necessary functionality, the app may not work properly if you disable these.</p>
-      </div>
-
-      <div class="pp-section">
-        <h3><span class="pp-num">12</span>Children's privacy</h3>
-        <p>Qualisight is intended for adults managing their own finances and is not directed at children. We do not knowingly collect personal information from anyone under the age of majority in their province. If you believe a minor has provided us with personal information, please contact us and we will delete it.</p>
-      </div>
-
-      <div class="pp-section">
-        <h3><span class="pp-num">13</span>This is not financial advice</h3>
-        <p>Qualisight is a personal finance tracking and planning tool. The calculations, projections, and AI coach responses are for general educational and informational purposes only and are not investment, tax, legal, or financial advice. Always consult a qualified professional before making financial decisions.</p>
-      </div>
-
-      <div class="pp-section">
-        <h3><span class="pp-num">14</span>Changes to this policy</h3>
-        <p>We may update this Privacy Policy from time to time. When we make material changes, we will update the "Last updated" date above and, where appropriate, notify you. Your continued use of Qualisight after a change means you accept the updated policy.</p>
-      </div>
-
-      <div class="pp-section">
-        <h3><span class="pp-num">15</span>How to reach us or file a complaint</h3>
-        <p>For any privacy question, request, or complaint, contact our Privacy Officer at <a href="mailto:privacy@qualisight.ca">privacy@qualisight.ca</a>. We will investigate and respond to all complaints we receive.</p>
-        <p>If you are not satisfied with our response, you have the right to contact the Office of the Privacy Commissioner of Canada at <a href="https://www.priv.gc.ca" target="_blank" rel="noopener">priv.gc.ca</a> or by phone at 1-800-282-1376.</p>
-        <p style="margin-top:0.6rem;color:var(--muted);font-size:0.8rem;">This policy is governed by the laws of the Province of Ontario and the federal laws of Canada applicable therein.</p>
-      </div>
+      <p class="pp-intro">This is the short version. <a href="/privacy/" target="_blank" rel="noopener" style="color:var(--green)">Read the full Privacy Policy</a> (opens in a new tab).</p>
     </div>
 
     <div class="pp-footer">
@@ -1826,14 +1702,13 @@ window.addEventListener('resize', ()=>{
       <div>
         <div class="pp-logo">Qualisight</div>
         <div class="pp-title">Terms of Service</div>
-        <div class="pp-updated">Last updated: November 26, 2026 &nbsp;·&nbsp; Effective date: November 26, 2026</div>
+        <div class="pp-updated"></div>
       </div>
       <button class="pp-close" onclick="closeTerms()" aria-label="Close">✕</button>
     </div>
 
-    <div class="pp-body">
-      <p class="pp-intro">These Terms of Service ("Terms") are an agreement between you and Qualisight ("Qualisight", "we", "us", or "our"), a Canadian personal finance web application operated by Lucas Jacobs, a sole proprietor based in Ontario, Canada, under the registered Ontario business name Qualisight. They explain how Qualisight works, what you pay, how to cancel, and what each of us is responsible for. Please read them before creating an account or subscribing.</p>
-
+    <!-- Only the short version lives here. The full text is loaded from /terms/ when this opens (legalOpen in js/app.js), so this page does not repeat that one. -->
+    <div class="pp-body" data-legal="/terms/">
       <div class="pp-tldr">
         <div class="pp-tldr-title">The short version</div>
         <ul>
@@ -1844,112 +1719,7 @@ window.addEventListener('resize', ()=>{
           <li>Qualisight and its AI coach are educational tools, not financial advice.</li>
         </ul>
       </div>
-
-      <div class="pp-section">
-        <h3><span class="pp-num">1</span>Agreeing to these Terms</h3>
-        <p>By creating an account or using Qualisight, you agree to these Terms and to our Privacy Policy. You must be at least the age of majority in your province or territory to create an account. If you don't agree to these Terms, please don't use Qualisight.</p>
-      </div>
-
-      <div class="pp-section">
-        <h3><span class="pp-num">2</span>Free and Premium features</h3>
-        <p><strong>Free:</strong> the Dashboard, Budget, and Debt tools are free to use for as long as you have an account.</p>
-        <p><strong>Premium:</strong> Debt Pro tools (plan comparison, the month-by-month plan and payment reminders), the Investments tracker, Housing tools (rent vs buy and affordability), and the AI coach require an active Premium subscription after your free trial.</p>
-        <p>We may improve, add, or change features over time. If we remove a Premium feature in a way that substantially reduces what you're paying for, we'll tell you in advance and you can cancel.</p>
-      </div>
-
-      <div class="pp-section">
-        <h3><span class="pp-num">3</span>Free trial</h3>
-        <p>Every new account gets 14 days of free access to Premium features, starting when the account is created. For Debt Pro tools, the 14 days start the first time you open your debt plan with a debt added, if that is later. You don't need to enter any payment information for the trial, and <strong>you will not be charged when it ends</strong>. When the trial ends, Premium features lock until you choose to subscribe. Your data stays in your account either way.</p>
-        <p>The free trial is offered once per person. Creating extra accounts to get more trial time isn't allowed.</p>
-      </div>
-
-      <div class="pp-section">
-        <h3><span class="pp-num">4</span>Subscription and billing</h3>
-        <ul class="pp-list">
-          <li><strong>Price:</strong> Premium costs CA$12 per month or CA$99 per year, in Canadian dollars. If sales tax applies, it will be shown to you before you pay.</li>
-          <li><strong>When you're charged:</strong> your first payment is charged when you subscribe. After that, you are charged the same amount on the same day each month (monthly plan) or each year (yearly plan). You can switch plans in Settings, under Manage Subscription.</li>
-          <li><strong>Automatic renewal:</strong> your subscription renews automatically every month or year, depending on your plan, until you cancel. By subscribing, you authorize us, through our payment processor, to charge your payment method each billing period until you cancel.</li>
-          <li><strong>Payment processing:</strong> payments are handled by Stripe. Qualisight never sees or stores your full card number.</li>
-          <li><strong>Receipts:</strong> you'll receive a receipt by email for every payment, and you can view your billing history anytime from Settings, under Manage Subscription.</li>
-        </ul>
-      </div>
-
-      <div class="pp-section">
-        <h3><span class="pp-num">5</span>Cancelling your subscription</h3>
-        <p>You can cancel anytime, with no fees and no need to contact anyone. Go to <strong>Settings, then Manage Subscription</strong>, or email <a href="mailto:hello@qualisight.ca">hello@qualisight.ca</a> and we'll cancel it for you.</p>
-        <p>When you cancel, you keep Premium until the end of the month you've already paid for, and you won't be charged again. After that, Premium features lock and your free features and data remain. If you delete your account, any active subscription is cancelled immediately.</p>
-      </div>
-
-      <div class="pp-section">
-        <h3><span class="pp-num">6</span>Refunds</h3>
-        <p>Because you can cancel anytime and keep access through the end of your paid month, monthly payments are generally not refunded for partial months. However:</p>
-        <ul class="pp-list">
-          <li>If you were charged by mistake, charged twice, or charged after you cancelled, email us within 30 days and we'll refund that charge.</li>
-          <li>If you subscribed and Qualisight wasn't what you expected, email us within 7 days of your first payment and we'll refund it.</li>
-          <li>Nothing in these Terms limits any refund or cancellation rights you have under Ontario's Consumer Protection Act or other consumer protection laws that apply to you.</li>
-        </ul>
-      </div>
-
-      <div class="pp-section">
-        <h3><span class="pp-num">7</span>Price changes</h3>
-        <p>If we change the price of Premium, we'll email you at least 30 days before the new price applies to your subscription. The new price only takes effect at your next renewal after that notice, and you can cancel before then if you don't want to continue.</p>
-      </div>
-
-      <div class="pp-section">
-        <h3><span class="pp-num">8</span>Failed payments</h3>
-        <p>If a monthly payment fails, Stripe may retry it over the following days. Premium features may pause until the payment succeeds. If the payment can't be collected, your subscription ends and you return to the free features. You can resubscribe anytime.</p>
-      </div>
-
-      <div class="pp-section">
-        <h3><span class="pp-num">9</span>Not financial advice</h3>
-        <p>Qualisight is a personal finance tracking and education tool. Its calculations, projections, and content are for general educational and informational purposes only. Nothing in Qualisight is investment, tax, legal, or financial advice, and Qualisight is not a registered financial advisor, dealer, or planner. Projections such as debt-free dates, affordability estimates, and investment figures are estimates based on the numbers you enter and on assumptions that may not hold. Please consult a qualified professional before making financial decisions.</p>
-      </div>
-
-      <div class="pp-section">
-        <h3><span class="pp-num">10</span>The AI coach</h3>
-        <p>The AI coach generates responses automatically using an artificial intelligence model. Its responses can be inaccurate, incomplete, or out of date, and it can misread your numbers. It does not know your full situation. Treat its responses as general educational information, check anything important, and don't rely on it as your only source for financial decisions.</p>
-        <p>To keep the service reliable, the AI coach has a daily question limit. Please don't enter government ID numbers, account numbers, passwords, or similar sensitive information into it.</p>
-      </div>
-
-      <div class="pp-section">
-        <h3><span class="pp-num">11</span>Your account and your data</h3>
-        <p>You're responsible for keeping your login details secure and for the information you enter. Your financial data belongs to you. How we collect, use, store, and protect it is explained in our <a href="#" onclick="closeTerms();showPrivacy();return false;">Privacy Policy</a>. You can delete your account and data anytime from Settings.</p>
-      </div>
-
-      <div class="pp-section">
-        <h3><span class="pp-num">12</span>Acceptable use</h3>
-        <p>Please use Qualisight only for your own personal finances. Don't try to access other people's accounts, interfere with or overload the service, get around usage limits or the paywall, copy or resell the service, or use it for anything unlawful. We may suspend or close accounts that do.</p>
-      </div>
-
-      <div class="pp-section">
-        <h3><span class="pp-num">13</span>Availability</h3>
-        <p>We work hard to keep Qualisight running smoothly, but it's provided "as is" and "as available". There may be occasional downtime, bugs, or delays in third-party data such as stock prices. If we ever shut down Qualisight or discontinue Premium, we'll give you reasonable notice, stop billing you, and refund any unused portion of a month you've paid for.</p>
-      </div>
-
-      <div class="pp-section">
-        <h3><span class="pp-num">14</span>Limitation of liability</h3>
-        <p>To the fullest extent permitted by law, Qualisight is not responsible for financial losses or decisions you make based on information in the app, including projections and AI coach responses, or for indirect, incidental, or consequential damages. To the fullest extent permitted by law, our total liability to you for any claim relating to Qualisight is limited to the amount you paid us in the 12 months before the claim. Nothing in these Terms excludes or limits any liability or consumer right that cannot be excluded or limited under applicable law.</p>
-      </div>
-
-      <div class="pp-section">
-        <h3><span class="pp-num">15</span>Ending this agreement</h3>
-        <p>You can stop using Qualisight and delete your account at any time. We may suspend or close an account that breaks these Terms. If we close your account without cause, we'll refund any unused portion of a month you've paid for.</p>
-      </div>
-
-      <div class="pp-section">
-        <h3><span class="pp-num">16</span>Changes to these Terms</h3>
-        <p>We may update these Terms from time to time. When we make material changes, we'll update the date at the top and notify you by email or in the app before the changes take effect. If you don't agree with the changes, you can cancel and delete your account. Continuing to use Qualisight after the changes take effect means you accept them.</p>
-      </div>
-
-      <div class="pp-section">
-        <h3><span class="pp-num">17</span>Governing law</h3>
-        <p>These Terms are governed by the laws of the Province of Ontario and the federal laws of Canada that apply there. If you live in another province or territory, you keep any consumer protections that the laws of your province or territory give you.</p>
-      </div>
-
-      <div class="pp-section">
-        <h3><span class="pp-num">18</span>Contact us</h3>
-        <p>Questions about these Terms, billing, or refunds? Email <a href="mailto:hello@qualisight.ca">hello@qualisight.ca</a>. We usually reply within two business days.</p>
-      </div>
+      <p class="pp-intro">This is the short version. <a href="/terms/" target="_blank" rel="noopener" style="color:var(--green)">Read the full Terms of Service</a> (opens in a new tab).</p>
     </div>
 
     <div class="pp-footer">

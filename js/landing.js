@@ -645,7 +645,7 @@ function lpmPick(id){
     if(!('IntersectionObserver' in window)){ lpmLoad('tsx60'); return; }
     const io=new IntersectionObserver(es=>{ if(es.some(e=>e.isIntersecting)){ io.disconnect(); _lpmk.seen=true; lpmLoad('tsx60'); try{ QA.log('lp_section',{s:'market'}); }catch(e){} } },{rootMargin:'300px'});
     io.observe(el); };
-  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',go); else go();
+  if(typeof qsDomReady==='function') qsDomReady(go); else if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',go); else go();
   let t; window.addEventListener('resize',()=>{ clearTimeout(t); t=setTimeout(()=>{ if(_lpmk.data[_lpmk.id]) lpmDraw(); },200); });
 })();
 
@@ -1979,7 +1979,7 @@ function lpChalLine(out, months, debts, capped){
     h=`<div class="lpm-chal">Your friend is ${gapT} ahead. ${need?`Add <b>${obMoney(need)} a month</b> and you beat them.`:'A bigger payment is the only way to catch them.'}</div>`; }
   out.insertAdjacentHTML('beforeend',h);
 }
-if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',()=>setTimeout(lpChallengeInit,30)); else setTimeout(lpChallengeInit,30);
+if(typeof qsDomReady==='function') qsDomReady(()=>setTimeout(lpChallengeInit,30)); else if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',()=>setTimeout(lpChallengeInit,30)); else setTimeout(lpChallengeInit,30);
 
 // Hero buttons. The main button says what it does: 'Try it free' opens the demo; any 'Save' label
 // (set by a plan from a tool page or a number the visitor typed) opens sign-up instead.
