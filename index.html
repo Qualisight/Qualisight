@@ -66,7 +66,7 @@ try{ if(localStorage.getItem('sb-bsjyqecneeptlfrsyesf-auth-token')){ document.do
 @media(min-width:1000px){#landing-page .lp-hero h1 .lp-h1-kw{font-size:0.95rem;margin-bottom:0.9rem}}
 .cn-card .cn-t{font-size:15px;line-height:1.5;margin:6px 0 10px}.cn-card .cn-t p{margin:0 0 8px}
 </style>
-<link rel="stylesheet" href="/app.css?v=162">
+<link rel="stylesheet" href="/app.css?v=163">
   <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#4ade80">
   <meta name="mobile-web-app-capable" content="yes">
@@ -1227,7 +1227,20 @@ window.QS_HERO_SPLIT=null;
         <button class="btn-ghost iv-refresh" id="refresh-btn" onclick="refreshAllPrices()">⟳ Refresh prices</button>
       </div>
     </div>
+    <div class="iv-checkin" id="iv-checkin" role="region" aria-label="This month's check-in" hidden></div>
     <div class="iv-hero-mini" id="iv-hero-mini"></div>
+    <details class="iv-terms" id="iv-terms" ontoggle="ivTermsToggle(this)">
+      <summary>What do these numbers mean?</summary>
+      <dl>
+        <dt>Total portfolio value</dt><dd>What everything you hold is worth at the latest prices.</dd>
+        <dt>Put in</dt><dd>What you paid for the shares and coins you hold now, in Canadian dollars. A holding still waiting for your answer about its currency, or with no market price yet, is not counted here until it can be.</dd>
+        <dt>Total gain</dt><dd>Value minus what you put in. It only becomes real money when you sell. Prices go up and down, and that is normal.</dd>
+        <dt>Return</dt><dd>Your gain as a percent of what you put in. +10% means every $100 you put in is now worth about $110.</dd>
+        <dt>Today</dt><dd>How much prices moved since the market last closed.</dd>
+        <dt>TFSA, RRSP, FHSA, Taxable</dt><dd>The kind of account it is in. A TFSA grows tax-free. An RRSP lowers your tax now and is taxed when you take it out. An FHSA is for your first home. A taxable account has no tax shelter.</dd>
+      </dl>
+      <p>General information, not advice on what to buy or sell.</p>
+    </details>
     <div id="iv-start"></div>
     <div class="iv-glance" id="iv-glance" aria-label="Your grove at a glance"></div>
   </div>
@@ -1571,8 +1584,8 @@ window.QS_HERO_SPLIT=null;
      Supabase is our own copy, pinned to one checked version: the integrity hash makes the browser refuse the file if it is ever changed.
      It used to come from a CDN, with this same file as the fallback; a deferred script cannot fall back and keep the order, so the local copy is now the only one. -->
 <script defer src="/vendor/supabase-2.119.0.js" integrity="sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O"></script>
-<script defer src="/js/app.js?v=18"></script>
-<script defer src="/js/landing.js?v=10"></script>
+<script defer src="/js/app.js?v=19"></script>
+<script defer src="/js/landing.js?v=11"></script>
 <script defer src="/js/hunt.js?v=2"></script>
 <!-- ═══════════ WALKTHROUGH ═══════════ -->
 <nav id="mobile-nav">

@@ -96,13 +96,6 @@ const DEMO_STATE = {
       ],
     },
   ],
-  portfolio: [
-    {ticker:'XEQT', type:'ETF', shares:42, cost:26.10, price:28.74},
-    {ticker:'VFV', type:'ETF', shares:15, cost:118.20, price:134.50},
-    {ticker:'AAPL', type:'Stocks', shares:8, cost:172.40, price:196.20},
-    {ticker:'BTC', type:'Crypto', shares:0.08, cost:54000, price:87400},
-    {ticker:'RY.TO', type:'Stocks', shares:12, cost:128.60, price:141.30},
-  ],
   allocations: [], // legacy
   accounts: [
     {
@@ -2129,8 +2122,9 @@ function showPage(id){
 // digits of every number share a baseline (no "jumping" between $4,000 and $19,949.68).
 function fmt(n){
   const v = parseFloat(n||0);
-  const neg = v < 0;
+  if(!isFinite(v)) return 'n/a';
   const abs = Math.round(Math.abs(v) * 100) / 100;
+  const neg = v < 0 && abs > 0;
   const whole = Math.floor(abs);
   const cents = Math.round((abs - whole) * 100);
   const wholeStr = whole.toLocaleString('en-CA');
@@ -2153,6 +2147,57 @@ function fmtW(n){
 function pct(n){ return (parseFloat(n||0)*100).toFixed(1)+'%'; }
 function fmtPct(a,b){ if(!b) return 'n/a'; return ((a/b)*100).toFixed(0)+'%'; }
 function fmtRet(a,b){ if(!b) return 'n/a'; const r=((a-b)/b*100); return (r>=0?'+':'')+r.toFixed(2)+'%'; }
+
+// ── Holding math: one place for value, cost and currency ──
+// Prices from the daily feed come in the listing's own currency, so a US share is priced in US dollars.
+// Totals are shown in Canadian dollars: a US-dollar holding is converted at the USD/CAD rate the feed stores
+// in state.fx. Its cost is converted at the same rate, so gains leave out exchange rate moves (the page says so).
+// A holding with no usable price counts at what was paid, and the page says that too.
+function hNum(x){ const n=+x; return isFinite(n) && n>0 ? n : 0; }
+// The currency of the price the value is worked out from. A feed price uses its listing's currency. A typed
+// price, or the cost used when there is no price, is in the currency the person paid in, so value and cost
+// always share one basis (a US$ buy with no market price is never valued as C$ against a converted cost).
+function hCur(h){
+  if(!h) return 'CAD';
+  const pc=String(h.priceCurrency||'').toUpperCase(), cc=String(h.costCur||'').toUpperCase();
+  if(h.priceSymbol && pc) return pc;
+  if(cc==='USD' || cc==='CAD') return cc;
+  return pc || 'CAD';
+}
+function qsFxRate(){ try{ const f=state&&state.fx, r=f?+f.usdcad:0; return r>0.5 && r<3 ? r : 0; }catch(e){ return 0; } }
+function hFx(h){ const c=hCur(h); if(c==='USD'){ const r=qsFxRate(); return r||1; } return 1; }
+function hNoPrice(h){ return !hNum(h&&h.price); }
+function hPrice(h){ return hNum(h&&h.price) || hNum(h&&h.cost); }
+function hMV(h){ return h ? hPrice(h)*hNum(h.shares)*hFx(h) : 0; }
+// The currency of what was paid (h.costCur, 'USD' or 'CAD'). A holding priced in C$ (or by hand) paid in C$.
+// A US-dollar holding saved before costCur existed has no answer yet: null. Its value still counts,
+// but no gain is shown for it until the person says which currency they paid in. Never guessed.
+function costCurOf(h){ const c=String((h&&h.costCur)||'').toUpperCase(); if(c==='USD'||c==='CAD') return c; return hCur(h)==='USD' ? null : 'CAD'; }
+function hGainOk(h){ return costCurOf(h)!=null; }
+// A gain can be shown: the cost currency is known, there is a real price, and value and cost can be put in one currency
+function hGainShow(h){
+  if(!hGainOk(h) || hNoPrice(h)) return false;
+  const vc=hCur(h), cc=costCurOf(h);
+  if(vc!=='USD' && vc!=='CAD') return false;
+  return vc===cc || !!qsFxRate();
+}
+// What was paid, in C$. With no answer yet it is the number as typed (only used where a steady figure is needed, like the grove's "put in").
+function hBV(h){ if(!h) return 0; const cc=costCurOf(h), r=cc==='USD' ? (qsFxRate()||1) : 1; return hNum(h.cost)*hNum(h.shares)*r; }
+// Value and cost over the holdings whose gain can be shown, and how many are waiting for an answer
+// unknown: waiting for the currency answer. skip: no market price, or no exchange rate to compare in one currency.
+function qsGainSums(list){ let mv=0, bv=0, known=0, unknown=0, skip=0; (list||[]).forEach(h=>{ if(!h || !(hNum(h.shares)>0)) return; if(!hGainOk(h)) unknown++; else if(hGainShow(h)){ mv+=hMV(h); bv+=hBV(h); known++; } else skip++; }); return {mv, bv, known, unknown, skip}; }
+function hPx(h,n){ const c=hCur(h); return (c==='USD'?'US':c==='CAD'?'':c+' ')+fmt(n); }
+function hCostPx(h,n){ return (costCurOf(h)==='USD'?'US':'')+fmt(n); }
+function hShares(n){ const v=+n; return isFinite(v) ? (+v.toFixed(6)).toLocaleString('en-CA',{maximumFractionDigits:6}) : '0'; }
+// Percent shares that add up to exactly 100.0 (largest remainder, one decimal)
+function qsPctSplit(vals){
+  const tot=vals.reduce((s,v)=>s+Math.max(0,+v||0),0); if(!(tot>0)) return vals.map(()=>0);
+  const raw=vals.map(v=>Math.max(0,+v||0)/tot*1000), fl=raw.map(Math.floor); let left=1000-fl.reduce((s,v)=>s+v,0);
+  raw.map((v,i)=>[v-fl[i],i]).sort((a,b)=>b[0]-a[0]).forEach(([,i])=>{ if(left>0){ fl[i]++; left--; } });
+  return fl.map(v=>v/10);
+}
+// A text value safe inside an onclick="..." call, whatever quotes it holds
+function jsq(s){ return escHtml(JSON.stringify(String(s==null?'':s))); }
 
 // ══════════════════════════════════════════
 // ENGAGEMENT: STREAK + JOURNEY
@@ -2423,15 +2468,15 @@ function renderDashboard(){
   const totalIncome = state.income.reduce((s,x)=>s+x.actual,0);
   const totalExp = state.expenses.reduce((s,x)=>s+x.actual,0);
   const net = totalIncome - totalExp;
-  const portValue = state.portfolio.reduce((s,x)=>s+(x.price*x.shares),0);
-  const portCost = state.portfolio.reduce((s,x)=>s+(x.cost*x.shares),0);
+  const portValue = state.portfolio.reduce((s,x)=>s+hMV(x),0);
+  const dgs = qsGainSums(state.portfolio);
   const totalDebt = state.debts.reduce((s,x)=>s+x.balance,0);
 
   document.getElementById('dash-stats').innerHTML = [
     ['Left this month',    fmt(net),        net>=0?'pos':'neg', 'This month'],
     ['Income',   fmt(totalIncome),'',                 'This month'],
     ['Spent', fmt(totalExp),   '',                 'This month'],
-    ['Investments',fmt(portValue),  'pos',              fmtRet(portValue,portCost)+' return'],
+    ['Investments',fmt(portValue),  'pos',              (dgs.known?fmtRet(dgs.mv,dgs.bv)+' return':'return after one answer')],
     ['Debt',     fmt(totalDebt),  totalDebt>0?'neg':'pos', 'Outstanding balance'],
     ['Trade P&L',      fmt(state.trades.reduce((s,t)=>s+t.profit,0)), state.trades.reduce((s,t)=>s+t.profit,0)>=0?'pos':'neg', 'All time'],
   ].map(([l,v,cls,sub])=>`<div class="stat-tile"><div class="label">${l}</div><div class="value ${cls}">${v}</div><div class="sub">${sub}</div></div>`).join('');
@@ -2465,8 +2510,8 @@ function renderDashboard(){
   document.getElementById('dash-portfolio-snap').innerHTML = state.portfolio.length ?
     `<table class="tbl"><thead><tr><th>Ticker</th><th>Market Value</th><th>Return</th></tr></thead><tbody>`+
     state.portfolio.map(h=>{
-      const mv=h.price*h.shares, bv=h.cost*h.shares, ret=((mv-bv)/bv*100);
-      return `<tr><td><strong>${h.ticker}</strong> <span style="font-size:0.75rem;color:var(--muted)">${h.type}</span></td><td>${fmt(mv)}</td><td class="${ret>=0?'pos':'neg'}">${ret>=0?'+':''}${ret.toFixed(2)}%</td></tr>`;
+      const mv=hMV(h), bv=hBV(h), ret=hGainShow(h)&&bv>0?((mv-bv)/bv*100):null;
+      return `<tr><td><strong>${escHtml(String(h.ticker||''))}</strong> <span style="font-size:0.75rem;color:var(--muted)">${escHtml(String(h.type||''))}</span></td><td>${fmt(mv)}</td><td class="${(ret||0)>=0?'pos':'neg'}">${ret==null?'n/a':(ret>=0?'+':'')+ret.toFixed(2)+'%'}</td></tr>`;
     }).join('')+`</tbody></table>` : '<div class="empty-state">No holdings tracked.</div>';
 
   // Engagement: journey path + streak
@@ -7611,23 +7656,10 @@ function openDebtLog(i){
 // ══════════════════════════════════════════
 // PORTFOLIO
 // ══════════════════════════════════════════
-const AV_KEY = 'Z6T8GOGNJS13A0AJ';
-const AV_URL = ticker =>
-  `https://www.alphavantage.co/query?function=GLOBAL_QUOTE&symbol=${encodeURIComponent(ticker)}&apikey=${AV_KEY}`;
-
+// Prices come from the shared daily feed (refresh-prices). The old browser-side Alpha Vantage lookup is retired:
+// its key sat in public code, and it priced Canadian tickers with US dollar quotes. Kept as a stub for old callers.
 async function fetchLivePrice(ticker){
-  try{
-    const res  = await fetch(AV_URL(ticker));
-    const data = await res.json();
-    const quote = data['Global Quote'];
-    if(quote && quote['05. price']){
-      const price = parseFloat(quote['05. price']);
-      if(price > 0) return price;
-    }
-    return null; // market closed, unknown ticker, or rate-limited
-  } catch(e){
-    return null;
-  }
+  return null;
 }
 
 function addPortfolioEntry(){
@@ -7802,9 +7834,10 @@ function renderPortfolio(){
   // Only count holdings that belong to a real account
   const validIds   = new Set((state.accounts||[]).map(a=>a.id));
   const validHoldings = state.portfolio.filter(h=>h.accountId && validIds.has(h.accountId));
-  const portMV  = validHoldings.reduce((s,h)=>s+(h.price*h.shares),0);
-  const portBV  = validHoldings.reduce((s,h)=>s+(h.cost*h.shares),0);
-  const portGL  = portMV - portBV;
+  const portMV  = validHoldings.reduce((s,h)=>s+hMV(h),0);
+  const gs      = qsGainSums(validHoldings);   // gain only over holdings whose cost currency is known
+  const portBV  = gs.bv;
+  const portGL  = gs.mv - gs.bv;
   const portRet = portBV>0 ? (portGL/portBV*100) : 0;
 
   // Hero value + gain
@@ -7819,11 +7852,17 @@ function renderPortfolio(){
     window._ivLastMV=portMV;
   }
   try{ ivTodayRender(); }catch(e){}
+  try{ ivPriceNoteRender(); }catch(e){}
   try{ if(document.getElementById('page-investments')?.dataset.ivtab==='analysis' && !(_iva.hover!=null && Date.now()-(_iva.hoverAt||0)<2500)) ivAnalysisRender(); }catch(e){ console.warn('analysis', e); }
   if(hg){
     if(validHoldings.length){
-      hg.className='iv-hero-gain '+(portGL>=0?'pos':'neg');
-      hg.innerHTML = `${portGL>=0?'▲':'▼'} ${portGL>=0?'+':''}${fmt(portGL)} (${portGL>=0?'+':''}${portRet.toFixed(2)}%) all time`;
+      const unk=gs.unknown, skp=gs.skip;
+      const ask=[unk ? `${unk} holding${unk===1?' needs':'s need'} a quick answer before we can show ${gs.known?(unk===1?'its':'their'):'your'} gain.` : '',
+                 skp ? `${skp} holding${skp===1?' has':'s have'} no market price yet, so ${skp===1?'it is':'they are'} left out of the gain.` : ''].filter(Boolean).join(' ');
+      if(gs.known){
+        hg.className='iv-hero-gain '+(portGL>=0?'pos':'neg');
+        hg.innerHTML = `${portGL>=0?'▲':'▼'} ${portGL>=0?'+':''}${fmt(portGL)}${portBV>0?` (${portGL>=0?'+':''}${portRet.toFixed(2)}%)`:''} since you bought${ask?`. <span class="iv-hero-unk" style="color:var(--muted);font-weight:400">${escHtml(ask)}</span>`:''}`;
+      } else { hg.className='iv-hero-gain'; hg.textContent=ask || 'No gain to show yet.'; }
     } else {
       hg.className='iv-hero-gain';
       hg.textContent='Add your first investment to start tracking.';
@@ -7834,18 +7873,27 @@ function renderPortfolio(){
   { const fresh=!state.portfolio.length && !(state.accounts||[]).length && !(currentUser&&currentUser.isDemo);
     const pg=document.getElementById('page-investments'); if(pg) pg.classList.toggle('iv-fresh',fresh);
     const st=document.getElementById('iv-start');
-    if(st) st.innerHTML=fresh?`<div class="iv-start">
-      <div><b>TFSA</b>Money grows tax-free, and you can take it out without paying tax.<br><button type="button" class="grove-btn" style="margin-top:0.6rem" onclick="groveAddAccount('TFSA')">Open a TFSA plot</button></div>
-      <div><b>RRSP</b>What you put in lowers your taxable income. You pay tax when you take it out.<br><button type="button" class="grove-btn" style="margin-top:0.6rem" onclick="groveAddAccount('RRSP')">Open an RRSP plot</button></div>
-      <div><b>FHSA</b>For your first home. Put-ins lower your taxable income, and a first-home withdrawal is tax-free.<br><button type="button" class="grove-btn" style="margin-top:0.6rem" onclick="groveAddAccount('FHSA')">Open an FHSA plot</button></div>
-    </div><div class="iv-start-note">Pick the account you already have. Each one becomes a plot in your money grove. General info only, not advice on what to buy.</div>`:''; }
+    const stHtml=fresh?`<div class="iv-start">
+      <button type="button" class="iv-start-card" onclick="ivStartPick('TFSA')"><b>TFSA</b><span>Money grows tax-free, and you can take it out without paying tax.</span><em>Add to a TFSA</em></button>
+      <button type="button" class="iv-start-card" onclick="ivStartPick('RRSP')"><b>RRSP</b><span>What you put in lowers your taxable income. You pay tax when you take it out.</span><em>Add to an RRSP</em></button>
+      <button type="button" class="iv-start-card" onclick="ivStartPick('FHSA')"><b>FHSA</b><span>For your first home. Put-ins lower your taxable income, and a first-home withdrawal is tax-free.</span><em>Add to an FHSA</em></button>
+    </div><div class="iv-start-note">Pick the account you already have. Each one becomes a plot in your money grove. General info only, not advice on what to buy.</div>${ivSampleHtml()}${ivAccessLine()}`:'';
+    if(st && st.dataset.html!==stHtml){ st.innerHTML=stHtml; st.dataset.html=stHtml; if(fresh) ivSampleDraw(); } }
   // Mini stats
   const miniEl=document.getElementById('iv-hero-mini');
   if(miniEl){
     miniEl.innerHTML=[
-      ['Invested', fmt(portBV), ''],
-      ['Total gain', `${portGL>=0?'+':''}${fmt(portGL)}`, portGL>=0?'pos':'neg'],
-      ['Return', portBV>0?`${portGL>=0?'+':''}${portRet.toFixed(2)}%`:'0%', portGL>=0?'pos':'neg'],
+      ...(gs.known ? [
+        ['Put in', fmt(portBV)+((gs.unknown+gs.skip)?`<small class="iv-mini-sub" style="display:block;font-size:0.7rem;font-weight:400;color:var(--muted)">${gs.unknown+gs.skip} not counted yet</small>`:''), ''],
+        ['Total gain', `${portGL>=0?'+':''}${fmt(portGL)}`, portGL>=0?'pos':'neg'],
+        ['Return', portBV>0?`${portGL>=0?'+':''}${portRet.toFixed(2)}%`:'n/a', portGL>=0?'pos':'neg'],
+      ] : (validHoldings.length ? [
+        ['Put in', gs.unknown?'After your answer':'n/a', ''],
+        ['Total gain', gs.unknown?'After your answer':'n/a', ''],
+        ['Return', gs.unknown?'After your answer':'n/a', ''],
+      ] : [
+        ['Put in', fmt(0), ''], ['Total gain', fmt(0), ''], ['Return', '0%', ''],
+      ])),
       ['Accounts', (state.accounts||[]).length+'', ''],
       ['Holdings', validHoldings.length+'', ''],
     ].map(([l,v,c])=>`<div class="iv-mini"><div class="iv-mini-label">${l}</div><div class="iv-mini-val ${c}">${v}</div></div>`).join('');
@@ -7939,16 +7987,12 @@ async function toggleNewsPanel(ticker){
     headlinesEl.innerHTML = `<div style="font-size:0.85rem;color:var(--muted)">No headlines for ${escHtml(ticker)} right now. News covers bigger companies and funds best. Try again later.</div>`;
   } else {
     headlinesEl.innerHTML = articles.map(a=>{
-      const tickerSentData = (a.ticker_sentiment||[]).find(t=>t.ticker===ticker);
-      const sentScore = tickerSentData ? tickerSentData.ticker_sentiment_score : a.overall_sentiment_score;
-      const [sentText, sentCls] = sentimentLabel(sentScore);
       const date = formatNewsDate(a.time_published);
       return `<div class="headline-item">
         <div class="headline-title">
           <a href="${/^https?:\/\//i.test(a.url||'')?escHtml(a.url):'#'}" target="_blank" rel="noopener noreferrer">${escHtml(a.title||'Untitled')}</a>
         </div>
         <div class="headline-meta">
-          <span class="sentiment-badge sent-${sentCls}">${sentText}</span>
           <span class="headline-source">${escHtml(a.source||'')}</span>
           <span class="headline-time">${date}</span>
         </div>
@@ -8013,7 +8057,7 @@ function removeAccount(id){
 function calcAccountBalance(accountId){
   return state.portfolio
     .filter(h=>h.accountId===accountId)
-    .reduce((s,h)=>s+(h.price*h.shares), 0);
+    .reduce((s,h)=>s+hMV(h), 0);
 }
 
 // Legacy stub - balance is now auto-calculated
@@ -8033,7 +8077,7 @@ function renderAllocator(){
         <div style="font-size:2rem;margin-bottom:0.8rem"></div>
         <div style="font-family:var(--font-display);font-size:1rem;font-weight:700;color:var(--text);margin-bottom:0.4rem">No accounts yet</div>
         <div style="font-size:0.85rem;color:var(--muted);margin-bottom:1.2rem;max-width:320px;margin-left:auto;margin-right:auto;line-height:1.6">
-          Add your TFSA, RRSP or Cash account to track your holdings and allocation targets in one place.
+          Add your TFSA, RRSP or taxable account to track your holdings and allocation targets in one place.
         </div>
         <button class="btn" onclick="openInvest({})" style="padding:0.6rem 1.4rem">+ Add your first investment</button>
       </div>`;
@@ -8055,22 +8099,25 @@ function renderAllocator(){
 
     const holdings = state.portfolio.filter(h=>h.accountId===acc.id);
     const acctMV   = calcAccountBalance(acc.id);
-    const acctBV   = holdings.reduce((s,h)=>s+(h.cost*h.shares),0);
-    const acctGL   = acctMV - acctBV;
+    const ags      = qsGainSums(holdings);
+    const acctBV   = ags.bv;
+    const acctGL   = ags.mv - acctBV;
     const acctRet  = acctBV>0 ? (acctGL/acctBV*100) : 0;
     const basis    = acctMV || 1;
 
-    const holdingRows = holdings.map(h=>{
-      const mv  = h.price * h.shares;
-      const bv  = h.cost  * h.shares;
+    const pcts = qsPctSplit(holdings.map(hMV));
+    const holdingRows = holdings.map((h,hi)=>{
+      const mv  = hMV(h);
+      const bv  = hBV(h);
       const gl  = mv - bv;
-      const ret = bv>0 ? (gl/bv*100) : 0;
-      const actualPct = (mv / basis * 100);
+      const ret = bv>0 ? (gl/bv*100) : null;
+      const actualPct = pcts[hi];
       const targetPct = h.targetPct || 0;
+      const tk = String(h.ticker==null?'':h.ticker);
 
-      const liveDot = h.live
-        ? `<span class="iv-live-dot" title="Live price"></span>`
-        : (h.lastRefreshed ? `<span class="iv-stale-dot" title="Last fetched price"></span>` : '');
+      const liveDot = (h.priceDay || h.priceSymbol)
+        ? `<span class="iv-live-dot" title="Market price${h.priceDay?' from '+ivDayLabel(h.priceDay):''}"></span>`
+        : `<span class="iv-stale-dot" title="${hNoPrice(h)?'No price yet, counted at what you paid':'Price you entered'}"></span>`;
 
       // allocation bar
       let fillCls, statusCls, statusTxt, barWidth, targetMarker='';
@@ -8100,17 +8147,22 @@ function renderAllocator(){
       return `<div class="iv-holding">
         <div class="iv-hold-top">
           <div class="iv-hold-id">
-            <span class="iv-hold-ticker">${h.ticker}</span>${liveDot}
-            <span class="iv-hold-type">${h.type}</span>
-            <span class="iv-hold-shares">${h.shares} @ ${fmt(h.price)}</span>
+            <span class="iv-hold-ticker">${escHtml(tk)}</span>${liveDot}
+            <span class="iv-hold-type">${escHtml(String(h.type||''))}</span>
+            <span class="iv-hold-shares">${hShares(h.shares)} @ ${hNoPrice(h)?'no price yet':hPx(h,h.price)}</span>
           </div>
           <div class="iv-hold-right">
             <div class="iv-hold-mv">
               <div class="iv-hold-mv-val">${fmt(mv)}</div>
-              <div class="iv-hold-mv-ret ${gl>=0?'pos':'neg'}">${gl>=0?'+':''}${fmt(gl)} (${ret>=0?'+':''}${ret.toFixed(1)}%)</div>
+              ${hGainShow(h) ? `<div class="iv-hold-mv-ret ${gl>=0?'pos':'neg'}">${gl>=0?'+':''}${fmt(gl)} (${ret==null?'return n/a':(ret>=0?'+':'')+ret.toFixed(1)+'%'})</div>` : `<div class="iv-hold-mv-ret">${hGainOk(h)?'No gain shown until there is a market price':'Gain after one answer'}</div>`}
             </div>
           </div>
         </div>
+        ${hGainOk(h) ? '' : `<div class="iv-cc-ask" role="group" aria-label="Currency you paid in for ${escHtml(tk)}" style="display:flex;flex-wrap:wrap;align-items:center;gap:0.4rem;margin:0.5rem 0;font-size:0.85rem;line-height:1.4">
+          <span style="flex:1 1 220px">Was the price you paid for <b>${escHtml(tk)}</b> in US dollars or Canadian dollars?</span>
+          <button type="button" class="iv-act-btn" style="min-height:44px" onclick="ivSetCostCur(${jsq(acc.id)},${jsq(tk)},'USD')">US dollars</button>
+          <button type="button" class="iv-act-btn" style="min-height:44px" onclick="ivSetCostCur(${jsq(acc.id)},${jsq(tk)},'CAD')">Canadian dollars</button>
+        </div>`}
         <div class="iv-alloc">
           <div class="iv-alloc-track">
             <div class="iv-alloc-fill ${fillCls}" style="width:${barWidth}%"></div>
@@ -8119,10 +8171,10 @@ function renderAllocator(){
           <div class="iv-hold-foot">
             <div class="iv-alloc-meta">${allocMeta}</div>
             <div class="iv-hold-actions">
-              ${ckk?`<button class="iv-act-btn ck-open${ckOn?' active':''}" onclick="ckToggle('${ckk}','${acc.id}')" aria-expanded="${ckOn}" title="Sales, profit, EPS and news for this company">Check-up</button>`:''}
-              <button class="iv-act-btn news" id="newsbtn-${h.ticker}" onclick="toggleNewsPanel('${h.ticker}')" title="News">News</button>
-              <button class="iv-act-btn" onclick="editHolding('${acc.id}','${h.ticker}')">Edit</button>
-              <button class="iv-act-btn del" onclick="removeHolding('${h.ticker}','${acc.id}')" aria-label="Remove ${h.ticker}">✕</button>
+              ${ckk?`<button class="iv-act-btn ck-open${ckOn?' active':''}" onclick="ckToggle(${jsq(ckk)},${jsq(acc.id)})" aria-expanded="${ckOn}" title="Sales, profit, EPS and news for this company">Check-up</button>`:''}
+              <button class="iv-act-btn news" id="newsbtn-${escHtml(tk)}" onclick="toggleNewsPanel(${jsq(tk)})" title="News">News</button>
+              <button class="iv-act-btn" onclick="editHolding(${jsq(acc.id)},${jsq(tk)})" aria-label="Edit ${escHtml(tk)}">Edit</button>
+              <button class="iv-act-btn del" onclick="removeHolding(${jsq(tk)},${jsq(acc.id)})" aria-label="Remove ${escHtml(tk)}">✕</button>
             </div>
           </div>
         </div>
@@ -8133,17 +8185,17 @@ function renderAllocator(){
     const badgeStyle = `background:${color}22;color:${color};`;
 
     const isOpen = (acc.id in _ivOpen) ? _ivOpen[acc.id] : (accounts.indexOf(acc)===0 || accounts.length<=2);
-    return `<details class="iv-acct"${isOpen?' open':''} ontoggle="_ivOpen['${acc.id}']=this.open">
+    return `<details class="iv-acct"${isOpen?' open':''} ontoggle="_ivOpen[${jsq(acc.id)}]=this.open">
       <summary class="iv-acct-head">
         <div class="iv-acct-left">
-          <span class="iv-acct-badge" style="${badgeStyle}">${acc.type}</span>
+          <span class="iv-acct-badge" style="${badgeStyle}">${acc.type==='Cash'?'Taxable':escHtml(String(acc.type??''))}</span>
           <span class="iv-acct-name">${escHtml(acc.name)}</span>
         </div>
         <div class="iv-acct-right">
           <div class="iv-acct-mv">
             <div class="iv-acct-mv-label">Market value</div>
             <div class="iv-acct-mv-val">${fmt(acctMV)}</div>
-            ${holdings.length ? `<div class="iv-acct-mv-gain" style="color:${acctGL>=0?'var(--accent)':'var(--red)'}">${acctGL>=0?'+':''}${fmt(acctGL)} (${acctRet>=0?'+':''}${acctRet.toFixed(1)}%)</div>` : ''}
+            ${ags.known ? `<div class="iv-acct-mv-gain" style="color:${acctGL>=0?'var(--accent)':'var(--red)'}">${acctGL>=0?'+':''}${fmt(acctGL)}${acctBV>0?` (${acctRet>=0?'+':''}${acctRet.toFixed(1)}%)`:''}</div>` : ''}
           </div>
           <span class="iv-acct-count">${holdings.length} holding${holdings.length===1?'':'s'}</span>
           <svg class="iv-acct-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
@@ -8151,10 +8203,10 @@ function renderAllocator(){
       </summary>
       <div class="iv-acct-body">
         ${holdings.length
-          ? holdingRows + `<div class="iv-acct-total"><span class="iv-acct-total-label">Total invested</span><span class="iv-acct-total-val">${fmt(acctMV)}</span></div>`
+          ? holdingRows + `<div class="iv-acct-total"><span class="iv-acct-total-label">Total value</span><span class="iv-acct-total-val">${fmt(acctMV)}</span></div>`
           : `<div class="iv-acct-empty">No holdings yet. Add one below.</div>`}
-        <button class="iv-add-holding" onclick="addHoldingToAccount('${acc.id}')">+ Add holding to ${escHtml(acc.name)}</button>
-        <button class="iv-acct-remove" onclick="removeAccount('${acc.id}')">Remove this account</button>
+        <button class="iv-add-holding" onclick="addHoldingToAccount(${jsq(acc.id)})">+ Add holding to ${escHtml(acc.name)}</button>
+        <button class="iv-acct-remove" onclick="removeAccount(${jsq(acc.id)})">Remove this account</button>
       </div>
     </details>`;
   }).join('');
@@ -8390,7 +8442,7 @@ function aiSuggestList(){
     if(hasSpend && !hasGoals) q.push(['Set my spending goals','Based on what I have logged, suggest spending goals for my main categories.']);
     if(hasInc && !hasDebt) q.push(['How much should I save?','Based on my income and spending, how much should I be saving each month?']);
     if(hasHome) q.push(['Reach my down payment faster','How can I reach my minimum down payment sooner?']);
-    if(hasPort || hasInc) q.push(['TFSA, RRSP or FHSA?','Should I focus on a TFSA, RRSP or FHSA right now, given my situation?']);
+    if(hasPort || hasInc) q.push(['TFSA, RRSP or FHSA?','In plain words, how are a TFSA, an RRSP and an FHSA different, and what questions help someone choose between them? General info only.']);
     q.push(['My top 3 moves','What are the top 3 things I should do this month to improve my finances?']);
   }catch(e){}
   return q;
@@ -8419,8 +8471,9 @@ function buildContext(){
   const netSavings  = totalIncome - totalExp;
   const savingsRate = totalIncome > 0 ? (netSavings/totalIncome*100).toFixed(1) : 0;
   const totalDebt   = state.debts.reduce((s,d)=>s+d.balance, 0);
-  const portValue   = state.portfolio.reduce((s,h)=>s+(h.price*h.shares), 0);
-  const portCost    = state.portfolio.reduce((s,h)=>s+(h.cost*h.shares), 0);
+  const portValue   = state.portfolio.reduce((s,h)=>s+hMV(h), 0);
+  const cgs         = qsGainSums(state.portfolio);
+  const portCost    = cgs.bv;
   const tradeTotal  = state.trades.reduce((s,t)=>s+t.profit, 0);
   const wins        = state.trades.filter(t=>t.wl==='W').length;
 
@@ -8466,9 +8519,9 @@ function buildContext(){
   // Holdings with individual return
   const holdingsStr = state.portfolio.length
     ? state.portfolio.map(h=>{
-        const mv=h.price*h.shares, bv=h.cost*h.shares, ret=bv>0?((mv-bv)/bv*100):0;
-        return `  ${h.ticker} (${h.type}): ${h.shares} units | cost $${h.cost} | price $${h.price} | value $${mv.toFixed(2)} | return ${ret>=0?'+':''}${ret.toFixed(1)}%`;
-      }).join('\n')
+        const mv=hMV(h), bv=hBV(h), ret=bv>0?((mv-bv)/bv*100):0, c=hCur(h), u=c==='CAD'?'$':c==='USD'?'US$':c+' ', cc=costCurOf(h), cu=cc==='USD'?'US$':cc==='CAD'?'$':'(currency not given) ';
+        return `  ${h.ticker} (${h.type}): ${h.shares} units | cost ${cu}${h.cost} each | price ${hNoPrice(h)?'none yet, counted at what was paid':u+h.price+' each'} | value $${mv.toFixed(2)} CAD | return ${!cc?'unknown until the user says what currency they paid in':!hGainShow(h)?'not shown (no market price yet)':(ret>=0?'+':'')+ret.toFixed(1)+'%'}`;
+      }).join('\n')+(state.portfolio.some(h=>hCur(h)==='USD') ? (qsFxRate() ? `\n  (US$ holdings are converted to CAD at 1 USD = ${qsFxRate().toFixed(4)} CAD.)` : '\n  (No exchange rate loaded: US$ holdings are counted 1 to 1 with CAD.)') : '')
     : '  No holdings';
 
   // The app's own payoff math, so the coach quotes real dates and never guesses at amortization
@@ -8525,7 +8578,7 @@ ${debtsSorted.length > 0 ? `  Focus debt (attack first): ${debtsSorted[0].name},
 
 INVESTMENT PORTFOLIO:
 ${holdingsStr}
-Total value: $${portValue.toFixed(2)} | Book cost: $${portCost.toFixed(2)} | Overall return: ${portCost>0?((portValue-portCost)/portCost*100).toFixed(1):0}%
+Total value: $${portValue.toFixed(2)} | Book cost: $${portCost.toFixed(2)}${cgs.unknown?` (leaves out ${cgs.unknown} holding${cgs.unknown===1?'':'s'} whose cost currency the user has not given yet)`:''} | Overall return: ${portCost>0?((cgs.mv-portCost)/portCost*100).toFixed(1):0}%
 
 ASSET ALLOCATION TARGETS:
 ${state.allocations.map(a=>`  ${a.name}: ${a.target}%`).join('\n')}
@@ -8605,7 +8658,7 @@ function demoReply(msg){
     return `In general terms:\n\n- **TFSA:** growth and withdrawals are tax-free. Flexible for any goal. The limit is **$7,000 for 2026** and **$7,500 for 2027**.\n- **FHSA:** for a first home. Contributions are deductible and a qualifying withdrawal is tax-free. **$8,000 a year**, $40,000 for life.\n- **RRSP:** deductible now, taxed later. Usually worth more in a higher tax bracket. The limit is **$35,390 for 2027**, and the deadline for 2026 is March 1, 2027.\n\nThose figures are from the CRA, checked November 2026. Your own room depends on your history, so check **CRA My Account**. This is education, not tax advice.\n\n**Next step:** add each account you have on the Investing page.${tail}`;
   }
   if(has('invest','portfolio','stock','etf','holding','return','grove','buy','sell','xeqt','vfv','crypto','bitcoin','shares')){
-    const val=sum(state.portfolio,h=>h.price*h.shares), cost=sum(state.portfolio,h=>h.cost*h.shares), r=cost>0?(val-cost)/cost*100:0;
+    const g0=qsGainSums(state.portfolio), val=sum(state.portfolio,hMV), cost=g0.bv, r=cost>0?(g0.mv-cost)/cost*100:0;
     if(!val) return `Nothing is invested yet.\n\n**Next step:** on the Investing page, add what you own and watch your grove grow.${tail}`;
     return `Your holdings are worth **${$(val)}**, ${r>=0?'up':'down'} **${Math.abs(r).toFixed(1)}%** on what you paid (${$(cost)}).\n\nI can explain how your mix is spread, but I never tell anyone to buy or sell a specific investment. For investment decisions, please consult a registered financial advisor.\n\n**Next step:** open the Investing page to see each account's tree.${tail}`;
   }
@@ -9449,14 +9502,29 @@ function groveTotals(){
   accounts.forEach(a=>{ const p=groveAccountPlot(a); out[p.id].has=true; if(!out[p.id].firstId) out[p.id].firstId=a.id; });
   (state.portfolio||[]).forEach(h=>{
     const id=groveHoldingPlot(h,byId); if(!id) return;
-    out[id].contrib+=(+h.cost||0)*(+h.shares||0); out[id].value+=(+h.price||0)*(+h.shares||0);
-    const val=(+h.price||0)*(+h.shares||0);
+    const val=hGainShow(h) ? hMV(h) : hBV(h);   // no answer yet, or nothing to compare: no gain shown for it in the grove
+    out[id].contrib+=hBV(h); out[id].value+=val;
     if(id==='crypto'){ out.crypto.has=true; out.crypto.firstId=h.accountId; const k=groveCoinKey(h.ticker); out.crypto.coins[k]=(out.crypto.coins[k]||0)+val; }
     if(id==='metals'){ const m=groveMetalOf(h); out.metals.byMetal[m].oz+=(+h.shares||0); out.metals.byMetal[m].value+=val; }
   });
   return out;
 }
 
+// A change that is not new money (editing a holding, a new exchange rate, a price currency learned from the feed)
+// moves this month's starting point and the TFSA counters by the same amount, so it never counts as money put in.
+// Call groveTrack first so this month's record exists before the change. Pass ivPlotContribs() from before the change.
+function groveRebase(before){
+  try{
+    if(window._lpSandbox || !state.grove || !before) return;
+    const after=ivPlotContribs(); let d=0, dT=0;
+    GROVE_PLOTS.forEach(p=>{ const x=(+after[p.id]||0)-(+before[p.id]||0); d+=x; if(p.id==='tfsa') dT=x; });
+    if(Math.abs(d)<0.005 && Math.abs(dT)<0.005) return;
+    const g=state.grove, rec=(g.history||{})[groveMonthKey()];
+    if(rec) rec.base=(+rec.base||0)+d;
+    if(g.tfsaYear && isFinite(+g.tfsaYear.base)) g.tfsaYear.base=(+g.tfsaYear.base||0)+dT;
+    if(g.tfsaRoom && isFinite(+g.tfsaRoom.base)) g.tfsaRoom.base=(+g.tfsaRoom.base||0)+dT;
+  }catch(e){ console.warn('rebase', e); }
+}
 // Tracks monthly snapshots so streaks and badges come from real behaviour
 function groveTrack(tot){
   if(!state.grove) state.grove = { history:{}, badges:[], levels:{}, plan:{} };
@@ -9731,7 +9799,7 @@ function groveTfsaRender(t){
     const pct = amt>0 ? Math.min(100, used/amt*100) : (used>0?100:0);
     const cls = over ? 'over' : near ? 'near' : 'ok';
     const since=groveTfsaDay(room.at);
-    top = `<div class="gtf-big ${cls}">${over?`<b>${groveFmt(-left)}</b> over your room`:`<b>${groveFmt(left)}</b> of room left`}</div>
+    top = `<div class="gtf-big ${cls}">${over?`About <b>${groveFmt(-left)}</b> over the room you saved`:`About <b>${groveFmt(left)}</b> of room left, by your numbers`}</div>
       <div class="gtf-meter ${cls}" role="meter" aria-valuemin="0" aria-valuemax="${Math.round(amt)}" aria-valuenow="${Math.min(used,Math.round(amt))}" aria-label="TFSA room used: ${groveFmt(used)} of ${groveFmt(amt)}"><i style="width:${pct.toFixed(1)}%"></i></div>
       <div class="gtf-sub">You saved ${groveFmt(amt)} of room${since?` on ${since}`:''}. You've added ${groveFmt(used)} here since then.</div>
       ${over ? `<div class="gtf-warn over" role="alert"><b>You may be over your TFSA room.</b> CRA charges a tax of 1% of the extra amount for each month it stays in. Check CRA My Account and ask your bank how to fix it.</div>`
@@ -10874,10 +10942,10 @@ function groveMoodFor(pid){
     let ref=grovePriceOn(h,day-GROVE_WINDOW), from=day-GROVE_WINDOW;
     if(ref==null && m[0][0]<=day-3){ ref=m[0][1]; from=m[0][0]; }
     if(ref==null) return;
-    now+=h.shares*h.price; then+=h.shares*ref; covered++; start=Math.min(start,from); });
+    const fx=hFx(h); now+=h.shares*h.price*fx; then+=h.shares*ref*fx; covered++; start=Math.min(start,from); });
   let r, basis;
   if(covered && then>0){ r=now/then-1; basis = start<=day-GROVE_WINDOW ? (currentUser?.isDemo?'over the past month':'in the last 30 days') : `in the last ${day-start} days`; }
-  else { const c=hs.reduce((s,h)=>s+h.shares*h.cost,0), v=hs.reduce((s,h)=>s+h.shares*h.price,0); if(!(c>0)) return null; r=v/c-1; basis='since you bought'; }
+  else { const hk=hs.filter(hGainShow), c=hk.reduce((s,h)=>s+hBV(h),0), v=hk.reduce((s,h)=>s+hMV(h),0); if(!(c>0)) return null; r=v/c-1; basis='since you bought'; }
   const a=Math.abs(r);
   const kind = a<0.01 ? 'calm' : r>0 ? 'bull' : 'bear';
   return {r, kind, basis, n: kind==='calm' ? 0 : a>=0.10 ? 3 : a>=0.04 ? 2 : 1};
@@ -12442,6 +12510,7 @@ function groveDrawMouse(ctx,x,y,dir,t,mv,o){
 // nothing breaks: the old Refresh prices button still works.
 const QS_PRICE_KEY_RE = /^(SEC|CRYPTO):[A-Z0-9][A-Z0-9.\-=^:]{0,19}$|^METAL:(gold|silver|platinum|palladium)$/;
 const QS_METALS = ['gold','silver','platinum','palladium'];
+const QS_FX_KEY = 'SEC:CAD=X';   // US dollars to Canadian dollars, stored by refresh-prices like any other ticker
 
 // Same rule as the server (refresh-prices/index.ts priceKey)
 function qsPriceKey(h, accType){
@@ -12489,7 +12558,8 @@ async function groveSyncPrices(opts){
   if(_grove.priceBusy) return _grove.priceBusy;
   const run=(async()=>{
     const keys=qsPriceKeys(); if(!keys.length) return {keys:0, found:0, updated:0};
-    let rows=await qsReadPrices(keys);
+    const rkeys=keys.some(k=>k.startsWith('SEC:')) ? keys.concat([QS_FX_KEY]) : keys;
+    let rows=await qsReadPrices(rkeys);
     // ask the server for tickers it hasn't seen, or that look stale (forced from the Refresh button)
     const now=Date.now(), asked=_grove.priceAsked=_grove.priceAsked||{};
     const need=keys.filter(k=>{ const r=rows.map[k];
@@ -12497,6 +12567,7 @@ async function groveSyncPrices(opts){
       const age=now-Date.parse(r.updated_at);
       if(opts.force) return r.status==='ok' ? age>20*60e3 : age>3*864e5;
       return r.status==='ok' && age>2*864e5 && !asked[k]; });
+    { const fr=rows.map[QS_FX_KEY]; if(rkeys.includes(QS_FX_KEY) && !asked[QS_FX_KEY] && (!fr || fr.status!=='ok' || now-Date.parse(fr.updated_at)>12*36e5)) need.push(QS_FX_KEY); }
     let fnError=null;
     if(need.length){
       need.forEach(k=>{ asked[k]=1; });
@@ -12504,10 +12575,13 @@ async function groveSyncPrices(opts){
         const { error } = await sb.functions.invoke('refresh-prices', { body:{ keys:need.slice(i,i+15) } });
         if(error){ fnError=error; console.warn('refresh-prices', error.message||error); break; }
       }
-      if(!fnError) rows=await qsReadPrices(keys);
+      if(!fnError) rows=await qsReadPrices(rkeys);
     }
     // apply prices and merge the daily closes into each holding's history
     let updated=0, changed=false;
+    try{ _grove.priceCur=Object.assign(_grove.priceCur||{}, ...Object.values(rows.map).map(r=>({[r.key]:r.currency}))); }catch(e){}
+    try{ groveTrack(groveTotals()); }catch(e){}
+    const fxBefore=ivPlotContribs();   // a new exchange rate or currency changes what was paid in C$, but it is not new money
     (state.portfolio||[]).forEach(h=>{
       if(!h || !(+h.shares>0)) return;
       const k=qsHoldingKey(h), r=k&&rows.map[k];
@@ -12515,7 +12589,7 @@ async function groveSyncPrices(opts){
       const pick=qsPickListing(h,r), p=pick.price;
       if(Math.abs((+h.price||0)-p)>1e-9){ h.price=p; updated++; changed=true; }
       if(h.priceSymbol && h.priceSymbol!==pick.symbol){ h.marks=[]; changed=true; } // switched listing: old history was a different product
-      if(!h.live || h.lastRefreshed!==r.updated_at || h.priceSymbol!==pick.symbol){ h.live=true; h.lastRefreshed=r.updated_at; h.priceSymbol=pick.symbol; h.priceCurrency=pick.currency; changed=true; }
+      if(!h.live || h.lastRefreshed!==r.updated_at || h.priceSymbol!==pick.symbol || h.priceCurrency!==pick.currency || h.priceDay!==(r.day||null)){ h.live=true; h.lastRefreshed=r.updated_at; h.priceSymbol=pick.symbol; h.priceCurrency=pick.currency; h.priceDay=r.day||null; changed=true; }
       const hist=rows.hist[pick.hkey];
       if(hist && hist.length){
         const m=new Map((h.marks||[]).map(x=>[x[0],x[1]])); let diff=false;
@@ -12523,16 +12597,56 @@ async function groveSyncPrices(opts){
         if(diff){ h.marks=[...m.entries()].sort((a,b)=>a[0]-b[0]).slice(-130); changed=true; }
       }
     });
-    _grove.priceSyncedAt=Date.now();
+    { const fr=rows.map[QS_FX_KEY], rate=fr?+fr.price:0;
+      if(fr && fr.status==='ok' && rate>0.5 && rate<3){ const f=state.fx||{}; if(f.usdcad!==rate || f.day!==(fr.day||null)){ state.fx={usdcad:rate, day:fr.day||null, at:fr.updated_at||null}; changed=true; } } }
+    if(changed) groveRebase(fxBefore);
+    _grove.priceSyncedAt=Date.now(); _grove.priceErr=0;
     if(changed){ save(); renderPortfolio(); renderAllocator(); }
     const found=keys.filter(k=>rows.map[k] && rows.map[k].status==='ok').length;
     return {keys:keys.length, found, updated, fnError, newest:Object.values(rows.map).reduce((a,r)=>r.status==='ok'&&r.day>a?r.day:a,'')};
   })();
   _grove.priceBusy=run;
   try{ return await run; }
-  catch(e){ console.warn('price feed', e.message||e); return {error:e}; }
-  finally{ _grove.priceBusy=null; }
+  catch(e){ console.warn('price feed', e.message||e); _grove.priceErr=Date.now(); return {error:e}; }
+  finally{ _grove.priceBusy=null; try{ ivPriceNoteRender(); }catch(e){} }
 }
+
+// The add sheet's currency choice follows the ticker as it is typed (wraps invSummary, which runs on every input)
+(function(){ const _s=invSummary; invSummary=function(){ const r=_s.apply(this,arguments); try{ invCcSync(); }catch(e){} return r; }; })();
+// What the page says about its prices: the market day, anything old, prices typed by hand,
+// the exchange rate, and trouble reaching the feed. Plain text, shown under the page title.
+const IV_STALE_DAYS = 4;   // a weekend plus a holiday is 3 days without a new close
+function ivDayLabel(iso){ try{ const d=new Date(String(iso).slice(0,10)+'T12:00:00'); return isNaN(d) ? '' : d.toLocaleDateString('en-CA',{month:'short',day:'numeric'}); }catch(e){ return ''; } }
+function ivDaysOld(iso){
+  const t=Date.parse(String(iso||'').slice(0,10)+'T12:00:00'); if(!isFinite(t)) return null;
+  const d=new Date(), today=Date.parse(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')+'T12:00:00');
+  return Math.round((today-t)/864e5);
+}
+function ivPriceFacts(){
+  const ids=new Set((state.accounts||[]).map(a=>a.id));
+  const H=(state.portfolio||[]).filter(h=>h && +h.shares>0 && ids.has(h.accountId));
+  const mkt=H.filter(h=>h.priceDay), manual=H.filter(h=>!h.priceDay && !h.priceSymbol && !hNoPrice(h)), noPrice=H.filter(hNoPrice);   // priceSymbol: priced by the feed before priceDay was saved
+  const stale=mkt.filter(h=>{ const n=ivDaysOld(h.priceDay); return n!=null && n>IV_STALE_DAYS; });
+  const newest=mkt.reduce((a,h)=>String(h.priceDay)>a?String(h.priceDay):a,'');
+  const usd=H.filter(h=>hCur(h)==='USD'), other=H.filter(h=>!['USD','CAD'].includes(hCur(h)));
+  return {H, mkt, manual, noPrice, stale, newest, usd, other, rate:qsFxRate(), fx:state.fx||null};
+}
+function ivPriceNote(){
+  const F=ivPriceFacts(); if(!F.H.length) return '';
+  if(typeof currentUser!=='undefined' && currentUser && currentUser.isDemo) return 'Sample prices for the demo. In your own account, prices update on their own every day.';
+  const p=[], n=(k,one,many)=>k===1?one:many;
+  if(_grove.priceErr) p.push("Couldn't reach the price feed just now, so these are the last prices we have");
+  if(F.mkt.length) p.push(`Market prices as of ${ivDayLabel(F.newest)}`);
+  if(F.stale.length) p.push(`${n(F.stale.length,'Old price','Old prices')}: ${F.stale.slice(0,3).map(h=>`${String(h.ticker)} (${ivDayLabel(h.priceDay)})`).join(', ')}${F.stale.length>3?` and ${F.stale.length-3} more`:''}. Not updated in over ${IV_STALE_DAYS} days`);
+  if(F.manual.length) p.push(`${F.manual.length} ${n(F.manual.length,'holding uses','holdings use')} the price you entered`);
+  if(F.noPrice.length) p.push(`${F.noPrice.length} ${n(F.noPrice.length,'holding has','holdings have')} no price yet and ${n(F.noPrice.length,'counts','count')} at what you paid`);
+  if(F.usd.length) p.push(F.rate
+    ? `US$ holdings are shown in Canadian dollars at 1 US$ = ${F.rate.toFixed(4)} C$${F.fx&&F.fx.day?` (${ivDayLabel(F.fx.day)})`:''}${F.usd.some(h=>costCurOf(h)==='USD')?'. What you paid in US$ is converted at the same rate, so gains leave out exchange rate changes':''}`
+    : `No exchange rate yet, so US$ holdings are counted as if 1 US$ = 1 C$. Tap Refresh prices to fix this`);
+  if(F.other.length) p.push(`${F.other.length} ${n(F.other.length,'holding is','holdings are')} priced in another currency and counted without conversion`);
+  return p.join('. ')+'.';
+}
+function ivPriceNoteRender(){ const el=document.getElementById('port-last-updated'); if(!el) return; const t=ivPriceNote(); if(el.textContent!==t) el.textContent=t; }
 
 // Called on every grove render: syncs right away when your holdings change, otherwise every 30 minutes
 function groveMaybeSyncPrices(){
@@ -12558,13 +12672,9 @@ refreshAllPrices = async function(){
   if(btn){ btn.textContent='Refreshing...'; btn.disabled=true; }
   let res=null; try{ res=await groveSyncPrices({force:true}); }catch(e){ res=null; }
   if(btn){ btn.textContent='⟳ Refresh prices'; btn.disabled=false; }
-  if(!res || res.error) return _qsRefreshAV.apply(this, arguments);
+  if(!res || res.error){ try{ ivPriceNoteRender(); }catch(e){} if(typeof showToast==='function') showToast("<strong>Couldn't reach the price feed.</strong> Your last prices are kept. Try again in a few minutes."); return; }
   if(!res.keys){ const el=document.getElementById('port-last-updated'); if(el) el.textContent='Add a holding with a ticker and its price will update on its own.'; return; }
-  const el=document.getElementById('port-last-updated');
-  if(el){
-    const miss=res.keys-res.found, when=res.newest ? new Date(res.newest+'T12:00:00Z').toLocaleDateString('en-CA',{month:'short',day:'numeric'}) : 'today';
-    el.textContent=`Market prices as of ${when} · ${res.found} of ${res.keys} priced automatically${miss?` · ${miss} without a market price keep the price you entered`:''}`;
-  }
+  try{ ivPriceNoteRender(); }catch(e){}
 };
 
 // ── Upgrade links from emails: qualisight.ca/?upgrade=1 ──
@@ -12668,7 +12778,7 @@ function qsSimplifyInvestUI(){
 (function(){
   const _ra = renderAllocator, _rp = renderPortfolio, _sp = showPage;
   renderAllocator = function(){ _ra.apply(this, arguments); try{ renderGrove(); }catch(e){ console.error('grove', e); } };
-  renderPortfolio = function(){ _rp.apply(this, arguments); try{ renderGrove(); }catch(e){ console.error('grove', e); } };
+  renderPortfolio = function(){ _rp.apply(this, arguments); try{ renderGrove(); }catch(e){ console.error('grove', e); } try{ ivCheckinRender(); }catch(e){ console.warn('check-in', e); } };
   showPage = function(id){ _sp.apply(this, arguments); if(id==='investments'){ requestAnimationFrame(()=>{ try{ groveSize(); renderGrove(); }catch(e){ console.error('grove', e); } }); } };
 })();
 
@@ -12700,6 +12810,7 @@ function invTypeOf(acc){ return ['TFSA','RRSP','FHSA','Gold','Crypto'].includes(
 
 function openInvest(opts={}){
   _inv = { accType:null, accountId:null, cls:null, metal:'gold', edit:null };
+  try{ document.getElementById('inv-sheet')?.classList.remove('iv-quick'); }catch(e){}
   if(opts.edit){
     const h=opts.edit, acc=(state.accounts||[]).find(a=>a.id===h.accountId);
     _inv.edit={ accountId:h.accountId, ticker:h.ticker };
@@ -12756,7 +12867,8 @@ function invRender(){
           <label class="inv-field">Price you paid each ($)<input id="inv-cost" class="inv-input" type="number" min="0" step="any" placeholder="28.50" oninput="invSummary()"></label>
           <label class="inv-field">Price today ($) <em>${c.fetch?'optional, we look it up':'optional'}</em><input id="inv-price" class="inv-input" type="number" min="0" step="any" placeholder="${c.fetch?'Auto':'Same as paid'}" oninput="invSummary()"></label>
         </div>
-        ${c.fetch?`<div class="inv-note">Prices update on their own every day. A ticker like AAPL means the real US share. Holding a Canadian CDR? Add .TO, like AAPL.TO.</div>`:''}`}
+        ${c.fetch?`<div class="inv-cc" id="inv-cc" role="group" aria-labelledby="inv-cc-q" style="margin-top:0.6rem"><div class="inv-note" id="inv-cc-q" style="margin:0 0 0.35rem">What currency did you pay in?</div><div class="inv-chips small"><button type="button" class="inv-chip" data-cc="CAD" onclick="invPickCc('CAD')">I paid in C$</button><button type="button" class="inv-chip" data-cc="USD" onclick="invPickCc('USD')">I paid in US$</button></div></div>
+        <div class="inv-note">Prices update on their own every day. A ticker like AAPL means the real US share, priced in US dollars. Holding a Canadian CDR? Add .TO, like AAPL.TO.</div>`:''}`}
     </div>`:''}
     <div class="inv-err" id="inv-err"></div>
     <div class="inv-foot">
@@ -12769,6 +12881,32 @@ function invRender(){
   invSummary();
   try{ asPrefill(); }catch(e){}
 }
+// Which currency the price paid was in. A repeat buy uses the holding's own answer and is not asked again.
+// A new ticker is preset only when we know its listing (a .TO ending, the price feed, a looked-up asset, or the same
+// ticker already held); otherwise nothing is preset and, if the feed later finds a US listing, the page asks once.
+function invCcGuess(t, ex){
+  if(!t) return null;
+  if(/\.(TO|V|NE|CN)$/.test(t)) return 'CAD';   // the listing decides first: a Canadian listing (CDRs too) is in C$
+  if(ex && hCur(ex)==='USD') return 'USD';
+  try{ const c=_grove.priceCur && _grove.priceCur['SEC:'+t]; if(c==='USD'||c==='CAD') return c; }catch(e){}
+  try{ const a=window._asCur; if(a && String(a.tk).toUpperCase()===t && (a.cur==='USD'||a.cur==='CAD')) return a.cur; }catch(e){}
+  return null;
+}
+function invCcSync(){
+  const box=document.getElementById('inv-cc'); if(!box) return;
+  const t=((document.getElementById('inv-ticker')||{}).value||'').trim().toUpperCase();
+  const ed=_inv.edit ? (state.portfolio||[]).find(h=>h.accountId===_inv.edit.accountId && h.ticker===_inv.edit.ticker) : null;
+  // only the same listing reuses an answer: AAPL and AAPL.TO are different products, in different currencies
+  const ex=ed || (t ? (state.portfolio||[]).find(h=>h && h.type!=='Gold' && h.accountId===_inv.accountId && +h.shares>0 && String(h.ticker||'').trim().toUpperCase()===t) : null);
+  const known=ex ? costCurOf(ex) : null;
+  if(ex && known && !ed){ box.hidden=true; _inv.ccFrom=known; return; }   // a repeat buy: same currency as before
+  box.hidden=false; _inv.ccFrom=null;
+  if(!_inv.ccTouched) _inv.costCur = ed ? (ed.costCur||null) : (ex && !known) ? null : invCcGuess(t, ex);   // an older holding's answer is never preset
+  const q=document.getElementById('inv-cc-q');
+  if(q) q.textContent = ex && !known ? `Was the price you paid for ${t||String(ex.ticker)} in US dollars or Canadian dollars?` : 'What currency did you pay in?';
+  box.querySelectorAll('[data-cc]').forEach(b=>{ const on=b.dataset.cc===_inv.costCur; b.classList.toggle('on',on); b.setAttribute('aria-pressed',on?'true':'false'); });
+}
+function invPickCc(c){ if(c!=='USD' && c!=='CAD') return; _inv.costCur=c; _inv.ccTouched=true; invCcSync(); }
 function invPickAcc(t){ const keep=invGrab(); _inv.accType=t; _inv.accountId=null; invRender(); invRestore(keep); }
 function invPickCls(k){ const keep=invGrab(); _inv.cls=k; invRender(); invRestore(keep); }
 function invPickMetal(m){ const keep=invGrab(); _inv.metal=m; invRender(); invRestore(keep); }
@@ -12799,7 +12937,7 @@ function invSummary(){
     s.innerHTML = q ? `${oz.toFixed(oz<10?2:1)} oz of ${_inv.metal}${paid?` · ${groveFmt(paid)} paid`:''}` : `Adds ${_inv.metal} to your precious metals.`;
   } else {
     const t=((document.getElementById('inv-ticker')||{}).value||'').trim().toUpperCase(), cost=invVal('inv-cost');
-    s.innerHTML = t&&q ? `${q} ${t}${cost?` · ${groveFmt(q*cost)} invested`:''} in your ${accDef.label}` : `Adds a ${INV_CLASS[_inv.cls].label.toLowerCase()} to your ${accDef.label}.`;
+    s.innerHTML = t&&q ? `${q} ${escHtml(t)}${cost?` · ${(_inv.ccFrom||_inv.costCur)==='USD'?'US':''}${groveFmt(q*cost)} invested`:''} in your ${accDef.label}` : (_inv.quick && _inv.quickTk ? `Adds to your ${escHtml(_inv.quickTk)} in your ${accDef.label}.` : `Adds ${_inv.cls==='ETF'?'an ETF':_inv.cls==='Crypto'?'crypto':'a '+INV_CLASS[_inv.cls].label.toLowerCase()} to your ${accDef.label}.`);
   }
 }
 
@@ -12810,16 +12948,35 @@ function hSame(a,b){
   if(!ta||!tb) return false;
   if(ta===tb) return true;
   if(ta.replace(/\.TO$/,'')!==tb.replace(/\.TO$/,'')) return false;
+  if([a,b].some(x=>hCur(x)==='USD' || String(x.costCur||'').toUpperCase()==='USD')) return false;   // a US listing and a .TO listing are different products
   const pa=+a.price||+a.cost||0, pb=+b.price||+b.cost||0;
   return pa>0 && pb>0 && Math.abs(pa-pb)/Math.max(pa,pb)<=0.1;
 }
 function hMergeInto(keep,add){
   const tot=(+keep.shares||0)+(+add.shares||0); if(!(tot>0)) return;
-  keep.cost=parseFloat((((+keep.cost||0)*(+keep.shares||0)+(+add.cost||0)*(+add.shares||0))/tot).toFixed(4));
+  // the added lot's cost goes into the holding's own cost currency; a known holding never changes currency
+  const kc=costCurOf(keep), ac=(add.costCur==='USD'||add.costCur==='CAD') ? add.costCur : (hCur(add)==='USD' ? null : (add.priceCurrency ? 'CAD' : null));
+  let addCost=+add.cost||0;
+  if(kc && ac && kc!==ac){ const r=qsFxRate(); if(r) addCost = kc==='CAD' ? addCost*r : addCost/r; }
+  if(!kc && ac) keep.costCur=ac;   // a repeat buy can answer the question for an older US holding
+  keep.cost=parseFloat((((+keep.cost||0)*(+keep.shares||0)+addCost*(+add.shares||0))/tot).toFixed(4));
   keep.shares=parseFloat(tot.toFixed(6));
   if(add.live||!keep.live){ if(+add.price>0) keep.price=add.price; if(add.live){ keep.live=true; keep.lastRefreshed=add.lastRefreshed||keep.lastRefreshed; } }
   if(/\.TO$/i.test(add.ticker||'') && !/\.TO$/i.test(keep.ticker||'')) keep.ticker=String(add.ticker).toUpperCase();
   if(!keep.targetPct && add.targetPct) keep.targetPct=add.targetPct;
+}
+// The one-time answer for a US holding saved before costCur: which currency the price paid was in.
+// Changes what counts as put in, so the grove's month and TFSA counters move with it (not new money).
+function ivSetCostCur(accId, tk, cur){
+  if(window._lpSandbox || !['USD','CAD'].includes(cur)) return;
+  const h=(state.portfolio||[]).find(x=>x && x.accountId===accId && x.ticker===tk); if(!h) return;
+  try{ groveTrack(groveTotals()); }catch(e){}
+  let before=null; try{ before=ivPlotContribs(); }catch(e){}
+  h.costCur=cur;
+  groveRebase(before);
+  save(); renderPortfolio(); renderAllocator();
+  try{ QA.log('iv_costcur',{cur}); }catch(e){}
+  if(typeof showToast==='function') showToast(`<strong>Saved.</strong> The gain on ${escHtml(String(tk))} now shows, counting what you paid in ${cur==='USD'?'US':'Canadian'} dollars.`);
 }
 // Joins rows that were saved as separate lots of the same holding. Returns how many were joined.
 function mergeDupHoldings(){
@@ -12829,7 +12986,8 @@ function mergeDupHoldings(){
 }
 async function invSave(){
   const err=document.getElementById('inv-err'); err.textContent='';
-  const _ivBefore=ivPlotContribs(), _ivEdit=!!_inv.edit;
+  if(_inv.edit && !window._lpSandbox){ try{ groveTrack(groveTotals()); }catch(e){} }   // this month's record exists before an edit
+  let _ivBefore=ivPlotContribs(); const _ivEdit=!!_inv.edit;
   const accDef=invAccDef(_inv.accType);
   if(!accDef.classes.includes(_inv.cls)){ err.textContent=`${accDef.label} accounts can't hold ${_inv.cls.toLowerCase()}.`; return; }
   const q=invVal('inv-qty');
@@ -12841,36 +12999,52 @@ async function invSave(){
   if(_inv.cls==='Metal'){
     const unit=document.getElementById('inv-unit').value, paid=invVal('inv-paid'), px=invVal('inv-price');
     const name=document.getElementById('inv-name').value.trim();
-    if(!q){ err.textContent='Enter the weight, for example 1 for a 1 oz coin.'; return; }
-    if(!paid){ err.textContent='Enter the total you paid.'; return; }
+    if(!(q>0) || !isFinite(q) || q>1e7){ err.textContent='Enter the weight as a number above 0, for example 1 for a 1 oz coin.'; return; }
+    if(!(paid>0) || !isFinite(paid) || paid>1e10){ err.textContent='Enter the total you paid, as a number above 0.'; return; }
+    if(px<0 || !isFinite(px) || px>1e7){ err.textContent='Price per oz today can\'t be below 0. Leave it blank to value it at what you paid.'; return; }
     const oz=invOz(q,unit), per=paid/oz;
     rec={ ticker:name||`${q} ${unit} ${_inv.metal}`, type:'Gold', metal:_inv.metal, shares:oz, cost:per, price:px>0?px:per, qty:q, unit, targetPct:0, live:false, lastRefreshed:null };
   } else {
     const t=document.getElementById('inv-ticker').value.trim().toUpperCase(), cost=invVal('inv-cost');
     let px=invVal('inv-price');
     if(!t){ err.textContent='Enter the ticker, for example XEQT.'; return; }
-    if(!q){ err.textContent=`Enter how many ${INV_CLASS[_inv.cls].qty.toLowerCase()} you have.`; return; }
-    if(!cost){ err.textContent='Enter the price you paid for each one.'; return; }
+    if(!(q>0) || !isFinite(q) || q>1e10){ err.textContent=`Enter how many ${INV_CLASS[_inv.cls].qty.toLowerCase()} you have, as a number above 0.`; return; }
+    if(!(cost>0) || !isFinite(cost) || cost>1e9){ err.textContent='Enter the price you paid for each one, as a number above 0.'; return; }
+    if(px<0 || !isFinite(px) || px>1e9){ err.textContent='Price today can\'t be below 0. Leave it blank and we look it up.'; return; }
     const btn=document.getElementById('inv-save');
     const wantFeed = !px && INV_CLASS[_inv.cls].fetch && currentUser && !currentUser.isDemo; if(wantFeed) _inv.feed=true;
-    rec={ ticker:t, type:_inv.cls, shares:q, cost, price:px>0?px:cost, live:px>0, lastRefreshed:px>0?new Date().toISOString():null };
+    rec={ ticker:t, type:_inv.cls, shares:q, cost, price:px>0?px:cost, live:false, lastRefreshed:null };   // a typed price is not a market price
+    { const cc=_inv.ccFrom || _inv.costCur || null; if(INV_CLASS[_inv.cls].fetch && cc && (!_inv.edit || _inv.ccTouched || _inv.ccFrom)) rec.costCur=cc; }
   }
   if(needNew){ acc={ id:'acc-'+Date.now(), type:accDef.type, name:accDef.type==='Cash'?'Taxable account':accDef.type==='Gold'?'Precious metals':accDef.type==='Crypto'?'Crypto wallet':accDef.label, holdings:[] }; state.accounts.push(acc); }
   rec.accountId=acc.id;
   // editing replaces the original row; adding the same ticker to the same account merges it
   let existing=null, merged=null;
   if(_inv.edit) existing=state.portfolio.find(h=>h.accountId===_inv.edit.accountId && h.ticker===_inv.edit.ticker);
-  if(existing){ Object.assign(existing, rec, {targetPct:existing.targetPct||0}); }
+  if(existing){
+    const moved=String(existing.ticker||'').toUpperCase()!==String(rec.ticker||'').toUpperCase();
+    Object.assign(existing, rec, {targetPct:existing.targetPct||0});
+    if(moved){ ['priceSymbol','priceCurrency','priceDay','listing'].forEach(k=>{ delete existing[k]; }); existing.marks=[]; }   // a new ticker: the old market data was a different product
+  }
   else {
     const same=state.portfolio.find(h=>hSame(h,rec));
+    if(same && costCurOf(same)==null && (rec.costCur==='USD' || rec.costCur==='CAD') && !window._lpSandbox){
+      // the answer given during a buy re-labels the shares already held: not new money, same as the row's answer buttons
+      try{ groveTrack(groveTotals()); }catch(e){}
+      let b=null; try{ b=ivPlotContribs(); }catch(e){}
+      same.costCur=rec.costCur; groveRebase(b);
+      try{ _ivBefore=ivPlotContribs(); }catch(e){}
+    }
     if(same){ hMergeInto(same,rec); merged=same; }
     else state.portfolio.push({ targetPct:0, ...rec });
   }
   if(rec.type==='Gold' && invVal('inv-price')>0) state.portfolio.forEach(h=>{ if(h.type==='Gold' && (h.metal||'gold')===rec.metal) h.price=rec.price; });
+  if(_ivEdit) groveRebase(_ivBefore);   // editing is a correction, not money put in
   closeInvest(); save(); renderPortfolio(); renderAllocator();
   if(_inv.feed){ _inv.feed=false; try{ groveSyncPrices({force:true}).catch(()=>{}); }catch(e){} }
   if(!_ivEdit){ try{ ivAfterAdd(_ivBefore); }catch(e){ console.warn('plant', e); } }
-  if(typeof showToast==='function') showToast(merged ? `<strong>Added to your ${escHtml(merged.ticker)}.</strong> You now hold ${+merged.shares.toFixed(4)} at an average cost of $${merged.cost.toFixed(2)} each.` : `<strong>${_inv.edit?'Saved':'Added'}.</strong> ${escHtml(rec.ticker)} is in your ${accDef.label}.`);
+  if(_inv.quick){ _inv.quick=false; try{ QA.log('iv_quickbuy_saved',{merged:!!merged, type:rec.type}); }catch(e){} }
+  if(typeof showToast==='function') showToast(merged ? `<strong>Added to your ${escHtml(merged.ticker)}.</strong> You now hold ${hShares(merged.shares)} at an average cost of ${hCostPx(merged,merged.cost)} each.` : `<strong>${_inv.edit?'Saved':'Added'}.</strong> ${escHtml(rec.ticker)} is in your ${accDef.label}.`);
 }
 function invRemove(){
   if(!_inv.edit) return;
@@ -12889,6 +13063,123 @@ groveAddCrypto      = function(){ openInvest({ accType:'Crypto', cls:'Crypto' })
 groveAddMetal       = function(){ openInvest({ accType:'Gold', cls:'Metal' }); };
 
 groveAddAccount     = function(type){ openInvest({ accType: ['TFSA','RRSP','FHSA','Gold','Crypto'].includes(type)?type:'Cash' }); };
+
+// A value typed by a person, made safe to pass as an argument inside an onclick="..." attribute
+function ivJsArg(v){ return escHtml(JSON.stringify(String(v==null?'':v))); }
+
+// ── Monthly check-in: one line at the top that says whether money went in this month, and a fast way to log a repeat buy ──
+// "Done" uses the same rule as the grove streak: money put in grew this month. No new money math here.
+function ivMonthDone(){
+  try{ const h=(state.grove&&state.grove.history)||{}, rec=h[groveMonthKey()]; return !!(rec && rec.c > rec.base + 0.5); }catch(e){ return false; }
+}
+function ivBuyable(){
+  const ids=new Set((state.accounts||[]).map(a=>a.id));
+  return (state.portfolio||[]).filter(h=>h && +h.shares>0 && h.type!=='Gold' && ids.has(h.accountId) && String(h.ticker||'').trim());
+}
+function ivCheckinRender(){
+  const el=document.getElementById('iv-checkin'); if(!el) return;
+  const list=ivBuyable();
+  if(!list.length){ el.hidden=true; el.innerHTML=''; return; }
+  let mo='This month'; try{ mo=GROVE_MONTHS[groveNow().getMonth()]; }catch(e){}
+  let streak=0; try{ streak=groveStreak(); }catch(e){}
+  const done=ivMonthDone();
+  const html = done
+    ? `<span class="iv-ci-ic done" aria-hidden="true">✓</span><div class="iv-ci-txt"><b>${mo} check-in done</b><span>You put money in this month${streak>1?`. That is ${streak} months in a row`:''}. Nice and steady.</span></div><button type="button" class="iv-ci-btn ghost" onclick="ivQuickBuy()">Log another buy</button>`
+    : `<span class="iv-ci-ic" aria-hidden="true">${mo.slice(0,3)}</span><div class="iv-ci-txt"><b>${mo} check-in</b><span>${streak>0?`Bought more this month? Log it to keep your ${streak}-month streak going.`:'Bought more this month? Log it in a few taps and your grove grows.'}</span></div><button type="button" class="iv-ci-btn" onclick="ivQuickBuy()">Log a buy</button>`;
+  if(el.dataset.html!==html){ el.innerHTML=html; el.dataset.html=html; }
+  el.hidden=false; el.classList.toggle('done',done);
+}
+function ivAccLabel(h){
+  const a=(state.accounts||[]).find(x=>x.id===h.accountId); if(!a) return '';
+  try{ return invAccDef(invTypeOf(a)).label; }catch(e){ return a.type==='Cash'?'Taxable':String(a.type||''); }
+}
+function ivQuickBuy(){
+  if(window._lpSandbox) return;
+  const list=ivBuyable();
+  try{ QA.log('iv_checkin_tap',{done:ivMonthDone(), n:list.length}); }catch(e){}
+  if(!list.length){ openInvest({}); return; }
+  if(list.length===1){ ivQuickPick(0); return; }
+  window._ivQb=list;
+  const sh=document.getElementById('inv-sheet'), ov=document.getElementById('inv-overlay'); if(!sh||!ov) return;
+  sh.classList.remove('iv-quick');
+  sh.innerHTML=`<div class="inv-head"><div class="inv-title">Log a buy</div><button type="button" class="inv-x" onclick="closeInvest()" aria-label="Close">×</button></div>
+    <div class="inv-step"><div class="inv-label">Which one did you buy more of?</div>
+      <div class="iv-qb-list">${list.map((h,i)=>`<button type="button" class="iv-qb" onclick="ivQuickPick(${i})"${i?'':' data-first'}><b>${escHtml(String(h.ticker))}</b><span>${escHtml(ivAccLabel(h))} · you have ${+(+h.shares).toFixed(4)}</span></button>`).join('')}</div>
+      <button type="button" class="iv-qb-new" onclick="openInvest({})">Something new</button>
+    </div>`;
+  ov.classList.add('open');
+  setTimeout(()=>{ const f=document.querySelector('#inv-sheet [data-first]'); f&&f.focus(); },50);
+}
+function ivQuickPick(i){
+  if(window._lpSandbox) return;
+  const h=(window._ivQb||ivBuyable())[i]; if(!h) return;
+  window._ivQb=null;
+  const cls=h.type==='Crypto'?'Crypto':(INV_CLASS[h.type]?h.type:'Stocks');
+  window._asPrefill={tk:String(h.ticker), name:'', price:null};
+  openInvest({ accountId:h.accountId, cls });
+  _inv.quick=true; _inv.quickTk=String(h.ticker);
+  try{ invSummary(); }catch(e){}
+  try{ QA.log('iv_quickbuy_pick',{type:cls}); }catch(e){}
+  ivQuickTrim(h);
+}
+// show only the numbers to fill in, with a line that says where it goes and a way to change it
+function ivQuickTrim(h){
+  const sh=document.getElementById('inv-sheet'); if(!sh || !document.getElementById('inv-ticker')) return;
+  sh.classList.add('iv-quick');
+  const t=sh.querySelector('.inv-title'); if(t) t.textContent='Log a buy';
+  const steps=[...sh.querySelectorAll('.inv-step')], det=steps.find(s=>s.querySelector('#inv-ticker'));
+  steps.forEach(s=>{ if(s!==det) s.style.display='none'; });
+  ['inv-ticker','inv-price'].forEach(id=>{ const f=document.getElementById(id), w=f&&f.closest('.inv-field'); if(w) w.style.display='none'; });   // only Shares and Price paid
+  if(det){
+    const lab=det.querySelector('.inv-label'); if(lab) lab.innerHTML='How many did you buy, and at what price?';
+    det.insertAdjacentHTML('afterbegin', `<div class="iv-qb-where">Adding to your <b>${escHtml(String(h.ticker))}</b> in your ${escHtml(ivAccLabel(h))}. We work out the new average price for you. <button type="button" class="ck-link" onclick="ivQuickFull()">Change</button></div>`);
+  }
+  setTimeout(()=>{ const q=document.getElementById('inv-qty'); if(q) q.focus(); },80);
+}
+function ivQuickFull(){
+  const sh=document.getElementById('inv-sheet'); if(sh) sh.classList.remove('iv-quick');
+  const keep=invGrab(); invRender(); invRestore(keep);
+}
+
+// ── Empty state: a small sample of the grove, drawn from the demo's sample holdings with the app's own totals ──
+const IV_SAMPLE_PLOTS=['tfsa','rrsp','fhsa'];
+function ivSampleTotals(){
+  try{ return lpWithState(JSON.parse(JSON.stringify(DEMO_STATE)), ()=>groveTotals()); }catch(e){ return null; }
+}
+function ivSampleHtml(){
+  const tot=ivSampleTotals(); if(!tot) return '';
+  const plots=IV_SAMPLE_PLOTS.map(id=>GROVE_PLOTS.find(p=>p.id===id)).filter(p=>p && tot[p.id]);
+  if(!plots.length) return '';
+  if(!window._ivSampleLogged){ window._ivSampleLogged=1; try{ QA.log('iv_sample_view',{}); }catch(e){} }
+  return `<div class="iv-sample" role="group" aria-label="Sample of what this page shows">
+    <div class="iv-sample-head"><b>What you will see</b><span class="iv-sample-tag">Sample numbers</span></div>
+    <div class="iv-sample-row">${plots.map(p=>{ const t=tot[p.id], gain=t.value-t.contrib;
+      return `<div class="iv-sample-tile"><span class="iv-sample-art" id="ivs-${p.id}" aria-hidden="true"></span>
+        <span class="iv-g-txt"><i style="background:${p.color}">${p.tag}</i><b>${fmt(t.value)}</b><em class="${gain>=0?'up':'down'}">${gain>=0?'+':'-'}${fmt(Math.abs(gain))} gain</em></span></div>`; }).join('')}</div>
+    <p>Each account becomes a scene that grows with the money you put in. Market gains show as gold, and a down month never takes anything away.</p>
+  </div>`;
+}
+function ivSampleDraw(){
+  const tot=ivSampleTotals(); if(!tot) return;
+  IV_SAMPLE_PLOTS.forEach((id,i)=>setTimeout(()=>{
+    const host=document.getElementById('ivs-'+id), def=GROVE_PLOTS.find(p=>p.id===id); if(!host || !def || host.firstChild) return;
+    const keep=_grove.tot, sb0=window._lpSandbox;
+    try{ window._lpSandbox=true; _grove.tot=tot; host.appendChild(groveShareTile(def,200,124,{scale:Math.min(2,window.devicePixelRatio||1)})); }
+    catch(e){ console.warn('sample', id, e); }
+    finally{ _grove.tot=keep; window._lpSandbox=sb0; }
+  }, 30+i*40));
+}
+// what is free and what is paid, said plainly to someone on the free trial
+function ivAccessLine(){
+  try{
+    if(!currentUser || currentUser.isDemo || (typeof isPremium==='function' && isPremium())) return '';
+    const ms=typeof trialMsLeft==='function'?trialMsLeft():0; if(!(ms>0)) return '';
+    const end=new Date(Date.now()+ms).toLocaleDateString('en-CA',{month:'long',day:'numeric'});
+    return `<p class="iv-access">Investments is free until <b>${end}</b> (${TRIAL_DAYS} days from sign-up), with no card needed. After that it is part of Premium, CA$12 a month or CA$99 a year. Your budget and the free debt tools stay free.</p>`;
+  }catch(e){ return ''; }
+}
+function ivStartPick(type){ try{ QA.log('iv_empty_pick',{type}); }catch(e){} groveAddAccount(type); }
+function ivTermsToggle(el){ if(el && el.open){ try{ QA.log('iv_terms_open',{}); }catch(e){} } }
 
 
 // ── Hide amounts: blurs every dollar figure in the app, remembered on this device ──
@@ -12969,88 +13260,35 @@ function calcPaycheck(){
   const rrspAcc   = (state.accounts||[]).find(a=>a.type==='RRSP');
   const fhsaAcc   = (state.accounts||[]).find(a=>a.type==='FHSA');
 
-  // 2026 Canadian contribution limits
-  const TFSA_LIMIT = 7000;
-  const FHSA_LIMIT = 8000;
-  const tfsaBalance = tfsaAcc ? calcAccountBalance(tfsaAcc.id) : 0;
-  const rrspBalance = rrspAcc ? calcAccountBalance(rrspAcc.id) : 0;
-  const fhsaBalance = fhsaAcc ? calcAccountBalance(fhsaAcc.id) : 0;
-
   const steps = [];
   let remaining = amount;
 
-  // Step 1: High-interest debt (≥10%)
+  // Step 1: High-interest debt (10% or more)
   if(highInterestDebts.length && remaining > 0){
     const topDebt = highInterestDebts[0];
-    const debtPayment = Math.min(remaining, topDebt.balance);
-    const suggested = Math.min(remaining * 0.5, topDebt.balance); // suggest up to 50% toward debt
+    const suggested = Math.min(remaining * 0.5, topDebt.balance); // up to half toward the debt
     steps.push({
       priority: 1,
       icon: '',
-      label: `Pay down ${topDebt.name}`,
+      label: `Pay down ${escHtml(String(topDebt.name||''))}`,
       amount: Math.round(suggested),
-      reason: `${topDebt.rate}% interest, paying this off first saves you the most money. Every dollar here returns ${topDebt.rate}% guaranteed.`,
+      reason: `${topDebt.rate}% interest. Paying it down saves that interest for sure, which investing can't promise.`,
       color: 'var(--red)',
     });
     remaining -= Math.round(suggested);
   }
 
-  // Step 2: FHSA (if exists and under limit) - best first-home vehicle
-  if(fhsaAcc && remaining > 0){
-    const roomLeft = Math.max(0, FHSA_LIMIT - fhsaBalance);
-    if(roomLeft > 0){
-      const fhsaAmt = Math.min(remaining, Math.round(roomLeft/12));
-      steps.push({
-        priority: 2,
-        icon: '',
-        label: `Contribute to ${fhsaAcc.name || 'FHSA'}`,
-        amount: Math.round(fhsaAmt),
-        reason: `Tax deductible like RRSP + grows tax-free like TFSA. Best registered account if buying a home.`,
-        color: 'var(--purple)',
-      });
-      remaining -= Math.round(fhsaAmt);
-    }
-  }
-
-  // Step 3: TFSA room
-  if(remaining > 0){
-    const roomLeft = Math.max(0, TFSA_LIMIT - tfsaBalance);
-    if(roomLeft > 0){
-      const tfsaAmt = Math.min(remaining, Math.round(roomLeft/12));
-      steps.push({
-        priority: fhsaAcc ? 3 : 2,
-        icon: '',
-        label: `Contribute to ${tfsaAcc?.name || 'TFSA'}`,
-        amount: Math.round(tfsaAmt),
-        reason: `Tax-free growth. ${tfsaBalance>0?`Your TFSA balance is ${fmt(tfsaBalance)}.`:''} 2026 room: $${TFSA_LIMIT.toLocaleString()}/year.`,
-        color: 'var(--accent)',
-      });
-      remaining -= Math.round(tfsaAmt);
-    } else {
-      steps.push({
-        priority: fhsaAcc ? 3 : 2,
-        icon: '',
-        label: 'TFSA',
-        amount: 0,
-        reason: `Your TFSA appears fully funded at ${fmt(tfsaBalance)}, great work! Max is $${TFSA_LIMIT.toLocaleString()}/year.`,
-        color: 'var(--accent)',
-        note: true,
-      });
-    }
-  }
-
-  // Step 4: RRSP (if high income or remaining funds)
-  if(remaining > 0){
-    steps.push({
-      priority: steps.length + 1,
-      icon: '',
-      label: `Contribute to ${rrspAcc?.name || 'RRSP'}`,
-      amount: Math.round(remaining),
-      reason: `Reduces your taxable income now. Best when you're in a higher tax bracket. ${rrspBalance>0?`Current balance: ${fmt(rrspBalance)}.`:''}`,
-      color: 'var(--blue)',
-    });
-    remaining = 0;
-  }
+  // Registered accounts. Room depends on what this person put in and took out over the years (CRA tracks it),
+  // never on what the account is worth today, so this never works out or states anyone's room.
+  const yr = new Date().getFullYear(), tfsaLim = (typeof GROVE_TFSA_LIMITS!=='undefined') ? GROVE_TFSA_LIMITS[yr] : null;
+  if(fhsaAcc) steps.push({ priority: steps.length+1, icon:'', label:'FHSA', amount:0, note:true, color:'var(--purple)',
+    reason:'Put-ins lower your taxable income, and a first-home withdrawal is tax-free. The limit is $8,000 a year and $40,000 for life (CRA). Your own room depends on what you have put in, so check CRA My Account.' });
+  steps.push({ priority: steps.length+1, icon:'', label:'TFSA', amount:0, note:true, color:'var(--accent)',
+    reason:`Growth is tax-free. ${tfsaLim?`The ${yr} limit is $${tfsaLim.toLocaleString('en-CA')} (CRA). `:''}Your own room depends on what you have put in and taken out since you turned 18, not on what the account is worth, so check CRA My Account.` });
+  steps.push({ priority: steps.length+1, icon:'', label:'RRSP', amount:0, note:true, color:'var(--blue)',
+    reason:'Put-ins lower your taxable income now. Your RRSP limit is on your latest notice of assessment from CRA.' });
+  if(remaining > 0) steps.push({ priority: steps.length+1, icon:'', label:'Left to plan', amount:Math.round(remaining), color:'var(--muted)',
+    reason:'How you split this between savings and accounts depends on your goals. General info, not advice.' });
 
   // Check for any lower-rate debts as honourable mention
   const lowerDebt = anyDebt.find(d=>d.rate<10);
@@ -13059,7 +13297,7 @@ function calcPaycheck(){
 
   el.innerHTML = `
     <div style="margin-bottom:0.8rem;font-size:0.85rem;color:var(--muted)">
-      Here's how to split <strong style="color:var(--text)">${fmt(amount)}</strong> based on your current finances:
+      One way to think about <strong style="color:var(--text)">${fmt(amount)}</strong>. General info, not advice:
     </div>
     <div style="display:flex;flex-direction:column;gap:0.6rem;margin-bottom:0.9rem">
       ${steps.map((s,i)=>`
@@ -13087,7 +13325,7 @@ function calcPaycheck(){
         color:var(--accent);font-family:var(--font-body);font-size:0.82rem;font-weight:600;
         padding:0.6rem 1rem;cursor:pointer;transition:all 0.15s;text-align:left;margin-top:0.2rem"
       onmouseover="this.style.background='rgba(74,222,128,0.07)'" onmouseout="this.style.background='transparent'">
-       Ask AI for specific investment picks
+       Ask the coach how to think about it
     </button>`;
 }
 
@@ -13097,7 +13335,7 @@ function askPaycheckAI(amount){
     const holdingStr = holdings.map(h=>`${h.ticker} (${h.targetPct||0}% target)`).join(', ') || 'no holdings yet';
     return `${a.name} [${a.type}] market value ${fmt(calcAccountBalance(a.id))}: ${holdingStr}`;
   }).join('; ') || 'no accounts set up yet';
-  const q = `Based on my paycheck of ${fmt(amount)} and my current investment accounts, ${accounts}, what specific stocks or ETFs should I buy, in which account, and in what amounts? Give me concrete picks based on my existing allocation targets.`;
+  const q = `In plain words, how do people usually think about splitting a paycheque of ${fmtPlain(amount)} between debt, savings and accounts like mine (${accounts})? General principles only, no specific stocks or ETFs.`;
   const panel = document.getElementById('ai-panel');
   if(!panel.classList.contains('open')) toggleAI();
   setTimeout(()=>{ document.getElementById('ai-input').value=q; document.getElementById('ai-input').focus(); }, 400);
@@ -13313,7 +13551,7 @@ function hqClosing(price){
 }
 function hqFhsaBalance(){
   const ids=new Set((state.accounts||[]).filter(a=>a.type==='FHSA').map(a=>a.id));
-  return (state.portfolio||[]).filter(h=>ids.has(h.accountId)).reduce((s,h)=>s+(h.price||0)*(h.shares||0),0);
+  return (state.portfolio||[]).filter(h=>ids.has(h.accountId)).reduce((s,h)=>s+hMV(h),0);
 }
 function hqFund(){
   if(!state.homeFund){
@@ -13616,7 +13854,7 @@ function hqCar(ctx,x,y,ang,s,t,moving,still,keys){
 // ══════════════════════════════════════════
 function dbIsDemo(){ return !!(typeof currentUser!=='undefined' && currentUser && currentUser.isDemo); }
 function dbNetWorth(){
-  const port=(state.portfolio||[]).reduce((s,h)=>s+(+h.price||0)*(+h.shares||0),0);
+  const port=(state.portfolio||[]).reduce((s,h)=>s+hMV(h),0);
   const home=(state.homeFund&&state.homeFund.saved)||0;
   const debt=(state.debts||[]).reduce((s,d)=>s+Math.max(0,d.balance||0),0);
   const cash=snCashTotal();
@@ -13645,7 +13883,7 @@ function dbScore(){
   if(!debts.length && state.onb && state.onb.quest==='debt' && !state.onb.noDebt){ debtPts=0; debtTip='Add your debts'; }
   if(debts.some(d=>(d.balance||0)>0)){ try{ const D=pitData(); debtPts=Math.round(20*(1-D.r)*(D.plan.canFinish?1:0.5)); debtTip=`${Math.round((1-D.r)*100)}% paid off`; }catch(e){ debtPts=8; debtTip='Paying it down'; } }
   parts.push({k:'Debt', v:debtPts, max:20, tip:debtTip});
-  const port=(state.portfolio||[]).reduce((s,h)=>s+(+h.price||0)*(+h.shares||0),0);
+  const port=(state.portfolio||[]).reduce((s,h)=>s+hMV(h),0);
   const monthlyExp=S&&S.te>0?S.te:2500;
   const inv = port<=0 ? 0 : Math.round(8+12*Math.min(1,port/(monthlyExp*6)));
   parts.push({k:'Investing', v:inv, max:20, tip: port>0?`${fmtW(port)} invested`:'Add your first holding'});
@@ -13784,8 +14022,8 @@ function dbRenderWorlds(fresh){
   cards.push({id:'budget', page:'monthly', title:'Coin jars', stat: bS&&bS.jars.length ? (bS.health==='over'?'Over budget':bS.healthTxt) : 'Set your goals', sub: bS&&bS.ti>0&&(state.expenses||[]).length ? `Saved ${fmtW(Math.max(0,bS.net))} this month, level ${lv}` : bS&&bS.ti>0 ? 'Log your first expense' : `Level ${lv}`});
   let dD=null; try{ dD=(state.debts||[]).length?pitData():null; }catch(e){}
   cards.push({id:'debt', page:'debt', title:'Debt storm', stat: !dD ? (fresh?'See your storm':'No debt') : dD.bal<=0 ? 'Calm waters' : `${Math.max(0,Math.min(99,Math.floor((1-dD.r)*100)))}% paid off`, sub: !dD ? (fresh?'Add a debt to start':'Clear skies') : dD.bal<=0 ? 'Every debt paid' : `Storm: ${dsLevel(dD.chaos)} · ${dD.plan.canFinish?`calm by ${pitShortDate(dD.plan.months)}`:'interest is winning'}`});
-  const port=(state.portfolio||[]).reduce((s,h)=>s+(+h.price||0)*(+h.shares||0),0), cost=(state.portfolio||[]).reduce((s,h)=>s+(+h.cost||0)*(+h.shares||0),0);
-  cards.push({id:'grove', page:'investments', title:'Money grove', stat: port>0?fmtW(port):'Nothing planted', sub: port>0?`${cost>0?`${port>=cost?'+':''}${((port-cost)/cost*100).toFixed(1)}% return`:''}`:'Add your first holding'});
+  const port=(state.portfolio||[]).reduce((s,h)=>s+hMV(h),0), g1=qsGainSums(state.portfolio||[]), cost=g1.bv;
+  cards.push({id:'grove', page:'investments', title:'Money grove', stat: port>0?fmtW(port):'Nothing planted', sub: port>0?`${cost>0?`${g1.mv>=cost?'+':''}${((g1.mv-cost)/cost*100).toFixed(1)}% return`:''}`:'Add your first holding'});
   let hD=null; try{ hD=hqData(); }catch(e){}
   cards.push({id:'home', page:'rental', title:'Road home', stat: !hD||!hD.price ? 'Pick a target' : hD.stops[7].done ? 'Keys ready' : `${Math.round(hD.prog*100)}% to the keys`, sub: !hD||!hD.price ? 'Set a home price' : hD.next ? `Next: ${hD.next.name}` : 'At the front door'});
   el.innerHTML = `<div class="db-h">${fresh?'What is inside':'Your money worlds'}</div><div class="db-worlds-grid">${cards.map(c=>`<button type="button" class="db-world" onclick="showPage('${c.page}')" aria-label="${c.title}: ${c.stat}. Open">

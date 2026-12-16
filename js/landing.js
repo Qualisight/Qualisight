@@ -23,7 +23,7 @@ function ivToday(){
   const day=groveMarketDay(); let base=0, now=0, n=0;
   (state.portfolio||[]).forEach(h=>{ const sh=+h.shares||0, p=+h.price||0; if(!(sh>0)||!(p>0)) return;
     const m=h.marks||[]; let prev=null; for(let i=m.length-1;i>=0;i--){ if(m[i][0]<day){ prev=m[i][1]; break; } }
-    if(!(prev>0)) return; base+=sh*prev; now+=sh*p; n++; });
+    if(!(prev>0)) return; const fx=hFx(h); base+=sh*prev*fx; now+=sh*p*fx; n++; });
   return n ? {chg:now-base, pct:base>0?(now-base)/base*100:0, n} : null;
 }
 function ivMarketOpen(){
@@ -132,8 +132,8 @@ function groveCelebrateBig(){
 // An illustration at a fixed 5% a year, labelled as such. Never a prediction or advice.
 const GROVE_TL_PLOTS=['tfsa','rrsp','fhsa','taxable'], GROVE_TL_RATE=0.05, GROVE_TL_YEARS=10, GROVE_TL_SECS_PER_YEAR=0.65;
 function groveTLAt(F,y){
-  const n=Math.round(y*12), r=GROVE_TL_RATE/12, T=F.tl; let c=T.c0, v=T.v0;
-  for(let i=0;i<n;i++){ let add=T.plan; if(F.def.id==='fhsa') add=Math.max(0,Math.min(add,GROVE_FHSA_GOAL-c)); c+=add; v=(v+add)*(1+r); }
+  const n=Math.round(y*12), r=Math.pow(1+GROVE_TL_RATE,1/12)-1, T=F.tl; let c=T.c0, v=T.v0;   // exactly 5% a year, compounded monthly
+  for(let i=0;i<n;i++){ let add=T.plan; if(F.def.id==='fhsa') add=Math.max(0,Math.min(add,8000/12,GROVE_FHSA_GOAL-c)); c+=add; v=(v+add)*(1+r); }
   return {contrib:c, value:v};
 }
 function groveTLFrame(F,t){
@@ -161,12 +161,12 @@ function groveTLPanel(){
   const el=document.getElementById('gf-tl'), F=_grove.focusP; if(!el) return;
   if(!F || !GROVE_TL_PLOTS.includes(F.def.id)){ el.innerHTML=''; return; }
   const g=state.grove||{}, plan=(g.plan&&g.plan[F.def.id]!=null)?g.plan[F.def.id]:F.def.defPlan, T=F.tl;
-  const note=`<small>An example at 5% a year, every year. Real returns go up and down, and some years lose money. This is not a prediction or advice.${F.def.id==='tfsa'?' Stay within your TFSA room.':''}${F.def.id==='fhsa'?' Stops at the $40,000 FHSA lifetime limit.':''}</small>`;
-  if(!T){ el.innerHTML=`<button type="button" class="tl-go" onclick="groveTLStart()">Fast-forward 10 years</button><small>Watch ${groveFmt(plan)} a month grow for ten years, seasons and all.</small>`; return; }
+  const note=`<small>An example only: a steady 5% a year, before fees and inflation. Real returns go up and down, and some years lose money. This is not a prediction, a promise or advice.${F.def.id==='tfsa'?' Stay within your own TFSA room.':''}${F.def.id==='fhsa'?' Capped at the $8,000 yearly and $40,000 lifetime FHSA limits.':''}</small>`;
+  if(!T){ el.innerHTML=`<button type="button" class="tl-go" onclick="groveTLStart()">Fast-forward 10 years</button><small>An example: ${groveFmt(plan)} a month for ten years at a steady 5% a year. Not a prediction.</small>`; return; }
   if(!T.done){ el.innerHTML=`<div class="tl-now" id="gf-tl-now"></div>${note}`; return; }
   const e=T.end, growth=Math.max(0,e.value-e.contrib);
   const chips=[100,300,500].map(a=>`<button type="button" class="${Math.abs(T.plan-a)<1?'on':''}" onclick="groveTLStart(${a})">${groveFmt(a)} a month</button>`).join('');
-  el.innerHTML=`<p class="tl-sum">In ${GROVE_TL_YEARS} years at ${groveFmt(T.plan)} a month: put in <b>${groveFmt(e.contrib)}</b>, worth about <b>${groveFmt(e.value)}</b>. About <b>${groveFmt(growth)}</b> of that is growth, not money you put in. That is why growth looks slow at first and fast later.</p>
+  el.innerHTML=`<p class="tl-sum">In this example, ${GROVE_TL_YEARS} years at ${groveFmt(T.plan)} a month: put in <b>${groveFmt(e.contrib)}</b>, worth about <b>${groveFmt(e.value)}</b> at 5% a year. About <b>${groveFmt(growth)}</b> of that is growth, not money you put in. That is why growth looks slow at first and fast later.</p>
     <div class="tl-acts">${chips}<button type="button" onclick="groveTLStop()">Back to today</button></div>${note}`;
 }
 
@@ -177,13 +177,13 @@ function ivaType(h,byId){
   try{ if(groveHoldingPlot(h,byId)==='metals') return 'Metals'; }catch(e){}
   return {ETF:'ETFs',Stocks:'Stocks',Stock:'Stocks',Bond:'Bonds',Crypto:'Crypto',Gold:'Metals',Metal:'Metals'}[h.type] || 'Other';
 }
-function ivaHoldings(){ return (state.portfolio||[]).filter(h=>h && +h.shares>0 && +h.price>0 && (state.accounts||[]).some(a=>a.id===h.accountId)); }
+function ivaHoldings(){ return (state.portfolio||[]).filter(h=>h && +h.shares>0 && hPrice(h)>0 && (state.accounts||[]).some(a=>a.id===h.accountId)); }
 function ivaSeries(H,days){
   const day=groveMarketDay();
   const first=Math.min(...H.map(h=>(h.marks&&h.marks.length)?h.marks[0][0]:day));
   const start=Math.max(first, day-days), pts=[];
   for(let d=start; d<=day; d++){
-    let v=0; H.forEach(h=>{ let p=d===day?+h.price:grovePriceOn(h,d); if(!(p>0)){ const f=(h.marks||[])[0]; p=f?f[1]:+h.price; } v+=p*(+h.shares); });
+    let v=0; H.forEach(h=>{ let p=d===day?hPrice(h):grovePriceOn(h,d); if(!(p>0)){ const f=(h.marks||[])[0]; p=f?f[1]:hPrice(h); } v+=p*(+h.shares)*hFx(h); });
     pts.push([d,v]);
   }
   return pts;
@@ -218,7 +218,7 @@ function ivAnalysisRender(){
   const H=ivaHoldings();
   if(!H.length){ el.innerHTML=`<div class="iva-card"><div class="iva-h">Your analysis shows up here</div><div class="iva-sub" style="margin-bottom:0.9rem">Add a holding and you will see how your money is spread out, how it has moved, and what is moving it.</div><button class="btn" type="button" onclick="addPortfolioEntry()">+ Add holding</button></div>`; return; }
   const byId=Object.fromEntries((state.accounts||[]).map(a=>[a.id,a]));
-  const val=h=>(+h.price)*(+h.shares), total=H.reduce((s,h)=>s+val(h),0)||1;
+  const val=h=>hMV(h), total=H.reduce((s,h)=>s+val(h),0)||1;
   // value over time
   const day=groveMarketDay(), span=day-Math.min(...H.map(h=>(h.marks&&h.marks.length)?h.marks[0][0]:day));
   const ranges=[[7,'1W'],[30,'1M'],[90,'3M'],[120,'All']].filter(([n],i)=>i===0 || span>[7,30,90,120][i-1]);
@@ -229,13 +229,13 @@ function ivAnalysisRender(){
   // groups
   const group=(keyFn,colorFn)=>{ const m={}; H.forEach(h=>{ const k=keyFn(h); m[k]=(m[k]||0)+val(h); }); return Object.entries(m).sort((a,b)=>b[1]-a[1]).map(([k,v])=>({k,v,c:colorFn(k)})); };
   const types=group(h=>ivaType(h,byId), k=>IVA_TYPE_COLORS[k]||'#64748b');
-  const accts=group(h=>byId[h.accountId]?.type||'Other', k=>(typeof ACCOUNT_COLORS!=='undefined'&&ACCOUNT_COLORS[k])||'#94a3b8');
-  const rows=list=>`<div class="iva-bar">${list.map(g=>`<span style="width:${(g.v/total*100).toFixed(2)}%;background:${g.c}" title="${escHtml(g.k)}"></span>`).join('')}</div>`+list.map(g=>`<div class="iva-row"><i class="iva-sw" style="background:${g.c}"></i><span>${escHtml(g.k)}</span><span class="v">$${Math.round(g.v).toLocaleString('en-CA')}</span><span class="p">${(g.v/total*100).toFixed(1)}%</span></div>`).join('');
+  const accts=group(h=>{ const t=byId[h.accountId]?.type||'Other'; return t==='Cash'?'Taxable':t; }, k=>(typeof ACCOUNT_COLORS!=='undefined'&&ACCOUNT_COLORS[k==='Taxable'?'Cash':k])||'#94a3b8');
+  const rows=list=>{ const ps=qsPctSplit(list.map(g=>g.v)); return `<div class="iva-bar">${list.map(g=>`<span style="width:${(g.v/total*100).toFixed(2)}%;background:${g.c}" title="${escHtml(g.k)}"></span>`).join('')}</div>`+list.map((g,i)=>`<div class="iva-row"><i class="iva-sw" style="background:${g.c}"></i><span>${escHtml(g.k)}</span><span class="v">$${Math.round(g.v).toLocaleString('en-CA')}</span><span class="p">${ps[i].toFixed(1)}%</span></div>`).join(''); };
   // movers, with the same ticker in two accounts counted once
-  const byT={}; H.forEach(h=>{ const k=String(h.ticker||h.name||'').toUpperCase(); const o=byT[k]||(byT[k]={t:h.ticker||h.name||'',v:0,b:0,prev:0,now:0,hasPrev:false}); o.v+=val(h); o.b+=(+h.cost||0)*(+h.shares);
-    const m=h.marks||[]; let pv=null; for(let i=m.length-1;i>=0;i--){ if(m[i][0]<day){ pv=m[i][1]; break; } } if(pv>0){ o.prev+=pv*(+h.shares); o.now+=val(h); o.hasPrev=true; } });
+  const byT={}; H.forEach(h=>{ const k=String(h.ticker||h.name||'').toUpperCase(); const o=byT[k]||(byT[k]={t:h.ticker||h.name||'',v:0,b:0,prev:0,now:0,hasPrev:false}); o.v+=val(h); o.b+=hBV(h); if(!hGainShow(h)) o.unk=true;
+    const m=h.marks||[]; let pv=null; for(let i=m.length-1;i>=0;i--){ if(m[i][0]<day){ pv=m[i][1]; break; } } if(pv>0){ o.prev+=pv*(+h.shares)*hFx(h); o.now+=val(h); o.hasPrev=true; } });
   const T=Object.values(byT);
-  const since=T.filter(o=>o.b>0).map(o=>({t:o.t, r:(o.v-o.b)/o.b*100, d:o.v-o.b})).sort((a,b)=>b.r-a.r);
+  const since=T.filter(o=>o.b>0 && !o.unk).map(o=>({t:o.t, r:(o.v-o.b)/o.b*100, d:o.v-o.b})).sort((a,b)=>b.r-a.r);
   const today=T.filter(o=>o.hasPrev && o.prev>0).map(o=>({t:o.t, r:(o.now-o.prev)/o.prev*100, d:o.now-o.prev})).sort((a,b)=>b.r-a.r);
   const mrow=o=>`<div class="iva-m"><span>${escHtml(o.t)}</span><span class="${o.r>=0?'up':'down'}">${o.r>=0?'+':''}${o.r.toFixed(1)}% <small style="display:inline">(${o.d>=0?'+':'-'}$${Math.round(Math.abs(o.d)).toLocaleString('en-CA')})</small></span></div>`;
   const best=since.slice(0,3), worst=since.slice(Math.max(3,since.length-3)).reverse(); // never repeats a holding from the gains list
@@ -257,7 +257,7 @@ function ivAnalysisRender(){
       <div class="iva-sub">${pts.length>1?`over the past ${rangeName}`:'The chart fills in as daily prices come in.'}<span class="iva-asof">${ivaAsOf()}</span></div>
       ${ranges.length>1?`<div class="iva-range" role="group" aria-label="Time range">${ranges.map(([n,l])=>`<button type="button" class="${n===_iva.range?'on':''}" onclick="ivaRange(${n})" aria-pressed="${n===_iva.range}">${l}</button>`).join('')}</div>`:''}
       ${pts.length>1?`<div class="iva-chart" id="iva-chart" onpointermove="ivaHover(event)" onpointerdown="ivaHover(event)" onpointerleave="ivaLeave()" onpointerup="if(event.pointerType!=='mouse') ivaLeave()" onpointercancel="ivaLeave()"><canvas aria-label="Value of your holdings over the past ${rangeName}" role="img"></canvas><div class="iva-tip" id="iva-tip" hidden></div></div>`:''}
-      <div class="iva-note">What the investments you hold today were worth each day. Money you added or took out is not part of this line.</div>
+      <div class="iva-note">What the investments you hold today were worth each day. Money you added or took out is not part of this line.${H.some(h=>hCur(h)==='USD')?' US$ holdings use today\'s exchange rate for every day.':''}</div>
     </div>
     ${ivaEarningsHtml()}
     <div class="iva-two" data-k="mix">
@@ -298,7 +298,8 @@ function ivaAsOf(){
   if(currentUser?.isDemo) return 'Demo prices';
   const t=ivLastPriceTime(); if(!t) return '';
   const d=new Date(t), today=d.toDateString()===new Date().toDateString();
-  return 'Prices as of '+d.toLocaleTimeString('en-CA',{hour:'numeric',minute:'2-digit'})+(today?'':', '+d.toLocaleDateString('en-CA',{month:'short',day:'numeric'}));
+  let stale=0; try{ stale=ivPriceFacts().stale.length; }catch(e){}
+  return 'Prices as of '+d.toLocaleTimeString('en-CA',{hour:'numeric',minute:'2-digit'})+(today?'':', '+d.toLocaleDateString('en-CA',{month:'short',day:'numeric'}))+(stale?`. ${stale===1?'One price is':stale+' prices are'} more than ${IV_STALE_DAYS} days old`:'');
 }
 // ── Earnings: when each stock you hold reports next, and what it reported last. Facts only. ──
 const _ivaE={rows:{}, at:0, sig:'', busy:false, failed:false};
@@ -336,10 +337,11 @@ async function ivaEarnLoad(force){
   try{ if(document.getElementById('page-investments')?.dataset.ivtab==='analysis') ivAnalysisRender(); }catch(e){}
 }
 function ivaDay(d){ return new Date(d+'T12:00:00').toLocaleDateString('en-CA',{weekday:'short',month:'short',day:'numeric'}); }
-function ivaEps(n,c){ return n==null?'n/a':(n<0?'-':'')+(c==='CAD'?'CA$':c==='US'?'US$':'$')+Math.abs(n).toFixed(2); }
+function ivaEps(n,c){ return n==null?'n/a':(n<0?'-':'')+(c==='CAD'?'CA$':(c==='US'||c==='USD')?'US$':'$')+Math.abs(n).toFixed(2); }
 function ivaLastQuarter(key){
-  const f=_ck.rows[key], q=f&&f.data&&f.data.quarterly; if(!q||!q.length) return null;
+  const f=_ck.rows[key], q=f&&f.data&&ckClean(f.data).quarterly; if(!q||!q.length) return null;
   const last=q[q.length-1], yr=+last.end.slice(0,4), mo=last.end.slice(5,7);
+  if(ckDaysSince(last.end)>550) return null;   // years old, so not the latest results
   const prev=q.find(x=>+x.end.slice(0,4)===yr-1 && Math.abs(+x.end.slice(5,7)-+mo)<=1);
   const c=f.data.currency||'USD';
   const chg=(a,b)=>a!=null&&b!=null&&b!==0?(a-b)/Math.abs(b)*100:null;
@@ -362,10 +364,10 @@ function ivaEarningsHtml(){
   const tm={before_open:'before the market opens',after_close:'after the market closes'};
   const soonHtml=soon.map(({t,x})=>`<div class="iva-e"><div class="iva-e-top"><b>${escHtml(t.ticker)}</b><span class="iva-e-when">${when(x)}</span></div>
       <div class="iva-e-l">${x.report_date<today?'Reported':'Reports'} ${ivaDay(x.report_date)}${tm[x.time]?', '+tm[x.time]:''}${x.fiscal_quarter?` (quarter ending ${escHtml(x.fiscal_quarter.replace('/',' '))})`:''}.</div>
-      ${x.eps_forecast!=null?`<div class="iva-e-s">Analysts expect ${ivaEps(x.eps_forecast,t.us?'':'US')} a share${x.n_ests?` (${x.n_ests} estimate${x.n_ests===1?'':'s'})`:''}${x.last_year_eps!=null?`. A year ago it was ${ivaEps(x.last_year_eps,t.us?'':'US')}`:''}.</div>`:''}</div>`).join('');
+      ${x.eps_forecast!=null?`<div class="iva-e-s">Analysts expect ${ivaEps(x.eps_forecast,'US')} a share${x.n_ests?` (${x.n_ests} estimate${x.n_ests===1?'':'s'})`:''}${x.last_year_eps!=null?`. A year ago it was ${ivaEps(x.last_year_eps,'US')}`:''}.</div>`:''}</div>`).join('');
   const justHtml=just.map(({t,x})=>{ const beat=x.eps_forecast!=null?(x.eps_actual>=x.eps_forecast):null;
     return `<div class="iva-e"><div class="iva-e-top"><b>${escHtml(t.ticker)}</b><span class="iva-e-when ${beat==null?'':beat?'up':'down'}">${beat==null?'Reported':beat?'Above estimate':'Below estimate'}</span></div>
-      <div class="iva-e-l">Reported ${ivaDay(x.report_date)}: ${ivaEps(x.eps_actual,t.us?'':'US')} a share${x.eps_forecast!=null?` vs ${ivaEps(x.eps_forecast,t.us?'':'US')} expected`:''}.</div></div>`; }).join('');
+      <div class="iva-e-l">Reported ${ivaDay(x.report_date)}: ${ivaEps(x.eps_actual,'US')} a share${x.eps_forecast!=null?` vs ${ivaEps(x.eps_forecast,'US')} expected`:''}.</div></div>`; }).join('');
   const lastHtml=T.map(t=>{ const q=ivaLastQuarter(t.key); if(!q) return '';
     const ch=(v,w)=>v==null?'':`<span class="${v>=0?'up':'down'}">${v>=0?'up':'down'} ${Math.abs(v).toFixed(Math.abs(v)<10?1:0)}%</span>${w?' '+w:''}`;
     return `<div class="iva-e"><div class="iva-e-top"><b>${escHtml(t.ticker)}</b><span class="iva-e-when">${escHtml(q.label)} quarter</span></div>
@@ -459,7 +461,22 @@ function ckOwned(){
   });
   return out;
 }
-function ckCur(c){ return c==='CAD'?'CA$':c==='USD'?'$':(c||'')+' '; }
+function ckCur(c){ return c==='CAD'?'CA$':c==='USD'?'US$':(c||'')+' '; }
+// Filed figures can be wrong or old. An EPS whose sign disagrees with the profit it came from is dropped
+// (a share split mixed into a derived quarter once showed -13.58), and figures more than about 18 months old are flagged.
+function ckClean(d){
+  if(!d || d.unsupported) return d;
+  const fix=r=>{ if(!r) return r; const o={...r}; if(o.eps!=null && o.netIncome!=null && o.netIncome!==0 && o.eps!==0 && Math.sign(o.eps)!==Math.sign(o.netIncome)) o.eps=null; return o; };
+  return {...d, annual:(d.annual||[]).map(fix), quarterly:(d.quarterly||[]).map(fix)};
+}
+function ckDaysSince(iso){ const t=Date.parse(String(iso||'')+'T12:00:00'); return isFinite(t) ? (Date.now()-t)/864e5 : Infinity; }
+// EPS for the price to earnings figure: the last four quarters when they are recent, else the last full year when it is recent, else none
+function ckTtm(A,Q){
+  const last=A[A.length-1], qOk=Q.length>=4 && ckDaysSince(Q[Q.length-1].end)<200 && Q.slice(-4).every(q=>q.eps!=null);
+  if(qOk) return {eps:Q.slice(-4).reduce((s,q)=>s+q.eps,0), how:'share price ÷ last 12 months of EPS'};
+  if(last && last.eps!=null && ckDaysSince(last.end)<=550) return {eps:last.eps, how:`share price ÷ EPS for ${last.label}`};
+  return {eps:null, how:'no recent profit figures'};
+}
 function ckBig(n,c){ if(n==null||!isFinite(n)) return 'n/a'; const a=Math.abs(n), sg=n<0?'-':'', u=ckCur(c);
   return a>=1e12? sg+u+(a/1e12).toFixed(2)+'T' : a>=1e9? sg+u+(a/1e9).toFixed(1)+'B' : a>=1e6? sg+u+(a/1e6).toFixed(0)+'M' : sg+u+a.toLocaleString('en-CA',{maximumFractionDigits:0}); }
 function ckAmt(n,c){ return n==null||!isFinite(n) ? 'n/a' : (n<0?'-':'')+ckCur(c)+Math.abs(n).toLocaleString('en-CA',{minimumFractionDigits:2,maximumFractionDigits:2}); }
@@ -511,7 +528,7 @@ function ckNewsHtml(key){
   const n=_ck.news[key];
   if(!n || n.loading) return `<div class="ck-wait" style="padding:0.4rem 0">Finding the latest headlines…</div>`;
   if(!n.list.length) return `<div class="ck-fact">No recent headlines found right now. <button type="button" class="ck-link" onclick="ckNews('${key}',true)">Try again</button></div>`;
-  return n.list.map(a=>{ let tag=''; try{ if(a.score!=null && a.score!==''){ const [txt,cls]=sentimentLabel(a.score); tag=`<i class="sentiment-badge sent-${cls}">${txt}</i>`; } }catch(e){}
+  return n.list.map(a=>{ const tag='';   // no Bullish or Bearish labels on a company you own: that reads like a call to buy or sell
     const safe=/^https?:\/\//i.test(a.url)?a.url:'#';
     return `<a class="ck-news" href="${escHtml(safe)}" target="_blank" rel="noopener"><b>${escHtml(a.title)}</b><span>${tag}${escHtml(a.source)}${a.time?' · '+formatNewsDate(a.time):''}</span></a>`; }).join('');
 }
@@ -534,7 +551,7 @@ function ckRender(){
       : 'Loading company numbers…';
     return shell(`<div class="ck-wait">${msg}</div>${newsBlock}`);
   }
-  const d=row.data;
+  const d=ckClean(row.data);
   if(d.unsupported){
     const why=d.reason==='different_company'?'That ticker in Canada is a different company from the one filing under the same letters in the US, so we can\'t match its reports.'
       : d.reason==='no_figures'?'This company files in the US, but not in a format we can read sales and profit from.'
@@ -544,16 +561,16 @@ function ckRender(){
   const A=d.annual, Q=d.quarterly||[], cur=d.currency||'USD', curName=cur==='CAD'?'Canadian':'US';
   const last=A[A.length-1], prev=A[A.length-2];
   const price=d.price ? {amount:d.price.amount??d.price.usd, day:d.price.day} : null;
-  const ttm=Q.length>=4 && Q.slice(-4).every(q=>q.eps!=null) ? Q.slice(-4).reduce((s,q)=>s+q.eps,0) : last.eps;
+  const T=ckTtm(A,Q), ttm=T.eps, oldYear=ckDaysSince(last.end)>550;
   const pe=price&&price.amount>0&&ttm>0 ? price.amount/ttm : null;
   const margin=last.revenue>0&&last.netIncome!=null ? last.netIncome/last.revenue*100 : null;
-  const yieldPct=price&&last.dps>0 ? last.dps/price.amount*100 : null;
+  const yieldPct=!oldYear&&price&&last.dps>0 ? last.dps/price.amount*100 : null;
   const sh=(+o.shares.toFixed(4)).toLocaleString('en-CA');
   // a Canadian listing priced far below the US share is a CDR (a small fraction of one share), whatever its name says
   const isCdr = !!d.receipt || (key.includes('.') && cur==='USD' && price && o.px>0 && o.px < price.amount*0.6);
   const ownLine = isCdr
     ? `<div class="ck-own"><b>You own ${sh} of the Canadian CDR.</b> It tracks this same company, but one CDR is a small fraction of one US share, so the per-share figures here don't apply one-for-one.</div>`
-    : `<div class="ck-own"><b>You own ${sh} share${o.shares===1?'':'s'}.</b> Your slice of ${last.label} profit was about ${ckAmt(o.shares*last.eps,cur)} (${ckAmt(last.eps,cur)} per share).${price?` Worth about ${ckAmt(o.shares*price.amount,cur)} today.`:''}</div>`;
+    : `<div class="ck-own"><b>You own ${sh} share${o.shares===1?'':'s'}.</b>${last.eps!=null?` Your slice of ${last.label} profit was about ${ckAmt(o.shares*last.eps,cur)} (${ckAmt(last.eps,cur)} per share).`:''}${price?` Worth about ${ckAmt(o.shares*price.amount,cur)} at the ${ckAmt(price.amount,cur)} share price.`:''}</div>`;
   const oneOff=last.opIncome>0 && last.netIncome>last.opIncome*1.08;
   const tile=(lbl,val,sub)=>`<div class="ck-tile"><span>${lbl}</span><b>${val}</b>${sub||''}</div>`;
   const tiles=[
@@ -561,8 +578,8 @@ function ckRender(){
     tile('Profit (net income)', ckBig(last.netIncome,cur), ckChange(ckPct(last.netIncome,prev.netIncome))),
     tile('Earnings per share', ckAmt(last.eps,cur), ckChange(ckPct(last.eps,prev.eps))),
     tile('Profit margin', margin==null?'n/a':margin.toFixed(1)+'%', '<em>of each sales dollar kept as profit</em>'),
-    tile('Price to earnings', pe==null?'n/a':pe.toFixed(1), '<em>share price ÷ last 12 months of EPS</em>'),
-    tile('Dividend per share', last.dps>0?ckAmt(last.dps,cur):(last.dps===0||cur==='USD'?'None':'n/a'), yieldPct?`<em>about ${yieldPct.toFixed(1)}% of the share price a year</em>`:'<em>paid over the year</em>'),
+    tile('Price to earnings', pe==null?'n/a':pe.toFixed(1), `<em>${T.how}</em>`),
+    tile('Dividend per share', last.dps>0?ckAmt(last.dps,cur):(last.dps===0?'None':'Not reported'), yieldPct?`<em>about ${yieldPct.toFixed(1)}% of the share price a year</em>`:'<em>paid over the year</em>'),
   ].join('');
   const hasQ=Q.length>=2; if(!hasQ && _ck.period==='quarterly') _ck.period='annual';
   const rows=(_ck.period==='annual'?A:Q), fkey=_ck.metric==='profit'?'netIncome':_ck.metric;
@@ -577,7 +594,8 @@ function ckRender(){
   shell(`
     <div class="ck-name"><b>${escHtml(String(row.name))}</b><span>${escHtml(o.ticker)}${price?` · ${ckAmt(price.amount,cur)} a share${asOf?' on '+asOf:''}`:''}</span></div>
     ${ownLine}
-    <div class="ck-cap">Latest full year (${last.label}, ended ${new Date(last.end+'T12:00:00').toLocaleDateString('en-CA',{month:'short',year:'numeric'})})</div>
+    ${oldYear?`<div class="ck-note"><b>These figures are old.</b> The newest full year we could read ended ${new Date(last.end+'T12:00:00').toLocaleDateString('en-CA',{month:'short',year:'numeric'})}. The company may now file under a different name, so check its latest report before relying on them.</div>`:''}
+    <div class="ck-cap">${oldYear?'Newest full year on file':'Latest full year'} (${last.label}, ended ${new Date(last.end+'T12:00:00').toLocaleDateString('en-CA',{month:'short',year:'numeric'})})</div>
     <div class="ck-tiles">${tiles}</div>
     ${oneOff?`<div class="ck-note">Profit this year was higher than what the main business earned (${ckBig(last.opIncome,cur)}). The rest came from things like investment gains, which may not repeat.</div>`:''}
     <div class="ck-chart-head">${seg('metric',[['revenue','Sales'],['profit','Profit'],['eps','EPS']])}${hasQ?seg('period',[['annual','Yearly'],['quarterly','Quarterly']]):''}</div>
@@ -703,7 +721,7 @@ async function asSearch(q){
   try{ QA.log('as_search',{n:res.length}); }catch(e){}
   if(!res.length){ list.innerHTML=`<div class="as-msg">Nothing found for "${escHtml(q)}". Try the ticker, like RY.TO or AAPL.</div>`; return; }
   const kind={EQUITY:'Stock',ETF:'ETF',CRYPTOCURRENCY:'Crypto',MUTUALFUND:'Fund',INDEX:'Index'};
-  list.innerHTML=res.map((r,i)=>`<button type="button" class="as-opt" role="option" id="as-o${i}" onclick="asOpen('${escHtml(r.symbol)}')"><b>${escHtml(r.symbol)}</b><span>${escHtml(r.name)}</span><i class="${r.canadian?'ca':''}">${r.canadian?'Canada':escHtml(r.exchange||'')}${kind[r.type]?' · '+kind[r.type]:''}</i></button>`).join('');
+  list.innerHTML=res.map((r,i)=>`<button type="button" class="as-opt" role="option" id="as-o${i}" onclick="asOpen(${jsq(r.symbol)})"><b>${escHtml(r.symbol)}</b><span>${escHtml(r.name)}</span><i class="${r.canadian?'ca':''}">${r.canadian?'Canada':escHtml(r.exchange||'')}${kind[r.type]?' · '+kind[r.type]:''}</i></button>`).join('');
 }
 function asKey(e){
   const n=_as.res.length; if(document.getElementById('as-list').hidden) return;
@@ -765,11 +783,11 @@ function asAgo(t){ if(!t) return ''; const s=Date.now()/1000-t; if(s<3600) retur
   return new Date(t*1000).toLocaleDateString('en-CA',{month:'short',day:'numeric'}); }
 function asExtrasHtml(){
   const v=_as.view; if(!v||!v.a) return '';
-  const a=v.a, sym=(a.symbol||v.sym).toUpperCase(), x=_asx[v.sym]||{}, fd=v.f&&v.f.data;
+  const a=v.a, sym=(a.symbol||v.sym).toUpperCase(), x=_asx[v.sym]||{}, fd=ckClean(v.f&&v.f.data);
   let out='';
   if(a.type==='EQUITY'){
     const _d=new Date(), today=`${_d.getFullYear()}-${String(_d.getMonth()+1).padStart(2,'0')}-${String(_d.getDate()).padStart(2,'0')}`;
-    const ca=/\.(TO|NE|V|CN)$/.test(sym), usd=ca?'US':'';
+    const usd='US';   // the earnings calendar is in US dollars for every company on it
     const E=x.earn||[], next=E.find(r=>r.report_date>=today), past=[...E].reverse().find(r=>r.report_date<today && r.eps_actual!=null);
     const pendingToday=!next && [...E].reverse().find(r=>r.report_date<today && r.eps_actual==null && Date.parse(r.report_date)>=Date.now()-2*864e5);
     const tm={before_open:'before the market opens',after_close:'after the market closes'};
@@ -943,7 +961,7 @@ function asRender0(){
   }
   // company figures
   let fundHtml='';
-  const fd=f&&f.data;
+  const fd=ckClean(f&&f.data);
   if(a.type==='EQUITY'){
     if(!fd){ fundHtml=`<div class="av-sec">Company figures</div><p class="av-note">${currentUser&&!currentUser.isDemo?'Company figures are not available for this one right now.':'Company figures load for any company once you have a free account.'}</p>`; }
     else if(fd.unsupported){
@@ -952,9 +970,10 @@ function asRender0(){
     } else if(fd.annual && fd.annual.length>=2){
       const A=fd.annual, Q=fd.quarterly||[], fc=fd.currency||'USD', last=A[A.length-1], prev=A[A.length-2];
       const pr=fd.price?(fd.price.amount??fd.price.usd):null;
-      const ttm=Q.length>=4&&Q.slice(-4).every(q=>q.eps!=null)?Q.slice(-4).reduce((s2,q)=>s2+q.eps,0):last.eps;
+      const T=ckTtm(A,Q), ttm=T.eps, oldYear=ckDaysSince(last.end)>550;
       const pe=pr>0&&ttm>0?pr/ttm:null, margin=last.revenue>0&&last.netIncome!=null?last.netIncome/last.revenue*100:null;
-      const yld=pr>0&&last.dps>0?last.dps/pr*100:null;
+      const yld=!oldYear&&pr>0&&last.dps>0?last.dps/pr*100:null;
+      if(oldYear) says.push(`These company figures are old: the newest full year we could read ended ${new Date(last.end+'T12:00:00').toLocaleDateString('en-CA',{month:'short',year:'numeric'})}.`);
       const g=(x,y)=>{ const p=ckPct(x,y); return p==null?'':`${p>=0?'▲':'▼'} ${Math.abs(p).toFixed(Math.abs(p)<10?1:0)}% vs the year before`; };
       const gc=(x,y)=>{ const p=ckPct(x,y); return p==null?'':p>=0?'up':'down'; };
       const max=Math.max(1e-9,...A.map(r=>Math.abs(r.revenue||0)));
@@ -967,7 +986,7 @@ function asRender0(){
           ${tile('Profit',ckBig(last.netIncome,fc),g(last.netIncome,prev.netIncome),gc(last.netIncome,prev.netIncome))}
           ${tile('Earnings per share',ckAmt(last.eps,fc),g(last.eps,prev.eps),gc(last.eps,prev.eps))}
           ${tile('Profit margin',margin==null?'n/a':margin.toFixed(1)+'%','of each sales dollar')}
-          ${tile('Price to earnings',pe==null?'n/a':pe.toFixed(1),'price ÷ last 12 months of EPS')}
+          ${tile('Price to earnings',pe==null?'n/a':pe.toFixed(1),T.how.replace('share price','price'))}
           ${tile('Dividend',last.dps>0?ckAmt(last.dps,fc):last.dps===0?'None':'Not reported',last.dps>0?(yld?`about ${yld.toFixed(1)}% a year`:'per share, last year'):last.dps===0?'per share, last year':'not in the filed figures we read')}
         </div>
         <div class="av-bars" role="img" aria-label="Sales by year">${A.map((r,i)=>{ const hh=r.revenue==null?0:Math.max(3,Math.abs(r.revenue)/max*100); return `<div class="av-bar"><small>${r.revenue==null?'':ckBig(r.revenue,fc)}</small><div class="${i===A.length-1?'cur':''}${r.revenue<0?' neg':''}" style="height:${hh}%"></div><span>${escHtml(r.label.replace('FY20',"'"))}</span></div>`; }).join('')}</div>
@@ -997,7 +1016,7 @@ function asAdd(){
   const cls=a.type==='ETF'||a.type==='MUTUALFUND'?'ETF':a.type==='CRYPTOCURRENCY'?'Crypto':'Stocks';
   const tk=cls==='Crypto'?a.symbol.replace(/-(CAD|USD)$/,''):a.symbol;
   try{ QA.log('as_add',{s:a.symbol}); }catch(e){}
-  window._asPrefill={tk, name:a.name||'', price:a.price?+a.price.toFixed(2):null};
+  window._asPrefill={tk, name:a.name||'', price:a.price?+a.price.toFixed(2):null, cur:String(a.currency||'').toUpperCase()};
   if(cls==='Crypto') openInvest({accType:'Crypto', cls});
   else { const acc=(state.accounts||[]).find(x=>['TFSA','RRSP','FHSA','Cash'].includes(invTypeOf(x)));
     openInvest(acc?{accountId:acc.id, cls}:{cls}); }
@@ -1007,7 +1026,7 @@ function acc_hasTicker(){ return !!document.getElementById('inv-ticker'); }
 // fill the add sheet from a looked-up asset as soon as its ticker box exists
 function asPrefill(){
   const p=window._asPrefill, t=document.getElementById('inv-ticker'); if(!p || !t) return;
-  window._asPrefill=null; t.value=p.tk; t.dispatchEvent(new Event('input'));
+  window._asPrefill=null; if(p.cur) window._asCur={tk:p.tk, cur:p.cur}; t.value=p.tk; t.dispatchEvent(new Event('input'));
   const n=document.getElementById('inv-name'); if(n && !n.value) n.value=p.name;
   const pr=document.getElementById('inv-price'); if(pr && !pr.value && p.price) pr.value=p.price;
 }

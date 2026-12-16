@@ -5107,3 +5107,71 @@ button.dp-pv:hover,button.dp-pv:focus-visible{border-color:var(--accent)}
 #page-debt .dt-top,#page-debt .dt-card-toprow,#page-debt .ds-head,#page-debt .dt-move-top{flex-wrap:wrap}
 #page-debt .dt-toggle{flex-wrap:wrap;max-width:100%}
 #page-debt .dt-card-main,#page-debt .dt-card-name{min-width:0;overflow-wrap:anywhere}
+
+/* ── Investments: monthly check-in, plain-words terms, empty-state sample, quick "Log a buy" (Dec 2026) ── */
+.iv-checkin{display:flex;align-items:center;gap:0.75rem;margin:1rem 0 0;padding:0.75rem 0.85rem;border:1px solid rgba(74,222,128,0.3);border-radius:14px;background:rgba(74,222,128,0.06)}
+.iv-checkin[hidden]{display:none}
+.iv-checkin.done{border-color:var(--border);background:var(--card2)}
+.iv-ci-ic{flex:0 0 auto;width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:#4ade80;color:#0b0d12;font-weight:800;font-size:0.8rem;text-transform:uppercase}
+.iv-ci-ic.done{background:rgba(74,222,128,0.16);color:#4ade80;font-size:1.1rem}
+.iv-ci-txt{flex:1;min-width:0;line-height:1.35}
+.iv-ci-txt b{display:block;color:var(--text);font-size:0.92rem}
+.iv-ci-txt span{display:block;color:var(--muted);font-size:0.82rem}
+.iv-ci-btn{flex:0 0 auto;min-height:44px;padding:0 1rem;border-radius:12px;border:1px solid #4ade80;background:transparent;color:#4ade80;font:inherit;font-weight:700;font-size:0.88rem;cursor:pointer}
+.iv-ci-btn:hover,.iv-ci-btn:focus-visible{background:rgba(74,222,128,0.12)}
+.iv-ci-btn.ghost{border-color:rgba(255,255,255,0.16);color:var(--text)}
+@media(max-width:520px){.iv-checkin{flex-wrap:wrap}.iv-ci-txt{flex:1 1 calc(100% - 60px)}.iv-ci-btn{flex:1 1 100%}}
+.iv-terms{margin-top:0.8rem;font-size:0.84rem;color:var(--muted)}
+.iv-terms summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:#4ade80;font-weight:600;list-style:none}
+.iv-terms summary::-webkit-details-marker{display:none}
+.iv-terms summary::after{content:'+';margin-left:0.45rem;font-weight:700}
+.iv-terms[open] summary::after{content:'\2212'}
+.iv-terms dl{margin:0.2rem 0 0;display:grid;gap:0.15rem 0}
+.iv-terms dt{color:var(--text);font-weight:700;margin-top:0.45rem}
+.iv-terms dd{margin:0;line-height:1.5}
+.iv-terms p{margin:0.7rem 0 0;font-size:0.78rem}
+.iv-fresh #iv-terms,.iv-fresh #iv-checkin{display:none}
+.iv-sample{margin-top:1.1rem;padding-top:1rem;border-top:1px solid var(--border)}
+.iv-sample-head{display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.6rem}
+.iv-sample-head b{color:var(--text);font-size:0.95rem}
+.iv-sample-tag{font-size:0.72rem;font-weight:700;color:#fbbf24;border:1px solid rgba(251,191,36,0.4);border-radius:999px;padding:0.15rem 0.55rem}
+.iv-sample-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0.6rem}
+.iv-sample-tile{display:flex;flex-direction:column;border:1px dashed rgba(255,255,255,0.18);border-radius:14px;overflow:hidden;background:#0b0f18;min-width:0}
+.iv-sample-art{display:block;aspect-ratio:200/124;background:#0b0f18}
+.iv-sample-art canvas{display:block;width:100%;height:100%}
+.iv-sample p{font-size:0.8rem;color:var(--muted);line-height:1.5;margin:0.65rem 0 0}
+.iv-access{font-size:0.82rem;color:var(--muted);line-height:1.5;margin:0.9rem 0 0;padding:0.7rem 0.8rem;border-radius:12px;background:var(--card2);border:1px solid var(--border)}
+.iv-access b{color:var(--text)}
+@media(max-width:520px){.iv-sample-row{display:flex;overflow-x:auto;scroll-snap-type:x proximity;padding-bottom:0.3rem}.iv-sample-tile{flex:0 0 140px;scroll-snap-align:start}}
+.iv-qb-list{display:grid;gap:0.45rem}
+.iv-qb{display:flex;justify-content:space-between;align-items:center;gap:0.6rem;min-height:52px;padding:0.55rem 0.85rem;border-radius:12px;border:1px solid var(--border);background:var(--card2);color:var(--text);font:inherit;cursor:pointer;text-align:left}
+.iv-qb:hover,.iv-qb:focus-visible{border-color:#4ade80}
+.iv-qb b{font-size:0.95rem;overflow-wrap:anywhere;min-width:0}
+.iv-qb span{font-size:0.78rem;color:var(--muted);text-align:right;flex:0 0 auto}
+.iv-qb-new{margin-top:0.6rem;width:100%;min-height:44px;border-radius:12px;border:1px dashed rgba(255,255,255,0.2);background:transparent;color:var(--muted);font:inherit;font-weight:600;cursor:pointer}
+.iv-qb-new:hover{color:var(--text)}
+.iv-qb-where{font-size:0.84rem;color:var(--muted);line-height:1.45;margin-bottom:0.7rem}
+.iv-qb-where b{color:var(--text)}
+.iv-qb-where .ck-link{min-height:44px;padding:0 0.2rem}
+/* touch targets of at least 44px on the Investments page and its add sheet */
+.inv-x{min-width:44px;min-height:44px}
+#page-investments .iv-act-btn{min-height:44px;min-width:44px;padding:0 0.7rem;font-size:0.78rem;display:inline-flex;align-items:center;justify-content:center}
+#page-investments .iv-hold-actions{display:flex;flex-wrap:wrap;gap:0.35rem;justify-content:flex-end}
+#page-investments .iv-hold-foot{flex-wrap:wrap;row-gap:0.4rem}
+#page-investments .iv-tabs button{min-height:44px}
+#page-investments .btn-ghost,#page-investments .grove-btn,#page-investments .grove-tbtn,#page-investments .grove-share-btn,#page-investments .grove-mini,#page-investments .iv-add-holding,#page-investments .iv-acct-remove{min-height:44px}
+#page-investments .as-chips button{min-height:44px}
+#page-investments .as-maps a{display:inline-flex;align-items:center;min-height:44px}
+#page-investments .grove-expand{width:44px;height:44px;top:4px;right:4px}
+#page-investments .grove-pill{white-space:normal}
+#page-investments .iv-hold-ticker{overflow-wrap:anywhere}
+.iv-start .iv-start-card{display:flex;flex-direction:column;align-items:flex-start;gap:0.15rem;width:100%;min-height:44px;text-align:left;background:var(--surface);border:1px solid var(--border2);border-radius:14px;padding:0.8rem 0.9rem;font:inherit;font-size:0.82rem;color:var(--muted);line-height:1.45;cursor:pointer;transition:border-color .15s,background .15s}
+.iv-start .iv-start-card:hover,.iv-start .iv-start-card:focus-visible{border-color:#4ade80;background:rgba(74,222,128,0.05)}
+.iv-start .iv-start-card b{margin:0}
+.iv-start .iv-start-card em{font-style:normal;font-weight:700;color:#4ade80;margin-top:0.35rem}
+.iv-start .iv-start-card em::after{content:' \203A'}
+#page-investments .as-maps{display:flex;flex-wrap:wrap;align-items:center;column-gap:0.8rem}
+.inv-sheet.iv-quick .inv-note:not(#inv-cc-q){display:none}
+.iv-qb-where .ck-link{display:inline-flex;align-items:center;vertical-align:middle;margin:-0.7rem 0}
+.iv-sample-row{max-width:780px}
+#page-investments .iv-hero-actions .btn{min-height:44px}
