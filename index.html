@@ -26,9 +26,18 @@
 <meta name="twitter:description" content="Watch your debt storm clear, your coin jars fill and your TFSA grow. Built on Canadian rules. Budgeting and debt payoff are free forever.">
 <meta name="twitter:image" content="https://qualisight.ca/og-image.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="preload" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&family=Geist:wght@400;500;600;700&display=swap" as="style" onload="this.onload=null;this.rel='stylesheet'"><noscript><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
-<script>/* returning visitors with a saved login: keep the landing page out of sight until the app decides (fail-safe 4 s) */
-try{ if(localStorage.getItem('sb-bsjyqecneeptlfrsyesf-auth-token')){ document.documentElement.classList.add('qs-returning'); setTimeout(function(){ document.documentElement.classList.remove('qs-returning'); },4000); } }catch(e){}</script>
-<style>.qs-returning #landing-page{visibility:hidden}
+<script>/* returning visitors (a saved login, or signed in on this device before): show a small loader, not the sales page, until the app decides (fail-safe 13 s; the app itself gives up at 12 s).
+   Campaign and tool-page links still show their page; demo and sign-up links run as before. */
+try{(function(){ var q=location.search, ls=localStorage, tok=ls.getItem('sb-bsjyqecneeptlfrsyesf-auth-token'), was=ls.getItem('qs_was_in')==='1';
+  if(/type=recovery|error_code=|(^#|&)error=/.test(location.hash)) return;
+  if(/[?&]utm_campaign=[^&]/.test(q) || /[?&](lookup|hero|embed)(=|&|$)/.test(q) || (/[?&]src=[^&]/.test(q) && !/[?&]src=payday_ics(&|$)/.test(q))) return;
+  var flow=/[?&](demo|signup|wrapped)=/.test(q);
+  if(tok || (!flow && (was || /[?&]signin=1(&|$)/.test(q)))){ document.documentElement.classList.add('qs-returning'); setTimeout(function(){ document.documentElement.classList.remove('qs-returning'); },13000); }
+})(); }catch(e){}</script>
+<style>.qs-returning #landing-page{display:none}
+#qs-boot{display:none}
+.qs-returning #qs-boot{display:flex;position:fixed;inset:0;z-index:1000;flex-direction:column;align-items:center;justify-content:center;gap:0.7rem;background:var(--bg,#0d0f14);color:#97a2b8;font:500 0.9rem system-ui,sans-serif}
+.qs-boot-spin{width:28px;height:28px;border-radius:50%;border:3px solid rgba(74,222,128,0.25);border-top-color:#4ade80;animation:shotspin 0.9s linear infinite}
 .shot-btns{display:flex;gap:0.5rem;flex-wrap:wrap}
 .shot-btn{background:rgba(74,222,128,0.12);border-color:rgba(74,222,128,0.5);color:var(--green)}
 .dt-empty-btn.shot-alt{margin-top:0.5rem;background:transparent}
@@ -66,7 +75,7 @@ try{ if(localStorage.getItem('sb-bsjyqecneeptlfrsyesf-auth-token')){ document.do
 @media(min-width:1000px){#landing-page .lp-hero h1 .lp-h1-kw{font-size:0.95rem;margin-bottom:0.9rem}}
 .cn-card .cn-t{font-size:15px;line-height:1.5;margin:6px 0 10px}.cn-card .cn-t p{margin:0 0 8px}
 </style>
-<link rel="stylesheet" href="/app.css?v=164">
+<link rel="stylesheet" href="/app.css?v=165">
   <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#4ade80">
   <meta name="mobile-web-app-capable" content="yes">
@@ -80,6 +89,7 @@ try{ if(localStorage.getItem('sb-bsjyqecneeptlfrsyesf-auth-token')){ document.do
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebPage", "@id": "https://qualisight.ca/#webpage", "url": "https://qualisight.ca/", "name": "Free Budget App and Debt Payoff Planner for Canada | Qualisight", "description": "Free Canadian budget app and debt payoff planner. See the month you will be debt-free. Coin-jar budgets, TFSA, RRSP and FHSA tracking. No bank login.", "inLanguage": "en-CA", "dateModified": "2026-12-15", "mainEntity": {"@id": "https://qualisight.ca/#app"}, "isPartOf": {"@type": "WebSite", "@id": "https://qualisight.ca/#site", "url": "https://qualisight.ca/", "name": "Qualisight"}}</script>
 </head>
 <body>
+<div id="qs-boot" role="status"><span class="qs-boot-spin" aria-hidden="true"></span><span>Loading</span></div>
 
 <!-- ═══════════ ONBOARDING OVERLAY ═══════════ -->
 <div id="onboarding-overlay" role="dialog" aria-modal="true" aria-label="Welcome to Qualisight">
@@ -88,6 +98,7 @@ try{ if(localStorage.getItem('sb-bsjyqecneeptlfrsyesf-auth-token')){ document.do
 
 <!-- ═══════════ LANDING PAGE ═══════════ -->
 <div id="landing-page">
+  <div id="lp-held" class="lp-held" hidden><span>You are signed in.</span><button type="button" class="lp-held-go" onclick="qsOpenHeld('bar')">Open my plan</button></div>
 
   <div class="lp-nav">
     <div class="lp-nav-left">
@@ -684,10 +695,11 @@ window.QS_HERO_SPLIT=null;
       <button type="button" class="auth-back" onclick="lpBackHome()" aria-label="Back to the home page">← Back</button>
       <div class="auth-logo">Qualisight</div>
       <div class="auth-tagline">Budget & Wealth Planner for Canadians</div>
-      <div id="si-welcome" style="display:none;font-size:0.85rem;color:var(--muted);margin:0 0 0.8rem;line-height:1.5">Welcome back. Sign in to see your plan. No password handy? Type your email and tap <b>Email me a sign-in link</b>.</div>
+      <div id="si-welcome" style="display:none;font-size:0.85rem;color:var(--muted);margin:0 0 0.8rem;line-height:1.5"><b class="si-wb-h">Welcome back. Sign in</b>Type your email and we will send you a link to sign in. No password needed.</div>
       <label class="auth-label">Email</label>
       <input class="auth-input" id="si-email" type="email" placeholder="you@example.com" autocomplete="email"
         onkeydown="if(event.key==='Enter')document.getElementById('si-pass').focus()">
+      <div id="si-pw-or" class="si-pw-or" hidden>Or sign in with your password</div>
       <label class="auth-label">Password</label>
       <input class="auth-input" id="si-pass" type="password" placeholder="••••••••" autocomplete="current-password"
         onkeydown="if(event.key==='Enter')submitSignIn()">
@@ -953,6 +965,7 @@ window.QS_HERO_SPLIT=null;
       <div id="dash-portfolio-snap"></div>
     </div>
   </details>
+  <div class="db-fb" id="db-fb"><span>Something not working, or missing?</span><button type="button" class="db-fb-link" onclick="dbFeedback()">Tell Lucas what to fix</button></div>
 </div>
 
 <!-- ═══════════ MONTHLY BUDGET ═══════════ -->
@@ -1584,8 +1597,8 @@ window.QS_HERO_SPLIT=null;
      Supabase is our own copy, pinned to one checked version: the integrity hash makes the browser refuse the file if it is ever changed.
      It used to come from a CDN, with this same file as the fallback; a deferred script cannot fall back and keep the order, so the local copy is now the only one. -->
 <script defer src="/vendor/supabase-2.119.0.js" integrity="sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O"></script>
-<script defer src="/js/app.js?v=20"></script>
-<script defer src="/js/landing.js?v=11"></script>
+<script defer src="/js/app.js?v=21"></script>
+<script defer src="/js/landing.js?v=12"></script>
 <script defer src="/js/hunt.js?v=2"></script>
 <!-- ═══════════ WALKTHROUGH ═══════════ -->
 <nav id="mobile-nav">
@@ -1661,6 +1674,14 @@ window.QS_HERO_SPLIT=null;
     <div style="background:rgba(248,113,113,0.08);border:1px solid rgba(248,113,113,0.2);border-radius:8px;padding:0.7rem 0.9rem;font-size:0.8rem;color:var(--muted);margin-bottom:1.4rem;line-height:1.5">
       All income, expenses, debts, investments, and settings will be erased, your login will be removed, and any active subscription will be cancelled.
     </div>
+    <div class="del-why">
+      <label class="del-why-l" for="del-why">Why are you leaving? (optional)</label>
+      <div class="del-chips" id="del-chips" role="group" aria-label="Quick reasons">
+        <button type="button" aria-pressed="false" onclick="delChip(this)">Too much typing</button><button type="button" aria-pressed="false" onclick="delChip(this)">Missing a feature</button><button type="button" aria-pressed="false" onclick="delChip(this)">Prefer another app</button><button type="button" aria-pressed="false" onclick="delChip(this)">Privacy worries</button><button type="button" aria-pressed="false" onclick="delChip(this)">Just testing</button>
+      </div>
+      <textarea id="del-why" class="ask-ta" maxlength="500" placeholder="Anything else? Lucas reads every one."></textarea>
+      <div class="del-why-n">Saved without your name or email, so it stays after your account is gone.</div>
+    </div>
     <button class="tos-accept-btn" style="background:var(--red);margin-bottom:0.6rem" id="delete-account-btn" onclick="confirmDeleteAccount()">Delete My Account</button>
     <button class="tos-accept-btn" style="background:var(--card2);color:var(--text);border:1px solid var(--border)" onclick="document.getElementById('delete-account-overlay').classList.remove('open')">Cancel</button>
   </div>
@@ -1688,7 +1709,7 @@ window.addEventListener('resize', ()=>{
   }
 });
 </script>
-<script defer src="/js/events.js?v=4"></script>
+<script defer src="/js/events.js?v=5"></script>
 
 <!-- ═══════════ PRIVACY POLICY MODAL ═══════════ -->
 <div class="tos-overlay" id="privacy-overlay" style="z-index:800">

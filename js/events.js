@@ -212,6 +212,9 @@ setInterval(qsCheckOwner, 1200); setTimeout(qsCheckOwner, 300);
 // INSIGHTS (owner only): qualisight.ca/?insights=1
 // ══════════════════════════════════════════
 const QI = { days:30, rows:null };
+// Names for the feedback prompts in the app. Before the database accepts these kinds they arrive as general feedback with page "app:<kind>".
+const QI_FB_KINDS={first_result:'First result question', second_visit:'Second visit question', delete:'Delete reason'};
+function qiFbKind(f){ if(!f) return ''; if(QI_FB_KINDS[f.kind]) return QI_FB_KINDS[f.kind]; const m=/^app:(\w+)$/.exec(f.page||''); return (f.kind==='general' && m && QI_FB_KINDS[m[1]]) || ''; }
 (function(){
   let want=false; try{ want=new URLSearchParams(location.search).has('insights'); }catch(e){}
   if(!want) return;
@@ -429,7 +432,7 @@ function qiWideHtml(W){
   const heard=Object.keys(W.heard).length?t(Object.entries(W.heard).sort((a,b)=>b[1]-a[1]).map(([k,c])=>`<tr><td>${escHtml(QI_HEARD[k]||k)}</td><td>${c}</td></tr>`),['How they heard','People']):none('No answers yet. Signed-in users see this question once.');
   const pulse=W.pulses.length?`<div class="qi-kpis"><div><span>Usefulness, 1 to 5</span><b>${W.pulseAvg.toFixed(1)}</b></div><div><span>Answers</span><b>${W.pulses.length}</b></div><div><span>Gave 4 or 5</span><b>${P(W.pulses.filter(s=>s>=4).length/W.pulses.length)}</b></div></div>`:none('No ratings yet. People are asked on their third day using the app.');
   const fb=W.fb.filter(f=>f.msg).slice(0,15);
-  const msgs=fb.length?fb.map(f=>`<div class="qi-fb"><div class="qi-sm">${new Date(f.created_at).toLocaleDateString('en-CA',{month:'short',day:'numeric'})} · ${escHtml(f.kind==='page'?(QI_STATIC[f.page]||(Object.values(QI_PAGES).find(x=>x[1]===f.page)||[f.page])[0]):f.kind==='app'?'In the app':'Feedback button')}${f.score!=null?` · ${f.kind==='page'?(f.score?'found it helpful':'not helpful'):`rated ${f.score}/5`}`:''}</div><p>${escHtml(f.msg)}</p></div>`).join(''):none('No written feedback yet.');
+  const msgs=fb.length?fb.map(f=>{ const lab=qiFbKind(f); return `<div class="qi-fb"><div class="qi-sm">${new Date(f.created_at).toLocaleDateString('en-CA',{month:'short',day:'numeric'})} · ${escHtml(lab||(f.kind==='page'?(QI_STATIC[f.page]||(Object.values(QI_PAGES).find(x=>x[1]===f.page)||[f.page])[0]):f.kind==='app'?'In the app':'Feedback button'))}${f.score!=null?` · ${f.kind==='page'?(f.score?'found it helpful':'not helpful'):`rated ${f.score}/5`}`:''}</div><p>${escHtml(f.msg)}</p></div>`; }).join(''):none('No written feedback yet.');
   return `<div class="qi-h">Where people come from (every page)</div><div class="qi-sm">First page each visitor saw, grouped by source. Real people stayed at least 5 seconds or did something (scrolled, typed, tapped). The rest are mostly link previews and bots. AI assistants means ChatGPT, Perplexity, Copilot, Gemini and similar.</div>${chan}
     <div class="qi-h">Free pages</div><div class="qi-sm">Used it: typed a number or used the tool. Read it: at least 10 seconds and most of the page scrolled, or 45 seconds.</div>${pages}
     <div class="qi-h">Inside the app</div>${feat}
@@ -443,7 +446,7 @@ function qiWideReport(W){
   t+=`\nApp features (people, with account):\n`; W.features.forEach(f=>t+=`- ${f.label}: ${f.ppl}, ${f.acc}\n`);
   t+=`\nHow they heard:\n`; Object.entries(W.heard).forEach(([k,c])=>t+=`- ${QI_HEARD[k]||k}: ${c}\n`);
   if(W.pulses.length) t+=`\nUsefulness: ${W.pulseAvg.toFixed(1)}/5 from ${W.pulses.length} answers\n`;
-  const fb=W.fb.filter(f=>f.msg); if(fb.length){ t+=`\nWritten feedback:\n`; fb.slice(0,15).forEach(f=>t+=`- (${f.kind}${f.score!=null?', '+f.score:''}) ${f.msg.replace(/\s+/g,' ').slice(0,300)}\n`); }
+  const fb=W.fb.filter(f=>f.msg); if(fb.length){ t+=`\nWritten feedback:\n`; fb.slice(0,15).forEach(f=>t+=`- (${qiFbKind(f)||f.kind}${f.score!=null?', '+f.score:''}) ${f.msg.replace(/\s+/g,' ').slice(0,300)}\n`); }
   return t;
 }
 

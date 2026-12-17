@@ -3,6 +3,7 @@
 
 // ── LANDING PAGE ──
 function lpShowSignup(){
+  if(window._qsHeld && typeof qsOpenHeld==='function'){ qsOpenHeld('signup'); return; }   // already signed in: open the app instead
   document.getElementById('landing-page').classList.add('hidden');
   document.getElementById('auth-screen').style.display='flex';
   showCreate();
@@ -1497,7 +1498,7 @@ function mcRender(fresh){
       <div class="mc-acts"><button type="button" class="mc-go" onclick="mcOpen('card')">Start my check-in</button><button type="button" class="mc-x" onclick="mcLater()">Not now</button></div></div>`; return;
   }
   const hasData=mcHasPlan() || (state.expenses||[]).length>0;
-  if(mcReal() && hasData && !S.email && !S.noRemind && _mcReady){
+  if(mcReal() && hasData && !S.email && !S.noRemind && _mcReady && !(typeof qsOffersHeld==='function' && qsOffersHeld())){
     if(!window._mcCardLogged){ window._mcCardLogged=true; try{ QA.log('mc_offer',{from:'card'}); }catch(e){} }
     el.innerHTML=`<div class="mc-card"><div class="mc-k">Stay on track</div><div class="mc-q">Get a Monday money note?</div>
       <p class="mc-p">A short email each Monday with your streak, how your spending is pacing, and your dates, plus a check-in on the 1st. No dollar amounts. Stop any time.</p>
@@ -1634,15 +1635,20 @@ function askRender(fresh){
   const A=askS(), today=new Date().toISOString().slice(0,10);
   if(!Array.isArray(A.days)) A.days=[]; if(!A.days.includes(today)){ A.days.push(today); A.days=A.days.slice(-30); }
   if((document.getElementById('mc-card')||{}).innerHTML){ el.innerHTML=''; return; }
+  // one feedback prompt per account per 7 days, and a waiting first-result or second-visit question goes first
+  const fbOk=k=>{ try{ return typeof fbCan!=='function' || (!fbPending() && fbCan(k) && !document.getElementById('fb-sheet')); }catch(e){ return true; } };
+  const fbSeen=k=>{ try{ if(typeof fbMark==='function') fbMark(k); }catch(e){} };
   const hasData=mcHasPlan() || (state.expenses||[]).length>0;
-  if(hasData && !A.heard){
+  if(hasData && !A.heard && fbOk('heard')){
+    fbSeen('heard');
     el.innerHTML=`<div class="mc-card"><div class="mc-k">Quick question</div><div class="mc-q">How did you hear about Qualisight?</div>
       <p class="mc-p">One tap. It helps a one-person app know where to show up.</p>
       <div class="ask-chips">${ASK_HEARD.map(([k,l])=>`<button type="button" onclick="askHeard('${k}')">${l}</button>`).join('')}</div>
       <button type="button" class="ask-skip" onclick="askHeard('skip')">Skip</button></div>`; return;
   }
   const due=A.days.length>=3 && (!A.pulseAt || Date.now()-A.pulseAt>90*864e5);
-  if(due){
+  if(due && fbOk('pulse')){
+    fbSeen('pulse');
     el.innerHTML=`<div class="mc-card"><div class="mc-k">Be honest</div><div class="mc-q">How useful is Qualisight so far?</div>
       <div class="ask-scale" role="group" aria-label="1 is not useful, 5 is very useful">${[1,2,3,4,5].map(n=>`<button type="button" onclick="askPulse(${n})" aria-label="${n} out of 5">${n}</button>`).join('')}</div>
       <div class="ask-ends"><span>Not useful</span><span>Very useful</span></div>

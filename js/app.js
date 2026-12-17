@@ -212,13 +212,15 @@ async function loadUserData(){
     .select('data, name')
     .eq('user_id', currentUser.id)
     .maybeSingle();
-  if(error){ console.error('loadUserData', error); return null; }
+  if(error){ console.error('loadUserData', error); throw error; }   // never treat a failed read as an empty account
   return data;
 }
 
 function save(){
   try{ qaActivated(); }catch(e){}
-  if(!currentUser || currentUser.isDemo) return;
+  if(!currentUser || currentUser.isDemo || window._lpSandbox) return;
+  // Only write once this account's own data has loaded, so an empty or another account's state can never overwrite it
+  if(!currentUser.id || window._qsLoadedFor!==currentUser.id) return;
   (async()=>{
     const { error } = await sb
       .from('user_data')
@@ -263,7 +265,8 @@ function showApp(){
 
 async function logout(){
   try{ pdReset(); }catch(e){}
-  currentUser=null;
+  try{ fbReset(); }catch(e){}
+  currentUser=null; window._qsLoadedFor=null;
   state=JSON.parse(JSON.stringify(EMPTY_STATE));
   document.getElementById('app-header').style.display='none';
   document.getElementById('demo-banner').style.display='none';
@@ -283,16 +286,260 @@ function showPanel(id){
     document.getElementById(p).style.display = p===id ? 'block' : 'none';
   });
 }
-function showSignIn(){
+function showSignIn(wb){
+  if(window._qsHeld){ qsOpenHeld('signin'); return; }
   document.getElementById('landing-page').classList.add('hidden');
   document.getElementById('auth-screen').style.display='flex';
   showPanel('auth-signin');
-  document.getElementById('si-email').value='';
+  try{ siMode(wb===true); }catch(e){}
+  if(wb!==true) document.getElementById('si-email').value='';   // welcome back: keep anything the browser filled in itself (the app never stores emails)
   document.getElementById('si-pass').value='';
   document.getElementById('si-error').textContent='';
   try{ document.getElementById('si-magic-ok').textContent=''; const m=document.getElementById('si-magic'); m.style.display=''; m.disabled=false; m.textContent='Email me a sign-in link'; }catch(e){}
   setTimeout(()=>document.getElementById('si-email').focus(),50);
 }
+// ── Welcome back: someone who has signed in on this device before gets sign-in, not the sales page ──
+// qs_was_in is a plain "1" set on sign-in. No email or name is stored. The email box is only filled if the browser fills it itself.
+function siMode(wb){
+  const box=document.getElementById('auth-signin'), mg=document.getElementById('si-magic'), ok=document.getElementById('si-magic-ok'), em=document.getElementById('si-email');
+  const w=document.getElementById('si-welcome'), or=document.getElementById('si-pw-or');
+  if(!box||!mg||!ok||!em) return;
+  box.classList.toggle('si-wb', !!wb);
+  if(w){ if(!w.dataset.base) w.dataset.base=w.innerHTML; else w.innerHTML=w.dataset.base; }   // put back the welcome text after a load-failure message
+  if(wb){ em.after(mg); mg.after(ok); mg.classList.add('si-magic-first'); if(w) w.style.display='block'; if(or) or.hidden=false; }
+  else { const sb2=box.querySelector('.auth-btn'); if(sb2 && sb2.nextElementSibling!==mg){ sb2.after(mg); mg.after(ok); } mg.classList.remove('si-magic-first'); if(w) w.style.display='none'; if(or) or.hidden=true; }
+}
+function qsWasIn(){ try{ return localStorage.getItem('qs_was_in')==='1'; }catch(e){ return false; } }
+function qsWelcomeBack(from){
+  showSignIn(true);
+  setTimeout(()=>{ try{ QA.log('welcome_back',{from:from||'device'}); }catch(e){} },1500);   // events.js loads after this runs
+}
+// Links that must show the page they were made for (a campaign, a tool page, a company lookup). Read once, before the URL is tidied.
+function qsLandingQuery(){
+  const o={camp:false, demo:false, signup:false};
+  try{ const q=new URLSearchParams(location.search), src=q.get('src')||'';
+    o.camp=!!(q.get('utm_campaign') || (src && src!=='payday_ics') || q.has('lookup') || q.has('hero') || q.has('embed'));
+    o.demo=!!(q.get('demo') || q.get('wrapped')==='1'); o.signup=q.get('signup')==='1'; }catch(e){}
+  return o;
+}
+// Signed in, but the link was for a campaign page: show that page, with one tap into the app.
+function qsHoldLanding(user){
+  window._qsHeld=user;
+  document.getElementById('landing-page').classList.remove('hidden');
+  try{ const b=document.getElementById('lp-held'); if(b) b.hidden=false; }catch(e){}
+  setTimeout(()=>{ try{ QA.log('held_landing',{}); }catch(e){} },1500);
+}
+function qsOpenHeld(from){
+  const u=window._qsHeld; if(!u) return; window._qsHeld=null;
+  try{ const b=document.getElementById('lp-held'); if(b) b.hidden=true; }catch(e){}
+  try{ QA.log('held_open',{from:from||'bar'}); }catch(e){}
+  document.getElementById('landing-page').classList.add('hidden');
+  Promise.resolve(handleSignedInUser(u)).then(()=>{ if(currentUser && currentUser.id===u.id){ qsPageParam(); qsCleanCampaign(); } })
+    .catch(e=>{ console.warn('open app',e); document.getElementById('landing-page').classList.remove('hidden'); });
+}
+// Once the app is open, the campaign words in the address have done their job
+function qsCleanCampaign(){
+  try{ const u=new URL(location.href); const ks=[...u.searchParams.keys()].filter(k=>/^(utm_[a-z_]+|src|lookup|hero|embed)$/i.test(k)); if(!ks.length) return;
+    ks.forEach(k=>u.searchParams.delete(k)); history.replaceState(null,'',u.pathname+(u.searchParams.toString()?'?'+u.searchParams:'')+u.hash); }catch(e){}
+}
+// The account's data did not load in time: say so, offer a retry, and leave sign-in working
+const QS_LOAD_MS=12000;
+function qsLoadFailed(user, e){
+  try{ QA.log('load_fail',{why:String((e&&e.message)||'error').slice(0,30)}); }catch(_){}
+  currentUser=null; window._qsLoadedFor=null; state=JSON.parse(JSON.stringify(EMPTY_STATE));
+  ['app-header','demo-banner','trial-banner','app-main','mobile-nav'].forEach(id=>{ const el=document.getElementById(id); if(el) el.style.display='none'; });
+  try{ document.getElementById('onboarding-overlay').classList.remove('open'); }catch(_){}
+  showSignIn(true);
+  // the message and the retry sit at the top, as the one main action; the sign-in options stay below
+  const w=document.getElementById('si-welcome'), mg=document.getElementById('si-magic');
+  if(w) w.innerHTML='<b class="si-wb-h">Could not load your plan</b>Check your connection, then try again. <span id="si-retry-msg" role="status"></span><button type="button" class="si-retry" onclick="qsRetryLoad(this)">Try again</button>';
+  if(mg) mg.classList.remove('si-magic-first');
+}
+async function qsRetryLoad(b){
+  if(b){ b.disabled=true; b.textContent='Loading...'; }
+  try{ QA.log('load_retry',{}); }catch(_){}
+  try{
+    const { data:{ session } } = await sb.auth.getSession();
+    if(session){ await handleSignedInUser(session.user); if(currentUser && currentUser.id===session.user.id) qsPageParam(); return; }
+    const er=document.getElementById('si-retry-msg'); if(er) er.textContent='Your sign-in ran out. Sign in again below.';
+    if(b){ b.disabled=false; b.textContent='Try again'; }
+  }catch(e){ const er=document.getElementById('si-retry-msg'); if(er) er.textContent='Still could not load it.'; if(b){ b.disabled=false; b.textContent='Try again'; } }
+}
+// ?page=debt (or budget, home, investments, dashboard) opens that page after sign-in
+function qsPageParam(){
+  try{ const u=new URL(location.href), p=(u.searchParams.get('page')||'').toLowerCase(); if(!p) return;
+    u.searchParams.delete('page'); history.replaceState(null,'',u.pathname+(u.searchParams.toString()?'?'+u.searchParams:'')+u.hash);
+    const id=({budget:'monthly',monthly:'monthly',debt:'debt',dashboard:'dashboard',investments:'investments',home:'rental',housing:'rental',rental:'rental'})[p];
+    if(id && id!=='dashboard' && currentUser && !currentUser.isDemo && !isNewAccount()) showPage(id);
+  }catch(e){}
+}
+
+// ══════════════════════════════════════════
+// FEEDBACK PROMPTS AND OFFER TIMING
+// One feedback prompt per account per 7 days across all of them (first result, second visit, how you heard, the 1 to 5 pulse).
+// In a new account's first session, the email note, coach and Debt Pro cards wait until the person has seen their own result.
+// ══════════════════════════════════════════
+const QS_HOLD_MS=45000, FB_GAP_MS=7*864e5;
+function qsFirstSess(){
+  try{ if(typeof currentUser==='undefined' || !currentUser || currentUser.isDemo || !currentUser.id) return false;
+    if(window._qsFirstSess===currentUser.id) return true;
+    let ss=null, ok=true; try{ ss=sessionStorage.getItem('qs_first_'+currentUser.id); }catch(e){ ok=false; }
+    if(ss==='1') return true;
+    if(!ok){ const t=+localStorage.getItem('qs_first_'+currentUser.id)||0; return t>0 && Date.now()-t<2*36e5; }   // no sessionStorage: two hours from sign-up count as the first session
+    return false; }catch(e){ return false; }
+}
+function qsOffersHeld(){
+  try{ if(window._lpSandbox || !qsFirstSess()) return false;
+    const r=+((state.onb||{}).res)||0; return !r || Date.now()-r<QS_HOLD_MS; }catch(e){ return false; }
+}
+function qsOffersRelease(){
+  if(qsOffersHeld()) return;
+  try{ QA.log('offers_open',{}); }catch(e){}
+  try{ renderDashboardPlus(); }catch(e){}
+  try{ renderCoachAsk(); }catch(e){}
+  try{ frMailFill(); const c=document.getElementById('fr-coach-slot'); if(c) c.innerHTML=frCoachHtml(); }catch(e){}
+  try{ const m=document.getElementById('dt-pro-mount'); if(m && !m.firstChild && _dp.st!=='idle') dpDraw(); }catch(e){}
+  try{ const dm=document.getElementById('dt-mail-slot'); if(dm) dm.outerHTML=dtMailHtml(); }catch(e){}
+}
+function fbReal(){ return typeof currentUser!=='undefined' && currentUser && !currentUser.isDemo && !!currentUser.id && !window._lpSandbox; }
+function fbAskS(){ if(!state.ask||typeof state.ask!=='object') state.ask={}; return state.ask; }
+function fbLastAt(){ let a=+fbAskS().fbAt||0; try{ a=Math.max(a, +localStorage.getItem('qs_fb_at_'+currentUser.id)||0); }catch(e){} return a; }
+// k may show now if no prompt showed in the last 7 days, or if k is the prompt that started this window (it is still on screen)
+function fbCan(k){ const A=fbAskS(), at=fbLastAt(); return !at || A.fbK===k || Date.now()-at>=FB_GAP_MS; }
+function fbMark(k){ const A=fbAskS(); if(A.fbK===k && A.fbAt) return; A.fbK=k; A.fbAt=Date.now(); try{ localStorage.setItem('qs_fb_at_'+currentUser.id, String(A.fbAt)); }catch(e){} }
+// A first-result or second-visit question is waiting: the other prompts stay out of its way
+function fbPending(){ try{ const A=fbAskS(); return !!window._fbSecondPending || (!!A.fbArm && !A.fb1 && Date.now()-A.fbArm<3*864e5); }catch(e){ return false; } }
+// Same insert as the Settings feedback box. If the database does not accept the new kind yet, it is saved as general feedback with the kind in "page".
+async function fbInsert(kind,msg){
+  const row={vid:(typeof QA!=='undefined'&&QA&&QA.vid)||null, page:'app', kind, score:null, msg:String(msg||'').slice(0,1000)};
+  let r=await sb.from('site_feedback').insert(row);
+  if(r && r.error && kind!=='general'){ r=await sb.from('site_feedback').insert(Object.assign({},row,{kind:'general', page:('app:'+kind).slice(0,80)})); }
+  if(r && r.error) throw r.error;
+  return true;
+}
+// Stops every prompt timer and removes the sheet: on sign-out, the demo, account delete and account switch
+function fbReset(){
+  try{ const el=document.getElementById('fb-sheet'); if(el) el.remove(); }catch(e){}
+  try{ document.removeEventListener('keydown', fbKey); }catch(e){}
+  clearTimeout(window._fbFirstT); window._fbFirstT=null;
+  clearTimeout(window._fbSecondT); window._fbSecondT=null; window._fbSecondPending=false;
+  clearTimeout(window._qsRelT); window._qsRelT=null;
+  window._fbPrevFocus=null;
+}
+function fbObOpen(){ const ov=document.getElementById('onboarding-overlay'); return !!(ov && ov.classList.contains('open')); }
+// The held offers open 45 seconds after the first result, also after a reload. The timer checks it is still the same account.
+function qsOffersSchedule(){
+  try{ if(!fbReal() || !qsFirstSess()) return; const r=+((state.onb||{}).res)||0; if(!r) return;
+    const left=r+QS_HOLD_MS-Date.now(); if(left<=0) return;
+    const uid=currentUser.id; clearTimeout(window._qsRelT);
+    window._qsRelT=setTimeout(()=>{ window._qsRelT=null; if(typeof currentUser!=='undefined' && currentUser && currentUser.id===uid) qsOffersRelease(); }, left+300);
+  }catch(e){}
+}
+// The first-result question waits until the onboarding screens are closed, then comes a few seconds later
+function fbFirstSchedule(){
+  try{ if(!fbReal()) return; const A=fbAskS();
+    if(!A.fbDue || A.fb1 || window._fbFirstT || fbObOpen()) return;
+    if(Date.now()-(+A.fbArm||0)>3*864e5) return;
+    const uid=currentUser.id;
+    window._fbFirstT=setTimeout(()=>{ window._fbFirstT=null;
+      if(typeof currentUser==='undefined' || !currentUser || currentUser.id!==uid || fbObOpen()) return;
+      fbAsk('first'); },4000);
+  }catch(e){}
+}
+// Called when the person's own result is on screen: their debt-free date, their jars, or another first result
+function fbResultSeen(kind){
+  try{ if(!fbReal()) return;
+    const O=state.onb||(state.onb={}), A=fbAskS(); let ch=false;
+    if(!O.res){ O.res=Date.now(); ch=true; qsOffersSchedule(); }
+    if((kind==='debt'||kind==='budget') && A.fbArm && !A.fb1 && !A.fbDue){ A.fbDue=Date.now(); ch=true; }
+    if(ch){ try{ save(); }catch(e){} }
+    fbFirstSchedule();
+  }catch(e){}
+}
+// After any redraw: is a debt-free date or a filled budget on the page that is open?
+function fbCheckResult(){
+  try{ if(!fbReal()) return;
+    if(fbObOpen()) return;
+    fbFirstSchedule();
+    const A=fbAskS(); if((state.onb||{}).res && (A.fb1 || !A.fbArm || Date.now()-A.fbArm>3*864e5)) return;
+    const act=(document.querySelector('.page.active')||{}).id;
+    if(act==='page-debt' && (state.debts||[]).some(d=>(d.balance||0)>0.01)){ const P=pitSim(dtPlanExtra()); if(P && P.canFinish) fbResultSeen('debt'); }
+    else if(act==='page-monthly' && (state.income||[]).length && (state.budgets||[]).some(b=>b&&b.goal>0)) fbResultSeen('budget');
+  }catch(e){}
+}
+const FB_Q={
+  first:{kind:'first_result', ev:'fb_first', flag:'fb1', q:'Quick question: what almost stopped you from signing up today?', p:'One line is plenty. Lucas reads every answer.'},
+  second:{kind:'second_visit', ev:'fb_second', flag:'fb2', q:'What would make Qualisight worth opening every payday?', p:'One line is plenty. Lucas reads every answer.'}
+};
+function fbAsk(k){
+  try{
+    const Q=FB_Q[k]; if(!Q || !fbReal()) return false;
+    const A=fbAskS(); if(A[Q.flag] || document.getElementById('fb-sheet') || !fbCan(k)) return false;
+    if(fbObOpen()) return false;   // never on top of the onboarding screens
+    A[Q.flag]=Date.now(); fbMark(k); try{ save(); }catch(e){}
+    const el=document.createElement('div'); el.id='fb-sheet'; el.className='fb-sheet'; el.dataset.k=k;
+    el.setAttribute('role','dialog'); el.setAttribute('aria-labelledby','fb-sheet-q');
+    el.innerHTML=`<div class="fb-in" tabindex="-1"><button type="button" class="fb-x" aria-label="Close" onclick="fbClose('x')">×</button>
+      <div class="fb-q" id="fb-sheet-q">${escHtml(Q.q)}</div>
+      <p class="fb-p">${escHtml(Q.p)} Please leave out account numbers.</p>
+      <textarea id="fb-sheet-msg" class="ask-ta fb-ta" maxlength="500" aria-labelledby="fb-sheet-q" oninput="fbCount()"></textarea>
+      <div class="fb-row"><span class="fb-err" id="fb-sheet-err" aria-live="polite"></span><span class="fb-n" id="fb-sheet-n">0 / 500</span></div>
+      <div class="fb-acts"><button type="button" class="fb-go" id="fb-sheet-go" onclick="fbSend()">Send</button><button type="button" class="fb-no" onclick="fbClose('not_now')">Not now</button></div></div>`;
+    window._fbPrevFocus=document.activeElement;
+    document.body.appendChild(el);
+    requestAnimationFrame(()=>el.classList.add('show'));
+    // focus moves into the card (not the text box, so a phone keyboard does not jump up); Escape closes it
+    setTimeout(()=>{ try{ const f=el.querySelector('.fb-in'); if(f && document.body.contains(f)) f.focus({preventScroll:true}); }catch(e){} },60);
+    document.addEventListener('keydown', fbKey);
+    try{ QA.log(Q.ev+'_shown',{}); }catch(e){}
+    try{ askRender(); }catch(e){}
+    return true;
+  }catch(e){ console.warn('feedback prompt',e); return false; }
+}
+function fbCount(){ const t=document.getElementById('fb-sheet-msg'), n=document.getElementById('fb-sheet-n'); if(t&&n) n.textContent=t.value.length+' / 500'; const e=document.getElementById('fb-sheet-err'); if(e) e.textContent=''; }
+function fbKey(e){ if(e.key==='Escape' && document.getElementById('fb-sheet')){ fbClose('esc'); } }
+function fbGone(el){
+  try{ document.removeEventListener('keydown', fbKey); }catch(e){}
+  const hadFocus=!!(el && el.contains(document.activeElement));
+  try{ if(el) el.remove(); }catch(e){}
+  const p=window._fbPrevFocus; window._fbPrevFocus=null;
+  try{ if(hadFocus && p && p!==document.body && document.body.contains(p) && typeof p.focus==='function') p.focus({preventScroll:true}); }catch(e){}
+}
+function fbClose(how){
+  const el=document.getElementById('fb-sheet'); if(!el) return; const Q=FB_Q[el.dataset.k];
+  if(how && Q){ try{ QA.log(Q.ev+'_skip',{how}); }catch(e){} }
+  fbGone(el);
+}
+async function fbSend(){
+  const el=document.getElementById('fb-sheet'); if(!el) return; const Q=FB_Q[el.dataset.k]; if(!Q) return;
+  const t=document.getElementById('fb-sheet-msg'), err=document.getElementById('fb-sheet-err'), go=document.getElementById('fb-sheet-go');
+  const msg=((t&&t.value)||'').trim().slice(0,500);
+  if(!msg){ if(err) err.textContent='Type a few words first, or tap Not now.'; try{ t.focus(); }catch(e){} return; }
+  if(go){ if(go.disabled) return; go.disabled=true; go.textContent='Sending...'; }
+  try{ await fbInsert(Q.kind,msg); }
+  catch(e){ console.warn('feedback',e); if(go){ go.disabled=false; go.textContent='Send'; } const e2=document.getElementById('fb-sheet-err'); if(e2) e2.textContent='That did not send. Check your connection and try again.'; return; }
+  try{ QA.log(Q.ev+'_sent',{len:msg.length}); }catch(e){}
+  const in2=el.querySelector('.fb-in'); if(in2){ in2.innerHTML='<div class="fb-q" style="margin:0" role="status">Thank you. Lucas reads every answer.</div>'; try{ in2.focus({preventScroll:true}); }catch(e){} }
+  setTimeout(()=>{ if(document.getElementById('fb-sheet')===el) fbGone(el); },2200);
+}
+// Second visit: the first time the app opens on a later calendar day than sign-up (local dates), once per account
+// Only for accounts made after this shipped (fbArm is set when a new account first opens), like the first-result question.
+function fbSecondCheck(user){
+  try{ if(!fbReal()) return; const A=fbAskS(); if(A.fb2 || !A.fbArm) return;
+    const made=new Date(user.created_at); if(isNaN(made)) return;
+    if(!(frIso(new Date()) > frIso(made))) return;
+    window._fbSecondPending=true; const uid=user.id;
+    clearTimeout(window._fbSecondT);
+    window._fbSecondT=setTimeout(()=>{ window._fbSecondT=null; window._fbSecondPending=false;
+      if(typeof currentUser==='undefined' || !currentUser || currentUser.id!==uid) return;
+      let ok=false; try{ ok=fbAsk('second'); }catch(e){} if(!ok){ try{ askRender(); }catch(e){} } },5000);
+  }catch(e){}
+}
+// Dashboard footer link to the feedback box
+function dbFeedback(){ try{ QA.log('fb_link',{where:'dashboard'}); }catch(e){} askFeedback(); }
+// Delete account: optional reason chips
+function delChip(b){ const on=b.getAttribute('aria-pressed')!=='true'; b.setAttribute('aria-pressed', on?'true':'false'); }
+
 // Passwordless sign-in: emails a one-time link that signs the person in on whatever device they open it on.
 // Never creates an account, and shows the same message whether or not the email has one, so it cannot be used to check who is a user.
 let _magicAt=0;
@@ -318,6 +565,7 @@ async function submitMagicLink(){
   ok.textContent='If that email has an account, a sign-in link is on its way. Open it on this device. It works once and expires soon.';
 }
 function showCreate(){
+  if(window._qsHeld){ qsOpenHeld('create'); return; }
   showPanel('auth-create');
   // Name what they are about to save, so the form finishes something they started
   try{ const plan=document.getElementById('cr-plan'), tag=document.getElementById('cr-tag');
@@ -668,6 +916,7 @@ function obRender(){
     ${payCalHtml('ob') || `<button type="button" class="ob2-cal" id="ob-cal" onclick="calCheckin();this.textContent='Added. See you on the 1st';this.disabled=true">Remind me monthly: add a check-in to my calendar</button>`}
     ${R.note&&!R.proj?`<div class="ob2-safe">${R.note}</div>`:''}</div>`;
   setTimeout(()=>{ obDraw(q.world, document.getElementById('ob-now'), R.now); obDraw(q.world, document.getElementById('ob-then'), R.then); }, 60);
+  try{ fbResultSeen(q.id==='budget'?'budget':q.id); }catch(e){}
   if(R.proj && typeof qaProjWatch==='function') qaProjWatch(document.getElementById('ob-assume'),'onboarding');
 }
 // A plan built on the public calculator page waits in this browser until sign-up.
@@ -1192,7 +1441,7 @@ function obFinish(){
   try{ QA.log('onb_done',{q:_ob.quest}); }catch(e){}
   renderAll(); showPage(q?q.page:'dashboard'); window.scrollTo(0,0);
   const first=(_ob.reveal&&_ob.reveal.steps&&_ob.reveal.steps[0])||'';
-  if(typeof showToast==='function') showToast(`<strong>Your quest has started.</strong>${first?` First step: ${first.charAt(0).toLowerCase()+first.slice(1)}.`:''} Your full checklist is on the Dashboard.${(_mcReady && typeof mcReal==='function' && mcReal() && !mcS().email)?`<br><button type="button" class="toast-btn" onclick="mcEmail(true,'onboard')">Email me a Monday money note</button>`:''}`);
+  if(typeof showToast==='function') showToast(`<strong>Your quest has started.</strong>${first?` First step: ${first.charAt(0).toLowerCase()+first.slice(1)}.`:''} Your full checklist is on the Dashboard.${(_mcReady && typeof mcReal==='function' && mcReal() && !mcS().email && !qsOffersHeld())?`<br><button type="button" class="toast-btn" onclick="mcEmail(true,'onboard')">Email me a Monday money note</button>`:''}`);
 }
 function obSkip(){ try{ QA.log('onb_skip',{step:_ob.step}); }catch(e){} if(!state.onb) state.onb={skipped:true}; dismissOnboarding(true); renderAll(); }
 
@@ -1506,6 +1755,7 @@ function frCalMonthly(){ try{ calCheckin(); }catch(e){} frLog('fr_cal',{g:_fr.go
 function frMailHtml(){
   if(typeof currentUser==='undefined' || !currentUser || currentUser.isDemo) return '';
   if(!_mcReady || typeof mcReal!=='function' || !mcReal()) return '';
+  if(!mcS().email && qsOffersHeld()) return '';
   if(mcS().email) return `<div class="pay-cal done" id="mc-fr">Done. Your first money note comes Monday. You can stop it any time in Settings.</div>`;
   const g=_fr.goal||(state.fr||{}).goal, what=g==='debt'?'your debt-free date':g==='home'?'your down payment date':'what is safe to spend';
   return `<div class="pay-cal" id="mc-fr"><div class="pay-cal-t"><b>Want a reminder by email?</b><span>A short note every Monday and a check-in on the 1st with ${what}. No dollar amounts. Stop any time.</span></div>
@@ -1543,7 +1793,7 @@ function frResult(){
       note=(H.twenty?'At this price a lender needs at least 20% down.':'Uses Canadian minimum down payment rules: 5% of the first $500,000 and 10% of the rest.')+' Closing costs are extra. The home planner is part of the 14-day free trial, then Premium at $12 a month. Budget and debt tools stay free.';
     }
   }
-  const coach=(typeof canUseCoach==='function' && canUseCoach()) ? `<div class="fr-coach"><span>Faster than typing: tell the coach what you spent and it adds it for you.</span><button type="button" onclick="frCoach()">Try: I spent $40 on gas</button></div>` : '';
+  const coach=`<div id="fr-coach-slot">${frCoachHtml()}</div>`;
   box.innerHTML=`<div class="ob2 fr fr-res">${frDots(4)}
     <div class="ob2-kicker">Your first result</div>
     <h2 class="ob2-title">${head}</h2>
@@ -1556,9 +1806,11 @@ function frResult(){
     ${coach}</div>`;
   try{ box.scrollTop=0; const ov=document.getElementById('onboarding-overlay'); if(ov) ov.scrollTop=0; }catch(e){}
   frLog('fr_result',{g, real:true, est, secs:frSecs()});
+  try{ if(g==='debt'){ if(frDebtFacts().ok) fbResultSeen('debt'); } else if(g==='payday'){ if(frPayFacts().ok) fbResultSeen('budget'); } else if(g==='home') fbResultSeen('home'); }catch(e){}
   if(!_mcReady){ try{ mcReadyCheck(); }catch(e){} }
   try{ if(g==='debt' && typeof qaProjWatch==='function') qaProjWatch(document.getElementById('fr-assume'),'first'); }catch(e){}
 }
+function frCoachHtml(){ return (typeof canUseCoach==='function' && canUseCoach() && !qsOffersHeld()) ? `<div class="fr-coach"><span>Faster than typing: tell the coach what you spent and it adds it for you.</span><button type="button" onclick="frCoach()">Try: I spent $40 on gas</button></div>` : ''; }
 // A worked example with sample numbers, clearly labelled, plus one box to swap in their own.
 function frExample(goal){
   const box=frBox(); if(!box) return;
@@ -1617,7 +1869,7 @@ function frDone(silent){
   dismissOnboarding(true);
   frLog('onb_done',{q:G?G.quest:''}); frLog('fr_done',{g:G?G.id:'none', real:true});
   renderAll(); showPage('dashboard'); window.scrollTo(0,0);
-  if(!silent && typeof showToast==='function') showToast(`<strong>Saved.</strong> Your next check-in is at the top of your dashboard.${(_mcReady && typeof mcReal==='function' && mcReal() && !mcS().email)?`<br><button type="button" class="toast-btn" onclick="mcEmail(true,'onboard')">Email me a Monday money note</button>`:''}`);
+  if(!silent && typeof showToast==='function') showToast(`<strong>Saved.</strong> Your next check-in is at the top of your dashboard.${(_mcReady && typeof mcReal==='function' && mcReal() && !mcS().email && !qsOffersHeld())?`<br><button type="button" class="toast-btn" onclick="mcEmail(true,'onboard')">Email me a Monday money note</button>`:''}`);
 }
 // The coach can record spending from a sentence. Open it with an example typed in, but never send it for them.
 async function frCoach(){
@@ -1689,6 +1941,7 @@ function frCalSaved(f,start,where,md){
 
 function dismissOnboarding(skipWalkthrough){
   document.getElementById('onboarding-overlay').classList.remove('open');
+  setTimeout(()=>{ try{ fbFirstSchedule(); }catch(e){} },0);   // a first-result question waiting for the onboarding screens to close
   state.onboardingDone = true;
   if(skipWalkthrough){
     state.walkthroughStep = 'done';
@@ -1895,11 +2148,30 @@ function wtAutoAdvance(completedStep){
 async function handleSignedInUser(user){
   if(currentUser && currentUser.id === user.id) return;
   try{ pdReset(); }catch(e){}
+  try{ fbReset(); }catch(e){}   // a prompt or timer from another account or the demo never carries over
+  window._qsLoadedFor=null;
   const name = user.user_metadata?.name || user.email.split('@')[0];
   currentUser = { id:user.id, name, email:user.email, isDemo:false, createdAt:user.created_at };
-  await loadSubscription();
-  try{ await loadDebtTrial(); }catch(e){}
-  const row = await loadUserData();
+  const me=currentUser;
+  try{ localStorage.setItem('qs_was_in','1'); }catch(e){}   // this device has signed in before: next time, offer sign-in first (no email kept)
+  // The three reads do not depend on each other, so they run together: the app opens about twice as fast.
+  // They get 12 seconds. A slow or failed read of the account's data shows a retry, never an empty account.
+  let loaded;
+  try{
+    loaded = await Promise.race([
+      Promise.all([
+        Promise.resolve().then(loadSubscription).catch(e=>{ console.warn('subscription',e); return null; }),
+        Promise.resolve().then(loadDebtTrial).catch(()=>null),
+        loadUserData()
+      ]),
+      new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')), QS_LOAD_MS))
+    ]);
+  }catch(e){
+    if(currentUser!==me) return;   // the demo or another account took over while this was loading
+    qsLoadFailed(user, e); return;
+  }
+  if(currentUser!==me) return;     // reads finished after the person moved on (the demo, say): do not load this data under it
+  const row = loaded[2];
   state = (row && row.data && Object.keys(row.data).length > 0)
     ? { ...JSON.parse(JSON.stringify(EMPTY_STATE)), ...row.data }
     : JSON.parse(JSON.stringify(EMPTY_STATE));
@@ -1936,23 +2208,34 @@ async function handleSignedInUser(user){
     save();
   }
 
+  // set before the first redraw, so the other prompts already know a second-visit question is coming
+  try{ if(!isNewAccount()) fbSecondCheck(user); }catch(e){}
   showApp(); renderAll();
+  // a reload soon after the first result: the held offers still open on time, and a first-result question still waiting is asked
+  try{ qsOffersSchedule(); fbFirstSchedule(); }catch(e){}
 
   // Handle Stripe return URL and update trial banner
   checkPaymentReturn();
   updateTrialBanner();
 
   if(isNewAccount()){
+    // first session of a new account: offers wait for their own result, and the first-result question is armed
+    try{ const A=fbAskS(); if(!A.fbArm) A.fbArm=Date.now(); }catch(e){}
+    window._qsFirstSess=user.id;
+    try{ sessionStorage.setItem('qs_first_'+user.id,'1'); }catch(e){ try{ localStorage.setItem('qs_first_'+user.id,String(Date.now())); }catch(_){} }
     showOnboarding();
-  } else if(state.onboardingDone && state.walkthroughStep !== 'done' && state.walkthroughStep !== null){
-    // Only resume walkthrough if the user already dismissed the onboarding welcome screen
-    setTimeout(wtStart, 400);
+  } else {
+    if(state.onboardingDone && state.walkthroughStep !== 'done' && state.walkthroughStep !== null){
+      // Only resume walkthrough if the user already dismissed the onboarding welcome screen
+      setTimeout(wtStart, 400);
+    }
   }
 }
 
 function exitDemo(){
   try{ const a=document.querySelector('.page.active'), m=({'page-debt':'debt','page-monthly':'payday','page-rental':'home'})[a&&a.id]; if(currentUser && currentUser.isDemo && m) sessionStorage.setItem('qs_fr_hint',m); }catch(e){}
-  currentUser = null;
+  try{ fbReset(); }catch(e){}
+  currentUser = null; window._qsLoadedFor=null;
   state = JSON.parse(JSON.stringify(EMPTY_STATE));
   document.getElementById('app-header').style.display='none';
   document.getElementById('demo-banner').style.display='none';
@@ -1965,7 +2248,8 @@ function exitDemo(){
 }
 
 function startDemo(){
-  currentUser={name:'Demo',email:null,id:null,isDemo:true};
+  try{ fbReset(); }catch(e){}
+  currentUser={name:'Demo',email:null,id:null,isDemo:true}; window._qsLoadedFor=null;
   state=JSON.parse(JSON.stringify(DEMO_STATE));
   try{ const t=new Date(), dom=t.getDate(); let k=0;
     state.expenses.forEach(e=>{ if(e.d) return; const day=BM_FIXED.test(e.cat)?1:Math.max(1, dom-((k++*5+2)%dom));
@@ -2122,6 +2406,7 @@ function settingsExportData(kind){
 function settingsDeleteAccount(){
   document.getElementById('settings-dropdown').style.display='none';
   if(currentUser?.isDemo){ showToast(' Create a free account to access account settings.'); return; }
+  try{ const t=document.getElementById('del-why'); if(t) t.value=''; document.querySelectorAll('#del-chips button').forEach(b=>b.setAttribute('aria-pressed','false')); }catch(e){}
   document.getElementById('delete-account-overlay').classList.add('open');
 }
 
@@ -2151,6 +2436,17 @@ async function confirmCancelSub(){
 async function confirmDeleteAccount(){
   const btn = document.getElementById('delete-account-btn');
   btn.textContent = 'Deleting…'; btn.disabled = true;
+  // The reason is saved first, so it survives the delete. It has no name, email or account id. A failed save never stops the delete.
+  try{
+    const chips=[...document.querySelectorAll('#del-chips button[aria-pressed="true"]')].map(b=>b.textContent.trim());
+    const why=String((document.getElementById('del-why')||{}).value||'').trim().slice(0,500);
+    let sent=false;
+    if(chips.length || why){
+      const msg=(chips.length?'Chips: '+chips.join(', ')+'.':'')+(why?(chips.length?' ':'')+why:'');
+      sent=await Promise.race([ fbInsert('delete',msg).then(()=>true,()=>false), new Promise(r=>setTimeout(()=>r(false),4000)) ]);
+    }
+    try{ QA.log('fb_delete',{n:chips.length, len:why.length, sent}); }catch(e){}
+  }catch(e){}
   try{
     // The server cancels any subscription, deletes the data, and removes the login itself
     const { data:{ session } } = await sb.auth.getSession();
@@ -2163,8 +2459,10 @@ async function confirmDeleteAccount(){
     const out = await res.json().catch(()=>({}));
     if(!res.ok) throw new Error(out.error || 'The server could not delete your account.');
     await sb.auth.signOut().catch(()=>{});
+    try{ localStorage.removeItem('qs_was_in'); }catch(e){}
+    try{ fbReset(); }catch(e){}
     // Reset local state
-    currentUser = null;
+    currentUser = null; window._qsLoadedFor=null;
     state = JSON.parse(JSON.stringify(EMPTY_STATE));
     document.getElementById('delete-account-overlay').classList.remove('open');
     document.getElementById('app-header').style.display='none';
@@ -6226,6 +6524,8 @@ async function dpBaseMake(d, body){
 function dpDraw(){
   const el = document.getElementById('dt-pro-mount'); if(!el) return;
   const demo = !!(currentUser && currentUser.isDemo);
+  // a new account's first session: Debt Pro waits until the person has seen their own date (unless they started a check-in)
+  if(!demo && qsOffersHeld() && !(_dp.ck && _dp.ck.step)){ el.innerHTML=''; return; }
   const head = (tag, sub) => `<div class="dp-head"><div><h3 id="dp-title">Debt Pro</h3><p>${sub}</p></div>${tag?`<span class="dp-tag">${tag}</span>`:''}</div>`;
   if(_dp.st==='loading'){
     el.innerHTML = `<section class="dp" aria-labelledby="dp-title" aria-busy="true">${head('', 'Working out your plan…')}<div class="dp-skel"><i></i><i></i><i></i></div></section>`;
@@ -7036,6 +7336,7 @@ function dpAsk(k){
 function dtMailHtml(){
   try{
     if(typeof currentUser==='undefined' || !currentUser || currentUser.isDemo || !_mcReady) return '';
+    if(qsOffersHeld()) return '<span id="dt-mail-slot" hidden></span>';
     const S=mcS(); if(S.email) return `<div class="dt-mail done">Your debt-free date comes by email on the 1st.</div>`;
     if(S.noRemind) return '';
     if(!window._dtMailLogged){ window._dtMailLogged=true; QA.log('mc_offer',{from:'debt'}); }
@@ -9044,7 +9345,7 @@ let _cnBusy=false;
 function cnHasData(){ return (state.expenses||[]).length>0 || (state.debts||[]).some(d=>(d.balance||0)>0) || (state.income||[]).length>0 || !!(state.homeFund&&state.homeFund.price>0); }
 function cnRender(fresh){
   const el=document.getElementById('cn-card'); if(!el) return;
-  if(window._lpSandbox || fresh===true || typeof currentUser==='undefined' || !currentUser || currentUser.isDemo || !cnHasData() || !coachAllowed()){ el.innerHTML=''; return; }
+  if(window._lpSandbox || fresh===true || typeof currentUser==='undefined' || !currentUser || currentUser.isDemo || !cnHasData() || !coachAllowed() || qsOffersHeld()){ el.innerHTML=''; return; }
   const N=state.coachNote||null;
   if(!N || !N.at || Date.now()-N.at>7*864e5) cnFetch();
   if(!N || !N.text){ el.innerHTML=_cnBusy?'<div class="mc-card cn-card"><div class="mc-k">From your coach</div><p class="mc-p">Reading your numbers...</p></div>':''; return; }
@@ -9091,7 +9392,7 @@ async function cnAsk(){
 function coachAllowed(){ return !!(currentUser && (currentUser.isDemo || canUseCoach())); }
 function renderCoachAsk(){
   const put=(id,qs)=>{ const el=document.getElementById(id); if(!el) return;
-    if(!coachAllowed() || !qs.length){ el.hidden=true; el.innerHTML=''; return; }
+    if(!coachAllowed() || !qs.length || qsOffersHeld()){ el.hidden=true; el.innerHTML=''; return; }
     const src=id.slice(3);
     el.innerHTML='<span class="ca-label">Ask the coach</span>'+qs.map(([l,q])=>`<button type="button" data-q="${escHtml(q)}" onclick="askCoach(this.dataset.q,'${src}')">${escHtml(l)}</button>`).join('');
     el.hidden=false; };
@@ -14066,6 +14367,7 @@ function dbStartHtml(name){
     <div class="db-start-foot"><span>Free. No bank login. Nothing you type is sold.</span><button type="button" onclick="dbStartGo('invest')">I want to track my TFSA or RRSP</button></div></div>`;
 }
 function renderDashboardPlus(){
+  try{ const f=document.getElementById('db-fb'); if(f) f.hidden=!fbReal(); }catch(e){}
   try{ pdBanCheck(); pdBanRender(); }catch(e){ console.warn('payday banner',e); }
   try{ wbRender(); }catch(e){}
   try{ frNextRender(typeof dbFresh==='function' && dbFresh()); }catch(e){ console.warn('next check-in',e); }
@@ -14186,6 +14488,11 @@ function dbThumb(id, cvIn){
   }
 }
 
+// Adding a debt or pay redraws only its own page, so those redraws also check for a first result
+(function(){
+  const wrap=f=>function(){ const r=f.apply(this,arguments); try{ fbCheckResult(); }catch(e){} return r; };
+  try{ renderDebt=wrap(renderDebt); renderMonthly=wrap(renderMonthly); }catch(e){}
+})();
 function renderAll(){
   dtTidy();
   renderDashboard();
@@ -14203,6 +14510,7 @@ function renderAll(){
   try{ hgRender(); }catch(e){ console.warn('home guide', e); }
   try{ renderDashboardPlus(); }catch(e){ console.warn('dash', e); }
   try{ renderCoachAsk(); }catch(e){ console.warn('coach ask', e); }
+  try{ fbCheckResult(); }catch(e){}
 }
 
 // ══════════════════════════════════════════
@@ -14266,8 +14574,11 @@ captureSignupSource();
   }
 
   // ── Normal init ──
+  const LQ=qsLandingQuery();
+  let initDone=false;
+  // getSession below handles the saved session. This catches sign-ins after that (a sign-in link opened in another tab, say).
   sb.auth.onAuthStateChange((event, session) => {
-    if(event === 'SIGNED_IN' && session && !currentUser){
+    if(event === 'SIGNED_IN' && session && !currentUser && initDone && !window._qsHeld){
       handleSignedInUser(session.user);
     }
   });
@@ -14275,7 +14586,13 @@ captureSignupSource();
   try{
     const { data:{ session } } = await sb.auth.getSession();
     if(session){
-      await handleSignedInUser(session.user);
+      // A campaign or tool-page link shows the page it promised, with a bar to open the app. Everything else opens the app at once.
+      if(LQ.camp && !LQ.demo && !LQ.signup){ qsHoldLanding(session.user); }
+      else {
+        try{ const u=new URL(location.href); let ch=false; ['signin','signup'].forEach(k=>{ if(u.searchParams.has(k)){ u.searchParams.delete(k); ch=true; } }); if(ch) history.replaceState(null,'',u.pathname+(u.searchParams.toString()?'?'+u.searchParams:'')+u.hash); }catch(e){}
+        await handleSignedInUser(session.user);
+        qsPageParam();
+      }
     } else {
       // No session: show the landing page, auth opens when they click a CTA.
       // Ad links can open the demo straight away: ?demo=1 (dashboard), ?demo=grove (the money grove), ?demo=coach (the AI coach) or ?demo=import (bank import)
@@ -14295,7 +14612,10 @@ captureSignupSource();
         try{ if(hashParams.get('error_code') || hashParams.get('error')){ history.replaceState(null,'',location.pathname+location.search); showSignIn(); document.getElementById('si-error').textContent='That sign-in link was already used or has expired. Type your email and tap "Email me a sign-in link" for a new one.'; iq='x'; } }catch(e){}
         if(iq==='1'){
           try{ const u=new URL(location.href); u.searchParams.delete('signin'); history.replaceState(null,'',u.pathname+(u.searchParams.toString()?'?'+u.searchParams:'')+u.hash); }catch(e){}
-          try{ showSignIn(); const w=document.getElementById('si-welcome'); if(w) w.style.display='block'; QA.log('signin_link',{}); }catch(e){}
+          try{ qsWelcomeBack('link'); setTimeout(()=>{ try{ QA.log('signin_link',{}); }catch(e){} },1500); }catch(e){}
+        } else if(iq!=='x' && !LQ.camp && !LQ.signup && qsWasIn()){
+          // signed in on this device before, but the session ran out: sign-in first, with the email link on top
+          try{ qsWelcomeBack('device'); }catch(e){}
         }
         let sq=null; try{ sq=new URLSearchParams(location.search).get('signup'); }catch(e){}
         if(sq==='1' && iq!=='1'){
@@ -14306,7 +14626,11 @@ captureSignupSource();
       }
     }
   } catch(e){
-    document.getElementById('landing-page').classList.remove('hidden');
+    console.warn('session', e);
+    let wb=false; try{ wb=!currentUser && qsWasIn() && !LQ.camp && !LQ.demo && !LQ.signup; }catch(_){}
+    if(wb){ try{ qsWelcomeBack('error'); }catch(_){ document.getElementById('landing-page').classList.remove('hidden'); } }
+    else document.getElementById('landing-page').classList.remove('hidden');
   }
+  initDone=true;
   document.documentElement.classList.remove('qs-returning');
 })();

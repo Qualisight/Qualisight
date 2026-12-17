@@ -5194,3 +5194,42 @@ button.dp-pv:hover,button.dp-pv:focus-visible{border-color:var(--accent)}
 .iv-qb-where .ck-link{display:inline-flex;align-items:center;vertical-align:middle;margin:-0.7rem 0}
 .iv-sample-row{max-width:780px}
 #page-investments .iv-hero-actions .btn{min-height:44px}
+
+/* ── Return path, welcome back and feedback prompts (Dec 17, 2026) ── */
+.lp-held{display:flex;align-items:center;justify-content:center;gap:0.8rem;flex-wrap:wrap;padding:0.55rem 1rem;background:rgba(74,222,128,0.1);border-bottom:1px solid rgba(74,222,128,0.3);color:var(--text);font-size:0.9rem}
+.lp-held[hidden]{display:none}
+.lp-held-go{min-height:44px;padding:0 1.1rem;border-radius:12px;border:0;background:var(--green);color:#06140b;font:inherit;font-weight:700;cursor:pointer}
+.si-wb-h{display:block;color:var(--text);font-family:var(--font-display);font-size:1.15rem;margin-bottom:0.25rem}
+#auth-signin .si-magic-first{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#0a1a0a;border:0;font-size:1rem;font-weight:700;min-height:44px;margin:0.2rem 0 0.4rem}
+#auth-signin.si-wb .auth-btn{background:transparent;border:1px solid var(--border2);color:var(--text);min-height:44px}
+.si-pw-or{margin:0.9rem 0 0.5rem;font-size:0.8rem;color:var(--muted);text-align:center}
+.si-pw-or[hidden]{display:none}
+.fb-sheet{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translate(-50%,120%);opacity:0;z-index:500;width:min(440px,calc(100% - 24px));box-sizing:border-box;background:#14171f;border:1px solid rgba(74,222,128,0.4);border-radius:16px;box-shadow:0 16px 48px rgba(0,0,0,0.55);transition:transform .3s ease,opacity .3s ease}
+.fb-sheet.show{transform:translate(-50%,0);opacity:1}
+@media (min-width:701px){.fb-sheet{left:auto;right:1.2rem;bottom:1.2rem;transform:translateY(120%)}.fb-sheet.show{transform:translateY(0)}}
+@media (prefers-reduced-motion:reduce){.fb-sheet{transition:none}}
+.fb-in{position:relative;padding:1rem 1rem 0.9rem}
+.fb-q{font-weight:700;color:var(--text);font-size:0.98rem;line-height:1.4;margin:0 2.4rem 0.3rem 0}
+.fb-p{margin:0 0 0.6rem;color:var(--muted);font-size:0.82rem;line-height:1.45}
+.fb-ta{min-height:76px;margin-bottom:0.3rem;resize:vertical}
+.fb-row{display:flex;justify-content:space-between;gap:0.5rem;font-size:0.78rem;min-height:1.2em;margin-bottom:0.5rem}
+.fb-err{color:#f87171}.fb-n{color:var(--muted);margin-left:auto}
+.fb-acts{display:flex;gap:0.5rem}
+.fb-acts button{flex:1;min-height:44px;border-radius:12px;font:inherit;font-weight:700;cursor:pointer}
+.fb-go{border:0;background:var(--green);color:#06140b}.fb-go:disabled{opacity:0.6}
+.fb-no{background:transparent;border:1px solid var(--border);color:var(--text)}
+.fb-x{position:absolute;top:0.35rem;right:0.35rem;width:44px;height:44px;border:0;background:transparent;color:var(--muted);font-size:1.3rem;cursor:pointer;border-radius:10px}
+.fb-x:hover{color:var(--text)}
+.del-why{margin:0 0 1.1rem}
+.del-why-l{display:block;font-size:0.85rem;font-weight:600;color:var(--text);margin-bottom:0.5rem}
+.del-chips{display:flex;flex-wrap:wrap;gap:0.4rem;margin-bottom:0.6rem}
+.del-chips button{min-height:44px;padding:0 0.8rem;border-radius:12px;border:1px solid var(--border);background:transparent;color:var(--text);font:inherit;font-size:0.82rem;cursor:pointer}
+.del-chips button[aria-pressed="true"]{border-color:var(--green);background:rgba(74,222,128,0.12);color:var(--green)}
+.del-why .ask-ta{min-height:70px;margin-bottom:0.35rem}
+.del-why-n{font-size:0.75rem;color:var(--muted);line-height:1.4}
+.db-fb{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:0.3rem 0.6rem;margin:1.4rem 0 0.4rem;font-size:0.85rem;color:var(--muted);text-align:center}
+.db-fb[hidden]{display:none}
+.si-retry{display:block;width:100%;margin-top:0.6rem;min-height:44px;border-radius:9px;border:0;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#0a1a0a;font:inherit;font-weight:700;cursor:pointer}
+.si-retry:disabled{opacity:0.6}
+.fb-in:focus{outline:none}.fb-in:focus-visible{outline:2px solid var(--green);outline-offset:-2px;border-radius:16px}
+.db-fb-link{min-height:44px;padding:0 0.6rem;background:none;border:0;color:var(--green);font:inherit;font-weight:600;text-decoration:underline;cursor:pointer}
