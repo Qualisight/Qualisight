@@ -262,6 +262,7 @@ function showApp(){
 }
 
 async function logout(){
+  try{ pdReset(); }catch(e){}
   currentUser=null;
   state=JSON.parse(JSON.stringify(EMPTY_STATE));
   document.getElementById('app-header').style.display='none';
@@ -664,7 +665,7 @@ function obRender(){
     <div class="ob2-plan"><b>Your first three steps</b>${R.steps.map((t,i)=>`<div><i>${i+1}</i>${t}</div>`).join('')}</div>
     ${q.id==='debt' && !(state.income||[]).length ? `<label class="ob2-field ob2-pay" for="ob-pay"><span>One more number, optional: what lands in your bank each month after tax?</span><div class="ob2-input"><em>$</em><input id="ob-pay" type="text" inputmode="decimal" placeholder="3,500" autocomplete="off"></div><small>We split it into coin jars, so your budget is ready too. Leave it blank to skip.</small></label>` : ''}
     <button type="button" class="ob2-go" onclick="obFinish()">Start my quest</button>
-    ${q.id==='debt' && R.proj ? payCalHtml('ob') : `<button type="button" class="ob2-cal" id="ob-cal" onclick="calCheckin();this.textContent='Added. See you on the 1st';this.disabled=true">Remind me monthly: add a check-in to my calendar</button>`}
+    ${payCalHtml('ob') || `<button type="button" class="ob2-cal" id="ob-cal" onclick="calCheckin();this.textContent='Added. See you on the 1st';this.disabled=true">Remind me monthly: add a check-in to my calendar</button>`}
     ${R.note&&!R.proj?`<div class="ob2-safe">${R.note}</div>`:''}</div>`;
   setTimeout(()=>{ obDraw(q.world, document.getElementById('ob-now'), R.now); obDraw(q.world, document.getElementById('ob-then'), R.then); }, 60);
   if(R.proj && typeof qaProjWatch==='function') qaProjWatch(document.getElementById('ob-assume'),'onboarding');
@@ -786,9 +787,9 @@ function lpMatchCalc(){
   const pp=obPagePlan();
   if(pp){ const h=document.getElementById('lp-h1'), sub=document.getElementById('lp-sub'), btn=document.querySelector('.lp-hero-actions .lp-btn-primary');
     if(h&&sub){
-      if(pp.src==='tfsa27'){ h.innerHTML=(pp.room>0?`Your ${obMoney(pp.room)} of TFSA room.`:'Your TFSA room for 2027.')+' <span class="grad">Plan it free.</span>'; sub.textContent='See what filling it could grow into, and watch your TFSA grow as a tree with every deposit. No bank login. No card.'; if(btn) btn.textContent='Plan my TFSA room free'; }
+      if(pp.src==='tfsa27'){ h.innerHTML=(pp.room>0?`Your ${obMoney(pp.room)} of TFSA room.`:'Your TFSA room for 2027.')+' <span class="grad">Track it as you fill it.</span>'; sub.textContent='Watch your TFSA grow as a tree with every deposit. Investment tracking is free for 14 days, then CA$12 a month. No bank login. No card to start.'; if(btn) btn.textContent='Track my TFSA room'; }
       else if(pp.src==='pay'){ h.innerHTML=`Your ${escHtml(pp.name)} lands ${payDay(pp.date).replace(/^\w+, /,'')}. <span class="grad">Give it a job.</span>`; sub.textContent='Split your income into coin jars so every payment goes somewhere on purpose. Budgeting is free forever. No bank login. No card.'; if(btn) btn.textContent='Plan my budget free'; }
-      else if(pp.src==='rrspdl'){ h.innerHTML='Your RRSP goal for March 1. <span class="grad">Set it free.</span>'; sub.textContent='Pick a monthly amount, count down to the deadline and watch your RRSP grow with every deposit. No bank login. No card.'; if(btn) btn.textContent='Set my RRSP goal free'; }
+      else if(pp.src==='rrspdl'){ h.innerHTML='Your RRSP goal for March 1. <span class="grad">Track it as you fill it.</span>'; sub.textContent='Pick a monthly amount, count down to the deadline and watch your RRSP grow with every deposit. Investment tracking is free for 14 days, then CA$12 a month. No bank login. No card to start.'; if(btn) btn.textContent='Track my RRSP room'; }
       else { h.innerHTML=(pp.saved>0?`You pay ${obMoney(pp.saved)} less tax in 2027.`:'Your 2027 budget.')+' <span class="grad">Give it a job.</span>'; sub.textContent='Turn your pay into coin jars so the money you keep goes somewhere on purpose. Budgeting is free forever. No bank login. No card.'; if(btn) btn.textContent='Plan my 2027 budget free'; }
       try{ QA.log('lp_match',{src:pp.src}); }catch(e){}
     }
@@ -854,44 +855,167 @@ function obImportCalc(){
 }
 
 // ── Payday reminder: a repeating event in the person's own calendar, set when they first see their date ──
-function payNextFriday(){ const d=new Date(); d.setDate(d.getDate()+((5-d.getDay()+7)%7||7)); return d.toISOString().slice(0,10); }
+function payNextFriday(){ const d=new Date(); d.setHours(12,0,0,0); d.setDate(d.getDate()+((5-d.getDay()+7)%7||7)); return frIso(d); }
+// The "Come back on payday" card. How often and the next payday are kept in state.fr (f, next), the same place onboarding keeps them.
+const PD_FREQ=[['w','Weekly'],['2w','Every 2 weeks'],['sm','Twice a month'],['m','Monthly']];
+function pdOff(){ return typeof currentUser==='undefined' || !currentUser || currentUser.isDemo || !!window._lpSandbox; }
+function pdMonthEnd(){ const t=frToday(); return frIso(new Date(t.getFullYear(),t.getMonth()+1,0,12)); }
+function pdPick(){
+  const P=window._pdPick||(window._pdPick={}), S=state.fr||{};
+  if(!P.f) P.f=PD_FREQ.some(x=>x[0]===S.f)?S.f:'2w';
+  if(!P.d){ let d=null; try{ if(S.next && pdKind(S)===P.f) d=frPayNext(S); }catch(e){} P.d=d?frIso(d):(P.f==='m'?pdMonthEnd():payNextFriday()); }
+  return P;
+}
 function payCalHtml(where){
-  if(typeof currentUser==='undefined' || !currentUser || currentUser.isDemo) return '';
-  if(state.onb && state.onb.payCal) return `<div class="pay-cal done">Payday reminder is in your calendar. Log each payment and watch your date move.</div>`;
+  if(pdOff()) return '';
+  if(state.onb && state.onb.payCal) return `<div class="pay-cal done" id="pay-cal-${where}">Open the file to add your payday check-ins to your calendar.</div>`;
   try{ if(!window._payOffer){ window._payOffer=1; QA.log('pay_cal_offer',{w:where}); } }catch(e){}
-  return `<div class="pay-cal" id="pay-cal-${where}">
-    <div class="pay-cal-t"><b>Get a reminder on payday</b><span>Log the payment and see your date move. It goes in your own calendar, no email.</span></div>
+  const P=pdPick(), x=(where==='dt'||where==='bm')?`<button type="button" class="pd-x" aria-label="Hide this for now" onclick="pdHide('${where}')">×</button>`:'';
+  return `<div class="pay-cal pd-card" id="pay-cal-${where}">${x}
+    <div class="pay-cal-t"><b>Come back on payday</b><span>Two minutes each payday to split your pay and stay on track. It goes in your own calendar. No email.</span></div>
+    <div class="pd-q" id="pd-q-${where}">How often do you get paid?</div>
+    <div class="pd-chips" role="group" aria-labelledby="pd-q-${where}">${PD_FREQ.map(([v,l])=>`<button type="button" data-f="${v}" aria-pressed="${P.f===v?'true':'false'}" onclick="pdChip('${where}','${v}')">${l}</button>`).join('')}</div>
+    <input type="hidden" id="pay-f-${where}" value="${P.f}">
     <div class="pay-cal-row">
-      <label><span>How often</span><select id="pay-f-${where}" onchange="payFreqChange('${where}')"><option value="2w">Every 2 weeks</option><option value="sm">Twice a month (1st and 15th)</option><option value="m">Once a month</option></select></label>
-      <label id="pay-dl-${where}"><span>Next payday</span><input type="date" id="pay-d-${where}" value="${payNextFriday()}"></label>
-      <button type="button" class="pay-cal-go" onclick="payCalAdd('${where}')">Add to my calendar</button>
+      <label class="pd-date" id="pay-dl-${where}"${P.f==='sm'?' hidden':''}><span>Next payday</span><input type="date" id="pay-d-${where}" value="${P.d}" min="${frIso(frToday())}" onchange="pdDate(this.value)"></label>
+      <div class="pd-sm" id="pay-sm-${where}"${P.f==='sm'?'':' hidden'}>We use the 15th and the last day of each month.</div>
+      <button type="button" class="pay-cal-go" onclick="payCalAdd('${where}')">Add payday check-ins to my calendar</button>
     </div></div>`;
 }
+function pdChip(where,f){
+  if(!PD_FREQ.some(x=>x[0]===f)) return;
+  const P=pdPick(); P.f=f;
+  if(!P.dSet) P.d = f==='m' ? pdMonthEnd() : payNextFriday();   // a sensible date until the person picks their own
+  const box=document.getElementById('pay-cal-'+where); if(!box) return;
+  box.querySelectorAll('.pd-chips button').forEach(b=>b.setAttribute('aria-pressed', b.dataset.f===f?'true':'false'));
+  const h=document.getElementById('pay-f-'+where); if(h) h.value=f;
+  const dl=document.getElementById('pay-dl-'+where), sm=document.getElementById('pay-sm-'+where), di=document.getElementById('pay-d-'+where);
+  if(dl) dl.hidden=f==='sm'; if(sm) sm.hidden=f!=='sm'; if(di && !P.dSet) di.value=P.d;
+}
+function pdDate(v){ const P=pdPick(); if(/^\d{4}-\d{2}-\d{2}$/.test(String(v||''))){ P.d=v; P.dSet=true; } }
+function pdHide(where){ window._pdHide=window._pdHide||{}; window._pdHide[where]=1; const el=document.getElementById('pd-'+where); if(el) el.innerHTML=''; try{ QA.log('payday_hide',{w:where}); }catch(e){} }
+// Shown under a result: the debt-free date on the Debt page, or filled jars on the Budget page.
+function pdMount(where, after, show){
+  try{
+    if(!after || !after.parentNode) return;
+    let el=document.getElementById('pd-'+where);
+    if(!el){ el=document.createElement('div'); el.id='pd-'+where; el.className='pd-mount'; after.parentNode.insertBefore(el, after.nextSibling); }
+    const just=window._pdJust===where;
+    if(window._lpSandbox) return;
+    if(!show || pdOff() || (window._pdHide&&window._pdHide[where]) || (state.onb && state.onb.payCal && !just)){ el.innerHTML=''; return; }
+    if(el.querySelector('#pay-cal-'+where+':not(.done)')) return;   // keep the card the person is using
+    el.innerHTML=payCalHtml(where);
+  }catch(e){ console.warn('payday card',e); }
+}
+// One rule for every reader of state.fr: a known kind or no reminder at all.
+// Twice a month: new setups (smLast) use the 15th and the last day; settings saved before Dec 17, 2026 keep the 1st and the 15th.
+function pdKindOf(f){ return ['w','2w','sm','sm1','m'].includes(f)?f:null; }
+function pdKind(S){ if(!S||typeof S!=='object') return null; if(S.f==='sm') return S.smLast?'sm':'sm1'; return ['w','2w','m'].includes(S.f)?S.f:null; }
+function pdMday(v){ v=Number(v); return Number.isInteger(v)&&v>=1&&v<=31?v:0; }
+function pdLast(y,m){ return new Date(y,m+1,0).getDate(); }
+function pdMdayFor(d){ return d.getDate()===pdLast(d.getFullYear(),d.getMonth())?31:d.getDate(); }   // a last-day pick means "the last day of every month"
+// The first payday on or after t (strictly after t when strict), counted straight from one known payday d.
+function pdAdvance(d,k,md,t,strict){
+  if(!(d instanceof Date) || isNaN(d) || !pdKindOf(k)) return null;
+  const late=x=>strict?x<=t:x<t;
+  if(!late(d)) return d;
+  if(k==='w'||k==='2w'){
+    const st=k==='w'?7:14, diff=Math.round((t-d)/864e5), n=strict?Math.floor(diff/st)+1:Math.ceil(diff/st);
+    const r=new Date(d.getFullYear(),d.getMonth(),d.getDate()+n*st,12); return isNaN(r)?null:r;
+  }
+  const y=t.getFullYear(), m=t.getMonth(), mdx=pdMday(md)||d.getDate();
+  const days=(yy,mm)=>k==='m'?[Math.min(mdx,pdLast(yy,mm))]:k==='sm1'?[1,15]:[15,pdLast(yy,mm)];
+  for(const [yy,mm] of [[y,m],[y,m+1]]) for(const dd of days(yy,mm)){ const c=new Date(yy,mm,dd,12); if(!late(c)) return c; }
+  return null;
+}
+function frPayNext(S){ return S && S.next ? frRoll(S.next, pdKind(S), S.mday) : null; }
+// On a visit after a saved payday: one line at the top of the dashboard, and the saved payday moves to the next one.
+function pdBanCheck(){
+  try{
+    if(pdOff() || window._qsLoadedFor!==currentUser.id) return;
+    const S=state.fr; if(!S || !/^\d{4}-\d{2}-\d{2}$/.test(String(S.next||''))) return;
+    const k=pdKind(S); if(!k) return;
+    const today=frToday(), ti=frIso(today); if(S.next>ti) return;
+    const was=S.next, d0=new Date(was+'T12:00:00'); if(isNaN(d0)) return;
+    const md=k==='m'?(pdMday(S.mday)||d0.getDate()):0;
+    const d=pdAdvance(d0,k,md,today,true); if(!d || isNaN(d)) return;
+    const nx=frIso(d); if(!/^\d{4}-\d{2}-\d{2}$/.test(nx) || nx<=ti) return;
+    const quiet=typeof S.setOn==='string' && was<=S.setOn;   // set up on or after this payday: already handled, move on quietly
+    if(quiet && was===ti) return;   // set up today, on payday itself: keep today as the payday and move on tomorrow
+    S.next=nx; if(k==='m') S.mday=md; else delete S.mday;
+    if(!quiet) window._pdBan={was, uid:currentUser.id};
+    save();
+    if(!quiet) try{ QA.log('payday_banner',{f:k, late:Math.max(0,Math.min(60,-frDaysTo(d0)))}); }catch(e){}
+  }catch(e){ console.warn('payday banner',e); }
+}
+function pdHasBudget(){ return (state.income||[]).length>0 || (state.budgets||[]).some(b=>b&&b.goal>0); }
+function pdBanRender(){
+  const pg=document.getElementById('page-dashboard'); if(!pg) return;
+  let el=document.getElementById('pd-ban');
+  const B=window._pdBan;
+  if(!B || pdOff() || B.uid!==currentUser.id){ if(el) el.remove(); return; }
+  if(!el){ el=document.createElement('div'); el.id='pd-ban'; el.className='pd-ban'; el.setAttribute('role','status'); pg.insertBefore(el, pg.firstElementChild); }
+  el.innerHTML=`<span class="pd-ban-t"><b>Payday check-in:</b> 2 minutes to split this paycheque</span>
+    <button type="button" class="pd-ban-go" onclick="pdBanGo()">${pdHasBudget()?'Split my pay':'Set up my budget'}</button>
+    <button type="button" class="pd-x" aria-label="Close" onclick="pdBanX()">×</button>`;
+  const wb=document.getElementById('wb-card'); if(wb) wb.remove();
+}
+// A new account on this device starts clean: no banner, picks or hidden cards from the last one.
+function pdReset(){
+  window._pdBan=null; window._pdPick=null; window._pdHide=null; window._pdJust=null;
+  try{ const b=document.getElementById('pd-ban'); if(b) b.remove(); document.querySelectorAll('.pd-mount').forEach(m=>{ m.innerHTML=''; }); }catch(e){}
+}
+function pdBanGo(){
+  const has=pdHasBudget();
+  try{ QA.log('payday_open',{from:'banner', setup:!has}); }catch(e){} window._pdBan=null; pdBanRender();
+  try{ showPage('monthly'); window.scrollTo(0,0); }catch(e){}
+  if(!has) setTimeout(()=>{ const i=document.getElementById('bm-qs-pay'); if(i){ try{ i.scrollIntoView({block:'center'}); i.focus({preventScroll:true}); }catch(e){} } },300);
+}
+function pdBanX(){ try{ QA.log('payday_banner_close',{}); }catch(e){} window._pdBan=null; pdBanRender(); }
+try{ if(/[?&]src=payday_ics(&|$)/.test(location.search)) setTimeout(()=>{ try{ QA.log('payday_open',{from:'ics'}); }catch(e){} },1500); }catch(e){}
 function payFreqChange(w){ const f=document.getElementById('pay-f-'+w), dl=document.getElementById('pay-dl-'+w); if(f&&dl) dl.style.display=f.value==='sm'?'none':''; }
 function payCalAdd(where){
+  if(pdOff()) return;
   try{
-    const f=(document.getElementById('pay-f-'+where)||{}).value||'2w';
-    let ds=(document.getElementById('pay-d-'+where)||{}).value||payNextFriday();
-    const pad=n=>String(n).padStart(2,'0'); let start=new Date(ds+'T12:00:00'); if(isNaN(start)) start=new Date(payNextFriday()+'T12:00:00');
+    let f=(document.getElementById('pay-f-'+where)||{}).value||'2w'; if(!pdKindOf(f)) f='2w';
+    let md=pdMday((document.getElementById('pay-m-'+where)||{}).value);
+    const ds=(document.getElementById('pay-d-'+where)||{}).value||'';
+    const pad=n=>String(n).padStart(2,'0');
+    const okDs=/^\d{4}-\d{2}-\d{2}$/.test(ds) && !isNaN(new Date(ds+'T12:00:00'));
+    if(f==='m' && !md && okDs) md=pdMdayFor(new Date(ds+'T12:00:00'));
+    let start=okDs?frRoll(ds,f,md):null;   // a date in the past rolls forward to the next payday
+    if(!start || isNaN(start)) start=f==='m'?new Date(pdMonthEnd()+'T12:00:00'):new Date(payNextFriday()+'T12:00:00');
     let rule;
-    if(f==='sm'){ const t=new Date(); start=new Date(t.getFullYear(), t.getMonth()+(t.getDate()>=15?1:0), t.getDate()>=15?1:15, 12); rule='RRULE:FREQ=MONTHLY;BYMONTHDAY=1,15'; }
-    else if(f==='m'){ rule='RRULE:FREQ=MONTHLY;BYMONTHDAY='+start.getDate(); }
+    if(f==='sm'){ start=frNextSemi(); rule='RRULE:FREQ=MONTHLY;BYMONTHDAY=15,-1'; }
+    else if(f==='sm1'){ const t=frToday(); start=frRoll(frIso(new Date(t.getFullYear(),t.getMonth(),1,12)),'sm1'); rule='RRULE:FREQ=MONTHLY;BYMONTHDAY=1,15'; }
+    else if(f==='m'){
+      if(!md) md=pdMdayFor(start);
+      const t=frToday(); let c=new Date(start.getFullYear(),start.getMonth(),Math.min(md,pdLast(start.getFullYear(),start.getMonth())),12);
+      if(c<t) c=new Date(c.getFullYear(),c.getMonth()+1,Math.min(md,pdLast(c.getFullYear(),c.getMonth()+1)),12);
+      start=c;
+      // 31 means the last day; the 29th or 30th falls back to the last day of a shorter month, the same as the app counts it
+      rule='RRULE:FREQ=MONTHLY;'+(md>=31?'BYMONTHDAY=-1':md>=29?'BYMONTHDAY='+Array.from({length:md-27},(_,i)=>28+i).join(',')+';BYSETPOS=-1':'BYMONTHDAY='+md);
+    }
     else if(f==='w'){ rule='RRULE:FREQ=WEEKLY'; }
     else { rule='RRULE:FREQ=WEEKLY;INTERVAL=2'; }
     const day=`${start.getFullYear()}${pad(start.getMonth()+1)}${pad(start.getDate())}`, now=new Date().toISOString().replace(/[-:]|\.\d+/g,'');
-    let dateTxt=''; try{ const sm=dtHeroSim(); if(sm && sm.canFinish && (state.debts||[]).length) dateTxt=' Right now your debt-free date is '+monthsToDateLabel(sm.months)+'.'; }catch(e){}
-    const link='https://qualisight.ca/?utm_source=calendar&utm_campaign=payday', owes=(state.debts||[]).some(d=>(d.balance||0)>0.01);
+    let dateTxt=''; try{ const sm=dtHeroSim(); if(sm && sm.canFinish && (state.debts||[]).some(d=>(d.balance||0)>0.01)) dateTxt=' Your debt-free date was '+monthsToDateLabel(sm.months)+' when you set this up.'; }catch(e){}
+    const link='https://qualisight.ca/?src=payday_ics', owes=(state.debts||[]).some(d=>(d.balance||0)>0.01);
+    const esc=t=>String(t).replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/\n/g,'\\n');
+    const fold=l=>{ let out='', r=l; while(r.length>73){ out+=r.slice(0,73)+'\r\n '; r=r.slice(73); } return out+r; };
+    const what=owes?'Split this paycheque and log what you paid on your debt.'+dateTxt:'Split this paycheque into your jars and log what you spent.';
     const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Qualisight//Payday//EN','CALSCALE:GREGORIAN','BEGIN:VEVENT',
       'UID:payday-'+Date.now()+'@qualisight.ca','DTSTAMP:'+now,'DTSTART:'+day+'T090000','DURATION:PT10M',rule,
-      'SUMMARY:'+(owes?'Payday: log a debt payment (Qualisight)':'Payday: plan this pay (Qualisight)'),'DESCRIPTION:'+(owes?'Two minutes. Log what you paid and see your debt-free date move.'+dateTxt.replace(/,/g,'\\,'):'Two minutes. Log what you spent and see what is safe to spend until next payday.')+' '+link,'URL:'+link,
-      'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+(owes?'Payday: log a debt payment':'Payday: plan this pay'),'TRIGGER:PT0M','END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n');
-    const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([ics],{type:'text/calendar'})); a.download='qualisight-payday-reminder.ics'; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },1500);
+      'SUMMARY:'+esc('Qualisight payday check-in (2 min)'),'DESCRIPTION:'+esc('Two minutes. '+what+' Open Qualisight: '+link),'URL:'+link,
+      'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+esc('Qualisight payday check-in (2 min)'),'TRIGGER:PT0M','END:VALARM','END:VEVENT','END:VCALENDAR'].map(fold).join('\r\n')+'\r\n';
+    const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([ics],{type:'text/calendar'})); a.download='qualisight-payday-check-in.ics'; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },1500);
     if(!state.onb) state.onb={}; state.onb.payCal=f; state.onb.cal=true;
-    try{ frCalSaved(f,start,where); }catch(e){}
+    try{ frCalSaved(f,start,where,md); }catch(e){}
     save();
-    try{ QA.log('pay_cal_add',{f, w:where}); QA.log('cal_add',{kind:'payday'}); }catch(e){}
+    try{ QA.log('payday_set',{f, w:where}); QA.log('payday_ics',{f, w:where}); QA.log('pay_cal_add',{f, w:where}); QA.log('cal_add',{kind:'payday'}); }catch(e){}
+    window._pdJust=where;
     const box=document.getElementById('pay-cal-'+where); if(box) box.outerHTML=payCalHtml(where);
-    if(typeof showToast==='function') showToast('<strong>Payday reminder downloaded.</strong> Open the file to add it to your calendar.');
+    if(typeof showToast==='function') showToast('<strong>Payday check-ins downloaded.</strong> Open the file to add them to your calendar.');
   }catch(e){ console.warn('payday reminder',e); }
 }
 // ── Welcome back: on a return visit, show what moved since last time ──
@@ -918,7 +1042,7 @@ function wbCheck(){
     else {
       let H=null, W=null; try{ H=frHomeFacts(); }catch(e){} try{ W=swData(); }catch(e){}
       if(H && H.ok && H.label){ kind='home'; page='rental'; btn='Update my savings'; head=`Welcome back. Your down payment month is ${H.label}`; sub='Update what you have saved since last time and see if it moved closer.'; }
-      else if(W && W.goal>0 && (state.income||[]).length){ kind='payday'; let nd=null; try{ if(state.fr&&state.fr.next) nd=frRoll(state.fr.next,state.fr.f||'2w'); }catch(e){}
+      else if(W && W.goal>0 && (state.income||[]).length){ kind='payday'; let nd=null; try{ nd=frPayNext(state.fr); }catch(e){}
         head=W.remain>0?`Welcome back. About ${fmtW(W.perDay)} a day is safe to spend`:'Welcome back. Everyday spending is past this month\'s plan';
         sub=(nd?`Your next payday is ${frDayLabel(nd)}. `:'')+'Log what you spent since last time and this stays true.'; }
       else { head='Welcome back'; sub='Log what you spent today to keep your jars and streak up to date.'; }
@@ -931,7 +1055,7 @@ function wbCheck(){
   }catch(e){ console.warn('welcome back',e); }
 }
 function wbRender(){
-  const W=window._wb; const pg=document.getElementById('page-dashboard'); if(!W||!pg) return;
+  const W=window._wb; const pg=document.getElementById('page-dashboard'); if(!W||!pg||window._pdBan) return;
   let el=document.getElementById('wb-card'); if(!el){ el=document.createElement('div'); el.id='wb-card'; el.className='wb-card'; pg.insertBefore(el, pg.firstElementChild); }
   el.innerHTML=`<div class="wb-txt"><b>${W.head}</b><span>${W.sub}</span></div>
     <button type="button" class="wb-go" onclick="wbGo()">${W.btn||(W.debt?'Log a payment':'Log spending')}</button>
@@ -1148,18 +1272,11 @@ function frDayLabel(d){ return d.toLocaleDateString('en-CA',{weekday:'long',mont
 function frDaysTo(d){ return Math.round((new Date(d.getFullYear(),d.getMonth(),d.getDate(),12)-frToday())/864e5); }
 function frInDays(n){ return n<=0?'today':n===1?'tomorrow':'in '+n+' days'; }
 // The next payday on or after today, from one known payday and how often it repeats.
-function frRoll(iso,f){
-  let d=new Date(String(iso||'')+'T12:00:00'); const t=frToday(); if(isNaN(d)) return null;
-  const anchor=d.getDate(); let n=0;
-  while(d<t && n++<800){
-    if(f==='w') d.setDate(d.getDate()+7);
-    else if(f==='2w') d.setDate(d.getDate()+14);
-    else if(f==='sm') d = d.getDate()<15 ? new Date(d.getFullYear(),d.getMonth(),15,12) : new Date(d.getFullYear(),d.getMonth()+1,1,12);
-    else { const y=d.getFullYear(), m=d.getMonth()+1; d=new Date(y,m,Math.min(anchor,new Date(y,m+1,0).getDate()),12); }
-  }
-  return d;
+function frRoll(iso,f,mday){
+  const d=new Date(String(iso||'')+'T12:00:00'); if(isNaN(d)) return null;
+  return pdAdvance(d, pdKindOf(f), pdMday(mday), frToday(), false);
 }
-function frNextSemi(){ const t=frToday(); return t.getDate()<=1 ? new Date(t.getFullYear(),t.getMonth(),1,12) : t.getDate()<=15 ? new Date(t.getFullYear(),t.getMonth(),15,12) : new Date(t.getFullYear(),t.getMonth()+1,1,12); }
+function frNextSemi(){ const t=frToday(); return t.getDate()<=15 ? new Date(t.getFullYear(),t.getMonth(),15,12) : new Date(t.getFullYear(),t.getMonth()+1,0,12); }
 function frFirstOfNext(){ const t=frToday(); return new Date(t.getFullYear(),t.getMonth()+1,1,12); }
 function frS(){ if(!state.fr||typeof state.fr!=='object') state.fr={v:1}; return state.fr; }
 
@@ -1241,7 +1358,7 @@ function frRender(){
     const f=_fr.v.f||'2w';
     title='How much is each paycheque?';
     body=`${frField('ob-a','What lands in your bank each payday, after tax?','1,600','A rough guess is fine.')}${frChips('ob-a',f==='w'?[600,800,1000,1300]:f==='m'?[2500,3500,4500,6000]:[1200,1600,2000,2600])}
-      ${f==='sm'?`<div class="ob2-safe fr-left">We use the 1st and the 15th as your paydays.</div>`:`<label class="ob2-field" for="fr-payday"><span>When is your next payday?</span><input class="fr-date" id="fr-payday" type="date" value="${payNextFriday()}" min="${frIso(frToday())}"></label>`}`;
+      ${f==='sm'?`<div class="ob2-safe fr-left">We use the 15th and the last day of each month as your paydays.</div>`:`<label class="ob2-field" for="fr-payday"><span>When is your next payday?</span><input class="fr-date" id="fr-payday" type="date" value="${payNextFriday()}" min="${frIso(frToday())}"></label>`}`;
   }
   if(G.id==='home' && _fr.step===2){
     title='What price of home are you aiming for?';
@@ -1335,7 +1452,8 @@ function frCommitPay(per,f,nextDate){
   const F=FR_FREQ.find(x=>x[0]===f)||FR_FREQ[1], monthly=Math.round(per*F[2]*100)/100;
   if(!(state.income||[]).length) obFillJars(monthly);
   _fr.goal='payday'; frMark('payday',false);
-  const S=frS(); S.f=F[0]; if(nextDate) S.next=frIso(nextDate);
+  const S=frS(); S.f=F[0]; if(F[0]==='sm') S.smLast=true; else delete S.smLast;
+  if(nextDate && !isNaN(nextDate)){ S.next=frIso(nextDate); S.setOn=frIso(frToday()); if(F[0]==='m') S.mday=pdMdayFor(nextDate); else delete S.mday; }
   save(); frResult();
 }
 function frCommitHome(price,saved,monthly,est){
@@ -1354,7 +1472,7 @@ function frDebtFacts(){
 }
 function frPayFacts(){
   const W=swData(); const S=state.fr||{};
-  let nd=null; if(S.next) nd=frRoll(S.next,S.f||'2w');
+  let nd=null; try{ nd=frPayNext(S); }catch(e){}
   const days=nd?frDaysTo(nd):null;
   const t=new Date(), left=new Date(t.getFullYear(),t.getMonth()+1,0).getDate()-t.getDate()+1;   // the daily amount is for this month, so only total it up to month end
   return {ok:W.goal>0, perDay:W.perDay, over:W.remain<=0, goal:W.goal, income:W.income, next:nd, days, total:(nd&&days>1&&days<=left)?W.perDay*days:null};
@@ -1370,11 +1488,11 @@ function frHomeFacts(){
 function frCalHtml(){
   if(typeof currentUser==='undefined' || !currentUser || currentUser.isDemo) return '';
   const g=_fr.goal, S=state.fr||{};
-  if(state.onb && (state.onb.payCal||state.onb.cal)) return `<div class="pay-cal done" id="pay-cal-fr">It is in your calendar. See you then.</div>`;
-  if(g==='payday' && S.next){
-    const nd=frRoll(S.next,S.f)||frToday();
+  if(state.onb && (state.onb.payCal||state.onb.cal)) return `<div class="pay-cal done" id="pay-cal-fr">Open the downloaded file to add it to your calendar. See you then.</div>`;
+  if(g==='payday' && S.next && pdKind(S)){
+    const nd=frPayNext(S)||frToday();
     return `<div class="pay-cal" id="pay-cal-fr"><div class="pay-cal-t"><b>Come back on payday: ${frDayLabel(nd)}</b><span>Add it to your own calendar. Two minutes each payday keeps you ahead of your money. No email.</span></div>
-      <input type="hidden" id="pay-f-fr" value="${S.f}"><input type="hidden" id="pay-d-fr" value="${frIso(nd)}">
+      <input type="hidden" id="pay-f-fr" value="${pdKind(S)}"><input type="hidden" id="pay-d-fr" value="${frIso(nd)}"><input type="hidden" id="pay-m-fr" value="${pdMday(S.mday)||''}">
       <div class="pay-cal-row"><button type="button" class="pay-cal-go" onclick="payCalAdd('fr')">Add payday to my calendar</button></div></div>`;
   }
   if(g==='home'){
@@ -1515,7 +1633,7 @@ async function frCoach(){
 // ── Next check-in: one card at the top of the dashboard with the date and what will have changed by then ──
 function frNextInfo(){
   const F=state.fr; if(!F || !F.goal || (typeof currentUser!=='undefined' && currentUser && currentUser.isDemo)) return null;
-  const payday=F.next?frRoll(F.next,F.f||'2w'):null, d=payday||frFirstOfNext(), n=frDaysTo(d);
+  const payday=frPayNext(F), d=payday||frFirstOfNext(), n=frDaysTo(d);
   const when=payday?'payday':'the 1st';
   let what='', btn='', go='';
   try{
@@ -1555,17 +1673,18 @@ function frNextGo(){ const I=frNextInfo(); frLog('next_card_tap',{g:(state.fr||{
 // One tap from the dashboard card: a payday reminder when we know the payday, a monthly check-in on the 1st when we do not.
 function frNextCal(){
   const F=state.fr||{};
-  if(F.next){
-    const nd=frRoll(F.next,F.f||'2w')||frToday();
+  if(F.next && pdKind(F)){
+    const nd=frPayNext(F)||frToday();
     let h=document.getElementById('fr-cal-h'); if(!h){ h=document.createElement('div'); h.id='fr-cal-h'; h.style.display='none'; document.body.appendChild(h); }
-    h.innerHTML=`<input type="hidden" id="pay-f-card" value="${F.f||'2w'}"><input type="hidden" id="pay-d-card" value="${frIso(nd)}">`;
+    h.innerHTML=`<input type="hidden" id="pay-f-card" value="${pdKind(F)}"><input type="hidden" id="pay-d-card" value="${frIso(nd)}"><input type="hidden" id="pay-m-card" value="${pdMday(F.mday)||''}">`;
     payCalAdd('card');
   } else { try{ calCheckin(); }catch(e){} frLog('fr_cal',{g:F.goal||'', f:'m1', w:'card'}); }
   frNextRender();
 }
 // payCalAdd tells us what was chosen, so the dashboard card can count down to the real payday.
-function frCalSaved(f,start,where){
-  try{ const S=frS(); S.f=f; S.next=frIso(start); frLog('fr_cal',{g:S.goal||_fr.goal||'', f, w:where==='fr'?'result':where}); frNextRender(); }catch(e){}
+function frCalSaved(f,start,where,md){
+  try{ const S=frS(); S.f=f==='sm1'?'sm':f; if(f==='sm') S.smLast=true; else delete S.smLast;
+    S.next=frIso(start); S.setOn=frIso(frToday()); if(f==='m') S.mday=pdMday(md)||pdMdayFor(start); else delete S.mday; frLog('fr_cal',{g:S.goal||_fr.goal||'', f, w:where==='fr'?'result':where}); frNextRender(); }catch(e){}
 }
 
 function dismissOnboarding(skipWalkthrough){
@@ -1775,6 +1894,7 @@ function wtAutoAdvance(completedStep){
 
 async function handleSignedInUser(user){
   if(currentUser && currentUser.id === user.id) return;
+  try{ pdReset(); }catch(e){}
   const name = user.user_metadata?.name || user.email.split('@')[0];
   currentUser = { id:user.id, name, email:user.email, isDemo:false, createdAt:user.created_at };
   await loadSubscription();
@@ -3855,6 +3975,8 @@ function renderMonthly(){
   }
 
   try{ renderBudgetGame(); }catch(e){ console.warn('budget game', e); }
+  // A finished budget (pay in and jars filled) earns the payday card, under the log box so logging stays first
+  try{ pdMount('bm', document.querySelector('#page-monthly .bm-log-card'), (state.income||[]).length>0 && (state.budgets||[]).some(b=>b&&b.goal>0)); }catch(e){ console.warn('payday card', e); }
   renderYearly(); // Year at a Glance lives on this page, render it here only
 }
 
@@ -7355,7 +7477,7 @@ function dtTrapHtml(){
     <p class="dt-tool-fine">Source: <a href="${DT_TRAP_SRC}" target="_blank" rel="noopener">Financial Consumer Agency of Canada</a>. Checked December 14, 2026. General information, not advice. The line about your card is an estimate from the numbers you typed.</p>`;
 }
 function dtRemindHtml(){
-  let cal='', mail=''; try{ cal=payCalHtml('debt'); }catch(e){} try{ mail=dtMailHtml(); }catch(e){}
+  let cal='', mail=''; try{ if(window._dtHeroM==null) cal=payCalHtml('debt'); }catch(e){} try{ mail=dtMailHtml(); }catch(e){}
   return (cal||mail) ? cal+mail : '';
 }
 // Shortcuts to things that sit lower on the page now: the payday reminder, the slider and Debt Pro.
@@ -7368,7 +7490,9 @@ function dtJumpHtml(){
 }
 function dtJump(k){
   dtLog('dt_jump',{k});
-  if(k==='remind'){ dtRemindOpen(); return; }
+  if(k==='remind'){ if(window._pdHide) delete window._pdHide.dt; try{ pdMount('dt', document.getElementById('dt-hero'), window._dtHeroM!=null); }catch(e){}
+    const pc=document.getElementById('pay-cal-dt'); if(pc){ try{ pc.scrollIntoView({behavior:dtReduce()?'auto':'smooth', block:'center'}); const c=pc.querySelector('.pd-chips button[aria-pressed="true"]'); if(c) c.focus({preventScroll:true}); }catch(e){} return; }
+    dtRemindOpen(); return; }
   if(k==='slider'){ dtExtraCustom(true); const r=document.getElementById('pit-extra'); if(r){ try{ r.scrollIntoView({behavior:dtReduce()?'auto':'smooth', block:'center'}); r.focus({preventScroll:true}); }catch(e){} } return; }
   const el=document.getElementById('dt-pro-mount'); if(el){ try{ el.scrollIntoView({behavior:dtReduce()?'auto':'smooth', block:'start'}); const h=document.getElementById('dp-title'); if(h){ h.setAttribute('tabindex','-1'); h.focus({preventScroll:true}); } }catch(e){} }
 }
@@ -7440,6 +7564,7 @@ function renderDebt(){
   try{ renderDebtHelp(sim, totalDebt); }catch(e){ console.warn('debt help', e); }
   try{ renderDebtMove(); }catch(e){ console.warn('debt move', e); }
   try{ renderDebtTools(); }catch(e){ console.warn('debt tools', e); }
+  try{ pdMount('dt', heroEl, canFinish && totalDebt>0); }catch(e){ console.warn('payday card', e); }
   try{ renderDebtPro(); }catch(e){ console.warn('debt pro', e); }
 
   try{ window._dtPlan = pitSim(_pit.extra||0); }catch(e){ window._dtPlan=null; }
@@ -13941,6 +14066,7 @@ function dbStartHtml(name){
     <div class="db-start-foot"><span>Free. No bank login. Nothing you type is sold.</span><button type="button" onclick="dbStartGo('invest')">I want to track my TFSA or RRSP</button></div></div>`;
 }
 function renderDashboardPlus(){
+  try{ pdBanCheck(); pdBanRender(); }catch(e){ console.warn('payday banner',e); }
   try{ wbRender(); }catch(e){}
   try{ frNextRender(typeof dbFresh==='function' && dbFresh()); }catch(e){ console.warn('next check-in',e); }
   const hero=document.getElementById('db-hero'); if(!hero) return;
