@@ -1,0 +1,55 @@
+# Weekdays after the heatmap data refresh: writes a plain-text market snapshot into the
+# TSX 60 and S&P 500 heatmap pages so search and AI crawlers that do not run JavaScript
+# can read a dated summary. Changes nothing if the data looks wrong.
+name: Bake heatmap snapshots
+on:
+  schedule:
+    - cron: '20 14 * * 1-5'   # 9:20 a.m. Toronto in winter, after the 9:00 data refresh
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+concurrency:
+  group: bake-heatmaps
+  cancel-in-progress: false
+jobs:
+  bake:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Write snapshots
+        id: bake
+        run: |
+          set +e
+          rm -f changed_urls.txt
+          python3 scripts/bake_heatmaps.py
+          echo "status=$?" >> "$GITHUB_OUTPUT"
+          echo "count=$(grep -c . changed_urls.txt 2>/dev/null || echo 0)" >> "$GITHUB_OUTPUT"
+      - name: Publish changed pages
+        if: steps.bake.outputs.count != '0'
+        run: |
+          set -e
+          git config user.name "qualisight-bot"
+          git config user.email "qualisight-bot@users.noreply.github.com"
+          git add -- tsx-heatmap/index.html sp500-heatmap/index.html
+          git commit -m "Heatmap snapshots ($(date -u +%Y-%m-%d))"
+          git pull --rebase -q
+          git push
+          curl -sS -o /dev/null -w "Pages build request HTTP %{http_code}\n" -X POST \
+            -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/pages/builds" || true
+      - name: Tell IndexNow
+        if: steps.bake.outputs.count != '0'
+        run: |
+          sleep 120
+          urls=$(python3 -c "import json;print(json.dumps([l.strip() for l in open('changed_urls.txt') if l.strip()]))")
+          code=$(curl -sS -o /dev/null -w "%{http_code}" -X POST "https://api.indexnow.org/IndexNow" \
+            -H "Content-Type: application/json; charset=utf-8" \
+            -d "{\"host\":\"qualisight.ca\",\"key\":\"242173af72bfee6af584053b76b3b1b9\",\"keyLocation\":\"https://qualisight.ca/242173af72bfee6af584053b76b3b1b9.txt\",\"urlList\":$urls}")
+          echo "IndexNow HTTP $code"
+          case "$code" in 200|202) ;; *) echo "IndexNow rejected the ping"; exit 1;; esac
+      - name: Fail if a page was skipped
+        if: steps.bake.outputs.status != '0'
+        run: |
+          echo "A heatmap snapshot was skipped. See 'Write snapshots' above."
+          exit 1

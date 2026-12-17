@@ -37,6 +37,8 @@ jobs:
           )
           echo "Changed pages: $URLS"
           if [ "$URLS" = "[]" ]; then echo "Nothing to send"; exit 0; fi
-          curl -sS -o /dev/null -w "IndexNow HTTP %{http_code}\n" -X POST "https://api.indexnow.org/IndexNow" \
+          code=$(curl -sS -o /dev/null -w "%{http_code}" -X POST "https://api.indexnow.org/IndexNow" \
             -H "Content-Type: application/json; charset=utf-8" \
-            -d "{\"host\":\"qualisight.ca\",\"key\":\"242173af72bfee6af584053b76b3b1b9\",\"keyLocation\":\"https://qualisight.ca/242173af72bfee6af584053b76b3b1b9.txt\",\"urlList\":$URLS}"
+            -d "{\"host\":\"qualisight.ca\",\"key\":\"242173af72bfee6af584053b76b3b1b9\",\"keyLocation\":\"https://qualisight.ca/242173af72bfee6af584053b76b3b1b9.txt\",\"urlList\":$URLS}")
+          echo "IndexNow HTTP $code"
+          case "$code" in 200|202) ;; *) echo "IndexNow rejected the ping"; exit 1;; esac
