@@ -5788,6 +5788,7 @@ button.bm-cat-summary{width:100%;background:none;border:0;color:inherit;font:inh
   .bdf-f{min-width:100%}
 }
 @media (prefers-reduced-motion:reduce){ .bdh-more::after,.bd-sec-btn::after{transition:none} }
+.bdh-honest .bd-link{display:block;margin-top:.35rem}
 /* ==BD-CORE-END== */
 
 

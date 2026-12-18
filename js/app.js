@@ -4861,11 +4861,11 @@ function bmPaceRender(ti,te,tg,fresh){
 
 // ══ Quick log: type "coffee 4.50", it lands in the right jar ══
 const QL_RULES=[
-  ['shopping',/\b(phone case|case|charger|chargers|cable|cables|earbuds|headphones|screen protector|adapter)\b/i],
+  ['shopping',/\b(phone case|phone cases|phone charger|chargers?|charging cable|usb cable|phone cable|earbuds|headphones|screen protector|power adapter)\b/i],
   ['rent',/\b(rent|mortgage|landlord|condo fee|property tax)\b/i],
   ['debt',/\b(credit card payment|loan payment|osap|line of credit|loc payment)\b/i],
   ['insurance',/\b(insurance|intact|aviva|desjardins ins|belair|td insurance|cooperators)\b/i],
-  ['utilities',/\b(hydro|electric|enbridge|gas bill|water bill|internet|wifi|rogers|bell|telus|fido|koodo|freedom|virgin|public mobile|phone bill|phone|mobile|cell|cellphone)\b/i],
+  ['utilities',/\b(hydro|electric|enbridge|gas bill|water bill|internet|wifi|cable|cable tv|rogers|bell|telus|fido|koodo|freedom|virgin|public mobile|phone bill|phone|mobile|cell|cellphone)\b/i],
   ['transport',/\b(gas|petro|esso|shell|ultramar|pioneer|husky|uber(?! ?eats)|lyft|presto|ttc|go transit|go train|oc transpo|stm|translink|transit|bus|parking|impark|green p|407|oil change|car wash|via rail|tire)\b/i],
   ['food',/\b(grocer\w*|groceries|loblaws?|no ?frills|metro|sobeys|food ?basics|freshco|costco|farm boy|longos?|t&t|superstore|fortinos|zehrs|iga|safeway|save ?on|walmart|food|coffee|tim ?hortons|tims|starbucks|second cup|lunch|dinner|breakfast|restaurant|pizza|sushi|mcdonald\w*|a&w|subway|wendy\w*|harvey\w*|uber ?eats|skip ?the ?dishes|skip|doordash|cafe|bakery|deli|takeout|snack)\b/i],
   ['fun',/\b(netflix|spotify|disney|crave|prime video|youtube|apple music|movie|cineplex|concert|show|game|steam|playstation|xbox|nintendo|bar|pub|beer|lcbo|saq|bc liquor|wine|club|tickets?|bowling|golf|gym|fitness|goodlife)\b/i],
