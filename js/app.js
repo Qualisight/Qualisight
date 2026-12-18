@@ -9871,14 +9871,16 @@ const GROVE_PLOTS = [
 // Ids first, k1, s6, s12, three, k10 and keys match the old badges, so anything already earned stays earned.
 const GROVE_KEEPSAKES = [
   {id:'first',  name:'First holding',        desc:'Add your first holding',                        mark:'sign',     ic:'<path d="M12 21V8"/><path d="M12 8c0-3 2-5 5-5 0 3-2 5-5 5zM12 11c0-2.5-2-4.5-4.5-4.5 0 2.5 2 4.5 4.5 4.5z"/>'},
-  {id:'k1',     name:'First $1,000 put in',  desc:'Put $1,000 in across your grove',               mark:'lantern',  ic:'<path d="M9 4h6M10 4v2M14 4v2"/><rect x="7" y="6" width="10" height="12" rx="3"/><path d="M12 10v4"/><path d="M9 21h6"/>'},
+  {id:'k1',     name:'First $1,000 put in',  share:'A first milestone', desc:'Put $1,000 in across your grove', mark:'lantern',  ic:'<path d="M9 4h6M10 4v2M14 4v2"/><rect x="7" y="6" width="10" height="12" rx="3"/><path d="M12 10v4"/><path d="M9 21h6"/>'},
   {id:'m3',     name:'Three months',         desc:'Put money in during 3 different months',        mark:'stones',   ic:'<ellipse cx="6" cy="17" rx="3.5" ry="1.8"/><ellipse cx="13" cy="14" rx="3.5" ry="1.8"/><ellipse cx="19" cy="10" rx="3" ry="1.6"/>'},
-  {id:'s6',     name:'Six months',           desc:'Put money in during 6 different months',        mark:'mushrooms',ic:'<path d="M5 12a7 7 0 0 1 14 0z"/><path d="M10 12v6a2 2 0 0 0 4 0v-6"/>'},
+  {id:'s6',     name:'Six months',           desc:'Put money in during 6 different months',        mark:'flowers',  ic:'<circle cx="12" cy="8" r="2.2"/><path d="M12 5.8V3M12 10.2V13M9.8 8H7M14.2 8H17M12 13v8M12 17c-2-2-4-2-5-1M12 18c2-2 4-2 5-1"/>'},
   {id:'s12',    name:'A year of saving',     desc:'Put money in during 12 different months',       mark:'birdbath', ic:'<path d="M4 9h16a8 4 0 0 1-16 0z"/><path d="M12 13v6M8 21h8"/>'},
   {id:'dip',    name:'Weathered a dip',      desc:'Your holdings fell over 10% from their high and you kept going', mark:'umbrella', ic:'<path d="M3 12a9 9 0 0 1 18 0z"/><path d="M12 12v6a2 2 0 0 1-4 0"/>'},
   {id:'three',  name:'Three plots',          desc:'TFSA, RRSP and FHSA each past $2,500 put in',   mark:'flags',    ic:'<path d="M5 20V10M12 20V4M19 20v-7"/>'},
-  {id:'k10',    name:'Five figures',         desc:'$10,000 put in across your grove',              mark:'well',     ic:'<path d="M4 20h16M6 20V9l6-5 6 5v11"/>'},
+  {id:'k10',    name:'Five figures',         share:'A big milestone', desc:'$10,000 put in across your grove', mark:'well',     ic:'<path d="M4 20h16M6 20V9l6-5 6 5v11"/>'},
   {id:'keys',   name:'Keys in hand',         desc:'Fill your FHSA to $40,000',                     mark:'key',      ic:'<circle cx="8" cy="12" r="4"/><path d="M12 12h9M18 12v3"/>'},
+  // an older badge: kept for people who earned it, shown only to them
+  {id:'steady', name:'Steady hands',         desc:'From before: you added money in a month prices fell', mark:'pebble', old:true, ic:'<ellipse cx="12" cy="14" rx="8" ry="5"/><path d="M9 13c1-1 5-1 6 0"/>'},
 ];
 const GROVE_BADGES = GROVE_KEEPSAKES; // older code reads this name
 const groveFmt = n => (n<0?'-$':'$') + Math.abs(Math.round(n)).toLocaleString('en-CA');
@@ -9962,6 +9964,26 @@ function groveHoldingPlot(h, byId){
   if(p.id==='taxable' && groveIsCrypto(h)) return 'crypto';
   return p.id;
 }
+// What was put in, in C$. A US$ holding keeps the C$ amount from when it was first counted: later buys add at the rate of
+// the day they are seen, and a currency move never changes it. Lots that saved a C$ amount (cad) are used as they are.
+function groveBV(h){
+  try{
+    if(costCurOf(h)!=='USD') return hBV(h);
+    const usd=(+h.cost||0)*(+h.shares||0), rate=qsFxRate()||1;
+    const lc=(h.lots||[]).reduce((s,l)=>s+(+l.cad>0?+l.cad:0),0), lu=(h.lots||[]).reduce((s,l)=>s+(+l.cad>0?(+l.sh||0)*(+l.px||0):0),0);
+    if(lc>0 && Math.abs(lu-usd)<0.01) return lc;
+    const f=h.gIn;
+    if(f && +f.u>0 && +f.c>0){
+      if(Math.abs(usd-f.u)<0.005) return +f.c;
+      const c = usd>f.u ? +f.c+(usd-f.u)*rate : +f.c*usd/f.u;   // more bought: added at today's rate. Fewer held: scaled down.
+      if(!window._lpSandbox) h.gIn={u:Math.round(usd*100)/100, c:Math.round(c*100)/100};
+      return c;
+    }
+    const c=usd*rate;
+    if(!window._lpSandbox && qsFxRate()) h.gIn={u:Math.round(usd*100)/100, c:Math.round(c*100)/100};
+    return c;
+  }catch(e){ return hBV(h); }
+}
 function groveTotals(){
   const accounts = state.accounts||[];
   const byId = Object.fromEntries(accounts.map(a=>[a.id,a]));
@@ -9973,7 +9995,7 @@ function groveTotals(){
   (state.portfolio||[]).forEach(h=>{
     const id=groveHoldingPlot(h,byId); if(!id) return;
     const val=hGainShow(h) ? hMV(h) : hBV(h);   // no answer yet, or nothing to compare: no gain shown for it in the grove
-    const bv=hBV(h);
+    const bv=groveBV(h);
     out[id].contrib+=bv; out[id].value+=val;
     if(+h.shares>0){ out[id].n++; const sp=groveSpeciesOf(h,(byId[h.accountId]||{}).type); out[id].species[sp]=(out[id].species[sp]||0)+Math.max(1,bv); }
     if(id==='crypto'){ out.crypto.has=true; out.crypto.firstId=h.accountId; const k=groveCoinKey(h.ticker); out.crypto.coins[k]=(out.crypto.coins[k]||0)+val; out.crypto.coinsC[k]=(out.crypto.coinsC[k]||0)+Math.max(0,bv); }
@@ -10012,18 +10034,37 @@ function groveTrack(tot){
   } else if(g.history[key].c!==c || g.history[key].v!==v){
     g.history[key].c=c; g.history[key].v=v; changed=true;
   }
-  // rings: one for every calendar month money went in. Kept apart from the two-year history so they never fall off.
-  if(!Array.isArray(g.rings)){ g.rings=keys.filter(k=>{ const r=g.history[k]; return r && r.c>r.base+0.5; }); changed=true; }
   const rec=g.history[key];
-  if(rec && rec.c>rec.base+0.5 && !g.rings.includes(key)){ g.rings.push(key); g.rings.sort(); if(g.rings.length>600) g.rings=g.rings.slice(-600); changed=true; }
-  if(!g.since && c>0.5){ const first=Object.keys(g.history).sort().find(k=>(g.history[k].c||0)>0.5); g.since=first||key; changed=true; }
-  if(groveDipTrack(g,key,c,v)) changed=true;
+  // money taken out by selling at a gain and put back the same month is not new money
+  if(!window._lpSandbox){
+    const held={}; (state.portfolio||[]).forEach(h=>{ if(+h.shares>0){ const k=h.accountId+'|'+h.ticker; const o=held[k]||(held[k]={bv:0,mv:0}); o.bv+=groveBV(h); o.mv+=hMV(h); } });
+    const prev=_grove.held; _grove.held=held;
+    if(prev && _grove.heldFor===g && rec){ let out=0; Object.keys(prev).forEach(k=>{ if(!held[k]) out+=Math.max(0,prev[k].mv-prev[k].bv); }); if(out>0.5){ rec.out=Math.round(((+rec.out||0)+out)*100)/100; changed=true; } }
+    _grove.heldFor=g;
+  }
+  // rings: one for every calendar month new money went in. Kept apart from the two-year history so they never fall off.
+  if(!Array.isArray(g.rings)){ g.rings=keys.filter(k=>groveDid(g.history[k])); changed=true; }
+  const addRing=k=>{ if(k && !g.rings.includes(k)){ g.rings.push(k); changed=true; } };
+  if(groveDid(rec)) addRing(key);
+  if(!window._lpSandbox){ const today=groveTfsaToday(); (state.portfolio||[]).forEach(h=>(h.lots||[]).forEach(l=>{ if(l && /^\d{4}-\d{2}-\d{2}$/.test(l.d||'') && l.d<=today && +l.sh>0) addRing(l.d.slice(0,7)); })); }
+  if(changed){ g.rings.sort(); if(g.rings.length>600) g.rings=g.rings.slice(-600); }
+  _grove.ringList=null;
+  if(!g.since && c>0.5){ const first=[...Object.keys(g.history).filter(k=>(g.history[k].c||0)>0.5), ...g.rings].sort()[0]; g.since=first||key; changed=true; }
+  if(groveDipTrack(g,c)) changed=true;
   // keep two years of history
   const all = Object.keys(g.history).sort();
   while(all.length>24){ delete g.history[all.shift()]; changed=true; }
   return { c, v, changed };
 }
-function groveRings(){ const g=state.grove||{}; return Array.isArray(g.rings)?g.rings:[]; }
+// a month counts when what was put in rose by new money (not by gains taken out and put back)
+function groveDid(rec){ return !!(rec && rec.c > rec.base + (+rec.out||0) + 0.5); }
+// ring months: saved months with new money, dated buys, and monthly check-ins
+function groveRings(){
+  const g=state.grove||{};
+  if(_grove.ringList && _grove.ringFor===g) return _grove.ringList;
+  const s=new Set(Array.isArray(g.rings)?g.rings:[]); (Array.isArray(g.checkins)?g.checkins:[]).forEach(k=>{ if(/^\d{4}-\d{2}$/.test(k)) s.add(k); });
+  _grove.ringFor=g; return _grove.ringList=[...s].sort();
+}
 function groveMonthsBetween(a,b){ const [ya,ma]=String(a).split('-').map(Number), [yb,mb]=String(b).split('-').map(Number); return (yb-ya)*12+(mb-ma); }
 // months since the first money went in (this month counts as one)
 function groveMonthsHeld(){ const g=state.grove||{}; if(!g.since) return 0; return Math.max(1, groveMonthsBetween(g.since, groveMonthKey())+1); }
@@ -10032,48 +10073,71 @@ function groveHabitK(){ return Math.min(1, groveRings().length/12); }
 function groveHabitGain(c){ return groveHabitK()*Math.max(500,(+c||0)*0.25); }
 function groveCheckedIn(){
   try{ const g=state.grove||{}, k=groveMonthKey(); if(Array.isArray(g.checkins) && g.checkins.includes(k)) return true;
-    const rec=(g.history||{})[k]; return !!(rec && rec.c>rec.base+0.5); }catch(e){ return false; }
+    return groveDid((g.history||{})[k]); }catch(e){ return false; }
 }
-// Weathered a dip: the value per dollar put in fell more than 10% below its saved high, and you held or added afterwards.
-// Uses the monthly records and the daily price marks already saved. Money you add never counts as a rise or a fall.
-function groveDipTrack(g,key,c,v){
-  if(window._lpSandbox || !(c>0.5) || !(v>0)) return false;
-  let changed=false; const r=v/c;
-  if(!g.dip){ g.dip={}; // first time: look back through the saved monthly records
-    let hi=0; Object.keys(g.history||{}).sort().forEach(k=>{ const x=g.history[k]; if(!(x && x.c>0.5 && x.v>0)) return; const rr=x.v/x.c;
-      if(rr>hi) hi=rr; else if(!g.dip.at && rr<hi*0.9){ g.dip.at=k; g.dip.c=x.c; } else if(g.dip.at && k!==g.dip.at) g.dip.ok=true; });
-    if(hi>0) g.dip.hi=Math.round(hi*10000)/10000; changed=true; }
+// ── Weathered a dip ──
+// From daily price returns of what you hold, counted only from the day each holding was added (its first dated buy, or
+// the day the grove first saw it). Any add, edit, delete or undo starts the count again. Odd prices are skipped.
+// The drop must be more than 10% below the high and last at least two trading days, and then you either put new money
+// in during a later month or kept holding through a full later month. Never in the demo or in previews.
+function groveDayOf(iso){ const t=Date.parse(String(iso||'').slice(0,10)+'T12:00:00Z'); return isFinite(t)?Math.floor(t/864e5):null; }
+function groveHoldStart(h){
+  const ds=(h.lots||[]).map(l=>l&&l.d?groveDayOf(l.d):null).filter(x=>x!=null);
+  if(ds.length) return Math.min(...ds);
+  return h.gAdded!=null && isFinite(+h.gAdded) ? +h.gAdded : null;
+}
+function groveDipTrack(g,c){
+  if(window._lpSandbox || currentUser?.isDemo) return false;
+  let changed=false; const today=groveMarketDay();
+  if(!g.dip || g.dip.v!==2){ g.dip={v:2, from:0, c:Math.round(c*100)/100}; changed=true; }
   const D=g.dip;
-  if(!(D.hi>0) || r>D.hi){ D.hi=Math.round(r*10000)/10000; changed=true; }
-  if(!D.at && r<D.hi*0.9){ D.at=key; D.c=Math.round(c*100)/100; changed=true; }
-  if(D.at && !D.ok && (key!==D.at || c>(+D.c||0)+0.5)){ D.ok=true; changed=true; }
+  if(Math.abs((+D.c||0)-c)>0.5){ D.from=today; D.c=Math.round(c*100)/100; changed=true; }   // an add, edit, delete or undo: start again
+  (state.portfolio||[]).forEach(h=>{ if(+h.shares>0 && groveHoldStart(h)==null){ h.gAdded=today; changed=true; } });
+  if(D.at==null){ const d=groveDipFind(D.from); if(d!=null){ D.at=d; changed=true; } }
+  if(D.at!=null && !D.ok){
+    const mk=groveMonthKey(new Date(D.at*864e5)), now=groveMonthKey();
+    const later=groveRings().some(k=>k>mk), fullMonth=groveMonthsBetween(mk,now)>=2;
+    if(later || fullMonth){ D.ok=true; changed=true; }
+  }
   return changed;
 }
-function groveDipFromMarks(){
+function groveDipFind(from){
   try{
-    const H=(state.portfolio||[]).filter(h=>+h.shares>0 && (h.marks||[]).length>1); if(!H.length) return false;
-    const days=[...new Set(H.flatMap(h=>h.marks.map(m=>m[0])))].sort((a,b)=>a-b); if(days.length<3) return false;
-    const ptr=H.map(()=>0), last=H.map(h=>h.marks[0][1]); let hi=0, dipDay=null;
-    for(const d of days){
-      let v=0; H.forEach((h,i)=>{ const m=h.marks; while(ptr[i]<m.length && m[ptr[i]][0]<=d){ last[i]=m[ptr[i]][1]; ptr[i]++; } v+=h.shares*last[i]*(typeof hFx==='function'?hFx(h):1); });
-      if(v>hi) hi=v;
-      if(dipDay==null && hi>0 && v<hi*0.9) dipDay=d;
-      else if(dipDay!=null && d>dipDay) return true;   // still held on a later day
+    const H=[];
+    (state.portfolio||[]).forEach(h=>{
+      if(!(+h.shares>0) || !h.priceSymbol || (typeof hPriceOdd==='function' && hPriceOdd(h))) return;
+      const p=hPrice(h), c=+h.cost||0; if(c>0 && (p/c>20 || p/c<0.05)) return;
+      const st=groveHoldStart(h); if(st==null) return;
+      let m=(h.marks||[]).filter(x=>x[0]>=Math.max(st,from||0) && +x[1]>0);
+      while(m.length && Math.abs(m[0][1]-c)<1e-9) m=m.slice(1);   // a typed price before the first market price is not a price move
+      if(m.length>1) H.push({h,m,fx:hFx(h)});
+    });
+    if(!H.length) return null;
+    const days=[...new Set(H.flatMap(x=>x.m.map(k=>k[0])))].sort((a,b)=>a-b);
+    const at=(x,d)=>{ let p=null; for(const k of x.m){ if(k[0]<=d) p=k[1]; else break; } return p; };
+    let I=1, hi=1, below=0;
+    for(let i=1;i<days.length;i++){
+      const d0=days[i-1], d=days[i]; let num=0, den=0;
+      H.forEach(x=>{ const a=at(x,d0), b=at(x,d); if(a==null || b==null) return; num+=x.h.shares*b*x.fx; den+=x.h.shares*a*x.fx; });
+      if(den>0) I*=num/den;
+      if(I>hi){ hi=I; below=0; }
+      else if(I<hi*0.9){ below++; if(below>=2) return d; }
+      else below=0;
     }
-    return false;
-  }catch(e){ return false; }
+    return null;
+  }catch(e){ return null; }
 }
-// Months in a row with money put in. Life happens: two rest months each calendar year don't break it.
+// Months in a row with new money put in. Life happens: up to two rest months in any 12 months don't break it.
 // This month only counts once money goes in, and an empty month so far never breaks it.
 function groveStreak(){
   const g=state.grove||{}, h=g.history||{}, set=new Set(groveRings());
-  Object.keys(h).forEach(k=>{ const r=h[k]; if(r && r.c>r.base+0.5) set.add(k); });
+  Object.keys(h).forEach(k=>{ if(groveDid(h[k])) set.add(k); });
   if(!set.size) return 0;
-  const first=[...set].sort()[0], d=groveNow(), rests={}; let streak=0;
+  const first=[...set].sort()[0], d=groveNow(), rests=[]; let streak=0;
   for(let i=0;i<600;i++){
     const k=groveMonthKey(d); if(k<first) break;
     if(set.has(k)) streak++;
-    else if(i>0){ const y=d.getFullYear(); rests[y]=(rests[y]||0)+1; if(rests[y]>2) break; }
+    else if(i>0){ rests.push(i); if(rests.filter(j=>j>i-12).length>2) break; }
     d.setMonth(d.getMonth()-1);
   }
   return streak;
@@ -10176,14 +10240,18 @@ function renderGrove(){
   if(!wrap) return;
   groveMigrateGold();
   if(groveMigrateCrypto() && typeof renderAllocator==='function'){ setTimeout(()=>{ renderPortfolio(); renderAllocator(); },0); }
-  if(currentUser?.isDemo){ if(_grove.simState!==state){ _grove.sim=null; _grove.simState=state; } groveSimInit(); if(!_grove.liveT) groveSimLive(); }
-  else { _grove.sim=null; _grove.simState=null; clearInterval(_grove.liveT); _grove.liveT=null; }
+  if(currentUser?.isDemo){ if(_grove.simState!==state){ _grove.sim=null; _grove.simState=state; } groveSimInit(); }   // demo prices move only with the time machine
+  else { _grove.sim=null; _grove.simState=null; }
+  if(_grove.liveT){ clearInterval(_grove.liveT); _grove.liveT=null; }
   groveMarkPrices();
   const tot = groveTotals();
   if(currentUser?.isDemo && !state.grove) state.grove={ history:{}, badges:[], levels:{}, plan:{} };
-  if(currentUser?.isDemo && !Array.isArray(state.grove.rings)){ // demo only: nine months of saving with one rest month
-    const d=groveNow(), r=[]; for(let i=9;i>=0;i--){ if(i===4) continue; const x=new Date(d.getFullYear(), d.getMonth()-i, 1); r.push(groveMonthKey(x)); }
-    state.grove.rings=r; state.grove.since=r[0]; }
+  if(currentUser?.isDemo && !Array.isArray(state.grove.rings)){ // demo only: nine saving months with one rest month, ending last month, with matching records
+    const d=groveNow(), r=[], hist={}, total=GROVE_PLOTS.reduce((s,p)=>s+tot[p.id].contrib,0), vt=GROVE_PLOTS.reduce((s,p)=>s+tot[p.id].value,0);
+    const months=[]; for(let i=10;i>=1;i--) months.push(groveMonthKey(new Date(d.getFullYear(), d.getMonth()-i, 1)));
+    const saveIdx=months.map((k,i)=>i).filter(i=>i!==5), step=total/(saveIdx.length+3); let c=total-step*saveIdx.length;
+    months.forEach((k,i)=>{ const base=c; if(saveIdx.includes(i)){ c+=step; r.push(k); } hist[k]={base, vBase:base*vt/Math.max(1,total), c, v:c*vt/Math.max(1,total)}; });
+    state.grove.history=Object.assign(hist, state.grove.history||{}); state.grove.rings=r; state.grove.since=months[0]; }
   const track = groveTrack(tot);
   const g = state.grove;
   const firstRender = !wrap.dataset.ready;
@@ -10222,10 +10290,10 @@ function renderGrove(){
       ${visiblePlots.some(p=>p.optional) ? groveSectionHtml('Taxable, crypto and precious metals', visiblePlots.filter(p=>p.optional))
         : `<div class="grove-more">Have a taxable account, crypto, or gold and silver? Each gets its own spot here.
              <span><button type="button" class="grove-mini" onclick="groveAddAccount('Cash')">Add taxable account</button><button type="button" class="grove-mini" onclick="groveAddCrypto()">Add crypto wallet</button><button type="button" class="grove-mini" onclick="groveAddMetal()">Add precious metals</button></span></div>`}
-      <div class="grove-badges-title">Keepsakes <span id="grove-keep-n">Found by saving steadily. Never by what prices do.</span></div>
+      <div class="grove-badges-title">Keepsakes <span id="grove-keep-n">Steady habits find them.</span></div>
       <div class="grove-species" id="grove-species"></div>
       <div class="grove-badges grove-keeps" role="list">${GROVE_KEEPSAKES.map(b=>`
-        <div class="grove-badge" id="gb-${b.id}" role="listitem">
+        <div class="grove-badge" id="gb-${b.id}" role="listitem"${b.old?' hidden':''}>
           <div class="grove-badge-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${b.ic}</svg></div>
           <div style="min-width:0"><b>${b.name}</b><span>${b.desc}</span></div>
         </div>`).join('')}
@@ -10280,13 +10348,13 @@ function renderGrove(){
   if(rings>=3) earned.push('m3');
   if(rings>=6) earned.push('s6');
   if(rings>=12) earned.push('s12');
-  if(track.c>0.5 && ((g.dip && g.dip.ok) || (!g.badges.includes('dip') && groveDipFromMarks()))) earned.push('dip');
+  if(track.c>0.5 && g.dip && g.dip.ok && !currentUser?.isDemo) earned.push('dip');
   if(['tfsa','rrsp','fhsa'].every(id=>tot[id].contrib>=2500)) earned.push('three');
   if(track.c>=10000) earned.push('k10');
   if(tot.fhsa.contrib>=GROVE_FHSA_GOAL) earned.push('keys');
   if(!window._lpSandbox) earned.forEach(id=>{ if(groveEarn(id, quiet || !!toastMsg)) track.changed=true; });
   if(toastMsg && typeof showToast==='function') showToast(toastMsg);
-  GROVE_KEEPSAKES.forEach(b=>{ const el=document.getElementById('gb-'+b.id); if(!el) return; const got=g.badges.includes(b.id); el.classList.toggle('got', got); el.setAttribute('aria-label', `${b.name}: ${got?'found':'not found yet'}. ${b.desc}.`); });
+  GROVE_KEEPSAKES.forEach(b=>{ const el=document.getElementById('gb-'+b.id); if(!el) return; const got=g.badges.includes(b.id); if(b.old) el.hidden=!got; el.classList.toggle('got', got); el.setAttribute('aria-label', `${b.name}: ${got?'found':'not found yet'}. ${b.desc}.`); });
 
   const now=groveNow(), season=groveSeason(now.getMonth());
   const sn = {winter:'Winter',spring:'Spring',summer:'Summer',autumn:'Autumn'}[season];
@@ -10309,7 +10377,8 @@ function renderGrove(){
 function groveSpeciesRender(tot){
   const el=document.getElementById('grove-species'); if(!el) return;
   const S=groveSummary(tot), n=document.getElementById('grove-keep-n');
-  if(n) n.textContent = `${S.keep.length} of ${GROVE_KEEPSAKES.length} found. Only steady saving finds them, never what prices do.`;
+  const total=GROVE_KEEPSAKES.filter(k=>!k.old || S.keep.includes(k)).length;
+  if(n) n.textContent = `${S.keep.length} of ${total} found. Steady habits find them.`;
   const html = S.species.length ? `<span class="gsp-k">Kinds of trees</span>${GROVE_SPECIES_ORDER.filter(k=>S.species.includes(k)).map(k=>`<span class="gsp"><i class="gsp-${k}" aria-hidden="true"></i><b>${GROVE_SPECIES[k].name}</b> ${GROVE_SPECIES[k].what}</span>`).join('')}`
     : `<span class="gsp-k">Kinds of trees</span><span class="gsp">Each type of thing you hold grows its own kind of tree.</span>`;
   if(el.dataset.html!==html){ el.innerHTML=html; el.dataset.html=html; }
@@ -10897,7 +10966,7 @@ function groveTree(P,t){
     } }
   groveTreeExtras(P,t,{segs,nodes,depth,base,cx,li,season,c,L,leafR,s});
   { let best=null; tips.forEach(q=>{ if(q[1]<base-30 && (!best || q[0]*0.6-q[1]*0.4 > best[0]*0.6-best[1]*0.4)) best=q; }); P.perch=best?[best[0],best[1]-leafR*0.55]:null; }
-  if(c>=1) groveRingStump(P,w*0.14,base+6);
+  if(c>=1) groveRingStump(P,w*0.26,base+4);
   // seedling
   if(c<120){ ctx.strokeStyle='#3cc472'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(cx,base); ctx.lineTo(cx,base-12); ctx.stroke(); ctx.fillStyle='#4ade80'; ctx.beginPath(); ctx.ellipse(cx-5,base-13,5,2.6,-0.5,0,Math.PI*2); ctx.ellipse(cx+5,base-15,5,2.6,0.5,0,Math.PI*2); ctx.fill(); }
 
@@ -11244,9 +11313,10 @@ function groveVignette(w,h,rs){
 }
 function groveCloudSprite(rgb){
   const k='cloud'+rgb; if(_grove[k]) return _grove[k];
-  const c=document.createElement('canvas'); c.width=240; c.height=90; const x=c.getContext('2d');
-  [[58,58,38],[104,44,46],[150,54,40],[192,62,28],[30,64,24],[124,64,34]].forEach(([cx,cy,r])=>{ const g=x.createRadialGradient(cx,cy,0,cx,cy,r);
-    g.addColorStop(0,`rgba(${rgb},0.5)`); g.addColorStop(0.55,`rgba(${rgb},0.22)`); g.addColorStop(1,`rgba(${rgb},0)`); x.fillStyle=g; x.beginPath(); x.arc(cx,cy,r,0,Math.PI*2); x.fill(); });
+  const c=document.createElement('canvas'); c.width=480; c.height=180; const x=c.getContext('2d');
+  x.scale(2,2); x.translate(0,45); x.scale(1,0.42);   // long, flat wisps (drawn at 2x so they stay smooth)
+  [[60,0,52],[118,-10,62],[176,2,50],[30,8,30],[214,10,28],[140,12,44]].forEach(([cx,cy,r])=>{ const g=x.createRadialGradient(cx,cy,0,cx,cy,r);
+    g.addColorStop(0,`rgba(${rgb},0.34)`); g.addColorStop(0.6,`rgba(${rgb},0.12)`); g.addColorStop(1,`rgba(${rgb},0)`); x.fillStyle=g; x.fillRect(cx-r,cy-r,r*2,r*2); });
   return _grove[k]=c;
 }
 
@@ -11323,7 +11393,7 @@ function groveComposeBack(P,ctx,t,ph,pal,kind,base,fm,mm){
     const spr=groveCloudSprite(pal.warm), nC=2+Math.floor(groveGrowth(P.disp)*2);
     for(let i=0;i<nC;i++){ const sc=0.55+groveRand(i+40)*0.5, cw=240*sc*0.75, sp=3+groveRand(i+41)*5;
       const cx=((t*sp+groveRand(i+11)*(w+cw)*3)%(w+cw))-cw+P.off.far*1.5, cy=14+groveRand(i+5)*(base*0.35);
-      ctx.globalAlpha=(ph==='night'?0.22:0.4)*(0.6+groveRand(i+42)*0.4); ctx.drawImage(spr,cx,cy,cw,90*sc*0.75); }
+      ctx.globalAlpha=(ph==='night'?0.16:0.3)*(0.6+groveRand(i+42)*0.4); ctx.drawImage(spr,cx,cy,cw,90*sc*0.75); }
     ctx.globalAlpha=1;
   }
 
@@ -11360,7 +11430,8 @@ function groveHabitLayer(P,t){
     const sp=tot.species||{}, keys=GROVE_SPECIES_ORDER.filter(k=>sp[k]>0);
     const season=groveSeason(groveSceneMonth()), n=groveNight();
     keys.forEach((k,i)=>{ const fx=GROVE_SPECIES_SLOTS[i]; if(fx==null) return;
-      const g=Math.min(1,0.55+0.45*groveGrowth(sp[k])*1.6), x=w*fx+(groveRand(i+7300)-0.5)*8, y=base+4+(i%2)*3;
+      const fx2=P.def.kind==='tree' ? [0.17,0.9,0.06,0.97,0.11,0.84][i] : fx;
+      const g=Math.min(1,0.55+0.45*groveGrowth(sp[k])*1.6), x=w*fx2+(groveRand(i+7300)-0.5)*8, y=base+4+(i%2)*3;
       groveDrawSpecies(ctx,k,x,y,g*1.35*Math.max(0.9,Math.min(1.4,h/260)),season,n,t,i); });
     if(groveHomePlot()===P.def.id){ groveDrawKeepsakes(P,t,base); groveCheckinBird(P,t,base); }
   }catch(e){ if(!_grove.habitErr){ _grove.habitErr=true; console.warn('grove habits', e); } }
@@ -11418,25 +11489,29 @@ function groveDrawSpecies(ctx,k,x,y,s,season,n,t,i){
 // a tree-ring slice: one ring for every month you put money in (drawn up to twelve, the count is in the card)
 function groveRingStump(P,x,y){
   const {ctx}=P, n=groveRings().length, nn=groveNight(); if(!n) return;
-  const R=5+Math.min(12,n)*0.55;
+  const R=8+Math.min(12,n)*0.75;
   ctx.fillStyle=groveMix('#4a3626','#05070b',0.2+nn*0.4); ctx.beginPath(); ctx.ellipse(x,y+1.6,R+0.8,R*0.42+1.6,0,0,Math.PI*2); ctx.fill();
   ctx.fillStyle=groveMix('#d6b98c','#05070b',0.12+nn*0.45); ctx.beginPath(); ctx.ellipse(x,y,R,R*0.42,0,0,Math.PI*2); ctx.fill();
   ctx.strokeStyle=groveMix('#9a7448','#05070b',0.1+nn*0.45); ctx.lineWidth=0.7;
   for(let i=1;i<=Math.min(12,n);i++){ const r=R*i/(Math.min(12,n)+0.6); ctx.beginPath(); ctx.ellipse(x,y,r,r*0.42,0,0,Math.PI*2); ctx.stroke(); }
 }
 // keepsakes sit along the ground of your main plot
-const GROVE_KEEP_X = [0.36,0.6,0.42,0.66,0.31,0.54,0.7,0.47,0.58];
+const GROVE_KEEP_X = [0.41,0.62,0.47,0.69,0.37,0.56,0.52,0.74,0.6,0.44];
 function groveDrawKeepsakes(P,t,base){
   const {ctx,w}=P, got=groveKeepsakes(), nn=groveNight(); if(!got.length) return;
   const dk=c=>groveMix(c,'#05070b',0.1+nn*0.42);
-  got.forEach((k,i)=>{ const x=GROVE_KEEP_X[i%GROVE_KEEP_X.length]*w, y=base+7+(i%3)*2.5;
-    ctx.save(); ctx.translate(x,y);
+  const sc=Math.max(1.35,Math.min(1.8,P.h/190));
+  got.forEach((k,i)=>{ const x=GROVE_KEEP_X[i%GROVE_KEEP_X.length]*w, y=base+3+(i%3)*1.5;
+    ctx.save(); ctx.translate(x,y); ctx.scale(sc,sc);
     switch(k.mark){
       case 'sign': ctx.fillStyle=dk('#8a6a48'); ctx.fillRect(-0.8,-11,1.6,11); ctx.fillStyle=dk('#4ade80'); ctx.beginPath(); ctx.moveTo(0.8,-11); ctx.lineTo(7,-9); ctx.lineTo(0.8,-7); ctx.closePath(); ctx.fill(); break;
       case 'lantern': { ctx.fillStyle=dk('#2a2f3b'); ctx.fillRect(-0.6,-13,1.2,13); ctx.fillRect(-3,-15,6,1.4); const lit=nn>0.3;
         ctx.fillStyle=lit?'rgba(253,224,140,0.95)':dk('#e9c46a'); ctx.fillRect(-2.2,-13.6,4.4,4.4);
         if(lit){ const g=ctx.createRadialGradient(0,-11.5,0,0,-11.5,16); g.addColorStop(0,'rgba(253,224,140,0.3)'); g.addColorStop(1,'rgba(253,224,140,0)'); ctx.fillStyle=g; ctx.fillRect(-16,-28,32,32); } break; }
       case 'stones': ctx.fillStyle=dk('#9ca3af'); [[-7,0,3.6],[0,-1.2,3.2],[6.5,0.4,2.8]].forEach(([dx,dy,r])=>{ ctx.beginPath(); ctx.ellipse(dx,dy,r,r*0.42,0,0,Math.PI*2); ctx.fill(); }); break;
+      case 'flowers': [[-4,0,'#f9a8d4'],[0,-1,'#fde68a'],[4,0.4,'#c4b5fd']].forEach(([dx,dy,c],j)=>{ ctx.strokeStyle=dk('#3f9a5c'); ctx.lineWidth=0.9; ctx.beginPath(); ctx.moveTo(dx,dy); ctx.lineTo(dx,dy-7-j); ctx.stroke();
+        ctx.fillStyle=dk(c); for(let p=0;p<5;p++){ const a=p/5*Math.PI*2; ctx.beginPath(); ctx.arc(dx+Math.cos(a)*1.6,dy-7-j+Math.sin(a)*1.6,1.1,0,Math.PI*2); ctx.fill(); } ctx.fillStyle=dk('#f59e0b'); ctx.beginPath(); ctx.arc(dx,dy-7-j,0.8,0,Math.PI*2); ctx.fill(); }); break;
+      case 'pebble': ctx.fillStyle=dk('#94a3b8'); ctx.beginPath(); ctx.ellipse(0,-1.8,5,2.6,0,0,Math.PI*2); ctx.fill(); ctx.strokeStyle='rgba(255,255,255,0.35)'; ctx.lineWidth=0.7; ctx.beginPath(); ctx.moveTo(-2,-2); ctx.quadraticCurveTo(0,-3,2,-2); ctx.stroke(); break;
       case 'mushrooms': [[-3,0,1],[2.5,0.5,0.75]].forEach(([dx,dy,k2])=>{ ctx.fillStyle=dk('#efe6d8'); ctx.fillRect(dx-0.9*k2,dy-5*k2,1.8*k2,5*k2); ctx.fillStyle=dk('#dc2626'); ctx.beginPath(); ctx.arc(dx,dy-5*k2,3.6*k2,Math.PI,0); ctx.fill(); ctx.fillStyle='rgba(255,255,255,0.85)'; ctx.fillRect(dx-1.6*k2,dy-7*k2,1*k2,1*k2); ctx.fillRect(dx+0.8*k2,dy-6.4*k2,0.9*k2,0.9*k2); }); break;
       case 'birdbath': ctx.fillStyle=dk('#a8a29e'); ctx.fillRect(-1.2,-8,2.4,8); ctx.fillRect(-3.5,-1,7,1.4); ctx.beginPath(); ctx.ellipse(0,-8.6,6,1.8,0,0,Math.PI); ctx.fill(); ctx.fillStyle=dk('#7dd3fc'); ctx.beginPath(); ctx.ellipse(0,-9,5,1.1,0,0,Math.PI*2); ctx.fill(); break;
       case 'umbrella': ctx.strokeStyle=dk('#4b5563'); ctx.lineWidth=0.9; ctx.beginPath(); ctx.moveTo(0,-12); ctx.lineTo(0,-1); ctx.quadraticCurveTo(0,1,-1.8,0.4); ctx.stroke();
@@ -11502,14 +11577,14 @@ function grovePriceOn(h,day){
   return p;
 }
 function groveMoodFor(pid){
-  const day=groveMarketDay(), hs=(state.portfolio||[]).filter(h=>groveHoldingPlot(h)===pid && h.shares>0 && h.price>0);
+  const day=groveMarketDay(), hs=(state.portfolio||[]).filter(h=>groveHoldingPlot(h)===pid && h.shares>0 && hPrice(h)>0 && !(typeof hPriceOdd==='function' && hPriceOdd(h)));
   if(!hs.length) return null;
   let now=0, then=0, covered=0, start=day;
   hs.forEach(h=>{ const m=h.marks||[]; if(!m.length) return;
     let ref=grovePriceOn(h,day-GROVE_WINDOW), from=day-GROVE_WINDOW;
     if(ref==null && m[0][0]<=day-3){ ref=m[0][1]; from=m[0][0]; }
     if(ref==null) return;
-    const fx=hFx(h); now+=h.shares*h.price*fx; then+=h.shares*ref*fx; covered++; start=Math.min(start,from); });
+    const fx=hFx(h); now+=h.shares*hPrice(h)*fx; then+=h.shares*ref*fx; covered++; start=Math.min(start,from); });
   let r, basis;
   if(covered && then>0){ r=now/then-1; basis = start<=day-GROVE_WINDOW ? 'over 30 days' : `over ${day-start} days`; }
   else { const hk=hs.filter(hGainShow), c=hk.reduce((s,h)=>s+hBV(h),0), v=hk.reduce((s,h)=>s+hMV(h),0); if(!(c>0)) return null; r=v/c-1; basis='since you bought'; }
@@ -11540,14 +11615,16 @@ function groveRefreshMoods(){
 function groveMarketMood(){ return null; }
 
 // ── demo market simulation ──
-function groveGauss(){ let u=0,v=0; while(!u)u=Math.random(); while(!v)v=Math.random(); return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v); }
+function groveRnd(){ return _grove.rng ? _grove.rng() : Math.random(); }
+function groveSeeded(a){ return function(){ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+function groveGauss(){ let u=0,v=0; while(!u)u=groveRnd(); while(!v)v=groveRnd(); return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v); }
 function groveSimInit(){
   if(_grove.sim) return;
   _grove.simDay=0;
-  // Backfill 60 days of history that ends exactly at today's demo prices. Up and down stretches come and go at random.
-  const port=state.portfolio||[], N=60;
+  // Backfill 60 days of history that ends exactly at today's demo prices, from a fixed seed so every visit shows the same lines.
+  const port=state.portfolio||[], N=60; _grove.rng=groveSeeded(20261217);
   for(let tries=0; tries<1; tries++){
-    _grove.sim={ reg:{eq:'bull', cr:'bear', mt:Math.random()<0.5?'bull':'bear'}, lock:false };
+    _grove.sim={ reg:{eq:'bull', cr:'bear', mt:groveRnd()<0.5?'bull':'bear'}, lock:false };
     const paths=port.map(()=>[1]);
     for(let d=1; d<=N; d++){
       _grove.sim.lock = d>N-30;                                  // the last month keeps its regimes
@@ -11558,10 +11635,11 @@ function groveSimInit(){
     _grove.sim.lock=false;
     port.forEach((h,i)=>{ const p=paths[i], end=p[N]; h.marks=[]; for(let d=0; d<=N; d++) h.marks.push([d-N, +(h.price*p[d]/end).toFixed(6)]); });
   }
+  _grove.rng=null;
 }
 function groveSimFactors(){
   const s=_grove.sim;
-  if(!s.lock) for(const k of ['eq','cr','mt']) if(Math.random()<1/40) s.reg[k]=s.reg[k]==='bull'?'bear':'bull'; // regimes last about 40 trading days
+  if(!s.lock) for(const k of ['eq','cr','mt']) if(groveRnd()<1/40) s.reg[k]=s.reg[k]==='bull'?'bear':'bull'; // regimes last about 40 trading days
   return {eq:groveGauss(), cr:groveGauss(), mt:groveGauss()};
 }
 function groveSimReturn(h,z){
@@ -11586,24 +11664,8 @@ function groveSimDay(){
   });
   groveMarkPrices();
 }
-// live ticker: while you watch the demo, a pretend trading day passes every GROVE_SIM_TICK_MS (calm, not a flicker)
-const GROVE_SIM_TICK_MS = 15000;
-function groveSimLive(){
-  clearInterval(_grove.liveT);
-  if(!currentUser?.isDemo) return;
-  _grove.liveT=setInterval(()=>{
-    const page=document.getElementById('page-investments');
-    if(!currentUser?.isDemo){ clearInterval(_grove.liveT); return; }
-    if(document.hidden || !page || page.offsetParent===null) return;
-    if(_grove.scrollHold && performance.now()<_grove.scrollHold) return;
-    if(document.getElementById('inv-overlay')?.classList.contains('open')) return;
-    groveSimDay();
-    // While you're scrolling or tapping, only the grove's numbers update (cheap). The full holdings list
-    // redraws once you've paused for a moment, so a tick never causes a hitch under your finger.
-    if(performance.now()-(_grove.lastInput||0) < 1800){ renderGrove(); _grove.listStale=true; }
-    else { renderPortfolio(); renderAllocator(); _grove.listStale=false; }
-  },GROVE_SIM_TICK_MS);
-}
+// The demo no longer ticks on its own: prices move only when you use the time machine. Kept as a no-op for older callers.
+function groveSimLive(){ clearInterval(_grove.liveT); _grove.liveT=null; }
 
 ['wheel','touchstart','touchmove','pointerdown','keydown'].forEach(ev=>document.addEventListener(ev,()=>{ _grove.lastInput=performance.now(); },{passive:true,capture:true}));
 document.addEventListener('scroll',()=>{ _grove.lastInput=performance.now(); },{passive:true,capture:true});
@@ -11662,7 +11724,7 @@ async function groveShareImage(variant){
   x.fillStyle='#97a2b8'; x.font=`400 30px ${body}`;
   x.fillText(S.rings>1 ? 'Growing a little every month.' : 'Just planted. Growing every month.', pad, 244);
   // hero: the plot with the most put in
-  const home=GROVE_PLOTS.find(p=>p.id===groveHomePlot(S.tot)) || S.plots[0];
+  const home=S.plots.find(p=>p.kind==='tree' && (S.tot[p.id].contrib||0)>0.5) || GROVE_PLOTS.find(p=>p.id===groveHomePlot(S.tot)) || S.plots[0];
   const hx=pad, hy=284, hw=W-pad*2, hh=560;
   if(home){
     const sceneH=300, sceneW=Math.round(sceneH*hw/hh);
@@ -11674,17 +11736,17 @@ async function groveShareImage(variant){
     x.fillStyle='#08140c'; x.textBaseline='middle'; x.fillText(tg,hx+38,hy+46); x.textBaseline='alphabetic';
   }
   // three big numbers: months of saving, kinds of trees, keepsakes
-  const stats=[[S.rings, S.rings===1?'month of saving':'months of saving'], [S.species.length, S.species.length===1?'kind of tree':'kinds of trees'], [S.keep.length, S.keep.length===1?'keepsake':'keepsakes']];
-  const sy=hy+hh+40, cw=(W-pad*2)/3;
-  stats.forEach(([n,l],i)=>{ const cx=pad+i*cw;
-    x.fillStyle='rgba(255,255,255,0.04)'; groveRoundRect(x,cx+(i?8:0),sy,cw-(i?8:0)-(i<2?8:0),150,22); x.fill();
-    x.fillStyle='#4ade80'; x.font=`800 76px ${disp}`; x.fillText(String(n), cx+(i?8:0)+26, sy+86);
-    x.fillStyle='#c5cdda'; x.font=`500 26px ${body}`; x.fillText(l, cx+(i?8:0)+26, sy+126); });
-  // keepsake chips
-  let cx=pad, cy=sy+182; x.font=`600 25px ${body}`;
-  const chips=S.keep.slice(0,6).map(k=>k.name);
+  const stats=[[S.rings, S.rings===1?'month of saving':'months of saving'], [S.species.length, S.species.length===1?'kind of tree':'kinds of trees'], [S.keep.length, S.keep.length===1?'keepsake':'keepsakes']].filter(s=>s[0]>0);
+  const sy=hy+hh+40, n3=Math.max(1,stats.length), cw=(W-pad*2)/n3;
+  stats.forEach(([n,l],i)=>{ const cx=pad+i*cw, gl=i?8:0, gr=i<n3-1?8:0;
+    x.fillStyle='rgba(255,255,255,0.04)'; groveRoundRect(x,cx+gl,sy,cw-gl-gr,150,22); x.fill();
+    x.fillStyle='#4ade80'; x.font=`800 76px ${disp}`; x.fillText(String(n), cx+gl+26, sy+86);
+    x.fillStyle='#c5cdda'; x.font=`500 26px ${body}`; x.fillText(l, cx+gl+26, sy+126); });
+  // keepsake chips (names that would give away an amount are softened unless amounts are on)
+  let cx=pad, cy=(stats.length?sy+182:sy); x.font=`600 25px ${body}`;
+  const chips=S.keep.slice(0,6).map(k=>amounts||!k.share ? k.name : k.share);
   if(S.streak>1) chips.unshift(`${S.streak}-month streak`);
-  if(amounts){ const put=S.plots.reduce((s,p)=>s+(S.tot[p.id].contrib||0),0); chips.push(`${groveFmt(put)} put in so far`); }
+  if(amounts){ const put=S.plots.reduce((s,p)=>s+(S.tot[p.id].contrib||0),0); chips.unshift(`${groveFmt(put)} put in so far`); }
   chips.forEach(txt=>{ const tw=x.measureText(txt).width+48; if(cx+tw>W-pad){ cx=pad; cy+=60; } if(cy>H-190) return;
     x.fillStyle='rgba(255,255,255,0.05)'; groveRoundRect(x,cx,cy,tw,48,24); x.fill(); x.strokeStyle='rgba(255,255,255,0.12)'; x.lineWidth=1.5; x.stroke();
     x.fillStyle='#fbbf24'; x.beginPath(); x.arc(cx+22,cy+24,5,0,Math.PI*2); x.fill();
@@ -11702,7 +11764,7 @@ function groveShareCaption(variant){
   if(variant==='wrapped') return wrCaption();
   const S=groveShareStats(), bits=[];
   if(S.rings) bits.push(`${S.rings} month${S.rings===1?'':'s'} of saving`);
-  if(S.species.length) bits.push(`${S.species.length} kind${S.species.length===1?'':'s'} of tree`);
+  if(S.species.length) bits.push(S.species.length===1?'1 kind of tree':`${S.species.length} kinds of trees`);
   if(S.keep.length) bits.push(`${S.keep.length} keepsake${S.keep.length===1?'':'s'}`);
   return `My money grove on Qualisight: ${bits.join(', ')||'just planted my first dollar'}. Grow yours at qualisight.ca`;
 }
@@ -11729,6 +11791,7 @@ function groveShareEnsureModal(){
 async function groveShare(variant){
   groveShareEnsureModal();
   if(variant==='mecha') variant='grove';   // the mecha bull is retired
+  if(!_grove.shareToggle) _grove.shareAmounts=false;   // amounts start off every time the sheet opens
   const ov=document.getElementById('gs-overlay'), img=document.getElementById('gs-img');
   _grove.shareVariant=variant||'grove';
   const amt=document.getElementById('gs-amt'), row=document.getElementById('gs-amt-row');
@@ -12643,7 +12706,7 @@ function groveTapHint(P,t){
   const first=Object.values(_grove.plots||{}).find(q=>q.visible!==false); if(first!==P) return;
   if(!_grove.hintT0) _grove.hintT0=t;
   const k=t-_grove.hintT0-2.5; if(k<0) return;
-  const {ctx,w,h}=P, x=w/2+(P.off?P.off.content:0), y=h-24-46, fade=Math.min(1,k/0.8);
+  const tree=P.def.kind==='tree', {ctx,w,h}=P, x=(tree?w*0.66:w/2)+(P.off?P.off.content:0), y=h-24-(tree?Math.min(110,h*0.42):46), fade=Math.min(1,k/0.8);
   for(let i=0;i<2;i++){ const q=((k*0.6+i*0.5)%1); ctx.strokeStyle=`rgba(255,255,255,${0.5*(1-q)*fade})`; ctx.lineWidth=1.5; ctx.beginPath(); ctx.arc(x,y,6+q*22,0,Math.PI*2); ctx.stroke(); }
   ctx.fillStyle=`rgba(255,255,255,${0.9*fade})`; ctx.beginPath(); ctx.arc(x,y,3,0,Math.PI*2); ctx.fill();
   ctx.font='600 10px Geist, Inter, sans-serif'; ctx.textAlign='center';
@@ -13622,7 +13685,7 @@ function ivJsArg(v){ return escHtml(JSON.stringify(String(v==null?'':v))); }
 // ── Monthly check-in: one line at the top that says whether money went in this month, and a fast way to log a repeat buy ──
 // "Done" uses the same rule as the grove streak: money put in grew this month. No new money math here.
 function ivMonthDone(){
-  try{ const h=(state.grove&&state.grove.history)||{}, rec=h[groveMonthKey()]; return !!(rec && rec.c > rec.base + 0.5); }catch(e){ return false; }
+  try{ return groveCheckedIn(); }catch(e){ return false; }
 }
 function ivBuyable(){
   const ids=new Set((state.accounts||[]).map(a=>a.id));
@@ -14589,7 +14652,7 @@ function dbRenderWorlds(fresh){
 function dbThumb(id, cvIn){
   const cv=cvIn||document.getElementById('dbw-'+id); if(!cv) return;
   const w=cv.parentElement.clientWidth, h=cv.parentElement.clientHeight; if(!w||!h) return;
-  const dpr=Math.min(2,window.devicePixelRatio||1); cv.width=Math.round(w*dpr); cv.height=Math.round(h*dpr);
+  const dpr=Math.min(3,window.devicePixelRatio||1); cv.width=Math.round(w*dpr); cv.height=Math.round(h*dpr);
   const ctx=cv.getContext('2d');
   // each scene is drawn at a comfortable size, then scaled into the card
   const draw=(sw,sh,fn)=>{ const s=Math.max(w/sw,h/sh); const tmp=document.createElement('canvas'); tmp.width=Math.round(sw*s*dpr); tmp.height=Math.round(sh*s*dpr); const tc=tmp.getContext('2d'); tc.setTransform(s*dpr,0,0,s*dpr,0,0); fn(tc,sw,sh); ctx.drawImage(tmp,(cv.width-tmp.width)/2,(cv.height-tmp.height)/2); };
@@ -14607,7 +14670,7 @@ function dbThumb(id, cvIn){
       finally{ Object.assign(_hq,keep); _hq.still=false; } });
   } else if(id==='grove'){
     if(!_grove.tot) _grove.tot=groveTotals();
-    const S=groveShareStats(); const p=S.plots.find(q=>q.kind==='tree' && (S.tot[q.id].value||0)>0) || S.plots.slice().sort((a,b)=>(S.tot[b.id].value||0)-(S.tot[a.id].value||0))[0];
+    const S=groveShareStats(); const p=S.plots.find(q=>q.kind==='tree' && (S.tot[q.id].contrib||0)>0) || S.plots.slice().sort((a,b)=>(S.tot[b.id].contrib||0)-(S.tot[a.id].contrib||0))[0];
     if(!p){ ctx.fillStyle='#1d2b25'; ctx.fillRect(0,0,cv.width,cv.height); return; }
     const sh=280, sw=Math.round(sh*w/h); const img=groveShareTile(p,sw,sh,{scale:Math.max(1,Math.ceil(dpr*h/sh))});
     ctx.drawImage(img,0,0,cv.width,cv.height);

@@ -151,6 +151,7 @@ function groveTLPanel(){
   const el=document.getElementById('gf-tl'), F=_grove.focusP; if(!el) return;
   if(!F || !GROVE_TL_PLOTS.includes(F.def.id)){ el.innerHTML=''; return; }
   const g=state.grove||{}, plan=(g.plan&&g.plan[F.def.id]!=null)?g.plan[F.def.id]:F.def.defPlan, T=F.tl;
+  { const st=document.getElementById('gf-stats'); if(st) st.hidden=!!T; }   // today's worth and price change stay out of the example
   const note=`<small><b>Example at 5% a year, not a prediction.</b> A steady 5% a year, before fees and inflation. Real returns go up and down, and some years lose money. This is not a promise or advice.${F.def.id==='tfsa'?' Stay within your own TFSA room.':''}${F.def.id==='fhsa'?' Capped at the $8,000 yearly and $40,000 lifetime FHSA limits.':''}</small>`;
   if(!T){ el.innerHTML=`<button type="button" class="tl-go" onclick="groveTLStart()">Fast-forward 10 years</button><small><b>Example at 5% a year, not a prediction.</b> ${groveFmt(plan)} a month for ten years.</small>`; return; }
   if(!T.done){ el.innerHTML=`<div class="tl-now" id="gf-tl-now"></div>${note}`; return; }
