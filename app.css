@@ -5984,6 +5984,8 @@ details.dq-snow[open]>summary::after{content:'Hide'}
 #auth-screen .auth-back{min-height:44px;min-width:44px}
 #auth-screen .auth-btn,#auth-screen .auth-btn-ghost{min-height:44px}
 #auth-screen button:focus-visible,#auth-screen summary:focus-visible{outline:2px solid #4ade80;outline-offset:2px}
+.auth-eye{min-height:44px;min-width:44px}
+.auth-input{min-height:44px}
 /* ==SU-SIGNUP-END== */
 
 

@@ -293,7 +293,8 @@ async function logout(){
   document.getElementById('auth-screen').style.display='none';
   document.getElementById('landing-page').classList.remove('hidden');
   document.getElementById('landing-page').scrollTop=0;
-  await sb.auth.signOut();
+  try{ await sb.auth.signOut(); }catch(e){}
+  try{ location.replace('/'); }catch(e){}   // a fresh page, so no headline, toast or number from the last person stays on a shared device
 }
 
 // ── Auth UI ───────────────────────────────
@@ -475,6 +476,7 @@ function qsNextRun(){
   // only for the account the link was for: the email a sign-in link went to, and for a brand-new account only its own welcome email
   const drop=why=>{ try{ QA.log('email_next_drop',{next:o.n, kind:o.kind||'', why}); }catch(e){} };
   if(o.h && o.h!==qsEmailHash(currentUser.email)) return drop('other_account');
+  if(!o.h && !window._qsNextFresh) return drop('stale');   // a plain email link only counts on the load that came from it
   if(fbObOpen() && _fr.step===1){ const made=Date.parse(currentUser.createdAt)||0;
     if(!/^welcome/.test(o.kind||'') || !(made && made<(+o.at||0))) return drop('new_account'); }
   let how='open';
@@ -1446,7 +1448,7 @@ function lpBudgetMatch(bp){
   const ex=obBudgetEx(bp);
   if(ex) h.innerHTML='Start from the example budget. <span class="grad">Make it yours, free.</span>';
   else if(bp.src==='biweekly' && nd) h.innerHTML=`Your next pay lands ${escHtml(frDayLabel(nd).replace(/^\w+, /,''))}. <span class="grad">Give it a job, free.</span>`;
-  else if(bp.v===2 && bp.lines.length) h.innerHTML=bp.left>=0?`You have ${obMoney(bp.left)} left each month. <span class="grad">Save it free.</span>`:`Your plan is ${obMoney(-bp.left)} over each month. <span class="grad">Fix it free.</span>`;
+  else if(bp.v===2 && bp.lines.length) h.innerHTML=bp.left>=0?`You have ${obMoney(bp.left)} left each month. <span class="grad">Save it free.</span>`:`Your plan is ${obMoney(-bp.left)} more than your pay each month. <span class="grad">Fix it free.</span>`;
   else h.innerHTML='Your budget is ready. <span class="grad">Save it free.</span>';
   sub.textContent = ex
     ? `The calculator's example${obBudgetLine(bp)?` (${obBudgetLine(bp).replace(/^You have /,'').replace(/^Your plan is /,'')})`:` of ${obMoney(bp.income)} a month`} becomes coin jars you can change to your own numbers. Budgeting is free forever. No bank login. No card.`
