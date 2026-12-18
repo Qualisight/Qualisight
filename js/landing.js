@@ -592,7 +592,7 @@ function ivGlancePick(id){
 // came from, and the grove below shows each account. Kept so older callers still work.
 function ivGlance(){ const m=document.getElementById('iv-glance'); if(m){ if(m.innerHTML) m.innerHTML=''; m.hidden=true; m.dataset.sig=''; } }
 function lpBackHome(){
-  try{ localStorage.removeItem('qs_next_page'); }catch(e){}
+  try{ localStorage.removeItem('qs_next_page'); localStorage.removeItem('qs_next'); }catch(e){}
   document.getElementById('auth-screen').style.display='none';
   const lp=document.getElementById('landing-page'); lp.classList.remove('hidden'); lp.scrollTop=0;
   try{ lpWbShow(); }catch(e){}
