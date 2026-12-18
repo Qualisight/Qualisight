@@ -5247,64 +5247,64 @@ button.dp-pv:hover,button.dp-pv:focus-visible{border-color:var(--accent)}
 .ivh-chg i{font-style:normal;font-size:0.62rem}
 .ivh-chg.up{color:#4ade80}
 .ivh-chg.dn{color:var(--amber,#fbbf24)}
-.ivh-sample{font-size:0.78rem;color:var(--muted);margin:0 0 0.8rem;padding:0.55rem 0.8rem;border:1px dashed var(--border);border-radius:10px;line-height:1.45}
-.ivh-empty{display:flex;flex-direction:column;align-items:center;gap:0.45rem;text-align:center;padding:2rem 1.2rem;background:var(--card);border:1px solid var(--border);border-radius:16px}
-.ivh-empty b{font-family:var(--font-display);font-size:1rem;color:var(--text)}
-.ivh-empty span{font-size:0.86rem;color:var(--muted);max-width:340px;line-height:1.55}
-.ivh-empty-btn{margin-top:0.5rem;min-height:44px}
+#alloc-accounts .ivh-sample{font-size:0.78rem;color:var(--muted);margin:0 0 0.8rem;padding:0.55rem 0.8rem;border:1px dashed var(--border);border-radius:10px;line-height:1.45}
+#alloc-accounts .ivh-empty{display:flex;flex-direction:column;align-items:center;gap:0.45rem;text-align:center;padding:2rem 1.2rem;background:var(--card);border:1px solid var(--border);border-radius:16px}
+#alloc-accounts .ivh-empty b{font-family:var(--font-display);font-size:1rem;color:var(--text)}
+#alloc-accounts .ivh-empty span{font-size:0.86rem;color:var(--muted);max-width:340px;line-height:1.55}
+#alloc-accounts .ivh-empty-btn{margin-top:0.5rem;min-height:44px}
 /* account header: full name, wraps instead of cutting off */
-details.ivh-acct > summary.ivh-head{display:grid;grid-template-columns:1fr auto 16px;align-items:center;gap:0.4rem 0.8rem;flex-wrap:nowrap}
-.ivh-head-l{display:flex;flex-wrap:wrap;align-items:center;gap:0.3rem 0.55rem;min-width:0}
-.ivh-acct-name{font-family:var(--font-display);font-weight:700;font-size:0.98rem;color:var(--text);overflow-wrap:anywhere;line-height:1.25}
-.ivh-count{font-size:0.74rem;color:var(--muted);white-space:nowrap}
-.ivh-head-r{display:flex;flex-direction:column;align-items:flex-end;gap:0.1rem;text-align:right}
-.ivh-acct-mv{font-family:var(--font-display);font-size:1.08rem;font-weight:800;color:var(--text);font-variant-numeric:tabular-nums;letter-spacing:-0.01em;white-space:nowrap}
-.iv-acct-badge.ivh-unsure{background:rgba(148,163,184,0.16);color:#cbd5e1}
-.ivh-note{font-size:0.8rem;color:var(--muted);margin:0 0 0.4rem;line-height:1.45}
+#alloc-accounts details.ivh-acct > summary.ivh-head{display:grid;grid-template-columns:1fr auto 16px;align-items:center;gap:0.4rem 0.8rem;flex-wrap:nowrap}
+#alloc-accounts .ivh-head-l{display:flex;flex-wrap:wrap;align-items:center;gap:0.3rem 0.55rem;min-width:0}
+#alloc-accounts .ivh-acct-name{font-family:var(--font-display);font-weight:700;font-size:0.98rem;color:var(--text);overflow-wrap:anywhere;line-height:1.25}
+#alloc-accounts .ivh-count{font-size:0.74rem;color:var(--muted);white-space:nowrap}
+#alloc-accounts .ivh-head-r{display:flex;flex-direction:column;align-items:flex-end;gap:0.1rem;text-align:right}
+#alloc-accounts .ivh-acct-mv{font-family:var(--font-display);font-size:1.08rem;font-weight:800;color:var(--text);font-variant-numeric:tabular-nums;letter-spacing:-0.01em;white-space:nowrap}
+#alloc-accounts .iv-acct-badge.ivh-unsure{background:rgba(148,163,184,0.16);color:#cbd5e1}
+#alloc-accounts .ivh-note{font-size:0.8rem;color:var(--muted);margin:0 0 0.4rem;line-height:1.45}
 /* one holding row */
-.ivh.iv-holding{padding:0.35rem 0 0.7rem;scroll-margin-top:120px}
-.ivh-line{display:flex;align-items:stretch;gap:0.25rem}
-.ivh-main{flex:1;min-width:0;display:flex;justify-content:space-between;align-items:center;gap:0.8rem;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer;padding:0.55rem 0.4rem;margin:0 -0.4rem;border-radius:12px;min-height:52px}
-.ivh-main:hover{background:rgba(255,255,255,0.03)}
-.ivh-main:focus-visible,.ivh-more:focus-visible,.ivh-menu button:focus-visible{outline:2px solid #4ade80;outline-offset:2px}
-.ivh-main[aria-expanded="true"]{background:rgba(74,222,128,0.06)}
-.ivh-l{display:flex;flex-direction:column;gap:0.2rem;min-width:0}
-.ivh-name{display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap}
-.ivh-tk{font-family:var(--font-display);font-size:1rem;font-weight:700;color:var(--text);overflow-wrap:anywhere}
-.ivh-type{font-size:0.68rem;color:var(--muted);background:var(--card2);padding:0.08rem 0.42rem;border-radius:5px;text-transform:capitalize}
-.ivh-est{font-size:0.68rem;color:#cbd5e1;border:1px dashed rgba(203,213,225,0.45);padding:0.04rem 0.4rem;border-radius:5px}
-.ivh-sub{font-size:0.76rem;color:var(--muted);font-variant-numeric:tabular-nums}
-.ivh-r{display:flex;flex-direction:column;align-items:flex-end;gap:0.15rem;text-align:right;flex:none;max-width:52%}
-.ivh-mv{font-family:var(--font-display);font-size:1rem;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap}
-.ivh-muted{font-size:0.72rem;color:var(--muted);line-height:1.3}
-.ivh-warn{font-size:0.74rem;color:var(--amber,#fbbf24);line-height:1.3}
-.ivh-more{flex:none;width:44px;min-height:44px;align-self:center;display:inline-flex;align-items:center;justify-content:center;background:transparent;border:1px solid transparent;border-radius:12px;color:var(--muted);cursor:pointer}
-.ivh-more:hover,.ivh-more[aria-expanded="true"]{color:var(--text);border-color:var(--border);background:var(--card2)}
-.ivh-alloc{padding:0 0 0.1rem}
-.ivh-track{position:relative;height:5px;background:rgba(255,255,255,0.06);border-radius:4px}
-.ivh-fill{height:100%;border-radius:4px;background:rgba(74,222,128,0.5)}
-.ivh-meta{display:flex;justify-content:space-between;gap:0.6rem;flex-wrap:wrap;margin-top:0.35rem;font-size:0.72rem;color:var(--muted);font-variant-numeric:tabular-nums}
-.ivh-tgt{color:var(--muted)}
-.ivh-tgt.ok{color:#4ade80}
-.ivh-ask{display:flex;flex-wrap:wrap;align-items:center;gap:0.4rem;margin:0.2rem 0 0.55rem;font-size:0.84rem;line-height:1.4}
-.ivh-ask > span{flex:1 1 220px}
-.ivh-ask .iv-act-btn{min-height:44px;padding:0 0.8rem;font-size:0.82rem}
+#alloc-accounts .ivh.iv-holding{padding:0.35rem 0 0.7rem;scroll-margin-top:120px}
+#alloc-accounts .ivh-line{display:flex;align-items:stretch;gap:0.25rem}
+#alloc-accounts .ivh-main{flex:1;min-width:0;display:flex;justify-content:space-between;align-items:center;gap:0.8rem;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer;padding:0.55rem 0.4rem;margin:0 -0.4rem;border-radius:12px;min-height:52px}
+#alloc-accounts .ivh-main:hover{background:rgba(255,255,255,0.03)}
+#alloc-accounts .ivh-main:focus-visible,#alloc-accounts .ivh-more:focus-visible,#alloc-accounts .ivh-menu button:focus-visible{outline:2px solid #4ade80;outline-offset:2px}
+#alloc-accounts .ivh-main[aria-expanded="true"]{background:rgba(74,222,128,0.06)}
+#alloc-accounts .ivh-l{display:flex;flex-direction:column;gap:0.2rem;min-width:0}
+#alloc-accounts .ivh-name{display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap}
+#alloc-accounts .ivh-tk{font-family:var(--font-display);font-size:1rem;font-weight:700;color:var(--text);overflow-wrap:anywhere}
+#alloc-accounts .ivh-type{font-size:0.68rem;color:var(--muted);background:var(--card2);padding:0.08rem 0.42rem;border-radius:5px;text-transform:capitalize}
+#alloc-accounts .ivh-est{font-size:0.68rem;color:#cbd5e1;border:1px dashed rgba(203,213,225,0.45);padding:0.04rem 0.4rem;border-radius:5px}
+#alloc-accounts .ivh-sub{font-size:0.76rem;color:var(--muted);font-variant-numeric:tabular-nums}
+#alloc-accounts .ivh-r{display:flex;flex-direction:column;align-items:flex-end;gap:0.15rem;text-align:right;flex:none;max-width:52%}
+#alloc-accounts .ivh-mv{font-family:var(--font-display);font-size:1rem;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap}
+#alloc-accounts .ivh-muted{font-size:0.72rem;color:var(--muted);line-height:1.3}
+#alloc-accounts .ivh-warn{font-size:0.74rem;color:var(--amber,#fbbf24);line-height:1.3}
+#alloc-accounts .ivh-more{flex:none;width:44px;min-height:44px;align-self:center;display:inline-flex;align-items:center;justify-content:center;background:transparent;border:1px solid transparent;border-radius:12px;color:var(--muted);cursor:pointer}
+#alloc-accounts .ivh-more:hover,#alloc-accounts .ivh-more[aria-expanded="true"]{color:var(--text);border-color:var(--border);background:var(--card2)}
+#alloc-accounts .ivh-alloc{padding:0 0 0.1rem}
+#alloc-accounts .ivh-track{position:relative;height:5px;background:rgba(255,255,255,0.06);border-radius:4px}
+#alloc-accounts .ivh-fill{height:100%;border-radius:4px;background:rgba(74,222,128,0.5)}
+#alloc-accounts .ivh-meta{display:flex;justify-content:space-between;gap:0.6rem;flex-wrap:wrap;margin-top:0.35rem;font-size:0.72rem;color:var(--muted);font-variant-numeric:tabular-nums}
+#alloc-accounts .ivh-tgt{color:var(--muted)}
+#alloc-accounts .ivh-tgt.ok{color:#4ade80}
+#alloc-accounts .ivh-ask{display:flex;flex-wrap:wrap;align-items:center;gap:0.4rem;margin:0.2rem 0 0.55rem;font-size:0.84rem;line-height:1.4}
+#alloc-accounts .ivh-ask > span{flex:1 1 220px}
+#alloc-accounts .ivh-ask .iv-act-btn{min-height:44px;padding:0 0.8rem;font-size:0.82rem}
 /* More menu */
-.ivh-menu{display:flex;flex-wrap:wrap;gap:0.4rem;margin:0.15rem 0 0.6rem;padding:0.45rem;background:var(--card2);border:1px solid var(--border);border-radius:14px}
-.ivh-menu button{flex:1 1 calc(50% - 0.4rem);min-height:44px;border-radius:10px;border:1px solid var(--border);background:var(--card);color:var(--text);font:inherit;font-size:0.86rem;font-weight:600;cursor:pointer}
-@media(min-width:560px){.ivh-menu button{flex:1 1 0}}
-.ivh-menu button:hover{border-color:rgba(255,255,255,0.22)}
-.ivh-menu button.del{color:#fca5a5}
-.ivh-menu.ask{flex-direction:column;flex-wrap:nowrap;padding:0.75rem}
-.ivh-menu.ask p{margin:0 0 0.5rem;font-size:0.86rem;color:var(--text);line-height:1.45}
-.ivh-ask-btns{display:flex;gap:0.4rem}
-.ivh-ask-btns button{flex:1}
-.ivh-ask-btns button.del{background:rgba(248,113,113,0.12);border-color:rgba(248,113,113,0.45)}
+#alloc-accounts .ivh-menu{display:flex;flex-wrap:wrap;gap:0.4rem;margin:0.15rem 0 0.6rem;padding:0.45rem;background:var(--card2);border:1px solid var(--border);border-radius:14px}
+#alloc-accounts .ivh-menu button{flex:1 1 calc(50% - 0.4rem);min-height:44px;border-radius:10px;border:1px solid var(--border);background:var(--card);color:var(--text);font:inherit;font-size:0.86rem;font-weight:600;cursor:pointer}
+@media(min-width:560px){#alloc-accounts .ivh-menu button{flex:1 1 0}}
+#alloc-accounts .ivh-menu button:hover{border-color:rgba(255,255,255,0.22)}
+#alloc-accounts .ivh-menu button.del{color:#fca5a5}
+#alloc-accounts .ivh-menu.ask{flex-direction:column;flex-wrap:nowrap;padding:0.75rem}
+#alloc-accounts .ivh-menu.ask p{margin:0 0 0.5rem;font-size:0.86rem;color:var(--text);line-height:1.45}
+#alloc-accounts .ivh-ask-btns{display:flex;gap:0.4rem}
+#alloc-accounts .ivh-ask-btns button{flex:1}
+#alloc-accounts .ivh-ask-btns button.del{background:rgba(248,113,113,0.12);border-color:rgba(248,113,113,0.45)}
 .iv-acct-remove.ask{color:#fca5a5;text-decoration:none;font-weight:600;min-height:44px}
 .iv-add-holding{min-height:44px}
 #ck-mount,#news-panel{scroll-margin-top:120px}
-.ivh-firm{display:block;margin-top:0.25rem;font-size:0.8rem;color:var(--muted)}
-.ivh-firm .ck-link{min-height:44px;padding:0 0.15rem;font-size:0.8rem}
+#iv-checkin .ivh-firm{display:block;margin-top:0.25rem;font-size:0.8rem;color:var(--muted)}
+#iv-checkin .ivh-firm .ck-link{min-height:44px;padding:0 0.15rem;font-size:0.8rem}
 /* trade log: facts only; a table on wide screens, stacked cards on a phone */
 #iv-trades .tbl td,#iv-trades .tbl th{font-variant-numeric:tabular-nums}
 .ivt-sym span{display:block;font-size:0.72rem;color:var(--muted);font-weight:400}
@@ -5408,6 +5408,9 @@ details.ivh-acct > summary.ivh-head{display:grid;grid-template-columns:1fr auto 
 }
 @media(max-width:760px){#page-investments .iv-hero-actions #add-holding-btn{flex:1 1 100%}}
 .ivt-cur{display:block;font-size:0.7rem;opacity:0.8}
+.ivo-seg2{display:grid;grid-template-columns:1fr 1fr;gap:0.35rem;margin:-0.3rem 0 0.8rem;padding:0.25rem;background:var(--card2);border:1px solid var(--border);border-radius:12px}
+.ivo-seg2 button{min-height:44px;border-radius:9px;border:0;background:transparent;color:var(--muted);font:inherit;font-size:0.84rem;font-weight:700;cursor:pointer}
+.ivo-seg2 button.on{background:rgba(74,222,128,0.14);color:#4ade80}
 /* ==IV-HOLDINGS-END== */
 
 
