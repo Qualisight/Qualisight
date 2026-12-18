@@ -8273,64 +8273,27 @@ function renderPortfolio(){
   const portGL  = gs.mv - gs.bv;
   const portRet = portBV>0 ? (portGL/portBV*100) : 0;
 
-  // Hero value + gain
-  const hv=document.getElementById('iv-hero-value');
-  const hg=document.getElementById('iv-hero-gain');
-  if(hv){
-    hv.innerHTML = fmt(portMV);
-    const last=window._ivLastMV;
-    if(typeof last==='number' && Math.abs(portMV-last)>0.005 && validHoldings.length){
-      hv.classList.remove('tick-up','tick-down'); void hv.offsetWidth; hv.classList.add(portMV>last?'tick-up':'tick-down');
-    }
-    window._ivLastMV=portMV;
-  }
-  try{ ivTodayRender(); }catch(e){}
+  // Header: total in CA$, since your last visit, one chart, where the money came from (drawn by ivHeaderRender in js/landing.js).
+  // No flash when a price ticks: motion only follows something the person did.
+  try{ ivHeaderRender(); }catch(e){ console.warn('iv header', e); const hv=document.getElementById('iv-hero-value'); if(hv) hv.innerHTML=fmt(portMV); }
   try{ ivPriceNoteRender(); }catch(e){}
-  try{ if(document.getElementById('page-investments')?.dataset.ivtab==='analysis' && !(_iva.hover!=null && Date.now()-(_iva.hoverAt||0)<2500)) ivAnalysisRender(); }catch(e){ console.warn('analysis', e); }
-  if(hg){
-    if(validHoldings.length){
-      const unk=gs.unknown, skp=gs.skip;
-      const ask=[unk ? `${unk} holding${unk===1?' needs':'s need'} a quick answer before we can show ${gs.known?(unk===1?'its':'their'):'your'} gain.` : '',
-                 skp ? `${skp} holding${skp===1?' has':'s have'} no market price yet, so ${skp===1?'it is':'they are'} left out of the gain.` : ''].filter(Boolean).join(' ');
-      if(gs.known){
-        hg.className='iv-hero-gain '+(portGL>=0?'pos':'neg');
-        hg.innerHTML = `${portGL>=0?'▲':'▼'} ${portGL>=0?'+':''}${fmt(portGL)}${portBV>0?` (${portGL>=0?'+':''}${portRet.toFixed(2)}%)`:''} since you bought${ask?`. <span class="iv-hero-unk" style="color:var(--muted);font-weight:400">${escHtml(ask)}</span>`:''}`;
-      } else { hg.className='iv-hero-gain'; hg.textContent=ask || 'No gain to show yet.'; }
-    } else {
-      hg.className='iv-hero-gain';
-      hg.textContent='Add your first investment to start tracking.';
-    }
-  }
+  try{ if(document.getElementById('page-investments')?.dataset.ivtab==='analysis') ivAnalysisRender(); }catch(e){ console.warn('analysis', e); }
+  { const hg=document.getElementById('iv-hero-gain'); if(hg && hg.textContent) hg.textContent=''; }   // now in "Where your money came from"
 
   // Brand-new investors see what each account is for, not a row of zeros
   { const fresh=!state.portfolio.length && !(state.accounts||[]).length && !(currentUser&&currentUser.isDemo);
     const pg=document.getElementById('page-investments'); if(pg) pg.classList.toggle('iv-fresh',fresh);
     const st=document.getElementById('iv-start');
-    const stHtml=fresh?`<div class="iv-start">
-      <button type="button" class="iv-start-card" onclick="ivStartPick('TFSA')"><b>TFSA</b><span>Money grows tax-free, and you can take it out without paying tax.</span><em>Add to a TFSA</em></button>
-      <button type="button" class="iv-start-card" onclick="ivStartPick('RRSP')"><b>RRSP</b><span>What you put in lowers your taxable income. You pay tax when you take it out.</span><em>Add to an RRSP</em></button>
-      <button type="button" class="iv-start-card" onclick="ivStartPick('FHSA')"><b>FHSA</b><span>For your first home. Put-ins lower your taxable income, and a first-home withdrawal is tax-free.</span><em>Add to an FHSA</em></button>
-    </div><div class="iv-start-note">Pick the account you already have. Each one becomes a plot in your money grove. General info only, not advice on what to buy.</div>${ivSampleHtml()}${ivAccessLine()}`:'';
+    // One primary action. The account choices are small secondary shortcuts into the same sheet.
+    const stHtml=fresh?`<div class="iv-start iv-start-one">
+      <div class="iv-start-q">What do you invest in?</div>
+      <p class="iv-start-sub">Add one thing you own, like XEQT in a TFSA. About how much it is worth is enough to start.</p>
+      <button type="button" class="btn iv-start-go" onclick="ivStartGo()">+ Add your first investment</button>
+      <div class="iv-start-alt"><span>Or start with an account:</span><button type="button" onclick="ivStartPick('TFSA')">TFSA</button><button type="button" onclick="ivStartPick('RRSP')">RRSP</button><button type="button" onclick="ivStartPick('FHSA')">FHSA</button></div>
+    </div><div class="iv-start-note">Each account becomes a plot in your money grove. General info only, not advice on what to buy.</div>${ivSampleHtml()}${ivAccessLine()}`:'';
     if(st && st.dataset.html!==stHtml){ st.innerHTML=stHtml; st.dataset.html=stHtml; if(fresh) ivSampleDraw(); } }
-  // Mini stats
-  const miniEl=document.getElementById('iv-hero-mini');
-  if(miniEl){
-    miniEl.innerHTML=[
-      ...(gs.known ? [
-        ['Put in', fmt(portBV)+((gs.unknown+gs.skip)?`<small class="iv-mini-sub" style="display:block;font-size:0.7rem;font-weight:400;color:var(--muted)">${gs.unknown+gs.skip} not counted yet</small>`:''), ''],
-        ['Total gain', `${portGL>=0?'+':''}${fmt(portGL)}`, portGL>=0?'pos':'neg'],
-        ['Return', portBV>0?`${portGL>=0?'+':''}${portRet.toFixed(2)}%`:'n/a', portGL>=0?'pos':'neg'],
-      ] : (validHoldings.length ? [
-        ['Put in', gs.unknown?'After your answer':'n/a', ''],
-        ['Total gain', gs.unknown?'After your answer':'n/a', ''],
-        ['Return', gs.unknown?'After your answer':'n/a', ''],
-      ] : [
-        ['Put in', fmt(0), ''], ['Total gain', fmt(0), ''], ['Return', '0%', ''],
-      ])),
-      ['Accounts', (state.accounts||[]).length+'', ''],
-      ['Holdings', validHoldings.length+'', ''],
-    ].map(([l,v,c])=>`<div class="iv-mini"><div class="iv-mini-label">${l}</div><div class="iv-mini-val ${c}">${v}</div></div>`).join('');
-  }
+  // The old row of mini stats (put in, gain, return, counts) is replaced by the header's "Where your money came from"
+  { const miniEl=document.getElementById('iv-hero-mini'); if(miniEl && miniEl.innerHTML) miniEl.innerHTML=''; }
 
   // Keep legacy hidden stat row in sync in case anything references it
   const statsEl = document.getElementById('port-stats');
@@ -13065,27 +13028,27 @@ function ivPriceFacts(){
   const ids=new Set((state.accounts||[]).map(a=>a.id));
   const H=(state.portfolio||[]).filter(h=>h && +h.shares>0 && ids.has(h.accountId));
   const mkt=H.filter(h=>h.priceDay), manual=H.filter(h=>!h.priceDay && !h.priceSymbol && !hNoPrice(h)), noPrice=H.filter(hNoPrice);   // priceSymbol: priced by the feed before priceDay was saved
-  const stale=mkt.filter(h=>{ const n=ivDaysOld(h.priceDay); return n!=null && n>IV_STALE_DAYS; });
+  const stale=mkt.filter(h=>{ if(typeof ivIsStale==='function') return ivIsStale(h.priceDay); const n=ivDaysOld(h.priceDay); return n!=null && n>IV_STALE_DAYS; });   // older than one trading day
   const newest=mkt.reduce((a,h)=>String(h.priceDay)>a?String(h.priceDay):a,'');
   const usd=H.filter(h=>hCur(h)==='USD'), other=H.filter(h=>!['USD','CAD'].includes(hCur(h)));
   return {H, mkt, manual, noPrice, stale, newest, usd, other, rate:qsFxRate(), fx:state.fx||null};
 }
+// One short line under the total: delay and time. Everything else (stale prices, the exchange rate, prices you typed)
+// is behind the Details button, drawn by ivNoteExtras in js/landing.js. No trailing period, so "p.m." never doubles up.
 function ivPriceNote(){
   const F=ivPriceFacts(); if(!F.H.length) return '';
-  if(typeof currentUser!=='undefined' && currentUser && currentUser.isDemo) return 'Sample prices for the demo. In your own account, prices update on their own every day.';
-  const p=[], n=(k,one,many)=>k===1?one:many;
-  if(_grove.priceErr) p.push("Couldn't reach the price feed just now, so these are the last prices we have");
-  if(F.mkt.length) p.push(`Market prices as of ${ivDayLabel(F.newest)}`);
-  if(F.stale.length) p.push(`${n(F.stale.length,'Old price','Old prices')}: ${F.stale.slice(0,3).map(h=>`${String(h.ticker)} (${ivDayLabel(h.priceDay)})`).join(', ')}${F.stale.length>3?` and ${F.stale.length-3} more`:''}. Not updated in over ${IV_STALE_DAYS} days`);
-  if(F.manual.length) p.push(`${F.manual.length} ${n(F.manual.length,'holding uses','holdings use')} the price you entered`);
-  if(F.noPrice.length) p.push(`${F.noPrice.length} ${n(F.noPrice.length,'holding has','holdings have')} no price yet and ${n(F.noPrice.length,'counts','count')} at what you paid`);
-  if(F.usd.length) p.push(F.rate
-    ? `US$ holdings are shown in Canadian dollars at 1 US$ = ${F.rate.toFixed(4)} C$${F.fx&&F.fx.day?` (${ivDayLabel(F.fx.day)})`:''}${F.usd.some(h=>costCurOf(h)==='USD')?'. What you paid in US$ is converted at the same rate, so gains leave out exchange rate changes':''}`
-    : `No exchange rate yet, so US$ holdings are counted as if 1 US$ = 1 C$. Tap Refresh prices to fix this`);
-  if(F.other.length) p.push(`${F.other.length} ${n(F.other.length,'holding is','holdings are')} priced in another currency and counted without conversion`);
-  return p.join('. ')+'.';
+  if(typeof currentUser!=='undefined' && currentUser && currentUser.isDemo) return 'Sample prices for the demo, not real market prices';
+  if(_grove.priceErr) return "Couldn't reach prices just now. Showing the last prices we have";
+  if(!F.mkt.length) return F.manual.length===F.H.length ? 'Using the prices you entered' : 'Waiting for the first market prices';
+  let t=0; try{ t=ivLastPriceTime(); }catch(e){}
+  const when=t && typeof ivWhen==='function' ? ivWhen(t) : ivDayLabel(F.newest);
+  return `Prices delayed at least 15 min, as of ${when}`;
 }
-function ivPriceNoteRender(){ const el=document.getElementById('port-last-updated'); if(!el) return; const t=ivPriceNote(); if(el.textContent!==t) el.textContent=t; }
+function ivPriceNoteRender(){
+  const el=document.getElementById('port-last-updated'); if(!el) return;
+  const t=ivPriceNote(); if(el.textContent!==t) el.textContent=t;
+  try{ if(typeof ivNoteExtras==='function') ivNoteExtras(); }catch(e){}
+}
 
 // Called on every grove render: syncs right away when your holdings change, otherwise every 30 minutes
 function groveMaybeSyncPrices(){

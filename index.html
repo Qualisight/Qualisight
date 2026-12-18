@@ -1217,46 +1217,47 @@ window.QS_HERO_SPLIT=null;
 <div id="page-investments" class="page" data-ivtab="grove">
 
   <!-- Header -->
-  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;gap:1rem;flex-wrap:wrap">
-    <div>
-      <div class="hero-title" style="font-size:1.3rem">Investments</div>
-      <div class="hero-sub" style="margin:0">Watch every account grow, see what you hold, and check the companies behind your stocks.</div>
-      <div id="port-last-updated" style="font-size:0.75rem;color:var(--muted);margin-top:0.2rem"></div>
-    </div>
+  <div class="ivh-title">
+    <div class="hero-title" style="font-size:1.3rem">Investments</div>
+    <div class="hero-sub" style="margin:0">See what you own, how it has grown, and the companies behind it.</div>
   </div>
 
-  <!-- Portfolio hero (value + gain + mini stats + actions) -->
-  <div class="iv-hero">
+  <!-- Header card: total value, since your last visit, one chart, where the money came from (ivHeaderRender in js/landing.js) -->
+  <section class="iv-hero" id="iv-hero" aria-label="Your investments">
     <div class="iv-hero-top">
-      <div>
-        <div class="iv-hero-label">Total portfolio value</div>
-        <div class="iv-hero-value" id="iv-hero-value">$0</div>
-        <div class="iv-hero-gain" id="iv-hero-gain"></div>
-        <div class="iv-today" id="iv-today"></div>
+      <div class="ivh-main">
+        <div class="iv-hero-label">Total value, in Canadian dollars</div>
+        <div class="iv-hero-value" id="iv-hero-value">CA$0</div>
+        <div class="ivh-since" id="ivh-since"></div>
+        <div class="ivh-note" hidden><span id="port-last-updated"></span><span id="ivh-stale"></span><button type="button" class="ivh-more-btn" id="ivh-more-btn" aria-expanded="false" aria-controls="ivh-more" onclick="ivNoteToggle()">Details</button></div>
+        <div class="ivh-more" id="ivh-more" hidden><ul id="ivh-more-list"></ul><button class="btn-ghost iv-refresh" id="refresh-btn" type="button" onclick="refreshAllPrices()">⟳ Refresh prices</button></div>
+        <div class="iv-hero-gain" id="iv-hero-gain" hidden></div>
+        <div class="iv-today" id="iv-today" hidden></div>
       </div>
       <div class="iv-hero-actions">
         <button class="btn" id="add-holding-btn" onclick="ivOwnSheet({src:'header'})">+ Add money or a holding</button>
         <button class="btn-ghost" id="add-account-btn" onclick="addAccount()">+ Add account</button>
-        <button class="btn-ghost iv-refresh" id="refresh-btn" onclick="refreshAllPrices()">⟳ Refresh prices</button>
       </div>
     </div>
-    <div class="iv-checkin" id="iv-checkin" role="region" aria-label="This month's check-in" hidden></div>
-    <div class="iv-hero-mini" id="iv-hero-mini"></div>
+    <div class="ivh-chart" id="ivh-chart"></div>
+    <div class="ivh-src" id="ivh-src"></div>
     <details class="iv-terms" id="iv-terms" ontoggle="ivTermsToggle(this)">
       <summary>What do these numbers mean?</summary>
       <dl>
-        <dt>Total portfolio value</dt><dd>What everything you hold is worth at the latest prices.</dd>
-        <dt>Put in</dt><dd>What you paid for the shares and coins you hold now, in Canadian dollars. A holding still waiting for your answer about its currency, or with no market price yet, is not counted here until it can be.</dd>
-        <dt>Total gain</dt><dd>Value minus what you put in. It only becomes real money when you sell. Prices go up and down, and that is normal.</dd>
-        <dt>Return</dt><dd>Your gain as a percent of what you put in. +10% means every $100 you put in is now worth about $110.</dd>
-        <dt>Today</dt><dd>How much prices moved since the market last closed.</dd>
+        <dt>Total value</dt><dd>What everything you hold is worth at the latest prices, in Canadian dollars. US$ holdings are changed to CA$ at the latest exchange rate.</dd>
+        <dt>Since your last visit</dt><dd>How much prices moved your total since you last looked. Money you added or took out is shown on its own, not as a gain.</dd>
+        <dt>You put in</dt><dd>What you paid for the shares and coins you hold now, in CA$, from what you entered. A holding still waiting for your answer about its currency, or with no market price yet, is not counted here until it can be.</dd>
+        <dt>Price growth</dt><dd>Value minus what you put in. It only becomes real money when you sell. Prices go up and down, and that is normal.</dd>
+        <dt>Currency</dt><dd>When you own US$ holdings, a change in the exchange rate also moves your total in CA$.</dd>
         <dt>TFSA, RRSP, FHSA, Taxable</dt><dd>The kind of account it is in. A TFSA grows tax-free. An RRSP lowers your tax now and is taxed when you take it out. An FHSA is for your first home. A taxable account has no tax shelter.</dd>
       </dl>
       <p>General information, not advice on what to buy or sell.</p>
     </details>
+    <div class="iv-hero-mini" id="iv-hero-mini" hidden></div>
     <div id="iv-start"></div>
-    <div class="iv-glance" id="iv-glance" aria-label="Your grove at a glance"></div>
-  </div>
+    <div class="iv-glance" id="iv-glance" aria-label="Your grove at a glance" hidden></div>
+  </section>
+  <div class="iv-checkin" id="iv-checkin" role="region" aria-label="This month's check-in" hidden></div>
 
   <!-- Look up any stock, ETF or crypto -->
   <section class="as" id="as" aria-label="Look up a company or fund">
@@ -1264,9 +1265,9 @@ window.QS_HERO_SPLIT=null;
       <svg class="as-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16.5 16.5L21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
       <input id="as-in" type="search" autocomplete="off" spellcheck="false" placeholder="Search a stock, ETF or crypto" aria-label="Look up a company, ETF or crypto" aria-controls="as-list" oninput="asType(this.value)" onkeydown="asKey(event)">
     </div>
+    <div class="as-list" id="as-list" aria-live="polite" hidden></div>
     <div class="as-chips" id="as-chips"></div>
     <div class="as-maps">Market maps: <a href="/tsx-heatmap/" target="_blank" rel="noopener">TSX 60 heatmap</a> <a href="/sp500-heatmap/" target="_blank" rel="noopener">S&amp;P 500 heatmap</a></div>
-    <div class="as-list" id="as-list" role="listbox" hidden></div>
     <div id="as-view"></div>
   </section>
 
@@ -1375,6 +1376,12 @@ window.QS_HERO_SPLIT=null;
       </div>
     </div>
   </div>
+
+  <!-- Facts footer -->
+  <footer class="iv-facts" id="iv-facts">
+    <p>Qualisight is a tool for tracking and learning. It is not a registered adviser or dealer. Nothing here is a tip to buy, sell or hold anything. Facts are the same for every user and do not look at your goals or needs. Prices can be late or wrong. Check with your broker or the CRA before you act.</p>
+    <p class="iv-facts-src">Prices from market data feeds, delayed at least 15 minutes. Company figures from SEC EDGAR filings (U.S.-listed companies only).</p>
+  </footer>
 
 </div>
 
