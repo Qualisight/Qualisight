@@ -1686,14 +1686,17 @@ function swIso(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,
 function swData(){
   const now=new Date(), y=now.getFullYear(), m=now.getMonth(), dim=new Date(y,m+1,0).getDate(), dom=now.getDate(), left=dim-dom+1, ym=swIso(now).slice(0,7);
   const dow=(now.getDay()+6)%7, ws=new Date(y,m,dom-dow), wsIso=swIso(ws), today=swIso(now);
-  const wkLeft=Math.min(7-dow,left), every=e=>e && !BM_FIXED.test(e.cat||'');
-  let goal=0; (state.budgets||[]).forEach(b=>{ if(b.goal>0 && !BM_FIXED.test(b.cat)) goal+=b.goal; });
+  const fx=c=>typeof bmFixedCat==='function'?bmFixedCat(c):BM_FIXED.test(c||''), wkLeft=Math.min(7-dow,left), every=e=>e && !e.billId && !fx(e.cat||'');
+  let goal=0; (state.budgets||[]).forEach(b=>{ if(b.goal>0 && !fx(b.cat)) goal+=b.goal; });
   const ex=(state.expenses||[]).filter(every), monthSpent=ex.filter(e=>!e.d || e.d.slice(0,7)===ym).reduce((t,e)=>t+(+e.actual||0),0);
   const wk=ex.filter(e=>e.d && e.d>=wsIso && e.d<=today), wkSpent=wk.reduce((t,e)=>t+(+e.actual||0),0);
   const byCat={}; wk.forEach(e=>{ byCat[e.cat]=(byCat[e.cat]||0)+(+e.actual||0); });
   const top=Object.entries(byCat).sort((a,b)=>b[1]-a[1]).slice(0,4);
-  const remain=goal-monthSpent, safe=remain>0?remain*wkLeft/left:0;
-  return {goal, remain, safe, wkLeft, wkSpent, top, perDay:wkLeft?safe/wkLeft:0, dated:ex.some(e=>e.d), income:(state.income||[]).reduce((t,x)=>t+(+x.actual||0),0)};
+  let remain=goal-monthSpent, perDay=remain>0?remain/left:0;
+  // the same number the Budget page hero shows: plan minus spending, bills still due and fixed costs still to come
+  try{ if(typeof bdSafe==='function'){ const S=bdSafe(); if(S.plan>0){ goal=Math.max(goal,S.plan); remain=S.avail; perDay=Math.max(0,S.perDay); } } }catch(e){}
+  const safe=perDay*wkLeft;
+  return {goal, remain, safe, wkLeft, wkSpent, top, perDay, dated:ex.some(e=>e.d), income:(state.income||[]).reduce((t,x)=>t+(+x.actual||0),0)};
 }
 function swRender(fresh){
   const el=document.getElementById('sw-card'); if(!el) return;

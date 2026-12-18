@@ -4631,12 +4631,13 @@ function bmHeroHtml(ti,te,tg,net,sr){
   if(S.overs.length===1) parts.push(`the ${escHtml(bgShort(S.overs[0].cat))} jar is over by ${fmtW(S.overs[0].by)}`);
   else if(S.overs.length>1) parts.push(`${S.overs.length} jars are over (${S.overs.slice(0,3).map(o=>`${escHtml(bgShort(o.cat))} by ${fmtW(o.by)}`).join(', ')}${S.overs.length>3?', and more':''})`);
   if(S.dueAmt>0) parts.push(`${fmtC(S.dueAmt)} of bills ${S.dueN===1?'is':'are'} still due`);
-  if(S.fixedRes>=20){ const nm=S.fixedCats.slice(0,3).map(f=>escHtml(bgShort(f.cat))); parts.push(`${fmtW(S.fixedRes)} is kept for ${nm.length?bdList(nm):'fixed costs'}${S.fixedCats.length>3?' and more':''}`); }
+  if(S.fixedRes>=20){ const nm=S.fixedCats.slice(0,3).map(f=>escHtml(bgShort(f.cat))); parts.push(`${fmtW(S.fixedRes)} is kept for ${!nm.length?'fixed costs':S.fixedCats.length>3?nm.join(', ')+' and more':bdList(nm)}`); }
   const said=parts.length?bdList(parts):'', cap=t=>t.charAt(0).toUpperCase()+t.slice(1);
   let body;
   if(over){
-    body=`<div class="bdh-big over">${fmtW(-S.avail)} <span class="bdh-unit">over plan</span></div>
-      <p class="bdh-honest">You have spent ${fmtW(-S.avail)} more than your plan for ${month}${S.dueAmt>0||S.fixedRes>=20?', counting bills and fixed costs still to come':''}.${said?` ${cap(said)}.`:''}</p>
+    const spentOver=S.te>S.plan+0.5, comm=S.dueAmt>0||S.fixedRes>=20;
+    body=`<div class="bdh-big over">${fmtW(-S.avail)} <span class="bdh-unit">${spentOver?'over plan':'short'}</span></div>
+      <p class="bdh-honest">${spentOver?`You have spent ${fmtW(S.te-S.plan)} more than your plan for ${month}${comm?`, and ${fmtW(-S.avail-(S.te-S.plan))} more is still to come for bills and fixed costs`:''}.`:`Your plan for ${month} is ${fmtW(-S.avail)} short once bills and fixed costs still to come are counted.`}${said?` ${cap(said)}.`:''}</p>
       <p class="bdh-next"><b>Next step:</b> keep the rest of ${month} to must-haves, or raise a goal if the plan was too tight.</p>
       <button type="button" class="bdh-act" onclick="showQuickSetup()">Adjust my goals</button>`;
   } else {
@@ -4646,9 +4647,12 @@ function bmHeroHtml(ti,te,tg,net,sr){
       ${said?`<p class="bdh-honest">${cap(said)}. ${parts.length>1?'These are':'That is'} already taken out.</p>`:''}
       <p class="bdh-roll">Anything you do not spend stays yours next period.</p>`;
   }
-  const facts=`<div class="bdh-facts"><span>${S.tg>0?'Plan':'Income'} <b>${fmtW(S.plan)}</b></span><span>Spent <b>${fmtW(S.te)}</b></span><span><b>${S.left}</b> day${S.left===1?'':'s'} left in ${month}</span></div>`;
+  const nb=S.tg>0&&S.ti>S.tg+0.5?S.ti-S.tg:0;
+  const facts=`<div class="bdh-facts"><span>${S.tg>0?'Plan':'Income'} <b>${fmtW(S.plan)}</b></span><span>Spent <b>${fmtW(S.te)}</b></span>${nb?`<span>Not in any jar: <b>${fmtW(nb)}</b></span>`:''}<span><b>${S.left}</b> day${S.left===1?'':'s'} left in ${month}</span></div>`;
+  const firstMo=new Date().getDate()>1 && bdSetupThisMonth() && (state.expenses||[]).filter(e=>!e.billId).length<3 && !(currentUser&&currentUser.isDemo)
+    ? `<p class="bdh-roll">This assumes you have not spent on everyday things yet this month. Add what you have spent to be exact.</p>` : '';
   const open=!!window._bdDays;
-  return `<div class="bdh-k" id="bdh-label">${label}</div>${body}${facts}
+  return `<div class="bdh-k" id="bdh-label">${label}</div>${body}${firstMo}${facts}
     <button type="button" class="bdh-more" aria-expanded="${open}" aria-controls="bdh-detail" onclick="bdDays(this)">${month} day by day</button>
     <div id="bdh-detail"${open?'':' hidden'}>${bdDaysHtml(ti,te,tg)}</div>`;
 }
@@ -4661,9 +4665,9 @@ function bdDaysHtml(ti,te,tg){
   (state.expenses||[]).forEach(e=>{ if(bmFixedCat(e.cat)||e.billId) return; if(e.d && e.d.slice(0,7)===ym){ const d=+e.d.slice(8,10); if(d>=1&&d<=dim) byDay[d]+=(+e.actual||0); } else undated++; });
   let evGoal=0; (state.budgets||[]).forEach(b=>{ if(b.goal>0 && !bmFixedCat(b.cat)) evGoal+=b.goal; });
   const per=evGoal>0?evGoal/dim:0, maxv=Math.max(per*1.7, ...byDay.slice(1), 1);
-  let cols='', nums='', nOver=0;
+  let cols='', nums='', nOver=0; const fr=state.bdFreshFrom&&String(state.bdFreshFrom).slice(0,7)===ym?+String(state.bdFreshFrom).slice(8,10):0;
   for(let d=1; d<=dim; d++){
-    const v=byDay[d], fut=d>dom, ov=per>0&&v>per; if(ov) nOver++;
+    const v=byDay[d], fut=d>dom, ov=per>0&&v>per&&d>=fr; if(ov) nOver++;
     const cls=['bmd', fut?'future':'', d===dom?'today':'', !v?'empty':'', ov?'over':''].filter(Boolean).join(' ');
     const lbl=new Date(y,m,d).toLocaleDateString('en-CA',{month:'short',day:'numeric'});
     cols+=`<div class="${cls}" style="--h:${(v/maxv*100).toFixed(1)}%" title="${lbl}: ${fut?'still to come':'$'+Math.round(v).toLocaleString('en-CA')+(ov?', over the daily plan':'')}">${ov?'<b aria-hidden="true">+</b>':''}<i></i></div>`;
@@ -4671,7 +4675,7 @@ function bdDaysHtml(ti,te,tg){
   }
   const dated=byDay.some(v=>v>0), total=byDay.reduce((a,b)=>a+b,0);
   const paceLine = per>0 ? `<div class="bmh-pace" style="bottom:${(per/maxv*100).toFixed(1)}%"><span>Plan: ${fmtW(per)} a day</span></div>` : '';
-  const cap = !dated ? 'Each day fills in as you log everyday spending.' : `Everyday spending per day. Rent, bills and debt payments are left out.${nOver?' A + marks a day over the daily plan.':''}${undated?' Expenses with no date are not shown by day.':''}`;
+  const cap = (fr>1?`Your fresh start began on ${new Date(y,m,fr).toLocaleDateString('en-CA',{month:'short',day:'numeric'})}, so days before it are not marked. `:'') + (!dated ? 'Each day fills in as you log everyday spending.' : `Everyday spending per day. Rent, bills and debt payments are left out.${nOver?' A + marks a day over the daily plan.':''}${undated?' Expenses with no date are not shown by day.':''}`);
   return `<div class="bmh-days" role="img" aria-label="Everyday spending each day this ${month}: ${fmtW(total)} so far${per>0?`, about ${fmtW(per)} a day planned, ${nOver} day${nOver===1?'':'s'} over that`:''}">${cols}${paceLine}</div>
     <div class="bmh-dnums" aria-hidden="true">${nums}</div>
     <div class="bmh-cap">${cap}</div>
@@ -4702,6 +4706,11 @@ const QL_RULES=[
   ['shopping',/\b(amazon|winners|marshalls|homesense|clothes|clothing|shoes|zara|h&m|uniqlo|old navy|gap|best buy|canadian tire|ikea|shoppers|indigo|dollarama|sephora|lululemon|sport chek|gift|hardware|home depot|rona|staples)\b/i],
 ];
 const QL_CANON={rent:/rent|mortgage|housing/i, debt:/debt/i, insurance:/insur/i, utilities:/utilit|phone|internet|hydro/i, transport:/transport|transit|car|gas|travel/i, food:/food|grocer|dining/i, fun:/entertain|fun|leisure/i, shopping:/shop|clothes/i, other:/other|misc/i};
+// Exactly as typed: $212.60, $1,650.25, $9
+function fmtX(n){ n=Math.round((+n||0)*100)/100; return '$'+n.toLocaleString('en-CA',{minimumFractionDigits:n%1?2:0, maximumFractionDigits:2}); }
+// The budget was set up this calendar month (the first-minute flow, or the account was made this month)
+function bdSetupThisMonth(){ const ym=bmToday().slice(0,7), F=state.bdFirst; if(F && F.at) return String(F.at).slice(0,7)===ym;
+  const c=typeof currentUser!=='undefined' && currentUser && currentUser.createdAt ? String(currentUser.createdAt).slice(0,7) : ''; return c===ym; }
 function fmtC(n){ n=+n||0; return (Math.abs(n)<100 && Math.round(n*100)%100!==0) ? '$'+n.toFixed(2) : fmtW(n); }
 function qlCats(){ return (state.budgets||[]).map(b=>b.cat); }
 function qlCanonCat(c){ const cats=qlCats(), re=QL_CANON[c]; if(!re) return null; return cats.find(x=>re.test(bdKindOf(x))) || cats.find(x=>re.test(x)) || null; }
@@ -4736,29 +4745,34 @@ function qlParse(txt){
   return {amt:Math.round(amt*100)/100, name:name.slice(0,60)};
 }
 // A typed name that matches a monthly bill not yet paid this month ("rent 1650" and a Rent bill) marks that bill paid instead of adding a second entry
-function qlBillMatch(name){
-  const k=subsKey(name), q=qlKey(name); if(!k) return null;
-  return (state.bills||[]).find(b=>!bmBillPaid(b) && (subsKey(b.name)===k || (q.length>2 && qlKey(b.name)===q))) || null;
+// Only the bill's full name ("rent", "phone bill"), or its first word on its own with an amount within 50% of the bill ("phone 55").
+// "car wash 20", "gas 60" and "phone case 30" stay purchases.
+function qlBillMatch(name,amt){
+  const k=subsKey(name); if(!k) return null;
+  const w=k.split(' ').filter(x=>!/^(bill|payment|paid)$/.test(x));
+  return (state.bills||[]).find(b=>{ if(bmBillPaid(b)) return false; const bk=subsKey(b.name); if(bk===k) return true;
+    return w.length===1 && w[0].length>2 && bk.split(' ')[0]===w[0] && amt>0 && Math.abs(amt-(+b.amt||0))<=0.5*(+b.amt||0); }) || null;
 }
+function qlNoBill(){ const i=document.getElementById('ql-in'); _ql.noBill=i?i.value:''; qlPreview(); try{ i&&i.focus(); }catch(e){} }
 const _ql={cat:null, picked:false, lastTxt:''};
 function qlPreview(){
   const el=document.getElementById('ql-prev'), inp=document.getElementById('ql-in'); if(!el||!inp) return;
   const P=qlParse(inp.value);
   if(!P){ _ql.picked=false; el.innerHTML=(state.qlHist||[]).length>2?'':'<span>Type what it was and how much, like <b>groceries 84</b> or <b>gas 60</b>. Press Enter to log it.</span>'; return; }
-  const bill=!_ql.d && P.name ? qlBillMatch(P.name) : null;
-  if(bill){ el.innerHTML = P.amt>0 ? `<span>Marks your <b>${escHtml(bill.name)}</b>${/\bbill$/i.test(bill.name)?'':' bill'} paid for this month: <b>${fmtC(P.amt)}</b> in ${escHtml(bill.cat)}.</span>` : `<span>Add the amount, like <b>${escHtml(P.name)} ${escHtml(String(bill.amt))}</b>.</span>`; return; }
+  const bill=!_ql.d && P.name && _ql.noBill!==inp.value ? qlBillMatch(P.name,P.amt) : null;
+  if(bill){ el.innerHTML = `<span>Marks your <b>${escHtml(bill.name)}</b>${/\bbill$/i.test(bill.name)?'':' bill'} paid for this month${P.amt>0?`: <b>${fmtX(P.amt)}</b> in ${escHtml(bill.cat)}`:''}.</span> <button type="button" class="bd-link" onclick="qlNoBill()">Log as a purchase instead</button>`; return; }
   if(!_ql.picked) _ql.cat=qlGuess(P.name||'');
   const opts=qlCats().map(c=>`<option${c===_ql.cat?' selected':''}>${escHtml(c)}</option>`).join('');
   const paidAlready=P.name && (state.bills||[]).find(b=>bmBillPaid(b) && subsKey(b.name)===subsKey(P.name));
   el.innerHTML = P.amt>0
-    ? `<span>Logs <b>${fmtC(P.amt)}</b>${_ql.d?` for <b>${bmDayLabel(_ql.d).toLowerCase()}</b>`:''}${P.name?` for <b>${escHtml(P.name)}</b>`:''} in</span> <select id="ql-cat" aria-label="Category for this purchase" onchange="_ql.cat=this.value;_ql.picked=true">${opts}</select>${paidAlready?`<span class="ql-warn">${escHtml(paidAlready.name)} is already marked paid this month, so this adds another ${fmtC(P.amt)}.</span>`:''}`
+    ? `<span>Logs <b>${fmtX(P.amt)}</b>${_ql.d?` for <b>${bmDayLabel(_ql.d).toLowerCase()}</b>`:''}${P.name?` for <b>${escHtml(P.name)}</b>`:''} in</span> <select id="ql-cat" aria-label="Category for this purchase" onchange="_ql.cat=this.value;_ql.picked=true">${opts}</select>${paidAlready?`<span class="ql-warn">${escHtml(paidAlready.name)} is already marked paid this month, so this adds another ${fmtX(P.amt)}.</span>`:''}`
     : `<span>Add the amount, like <b>${escHtml(P.name||'coffee')} 4.50</b>.</span>`;
 }
 function qlSubmit(){
   const inp=document.getElementById('ql-in'), P=qlParse(inp&&inp.value);
   if(!P || !(P.amt>0)){ const el=document.getElementById('ql-prev'); if(el) el.innerHTML=`<span class="err">Add how much it was, for example <b>${escHtml((P&&P.name)||'coffee')} 4.50</b>.</span>`; inp&&inp.focus(); return; }
   if(P.amt>1000000){ const el=document.getElementById('ql-prev'); if(el) el.innerHTML='<span class="err">That amount looks too big. Check the number and try again.</span>'; inp&&inp.focus(); return; }
-  const day=_ql.d||null, bill=!day && P.name ? qlBillMatch(P.name) : null;
+  const day=_ql.d||null, bill=!day && P.name && _ql.noBill!==inp.value ? qlBillMatch(P.name,P.amt) : null; _ql.noBill=null;
   const guessed=!_ql.picked, cat=_ql.cat||qlGuess(P.name||''), name=P.name||cat;
   if(_ql.picked && P.name){ (state.catMap=state.catMap||{})[qlKey(P.name)]=cat; }
   inp.value=''; _ql.picked=false; _ql.cat=null; _ql.d=null; inp.placeholder='Coffee 4.50';
@@ -4786,7 +4800,7 @@ function qlChipsRender(){
     return;
   }
   if(lab){ lab.hidden=!top.length; lab.textContent='Log again in one tap'; }
-  el.innerHTML=top.map(h=>`<button type="button" class="ql-chip" onclick="qlRepeat(${(state.qlHist||[]).indexOf(h)})" aria-label="Log ${escHtml(h.name)} ${fmtC(h.amt)} again, in ${escHtml(h.cat)}">${escHtml(h.name)} <b>${fmtC(h.amt)}</b></button>`).join('');
+  el.innerHTML=top.map(h=>`<button type="button" class="ql-chip" onclick="qlRepeat(${(state.qlHist||[]).indexOf(h)})" aria-label="Log ${escHtml(h.name)} ${fmtX(h.amt)} again, in ${escHtml(h.cat)}">${escHtml(h.name)} <b>${fmtX(h.amt)}</b></button>`).join('');
 }
 function qlRepeat(i){ const h=(state.qlHist||[])[i]; if(!h) return; bmLog(h.cat,h.name,h.amt,'chip'); }
 // After any spending is logged: the day counts, a no-spend mark on that day is cleared, and the first-minute flow moves on
@@ -4794,6 +4808,7 @@ function bdAfterLog(e){
   if(!e) return; const t=bmToday(), d=e.d||t;
   if(d===t) recordActivity(); else bmCreditDay(d);
   if(!e.billId) bdClearNoSpend(d);
+  if(!e.auto && (!state.bdLastExp || d>state.bdLastExp) && d<=t) state.bdLastExp=d;
   const F=state.bdFirst; if(F && F.step==='log'){ F.step='remind'; try{ QA.log('bd_first_minute',{step:'logged'}); }catch(_){} }
 }
 function bdClearNoSpend(d){ const L=state.noSpendDays; if(!Array.isArray(L)) return; const i=L.indexOf(d); if(i>=0){ L.splice(i,1); try{ QA.log('bd_nospend_cleared',{}); }catch(e){} } }
@@ -4921,7 +4936,7 @@ function bgCardGoal(dir){
 function bgPopOpen(j,hit,stage){
   bgPopClose();
   const left=bgDaysLeft(), pop=document.createElement('div'); pop.className='bg-pop'; pop.id='bg-pop'; pop.setAttribute('role','dialog'); pop.setAttribute('aria-label','Spend from '+j.cat);
-  pop.innerHTML=`<h4>Spend from ${escHtml(bgShort(j.cat))}</h4><p>${j.over?`${fmtW(j.spent-j.goal)} over this month`:`${fmtC(j.left)} left${BM_FIXED.test(j.cat)?'':`, about ${fmtC(j.left/left)} a day`}`}</p>
+  pop.innerHTML=`<h4>Spend from ${escHtml(bgShort(j.cat))}</h4><p>${j.over?`${fmtW(j.spent-j.goal)} over this month`:`${fmtC(j.left)} left${bmFixedCat(j.cat)?'':`, about ${fmtW(Math.max(0,Math.min(j.left/left, (()=>{ try{ return bdSafe().perDay; }catch(e){ return j.left/left; } })())))} a day`}`}</p>
     <input id="bg-pop-amt" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Amount, like 12.50" aria-label="Amount">
     <input id="bg-pop-note" placeholder="What for? (optional)" aria-label="What it was for" autocomplete="off">
     <div class="er" id="bg-pop-er" role="alert"></div>
@@ -5092,8 +5107,14 @@ function bmNoSpend(which){
   ensureEngagementFields();
   if(which==='yesterday'){ const y=bmYesterday(); if(!state.noSpendDays.includes(y)) state.noSpendDays.push(y); bmCreditDay(y);
     try{ QA.log('bm_catchup',{kind:'nospend'}); }catch(e){} save(); renderStreak(); renderMonthly(); showToast('<strong>Yesterday is filled in.</strong> A day with no spending counts too.'); return; }
+  const t=todayStr();
+  if((state.expenses||[]).some(e=>e.d===t && !e.billId && !e.auto)){ showToast('You already logged spending today, so today is not a no-spend day.'); return; }
   try{ QA.log('bm_nospend',{}); }catch(e){}
-  try{ _bg.cheer=1; }catch(e){} markNoSpendDay(); renderMonthly();
+  try{ _bg.cheer=1; }catch(e){}
+  if(!state.noSpendDays.includes(t)) state.noSpendDays.push(t);
+  if(!loggedToday()) recordActivity();
+  save(); try{ renderStreak(); }catch(e){} try{ renderDashboard(); }catch(e){} renderMonthly();
+  showToast('<strong>Today is a no-spend day.</strong> It counts toward your week. If you buy something later, log it and this comes off by itself.');
 }
 function bmLogFor(which){
   const inp=document.getElementById('ql-in'); if(!inp) return;
@@ -5134,7 +5155,7 @@ function bdNextRender(){
   const dl=d=>d.toLocaleDateString('en-CA',{month:'short',day:'numeric'}), wd=d=>d.toLocaleDateString('en-CA',{weekday:'short'});
   el.innerHTML=`<div class="bd-next" role="region" aria-labelledby="bd-next-t"><h3 class="bd-h3" id="bd-next-t">Next up</h3><ul class="bd-next-l">${items.map(it=>{
     if(it.kind==='pay'){ const n=frDaysTo(it.date); return `<li class="bd-ni pay"><span class="bd-nd"><b>${dl(it.date)}</b><small>${wd(it.date)}</small></span><span class="bd-nn">Payday<small>${n<=0?'Today':n===1?'Tomorrow':`In ${n} days`}</small></span><span class="bd-ntag">Payday</span></li>`; }
-    const b=it.b; return `<li class="bd-ni"><span class="bd-nd"><b>${dl(it.date)}</b><small>${wd(it.date)}</small></span><span class="bd-nn">${escHtml(b.name)}<small>${fmt(b.amt)}${it.late?`, was due ${dl(it.date)}, not marked paid`:`, ${escHtml(b.cat)}`}</small></span><button type="button" class="bd-paid" onclick="bmPayBill('${b.id}')" aria-label="Mark ${escHtml(b.name)} paid, ${fmtPlain(b.amt)}">Paid</button></li>`; }).join('')}</ul>
+    const b=it.b; return `<li class="bd-ni"><span class="bd-nd"><b>${dl(it.date)}</b><small>${wd(it.date)}</small></span><span class="bd-nn">${escHtml(b.name)}<small>${fmt(b.amt)}${it.late?(bdSetupThisMonth()?`, due on the ${bmOrd(it.date.getDate())}. Mark paid if you already paid it.`:`, was due ${dl(it.date)}, not marked paid`):`, ${escHtml(b.cat)}`}</small></span><button type="button" class="bd-paid" onclick="bmPayBill('${b.id}')" aria-label="Mark ${escHtml(b.name)} paid, ${fmtPlain(b.amt)}">Paid</button></li>`; }).join('')}</ul>
     ${rem}${all.length>3?`<button type="button" class="bd-link" onclick="bdSec('bills',true);document.getElementById('bd-sec-bills').scrollIntoView({behavior:'smooth',block:'start'})">See all ${bills.length} bills</button>`:''}</div>`;
 }
 // ── This week: one optional goal, and a streak counted in weeks with one free miss a month ──
@@ -5172,8 +5193,12 @@ function bdFirstWeek(){ let f=''; (state.expenses||[]).forEach(e=>{ if(e.d && (!
 function bdWeekRecord(){
   if(window._lpSandbox) return;
   const W=state.bdWeeks&&typeof state.bdWeeks==='object'?state.bdWeeks:(state.bdWeeks={}), cur=bdWeekStart(), G=state.bdWeek;
-  for(let i=0;i<=1;i++){ const ws=new Date(cur); ws.setDate(ws.getDate()-7*i); const k=frIso(ws), st=bdWeekStats(ws), g=G&&G.wk===k?G:(W[k]&&W[k].g)||null;
-    if(i===0 || st.days>0 || !W[k]) W[k]={ok:bdWeekOk(st,g), g}; }
+  const first=bdFirstWeek();
+  for(let i=0;i<=10;i++){ const ws=new Date(cur); ws.setDate(ws.getDate()-7*i); const k=frIso(ws); if(!first || k<first) break;
+    const st=bdWeekStats(ws), prev=W[k]||null, g=G&&G.wk===k?G:(prev&&prev.g)||null;
+    if(!prev && !st.days && i>0) continue;   // nothing known about that week
+    const days=Math.max(st.days, (prev&&prev.days)||0), ok=!!(prev&&prev.ok) || ((st.days>0||!prev) && bdWeekOk(Object.assign({},st,{days}),g));
+    W[k]={ok, g, days}; }   // a stored week never goes down: after the month rollover its expenses are archived, but its result stays
   const keys=Object.keys(W).sort(); while(keys.length>60) delete W[keys.shift()];
 }
 function bdWeekStreak(){
@@ -5250,7 +5275,8 @@ function bmHistHtml(te,tg){
     <div class="bmh-hist-bars" role="img" aria-label="${cols.map(c=>`${c.l}: ${fmtW(c.v)}${tg>0&&!c.now?(c.v<=tg?', under goals':', over goals'):''}`).join('; ')}">${cols.map(c=>`<div title="${c.l}: ${fmtW(c.v)}"><i class="${c.now?'now':tg>0?(c.v<=tg?'ok':'ov'):''}" style="height:${Math.max(4,c.v/max*40).toFixed(1)}px"></i>${c.l}${mk(c)?` <span aria-hidden="true">${mk(c)}</span>`:''}</div>`).join('')}</div></div>`;
 }
 // ── Welcome back: after 3 or more days with nothing logged. No guilt, two ways forward. ──
-function bdLastLogDay(){ let L=state.lastActivityDate||''; (state.expenses||[]).forEach(e=>{ if(e.d && !e.auto && e.d>L) L=e.d; }); (state.noSpendDays||[]).forEach(d=>{ if(d>L) L=d; }); return L||null; }
+// The last day an expense was logged (kept in state.bdLastExp too, so it survives the month rollover)
+function bdLastLogDay(){ let L=/^\d{4}-\d{2}-\d{2}$/.test(state.bdLastExp||'')?state.bdLastExp:''; (state.expenses||[]).forEach(e=>{ if(e.d && !e.auto && !e.imp && e.d>L) L=e.d; }); return L||null; }
 function bdWelcomeRender(){
   const el=document.getElementById('bd-welcome'); if(!el) return;
   if(window._lpSandbox || !currentUser || currentUser.isDemo || bdFirstStep()){ el.innerHTML=''; return; }
@@ -5281,7 +5307,7 @@ function bdWb(choice){
   if(choice==='fresh'){ state.bdFreshFrom=t; }
   try{ QA.log('bd_welcome_back',{choice}); }catch(e){}
   save(); bdWelcomeRender();
-  if(choice==='fresh'){ showToast('<strong>Fresh start.</strong> Your safe-to-spend number counts from today. Log the next thing you buy.'); setTimeout(()=>{ try{ document.getElementById('ql-in')?.focus(); }catch(e){} },60); }
+  if(choice==='fresh'){ showToast('<strong>Fresh start.</strong> Your daily number spreads what is left over the days still to come, and the day chart starts from today. Log the next thing you buy.'); setTimeout(()=>{ try{ document.getElementById('ql-in')?.focus(); }catch(e){} },60); }
 }
 // ── First minute on an empty budget: payday and pay, then rent and phone (optional), then the number, then log one thing ──
 const BD_FREQ=[['w','Every week',52/12],['2w','Every 2 weeks',26/12],['sm','Twice a month',2],['m','Once a month',1],['irr','It changes',1]];
@@ -5331,7 +5357,7 @@ function bdFirstPay(){
     if(nd && !isNaN(nd)){ S.next=frIso(nd); S.setOn=frIso(frToday()); if(f==='m') S.mday=pdMdayFor(nd); else delete S.mday; }
   }
   obFillJars(monthly);
-  state.bdFirst=Object.assign({}, state.bdFirst||{}, {step:'fixed', pay:{per:a, f:P.f, monthly}});
+  state.bdFirst=Object.assign({}, state.bdFirst||{}, {step:'fixed', at:bmToday(), pay:{per:a, f:P.f, monthly}});
   try{ QA.log('bd_first_minute',{step:'pay', f:P.f}); QA.log('bm_quickstart',{}); }catch(e){}
   save(); renderMonthly(); try{ renderDashboard(); }catch(e){}
   setTimeout(()=>{ try{ document.getElementById('bdf-t')?.focus({preventScroll:true}); window.scrollTo({top:0,behavior:'smooth'}); }catch(e){} },40);
