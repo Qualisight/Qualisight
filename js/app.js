@@ -813,6 +813,7 @@ function checkAndRollover(){
     const tr=((state.bgame||{}).trophies||[]).find(t=>t.mk===lastKey), tier=tr?.tier||null;
     state.wrap=Object.assign({mk:lastKey, name:archiveMonthName, next:nowName0(now), te:S.te, tg:S.tg, ti:S.ti, net:S.net, sr:S.sr, tier, why:tr?.why||'', top:Object.entries(byCat).sort((a,b)=>b[1]-a[1]).slice(0,3), prevTe, n:S.expCount, streak:state.longestStreak||0, seen:false, auto:false}, bdWrapExtra(S,lastKey,pm,py));
   }catch(e){}
+  try{ bdNsjFinalize(lastKey); }catch(e){}
   // Reset monthly income and expenses, keep budget goals. Income marked "every month" carries over.
   const carried = state.income.filter(x=>x.rec!==false).map(x=>({name:x.name, actual:x.actual, rec:true}));
   state.income    = carried;
@@ -2919,7 +2920,7 @@ function renderDashboard(){
     const cls=pctVal<75?'prog-good':pctVal<100?'prog-warn':'prog-over';
     return `<div style="margin-bottom:0.7rem">
       <div style="display:flex;justify-content:space-between;font-size:0.85rem;margin-bottom:0.2rem">
-        <span>${b.cat}</span><span>${fmt(actual)} / ${fmt(b.goal)}</span>
+        <span>${escHtml(b.cat)}</span><span>${fmt(actual)} / ${fmt(b.goal)}</span>
       </div>
       <div class="progress-bar"><div class="progress-fill ${cls}" style="width:${pctVal}%"></div></div>
     </div>`;
@@ -3483,13 +3484,12 @@ function bgUpdate(S){
   _bg.game=g;
   const events=[]; let changed=first;
   if(state.dqXpPending>0){ g.xp+=state.dqXpPending; state.dqXpPending=0; changed=true; }
-  if(g.month!==S.mk){ g.month=S.mk; g.qdone=[]; g.seenExp=0; g.seenNS=0; g.seenDays=0; g.seenDaysMk=S.mk; changed=true; }
+  if(g.month!==S.mk){ g.month=S.mk; g.qdone=[]; g.seenExp=0; g.seenNS=0; g.paidDays={mk:S.mk, days:[]}; changed=true; }
   if(Array.isArray(g.qdone) && g.qdone.includes('log10') && !g.qdone.includes('checkin8')){ g.qdone.push('checkin8'); changed=true; }
   // logging: 10 XP for each new day with spending logged, however many entries that day has (more entries never pay more)
-  const ld=bgDatedDays(S);
-  if(g.seenDays==null || g.seenDaysMk!==S.mk){ g.seenDays=ld; g.seenDaysMk=S.mk; changed=true; } // older saves start counting from today, nothing back-paid
-  if(ld>g.seenDays){ const add=(ld-g.seenDays)*10; g.xp+=add; events.push({xp:add, kind:'exp'}); }
-  if(ld!==g.seenDays){ g.seenDays=ld; changed=true; }
+  const ldays=[...new Set((state.expenses||[]).filter(e=>e&&e.d&&e.d.slice(0,7)===S.mk).map(e=>e.d))];
+  if(!g.paidDays || g.paidDays.mk!==S.mk){ g.paidDays={mk:S.mk, days:ldays.slice()}; changed=true; } // older saves: days already logged are not back-paid
+  { const fresh=ldays.filter(d=>!g.paidDays.days.includes(d)); if(fresh.length){ const add=fresh.length*10; g.paidDays.days.push(...fresh); g.xp+=add; events.push({xp:add, kind:'exp'}); changed=true; } }
   if(S.expCount>g.seenExp) events.push({xp:0, kind:'exp'});
   if(S.expCount!==g.seenExp){ g.seenExp=S.expCount; changed=true; }
   // no-spend days: read fresh. If spending was later logged on one, its 25 XP quietly goes back.
@@ -3519,7 +3519,7 @@ function renderBudgetGame(){
   bgUpdate(S);
   if(!_bg.built || !mount.querySelector('.bg')){
     mount.innerHTML=`
-    <div id="bd-top"></div>
+    <div id="bdj-top"></div>
     <div class="bg">
       <div class="bg-head">
         <div class="bg-lvl">
@@ -5049,19 +5049,22 @@ function bmHistHtml(te,tg){
 }
 // ══ Month recap ("wrap"), share cards, No-Spend January, your own jars ══
 // A trophy says plainly what it was for. None while jars are over, unless the month as a whole stayed within the plan.
+const BD_MIN_DAYS=8; // a month needs this many check-in days before it is judged at all
 function bdTrophyFor(S){
-  if(!S || !S.jars || !S.jars.length) return null;
-  const within=S.tg>0 && S.te<=S.tg+0.5, overN=S.jars.filter(j=>j.over).length, days=bgDatedDays(S);
-  if(within && S.ti>0 && S.sr>=0.2) return {tier:'gold', why:`Stayed within the plan and left ${Math.round(S.sr*100)}% of income unspent`};
-  if(within) return {tier:'silver', why:overN?'Stayed within the plan for the whole month':'Stayed within the plan, every jar within its goal'};
-  if(!overN && days>=10) return {tier:'bronze', why:`Logged on ${days} days with every jar within its goal`};
-  return null;
+  if(!S || !S.jars || !S.jars.length || (S.checkDays||0)<BD_MIN_DAYS) return null;
+  // S.te is all spending, including jars with no goal; S.tg is the whole plan
+  const within=S.tg>0 && S.te<=S.tg+0.5, overN=S.jars.filter(j=>j.over).length;
+  if(!within) return null;
+  if(!overN && S.ti>0 && S.sr>=0.2) return {tier:'gold', why:`Every jar within its goal, and ${Math.round(S.sr*100)}% of income left unspent`};
+  if(!overN) return {tier:'silver', why:'Every jar within its goal'};
+  return {tier:'bronze', why:`Stayed within the total plan, with ${overN} jar${overN===1?'':'s'} over`};
 }
 // extra recap numbers, worked out once when the month closes (the month's entries are cleared right after)
 function bdWrapExtra(S,mk,pm,py){
-  const out={pk:null, jarsIn:0, jarsN:0, weeks:null, imp:null, tipK:'steady', tipCat:'', jf:[]};
+  const out={pk:null, jarsIn:0, jarsN:0, weeks:null, imp:null, tipK:'steady', tipCat:'', jf:[], cd:S.checkDays||0, thin:(S.checkDays||0)<BD_MIN_DAYS};
   try{
     const jars=S.jars||[]; out.jarsN=jars.length; out.jarsIn=jars.filter(j=>!j.over).length;
+    if(out.thin){ out.jarsN=0; out.jarsIn=0; out.tipK='checkin'; return out; } // too little logged to judge, compare or praise
     if(jars.length) out.pk=Math.round(out.jarsIn/jars.length*100);
     out.jf=jars.slice(0,13).map(j=>[j.cat, Math.round(Math.min(1.5, j.goal>0?j.spent/j.goal:0)*100)/100]);
     const ev=jars.filter(j=>!BM_FIXED.test(bdKind(j.cat))), eg=ev.reduce((t,j)=>t+j.goal,0), evc=new Set(ev.map(j=>j.cat));
@@ -5075,10 +5078,10 @@ function bdWrapExtra(S,mk,pm,py){
         if(checked && spend<=eg*(b-a+1)/dim+0.5) on++; });
       out.weeks={on, of:W.length};
     }
-    // the everyday jar that dropped the most against the month before
-    let best=null;
-    ev.forEach(j=>{ const row=(state.yearly||[]).find(r=>r.type==='Expense' && r.cat===j.cat && (r.year||py)===py); const prev=row?+(row.monthly||[])[pm]||0:0;
-      if(prev>0){ const drop=(prev-j.spent)/prev; if(drop>=0.05 && (!best||drop>best.d)) best={cat:j.cat, d:drop}; } });
+    // the everyday jar that dropped the most against the month before, only when both months were really logged
+    let best=null; const pw=state.wrap, pmk=`${py}-${String(pm+1).padStart(2,'0')}`, prevOk=!!(pw && pw.mk===pmk && (pw.cd||0)>=BD_MIN_DAYS);
+    if(prevOk) ev.forEach(j=>{ const row=(state.yearly||[]).find(r=>r.type==='Expense' && r.cat===j.cat && (r.year||py)===py); const prev=row?+(row.monthly||[])[pm]||0:0;
+      if(prev>0 && j.spent>0){ const drop=(prev-j.spent)/prev; if(drop>=0.05 && (!best||drop>best.d)) best={cat:j.cat, d:drop}; } });
     if(best) out.imp={cat:best.cat, pct:Math.round(best.d*100)};
     const overEv=ev.filter(j=>j.over).sort((a,b)=>(b.spent-b.goal)-(a.spent-a.goal));
     if(overEv.length){ out.tipK='overjar'; out.tipCat=overEv[0].cat; }
@@ -5143,29 +5146,32 @@ function bmWrapShow(src){
   _bdWr.amt=false;
   const vs = w.prevTe>0 ? (w.te<=w.prevTe?`${fmtW(w.prevTe-w.te)} less than the month before`:`${fmtW(w.te-w.prevTe)} more than the month before`) : '';
   const why=w.tier ? (w.why||'') : '';
-  const head = w.tier ? (why?`A ${w.tier} trophy: ${escHtml(why.charAt(0).toLowerCase()+why.slice(1))}.`:`A ${w.tier} trophy for ${escHtml(w.name)}.`) : w.tg>0 && w.te>w.tg ? 'A stretch of a month. Next month starts fresh.' : 'Here is how it went.';
-  const pk=w.pk!=null?w.pk:null, R=34, C=2*Math.PI*R;
-  const ring = pk!=null ? `<div class="bdw-ring" role="img" aria-label="${pk}% of jars kept within plan"><svg viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="${R}" class="bg"/><circle cx="40" cy="40" r="${R}" class="fg" style="stroke-dasharray:${C.toFixed(1)};--off:${(C*(1-pk/100)).toFixed(1)}"/></svg><b>${pk}%</b></div>` : '';
-  const tiles=[
-    pk!=null ? `<div class="bdw-tile">${ring}<div><b>${pk}% of plan kept</b><span>${w.jarsIn} of ${w.jarsN} jars stayed within their goal</span></div></div>` : '',
+  const thin=!!w.thin;
+  const head = w.tier ? (why?`A ${w.tier} trophy: ${escHtml(why.charAt(0).toLowerCase()+why.slice(1))}.`:`A ${w.tier} trophy for ${escHtml(w.name)}.`) : thin ? 'Here is what was logged.' : w.tg>0 && w.te>w.tg ? 'A stretch of a month. Next month starts fresh.' : 'Here is how it went.';
+  const kept=!thin && w.jarsN>0, R=34, C=2*Math.PI*R, fr=kept?w.jarsIn/w.jarsN:0;
+  const ring = kept ? `<div class="bdw-ring" role="img" aria-label="${w.jarsIn} of ${w.jarsN} jars kept within their goal"><svg viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="${R}" class="bg"/><circle cx="40" cy="40" r="${R}" class="fg" style="stroke-dasharray:${C.toFixed(1)};--off:${(C*(1-fr)).toFixed(1)}"/></svg><b>${w.jarsIn}/${w.jarsN}</b></div>` : '';
+  const tiles=thin ? '' : [
+    kept ? `<div class="bdw-tile">${ring}<div><b>${w.jarsIn} of ${w.jarsN} jars kept</b><span>Stayed within their goal for the month</span></div></div>` : '',
     w.weeks ? `<div class="bdw-tile"><i class="bdw-ic" aria-hidden="true">${'●'.repeat(w.weeks.on)}${'○'.repeat(Math.max(0,w.weeks.of-w.weeks.on))}</i><div><b>${w.weeks.on} of ${w.weeks.of} weeks on track</b><span>Weeks you checked in and kept everyday spending within plan</span></div></div>` : '',
     w.imp ? `<div class="bdw-tile"><i class="bdw-ic up" aria-hidden="true">▲</i><div><b>Most improved: ${escHtml(bgShort(w.imp.cat))}</b><span>${w.imp.pct}% less than the month before</span></div></div>` : '',
   ].join('');
-  const money=`<div class="bdw-money"><span>Spent <b>${fmtW(w.te)}</b>${w.tg>0?` of ${fmtW(w.tg)}`:''}</span>${w.ti>0?`<span>${w.net>=0?`Saved <b>${fmtW(w.net)}</b>, ${Math.round(w.sr*100)}% of income`:`Spent <b>${fmtW(-w.net)}</b> more than income`}</span>`:''}${vs?`<span>${vs}</span>`:''}</div>`;
+  const money = thin ? `<div class="bdw-money"><span>Spending logged: <b>${fmtW(w.te)}</b></span></div>`
+    : `<div class="bdw-money"><span>Spent <b>${fmtW(w.te)}</b>${w.tg>0?` of ${fmtW(w.tg)}`:''}</span>${w.ti>0?`<span>${w.net>=0?`Saved <b>${fmtW(w.net)}</b>, ${Math.round(w.sr*100)}% of income`:`Spent <b>${fmtW(-w.net)}</b> more than income`}</span>`:''}${vs?`<span>${vs}</span>`:''}</div>`;
+  const thinP = thin ? `<p class="bdw-thin">Not enough logged in ${escHtml(w.name)} to judge it. Check in on ${BD_MIN_DAYS} or more days and next month gets a full recap.</p>` : '';
   const html=`<div class="bdw">
     <div class="bdw-hero"><canvas id="bdw-cup" width="96" height="104" aria-hidden="true"></canvas><div><h3 id="bdw-t">${escHtml(w.name)}, wrapped</h3><p>${head}</p></div>
-      <button type="button" class="bd-x" onclick="bmWrapClose()" aria-label="Close the recap">✕</button></div>
-    ${tiles?`<div class="bdw-tiles">${tiles}</div>`:''}
+      <button type="button" class="bd-close" onclick="bmWrapClose()" aria-label="Close the recap">✕</button></div>
+    ${tiles?`<div class="bdw-tiles">${tiles}</div>`:''}${thinP}
     ${money}
     <p class="bdw-tip">${bdWrapTip(w)}</p>
-    ${w.net>0 && typeof swHtml==='function' ? `<details class="bdw-sw"><summary>Did you move some of it to savings?</summary>${swHtml(w.mk, w.net, 'wrap')}</details>` : ''}
+    ${!thin && w.net>0 && typeof swHtml==='function' ? `<details class="bdw-sw"><summary>Did you move some of it to savings?</summary>${swHtml(w.mk, w.net, 'wrap')}</details>` : ''}
     <div class="bdw-share">
       <img id="bdw-img" alt="Share card preview" width="108" height="135">
       <div class="bdw-share-r"><b>Share your month</b>
         <label class="bd-tog"><input type="checkbox" id="bdw-amt" onchange="bdWrapAmt(this.checked)"><span>Include dollar amounts</span></label>
         <div class="bdw-btns"><button type="button" class="pri" onclick="bdWrapShare('share')">Share</button><button type="button" onclick="bdWrapShare('download')">Save image</button></div>
       </div></div>
-    <div class="bdw-foot"><button type="button" class="sec" onclick="bmWrapClose(true)">Adjust my goals</button><button type="button" class="pri" data-af onclick="bmWrapClose()">Keep my goals for ${escHtml(w.next||'this month')}</button></div>
+    <div class="bdw-foot"><button type="button" class="sec" onclick="bmWrapClose(true)">Adjust my goals</button><button type="button" class="pri" data-af onclick="bmWrapClose()">Keep my goals</button></div>
   </div>`;
   const box=bdSheet(html,'bdw-t',document.activeElement,()=>{ if(state.wrap) state.wrap.seen=true; try{ save(); }catch(e){} try{ bdTopRender(); }catch(e){} });
   if(!box) return;
@@ -5200,25 +5206,30 @@ function bdWrapCard(w,amt){
   c.fillStyle='#ffffff'; bdFitText(c,`My ${w.name} budget`,W-160-(w.tier?150:0),800,72); c.fillText(`My ${w.name} budget`,80,250);
   c.fillStyle='rgba(232,245,236,0.72)'; c.font=`500 34px ${BG_FONT}`; c.fillText(w.tier?`${w.tier.charAt(0).toUpperCase()+w.tier.slice(1)} trophy month`:'Month recap',80,305);
   if(w.tier){ c.save(); bgCup(c,W-150,330,6.2,w.tier); c.restore(); }
-  // the ring: share of jars kept within plan
-  const cx=300, cy=560, r=170;
+  // the ring: jars kept within their goal. Older recaps and thin months show what is honestly known.
+  const J=(w.jf||[]).slice(0,13), n=w.thin?0:J.length, cx=300, cy=n?560:650, r=170;
   c.lineWidth=36; c.lineCap='round'; c.strokeStyle='rgba(255,255,255,0.08)'; c.beginPath(); c.arc(cx,cy,r,0,Math.PI*2); c.stroke();
-  let pk=w.pk!=null?w.pk:null, ringLab='of my plan kept', ringTxt=pk!=null?pk+'%':'';
-  if(pk==null && w.tg>0){ pk=Math.round(w.te/w.tg*100); ringLab='of my plan used'; ringTxt=pk+'%'; pk=Math.min(100,pk); }
-  if(pk==null){ ringTxt=String(w.n||0); ringLab=`thing${w.n===1?'':'s'} logged`; }
+  let pk=null, ringLab='jars kept', ringTxt='';
+  if(w.thin){ ringTxt=String(w.cd||0); ringLab=`day${w.cd===1?'':'s'} checked in`; pk=Math.min(100,Math.round((w.cd||0)/BD_MIN_DAYS*100)); }
+  else if(w.jarsN>0){ pk=Math.round(w.jarsIn/w.jarsN*100); ringTxt=`${w.jarsIn} of ${w.jarsN}`; }
+  else if(w.tg>0){ pk=Math.round(w.te/w.tg*100); ringLab='of my plan used'; ringTxt=pk+'%'; pk=Math.min(100,pk); }
+  else { ringTxt=String(w.n||0); ringLab=`thing${w.n===1?'':'s'} logged`; }
   if(pk!=null && pk>0){ const g=c.createLinearGradient(cx-r,cy,cx+r,cy); g.addColorStop(0,'#4ade80'); g.addColorStop(1,'#a3e635'); c.strokeStyle=g; c.beginPath(); c.arc(cx,cy,r,-Math.PI/2,-Math.PI/2+Math.PI*2*pk/100); c.stroke(); }
   c.textAlign='center'; c.fillStyle='#fff'; bdFitText(c,ringTxt,r*1.6,800,120); c.fillText(ringTxt,cx,cy+30);
   c.fillStyle='rgba(232,245,236,0.72)'; c.font=`600 30px ${BG_FONT}`; c.fillText(ringLab,cx,cy+82); c.textAlign='left';
   // facts beside the ring
   const facts=[];
-  if(w.jarsN) facts.push([`${w.jarsIn} of ${w.jarsN}`,'jars within their goal']);
-  if(w.weeks) facts.push([`${w.weeks.on} of ${w.weeks.of}`,'weeks on track']);
-  if(w.imp) facts.push([bgShort(w.imp.cat),`most improved, ${w.imp.pct}% less`]);
-  let fy=440; facts.slice(0,3).forEach(([a,b])=>{ c.fillStyle='#fff'; bdFitText(c,a,W-600-80,800,56); c.fillText(a,560,fy); c.fillStyle='rgba(232,245,236,0.7)'; bdFitText(c,b,W-600-80,500,30); c.fillText(b,560,fy+42); fy+=120; });
-  if(amt){ const line=`Spent ${fmtW(w.te)}${w.tg>0?` of a ${fmtW(w.tg)} plan`:''}${w.ti>0&&w.net>0?`  ·  Saved ${fmtW(w.net)}`:''}`;
-    c.fillStyle='#fde68a'; bdFitText(c,line,W-160,700,38); c.fillText(line,80,805); }
+  if(w.thin) facts.push(['Getting started','not enough logged to judge it']);
+  else { if(w.weeks) facts.push([`${w.weeks.on} of ${w.weeks.of}`,'weeks on track']);
+    if(w.imp) facts.push([bgShort(w.imp.cat),`most improved, ${w.imp.pct}% less`]);
+    if(!w.jf && w.n) facts.push([String(w.n),`thing${w.n===1?'':'s'} logged`]);
+    if(!w.jf && (w.top||[])[0]) facts.push([bgShort(w.top[0][0]),'biggest jar']);
+    if(w.jarsN && !facts.length) facts.push([w.jarsIn===w.jarsN?'Every jar':'Most jars','stayed within their goal']); }
+  let fy=cy-120+(facts.length<3?60*(3-facts.length)/1.5:0); facts.slice(0,3).forEach(([a,b])=>{ c.fillStyle='#fff'; bdFitText(c,a,W-600-80,800,56); c.fillText(a,560,fy); c.fillStyle='rgba(232,245,236,0.7)'; bdFitText(c,b,W-600-80,500,30); c.fillText(b,560,fy+42); fy+=120; });
+  if(amt){ const line=w.thin?`Spending logged: ${fmtW(w.te)}`:`Spent ${fmtW(w.te)}${w.tg>0?` of a ${fmtW(w.tg)} plan`:''}${w.ti>0&&w.net>0?`  ·  Saved ${fmtW(w.net)}`:''}`;
+    c.fillStyle='#fde68a'; bdFitText(c,line,W-160,700,38); c.fillText(line,80,n?805:cy+260); }
+  if(!n){ c.textAlign='center'; c.fillStyle='rgba(232,245,236,0.6)'; c.font=`600 34px ${BG_FONT}`; c.fillText('Every coin has a jar.',W/2,amt?cy+340:cy+300); c.textAlign='left'; }
   // a shelf of the month's jars: how full each stayed (no amounts). Older recaps did not keep this, so none is drawn.
-  const J=(w.jf||[]).slice(0,13), n=J.length;
   if(n){ const per=n>7?Math.ceil(n/2):n, rows=Math.ceil(n/per), slot=(W-160)/per, jw=Math.min(96,slot*0.62), jh=jw*1.2, top=amt?850:840;
     const keep=_bg.still; _bg.still=true;
     try{ for(let rI=0;rI<rows;rI++){ const sy=top+(rows===1?190:105+rI*140);
@@ -5245,34 +5256,45 @@ function bdWrapShare(act){ const w=state.wrap; if(!w) return; const cv=bdWrapCar
 
 // ── what sits above the jars: the recap card and the No-Spend January card ──
 function bdTopRender(){
-  const el=document.getElementById('bd-top'); if(!el) return;
+  const el=document.getElementById('bdj-top'); if(!el) return;
   if(window._lpSandbox){ el.innerHTML=''; return; }
   const w=state.wrap, demo=!!(currentUser&&currentUser.isDemo), out=[];
-  if(w && !demo && bdWrapCurrent(w)) out.push(`<button type="button" class="bd-recap${w.seen?' seen':''}" onclick="bmWrapShow('tap')"><span class="bd-recap-ic" aria-hidden="true">✦</span><span><b>${w.seen?`See your ${escHtml(w.name)} recap`:`Your ${escHtml(w.name)} recap is ready`}</b><small>${w.pk!=null?`${w.pk}% of plan kept`:'How the month went'}${w.tier?`, ${w.tier} trophy`:''}</small></span><span class="bd-go" aria-hidden="true">›</span></button>`);
+  if(w && !demo && bdWrapCurrent(w)) out.push(`<button type="button" class="bd-recap${w.seen?' seen':''}" onclick="bmWrapShow('tap')"><span class="bd-recap-ic" aria-hidden="true">✦</span><span><b>${w.seen?`See your ${escHtml(w.name)} recap`:`Your ${escHtml(w.name)} recap is ready`}</b><small>${w.thin?'Not enough logged to judge it':w.jarsN?`${w.jarsIn} of ${w.jarsN} jars kept`:'How the month went'}${w.tier?`, ${w.tier} trophy`:''}</small></span><span class="bd-go" aria-hidden="true">›</span></button>`);
   try{ const n=bdNsjHtml(); if(n) out.push(n); }catch(e){ console.warn('nsj',e); }
   el.innerHTML=out.join('');
 }
 
 // ── No-Spend January: a calm count of days, never a streak that breaks ──
 const BD_NSJ_URL='https://qualisight.ca/no-spend-challenge/?utm_source=share&utm_campaign=nospend';
+function bdNsjDemo(){ return !!(typeof currentUser!=='undefined' && currentUser && currentUser.isDemo); }
+// pre: Dec 26 to 31, live: January, done: Feb 1 to 7 (a short final card)
 function bdNsjWindow(d){ d=d||new Date(); const m=d.getMonth(), day=d.getDate();
-  if(m===11 && day>=26) return {y:d.getFullYear()+1, phase:'pre'}; if(m===0) return {y:d.getFullYear(), phase:'live'}; return null; }
+  if(m===11 && day>=26) return {y:d.getFullYear()+1, phase:'pre'}; if(m===0) return {y:d.getFullYear(), phase:'live'};
+  if(m===1 && day<=7) return {y:d.getFullYear(), phase:'done'}; return null; }
+// rent and bills only: takeout usually lives in the food jar, so food is never allowed by default
 function bdNsjDefaults(){ const cats=bdCats(), pick=re=>cats.filter(c=>re.test(c.cat)||re.test(c.base||'')).map(c=>c.cat);
-  return [...new Set([...pick(/rent|mortgage|housing/i), ...pick(/utilit|\bbills?\b/i), ...pick(/grocer/i)])]; }
-// a join started on qualisight.ca/no-spend-challenge/ (saved on this device for 30 days)
+  return [...new Set([...pick(/rent|mortgage|housing/i), ...pick(/utilit|\bbills?\b/i)])]; }
+// a join started on qualisight.ca/no-spend-challenge/ (saved on this device for 30 days). Left alone in the demo, so it waits for the real account.
 function bdNsjPending(){
-  if(window._lpSandbox) return null;
+  if(window._lpSandbox || bdNsjDemo()) return null;
   try{ const P=JSON.parse(localStorage.getItem('qs_nsj_join')||'null'); if(!P || typeof P!=='object') return null;
     if(!(+P.at>0) || Date.now()-(+P.at)>30*864e5) return null;
-    return {at:+P.at, rules:Array.isArray(P.rules)?P.rules.map(x=>String(x).toLowerCase()).slice(0,20):[], days:Math.max(0,Math.min(31,Math.round(+P.days||0))), src:String(P.src||'nospend_page').slice(0,40)}; }catch(e){ return null; }
+    return {at:+P.at, rules:Array.isArray(P.rules)?P.rules.map(x=>String(x).toLowerCase().trim()).filter(x=>Object.prototype.hasOwnProperty.call(BD_NSJ_RULES,x)).slice(0,20):[], days:Math.max(0,Math.min(31,Math.round(+P.days||0))), src:String(P.src||'nospend_page').replace(/[^a-z0-9_]/gi,'').slice(0,40)||'nospend_page'}; }catch(e){ return null; }
 }
+// only these rule names are understood; anything else is ignored. Groceries map only to a jar that is just for groceries.
 const BD_NSJ_RULES={rent:/rent|mortgage|housing/i, housing:/rent|mortgage|housing/i, mortgage:/rent|mortgage|housing/i, bills:/utilit|\bbills?\b/i, utilities:/utilit|\bbills?\b/i, phone:/utilit|phone|internet/i, internet:/utilit|phone|internet/i,
-  groceries:/grocer/i, food:/grocer|food/i, transit:/transport|transit/i, transport:/transport|transit/i, gas:/transport|transit|gas/i, insurance:/insur/i, debt:/debt|loan/i, medical:/health|medic|pharm|dental/i, health:/health|medic|pharm|dental/i, pharmacy:/health|medic|pharm/i, childcare:/child|kid|daycare/i, kids:/child|kid|daycare/i, pets:/pet/i};
+  groceries:'grocer', transit:/transport|transit/i, transport:/transport|transit/i, gas:/transport|transit|gas/i, insurance:/insur/i, debt:/debt|loan/i,
+  medical:/health|medic|pharm|dental/i, medicine:/health|medic|pharm|dental/i, health:/health|medic|pharm|dental/i, pharmacy:/health|medic|pharm/i, childcare:/child|kid|daycare/i, kids:/child|kid|daycare/i, pets:/pet/i};
 function bdNsjMapRules(rules){ const cats=bdCats(), out=new Set();
-  (rules||[]).forEach(r=>{ const re=BD_NSJ_RULES[r] || new RegExp(String(r).replace(/[^a-z ]/g,'').trim()||'^$','i'); cats.forEach(c=>{ if(re.test(c.cat)||re.test(c.base||'')) out.add(c.cat); }); });
+  (rules||[]).forEach(r=>{ if(!Object.prototype.hasOwnProperty.call(BD_NSJ_RULES,r)) return; const re=BD_NSJ_RULES[r];
+    cats.forEach(c=>{ const nm=c.cat+' '+(c.base||'');
+      if(re==='grocer'){ if(/grocer/i.test(nm) && !/food|dining|restaurant|eat/i.test(nm)) out.add(c.cat); }
+      else if(re.test(nm)) out.add(c.cat); }); });
   return [...out]; }
-function bdNsjOn(){ const N=state.nsj, W=bdNsjWindow(); return N && typeof N==='object' && N.joined && W && N.y===W.y ? N : null; }
+function bdNsjOn(){ const N=state.nsj, W=bdNsjWindow(); return N && typeof N==='object' && N.joined && W && N.y===W.y && (W.phase!=='done' || N.final) ? N : null; }
 function bdNsjDays(N){
+  // after January the month's entries are gone; the count saved at month end is the record
+  if(N.final && Array.isArray(N.final.days) && bmToday()>`${N.y}-01-31`) return N.final.days;
   const today=bmToday(), allowed=new Set(N.allowed||[]), ns=new Set(state.noSpendDays||[]), out=[];
   for(let i=1;i<=31;i++){ const iso=`${N.y}-01-${String(i).padStart(2,'0')}`;
     if(iso>today){ out.push({d:i,iso,st:'future'}); continue; }
@@ -5280,41 +5302,58 @@ function bdNsjDays(N){
     out.push({d:i, iso, st: extra.length?'spent' : (ex.length||ns.has(iso)) ? 'ok' : iso===today ? 'today' : 'open'}); }
   return out;
 }
+// called at rollover, before January's entries are archived
+function bdNsjFinalize(lastKey){
+  try{ const N=state.nsj; if(!N || !N.joined || N.final || lastKey!==`${N.y}-01`) return;
+    const days=bdNsjDays(N).map(x=>({d:x.d, iso:x.iso, st:x.st==='today'||x.st==='future'?'open':x.st}));
+    N.final={ok:days.filter(x=>x.st==='ok').length, days}; }catch(e){}
+}
+const BD_NSJ_GLYPH={ok:'✓', spent:'$', open:'?', today:'', future:''};
+function bdNsjCal(days,y){
+  const first=new Date(y,0,1).getDay(), lab={ok:'no-spend day',spent:'spending day',open:'not checked in',today:'today, not checked in yet',future:'still to come'};
+  const wk=['S','M','T','W','T','F','S'].map(d=>`<b aria-hidden="true">${d}</b>`).join('');
+  return `<div class="bd-nsj-cal" role="img" aria-label="${days.filter(x=>x.st==='ok').length} no-spend days in January. ${days.filter(x=>x.st==='spent').length} spending days, ${days.filter(x=>x.st==='open').length} not checked in.">${wk}${'<i class="pad"></i>'.repeat(first)}${days.map(x=>`<i class="${x.st}" title="January ${x.d}: ${lab[x.st]}">${x.d}<em>${BD_NSJ_GLYPH[x.st]}</em></i>`).join('')}</div>
+    <div class="bd-nsj-key"><span><i class="ok" aria-hidden="true">✓</i>No-spend</span><span><i class="spent" aria-hidden="true">$</i>Spending day</span><span><i class="open" aria-hidden="true">?</i>Not checked in</span></div>`;
+}
 function bdNsjHtml(){
-  const W=bdNsjWindow(); if(!W || window._lpSandbox) return '';
+  const W=bdNsjWindow(); if(!W || window._lpSandbox || bdNsjDemo()) return '';
   const N=bdNsjOn();
+  if(W.phase==='done'){ if(!N) return ''; const ok=N.final.ok;
+    return `<div class="bd-nsj"><div class="bd-nsj-h"><b>No-Spend January: done</b><span>${N.y}</span></div>
+      <div class="bd-nsj-big"><b>${ok}</b><span>no-spend day${ok===1?'':'s'} in January</span></div>
+      ${bdNsjCal(N.final.days,N.y)}
+      <p>${ok>=10?'That is a lot of quiet days. Well done.':'Every quiet day counted. Thanks for trying it.'}</p>
+      <div class="bd-nsj-acts"><button type="button" class="bd-pri" onclick="bdNsjShare(this)">Share my days</button></div></div>`; }
   const P=!N?bdNsjPending():null;
+  const hint='<p class="bd-nsj-al">Groceries? Add your food jar if you only buy groceries in it.</p>';
   if(P){ const m=bdNsjMapRules(P.rules);
     return `<div class="bd-nsj"><div class="bd-nsj-h"><b>No-Spend January</b><span>${W.phase==='pre'?'Starts January 1':'Counting now'}</span></div>
     <p>You started the challenge on our No-Spend January page. Keep going here: your budget counts each day with nothing logged outside bills${m.length?' and '+m.map(c=>escHtml(c)).join(', '):''}.</p>
     ${P.days?`<p class="bd-nsj-al">The ${P.days} day${P.days===1?'':'s'} you ticked on that page stay there. Here, days count from what you log.</p>`:''}
     <button type="button" class="bd-pri" onclick="bdNsjJoin('page')">Continue your No-Spend January here</button></div>`; }
   if(!N) return `<div class="bd-nsj"><div class="bd-nsj-h"><b>No-Spend January</b><span>${W.phase==='pre'?'Starts January 1':'Join any day this month'}</span></div>
-    <p>Spend only on bills and the essentials you pick, and count the days you spend nothing else. No streak to break: every quiet day counts.</p>
+    <p>Spend only on rent and bills, and count the days you spend nothing else. No streak to break: every quiet day counts.</p>
     <button type="button" class="bd-pri" onclick="bdNsjJoin()">Join No-Spend January</button></div>`;
   const allowed=(N.allowed||[]).filter(c=>(state.budgets||[]).some(b=>b.cat===c));
-  const al=`<p class="bd-nsj-al">Allowed: bills${allowed.length?', '+allowed.map(c=>escHtml(c)).join(', '):''}.</p>`, alBtn=`<button type="button" class="bd-sec bd-nsj-chg" onclick="bdNsjAllowed(this)">Change allowed jars</button>`;
+  const al=`<p class="bd-nsj-al">Allowed: bills you mark paid${allowed.length?', '+allowed.map(c=>escHtml(c)).join(', '):''}.</p>${allowed.some(c=>/food|grocer/i.test(c+' '+bdKind(c)))?'':hint}`, alBtn=`<button type="button" class="bd-btn2 bd-nsj-chg" onclick="bdNsjAllowed(this)">Change allowed jars</button>`;
   if(W.phase==='pre'){ const d=Math.round((new Date(N.y,0,1)-new Date(new Date().toDateString()))/864e5);
     return `<div class="bd-nsj"><div class="bd-nsj-h"><b>No-Spend January</b><span>You're in</span></div><p>It starts in ${d} day${d===1?'':'s'}, on January 1. Each day with nothing logged outside your allowed jars counts.</p>${al}<div class="bd-nsj-acts">${alBtn}</div></div>`; }
   const days=bdNsjDays(N), ok=days.filter(x=>x.st==='ok'), today=days.find(x=>x.iso===bmToday()), y=days.find(x=>x.iso===bmYesterday());
   // count finished days once each, for measuring only
-  try{ N.seen=Array.isArray(N.seen)?N.seen:[]; let ch=false; ok.filter(x=>x.iso<bmToday() && !N.seen.includes(x.iso)).forEach(x=>{ N.seen.push(x.iso); ch=true; try{ QA.log('bd_nsj_day',{n:ok.length}); }catch(e){} }); if(ch && !(currentUser&&currentUser.isDemo)) setTimeout(()=>{ try{ save(); }catch(e){} },50); }catch(e){}
-  const lab={ok:'no-spend day',spent:'a spending day',open:'not checked in',today:'today',future:'still to come'};
-  const strip=`<div class="bd-nsj-cal" role="img" aria-label="${ok.length} no-spend days so far in January">${days.map(x=>`<i class="${x.st}" title="January ${x.d}: ${lab[x.st]}">${x.d}</i>`).join('')}</div>`;
+  try{ N.seen=Array.isArray(N.seen)?N.seen:[]; let ch=false; ok.filter(x=>x.iso<bmToday() && !N.seen.includes(x.iso)).forEach(x=>{ N.seen.push(x.iso); ch=true; try{ QA.log('bd_nsj_day',{n:ok.length}); }catch(e){} }); if(ch) setTimeout(()=>{ try{ save(); }catch(e){} },50); }catch(e){}
   const spentAny=days.some(x=>x.st==='spent');
   const acts=[];
   if(today && today.st==='today') acts.push(`<button type="button" class="bd-pri" onclick="bmNoSpend()">I spent nothing today</button>`);
-  if(y && y.st==='open') acts.push(`<button type="button" class="bd-sec" onclick="bmNoSpend('yesterday')">Nothing yesterday</button>`);
-  acts.push(`<button type="button" class="bd-sec" onclick="bdNsjShare(this)">Share my days</button>`, alBtn);
+  if(y && y.st==='open') acts.push(`<button type="button" class="bd-btn2" onclick="bmNoSpend('yesterday')">Nothing yesterday</button>`);
+  acts.push(`<button type="button" class="bd-btn2" onclick="bdNsjShare(this)">Share my days</button>`, alBtn);
   return `<div class="bd-nsj"><div class="bd-nsj-h"><b>No-Spend January</b><span>Day ${Math.min(31,new Date().getDate())} of 31</span></div>
     <div class="bd-nsj-big"><b>${ok.length}</b><span>no-spend day${ok.length===1?'':'s'} so far</span></div>
-    ${strip}
-    <div class="bd-nsj-key"><span><i class="ok" aria-hidden="true"></i>No-spend</span><span><i class="spent" aria-hidden="true"></i>Spending day</span><span><i class="open" aria-hidden="true"></i>Not checked in</span></div>
+    ${bdNsjCal(days,N.y)}
     ${spentAny?'<p class="bd-nsj-note">A spending day is just a day. Your count never goes back to zero.</p>':''}
     ${al}<div class="bd-nsj-acts">${acts.join('')}</div></div>`;
 }
 function bdNsjJoin(from){
-  if(window._lpSandbox) return; const W=bdNsjWindow(); if(!W) return;
+  if(window._lpSandbox || bdNsjDemo()) return; const W=bdNsjWindow(); if(!W || W.phase==='done') return;
   const P=from==='page'?bdNsjPending():null, mapped=P?bdNsjMapRules(P.rules):[];
   state.nsj={joined:bmToday(), y:W.y, allowed:P&&mapped.length?mapped:bdNsjDefaults(), seen:[]};
   if(P){ state.nsj.src=P.src; if(P.days) state.nsj.pageDays=P.days; }
@@ -5322,37 +5361,41 @@ function bdNsjJoin(from){
   try{ save(); }catch(e){} try{ QA.log('bd_nsj_join',{phase:W.phase, src:P?P.src:'app'}); }catch(e){}
   bdTopRender();
   try{ showToast(`<strong>You're in.</strong> ${W.phase==='pre'?'No-Spend January starts January 1.':'Your no-spend days start counting today.'} Bills never count against you.`); }catch(e){}
-  setTimeout(()=>document.querySelector('#bd-top .bd-nsj .bd-nsj-chg')?.focus({preventScroll:true}),40);
+  setTimeout(()=>document.querySelector('#bdj-top .bd-nsj .bd-nsj-chg')?.focus({preventScroll:true}),40);
 }
 function bdNsjAllowed(opener){
-  const N=state.nsj; if(!N || window._lpSandbox) return;
+  const N=state.nsj; if(!N || window._lpSandbox || bdNsjDemo()) return;
   const set=new Set(N.allowed||[]);
   const rows=bdCats().map((c,i)=>`<label class="bd-chk"><input type="checkbox" value="${escHtml(c.cat)}" ${set.has(c.cat)?'checked':''}><span>${escHtml(c.cat)}</span></label>`).join('');
-  bdSheet(`<div class="bd-sh"><div class="bd-sh-h"><h3 id="bdn-t">Allowed jars</h3><button type="button" class="bd-x" onclick="bdSheetClose()" aria-label="Close">✕</button></div>
-    <p class="bd-sh-p">Spending in these jars does not end a no-spend day. Monthly bills you mark paid are always allowed.</p>
+  bdSheet(`<div class="bd-sh"><div class="bd-sh-h"><h3 id="bdn-t">Allowed jars</h3><button type="button" class="bd-close" onclick="bdSheetClose()" aria-label="Close">✕</button></div>
+    <p class="bd-sh-p">Spending in these jars does not end a no-spend day. Monthly bills you mark paid are always allowed. Groceries? Add your food jar only if you buy just groceries in it, since takeout usually lands there too.</p>
     <div class="bd-chks" id="bdn-list">${rows}</div>
     <div class="bd-sh-foot"><button type="button" class="bd-pri" data-af onclick="bdNsjAllowedSave()">Save</button></div></div>`,'bdn-t',opener);
 }
 function bdNsjAllowedSave(){ const N=state.nsj; if(!N) return; N.allowed=[...document.querySelectorAll('#bdn-list input:checked')].map(x=>x.value); try{ save(); }catch(e){} bdSheetClose(); bdTopRender(); }
 function bdNsjCard(N){
   const cv=document.createElement('canvas'); cv.width=1080; cv.height=1350; const c=bdCardBase(cv,'rgba(147,197,253,0.22)'), W=1080;
-  const days=bdNsjDays(N), ok=days.filter(x=>x.st==='ok').length;
+  const days=bdNsjDays(N), ok=days.filter(x=>x.st==='ok').length, done=bmToday()>`${N.y}-01-31`;
   c.fillStyle='#fff'; c.font=`800 78px ${BG_FONT}`; c.fillText('No-Spend January',80,260);
   c.fillStyle='rgba(232,245,236,0.72)'; c.font=`500 34px ${BG_FONT}`; c.fillText(`${N.y}: bills and essentials only`,80,315);
-  c.textAlign='center'; c.fillStyle='#93c5fd'; c.font=`800 230px ${BG_FONT}`; c.fillText(String(ok),W/2,590);
-  c.fillStyle='#fff'; c.font=`700 46px ${BG_FONT}`; c.fillText(`no-spend day${ok===1?'':'s'} so far`,W/2,660); c.textAlign='left';
-  // calendar: 7 across
-  const cell=104, gap=12, gx=(W-(7*cell+6*gap))/2, gy=715, first=new Date(N.y,0,1).getDay(), nRows=Math.ceil((first+31)/7), ch=Math.min(64,(390-(nRows-1)*gap)/nRows);
-  c.font=`700 30px ${BG_FONT}`; c.textAlign='center'; c.textBaseline='middle';
-  days.forEach((x,i)=>{ const p=i+first, col=p%7, row=Math.floor(p/7), X=gx+col*(cell+gap), Y=gy+row*(ch+gap);
-    const h=ch; c.fillStyle=x.st==='ok'?'#93c5fd':x.st==='future'?'rgba(255,255,255,0.04)':'rgba(255,255,255,0.10)'; bgRR(c,X,Y,cell,h,14); c.fill();
-    c.fillStyle=x.st==='ok'?'#0b1726':'rgba(232,245,236,0.6)'; c.fillText(String(x.d),X+cell/2,Y+h/2+1); });
+  c.textAlign='center'; c.fillStyle='#93c5fd'; c.font=`800 210px ${BG_FONT}`; c.fillText(String(ok),W/2,560);
+  c.fillStyle='#fff'; c.font=`700 46px ${BG_FONT}`; c.fillText(`no-spend day${ok===1?'':'s'}${done?' in January':' so far'}`,W/2,628);
+  // calendar: 7 across, weekday initials, a mark on each no-spend day
+  const cell=104, gap=12, gx=(W-(7*cell+6*gap))/2, first=new Date(N.y,0,1).getDay(), nRows=Math.ceil((first+31)/7), ch=Math.min(62,(360-(nRows-1)*gap)/nRows), gy=720;
+  c.textBaseline='middle'; c.font=`700 26px ${BG_FONT}`; c.fillStyle='rgba(232,245,236,0.5)';
+  ['S','M','T','W','T','F','S'].forEach((d,i)=>c.fillText(d,gx+i*(cell+gap)+cell/2,690));
+  days.forEach((x,i)=>{ const p=i+first, col=p%7, row=Math.floor(p/7), X=gx+col*(cell+gap), Y=gy+row*(ch+gap), h=ch;
+    if(x.st==='ok'){ c.fillStyle='#93c5fd'; bgRR(c,X,Y,cell,h,14); c.fill(); }
+    else if(x.st==='spent'){ c.fillStyle='rgba(255,255,255,0.12)'; bgRR(c,X,Y,cell,h,14); c.fill(); }
+    else { c.save(); c.setLineDash(x.st==='future'?[]:[8,6]); c.strokeStyle=x.st==='future'?'rgba(255,255,255,0.08)':'rgba(255,255,255,0.3)'; c.lineWidth=2; bgRR(c,X+1,Y+1,cell-2,h-2,14); c.stroke(); c.restore(); }
+    c.font=`700 28px ${BG_FONT}`; c.fillStyle=x.st==='ok'?'#0b1726':'rgba(232,245,236,0.65)';
+    c.fillText(String(x.d)+(x.st==='ok'?' ✓':''),X+cell/2,Y+h/2+1); });
   c.textAlign='left'; c.textBaseline='alphabetic';
-  c.fillStyle='#e8f5ec'; c.font=`700 36px ${BG_FONT}`; c.fillText('Join me: qualisight.ca/no-spend-challenge',80,1160);
+  c.fillStyle='#e8f5ec'; c.font=`700 36px ${BG_FONT}`; c.fillText('Join me: qualisight.ca/no-spend-challenge',80,1165);
   return cv;
 }
 function bdNsjShare(btn){ const N=bdNsjOn(); if(!N) return; const cv=bdNsjCard(N), ok=bdNsjDays(N).filter(x=>x.st==='ok').length;
-  bdShareCanvas(cv,'no-spend-january.png',`I have ${ok} no-spend day${ok===1?'':'s'} in No-Spend January. Join me:`, BD_NSJ_URL,'bd_nsj_share',{n:ok}); }
+  bdShareCanvas(cv,'no-spend-january.png',`I ${bmToday()>`${N.y}-01-31`?'had':'have'} ${ok} no-spend day${ok===1?'':'s'} in No-Spend January. Join me:`, BD_NSJ_URL,'bd_nsj_share',{n:ok}); }
 
 // ── your own jars: add up to four, rename any (the Debt Payment jar stays linked to the Debt page) ──
 function bdCatOpen(opener){
@@ -5364,7 +5407,7 @@ function bdCatOpen(opener){
       <label class="bd-fld gl"><span class="sr-only">Monthly goal for ${escHtml(c.cat)}</span><em aria-hidden="true">$</em><input type="text" inputmode="decimal" value="${c.goal>0?c.goal:''}" placeholder="Goal" data-k="goal" autocomplete="off"></label>
       ${c.custom?`<button type="button" class="bd-rm" onclick="bdCatRemove(this)" aria-label="Remove the ${escHtml(c.cat)} jar">Remove</button>`:'<span class="bd-rm-sp" aria-hidden="true"></span>'}
     </div>`; };
-  const html=`<div class="bd-sh"><div class="bd-sh-h"><h3 id="bdc-t">Your jars</h3><button type="button" class="bd-x" onclick="bdSheetClose()" aria-label="Close">✕</button></div>
+  const html=`<div class="bd-sh"><div class="bd-sh-h"><h3 id="bdc-t">Your jars</h3><button type="button" class="bd-close" onclick="bdSheetClose()" aria-label="Close">✕</button></div>
     <p class="bd-sh-p">Rename any jar or change its monthly goal. Everything already logged moves with the new name.</p>
     <div class="bd-cat-list" id="bdc-list">${cats.map(row).join('')}</div>
     <p class="bd-sh-small" id="bdc-lock">Debt Payment keeps its name because it is linked to your Debt page.</p>
@@ -5373,12 +5416,13 @@ function bdCatOpen(opener){
       <label class="bd-fld gl"><span class="sr-only">New jar monthly goal</span><em aria-hidden="true">$</em><input type="text" inputmode="decimal" id="bdc-newg" placeholder="Goal" autocomplete="off"></label><span class="bd-rm-sp" aria-hidden="true"></span></div></div>`
       :`<p class="bd-sh-small">You have ${BD_MAX_CUSTOM} jars of your own, the most there can be. Remove one to add another.</p>`}
     <div class="bd-err" id="bdc-err" role="alert"></div>
-    <div class="bd-sh-foot"><button type="button" class="bd-sec" onclick="bdSheetClose()">Cancel</button><button type="button" class="bd-pri" onclick="bdCatSave()">Save jars</button></div></div>`;
+    <div class="bd-sh-foot"><button type="button" class="bd-btn2" onclick="bdSheetClose()">Cancel</button><button type="button" class="bd-pri" onclick="bdCatSave()">Save jars</button></div></div>`;
   bdSheet(html,'bdc-t',opener&&opener.tagName?opener:document.activeElement);
   try{ QA.log('bd_cat_open',{}); }catch(e){}
 }
 function bdCatNum(v){ const n=parseFloat(String(v||'').replace(/[$,\s]/g,'')); return isFinite(n)&&n>=0?Math.round(n*100)/100:NaN; }
-function bdCatName(v){ return String(v||'').replace(/[\u2013\u2014]/g,'-').replace(/\s+/g,' ').trim(); }
+function bdCatName(v){ return String(v||'').replace(/[\u2013\u2014]/g,'-').replace(/[<>"`\\]/g,'').replace(/[\u0000-\u001f]/g,'').replace(/\s+/g,' ').trim().slice(0,24).trim(); }
+function bdCatBad(v){ return /[<>"`\\]/.test(String(v||'')); }
 function bdCatSave(){
   if(window._lpSandbox) return;
   const err=document.getElementById('bdc-err'), rows=[...document.querySelectorAll('#bdc-list .bd-cat-row')];
@@ -5386,17 +5430,20 @@ function bdCatSave(){
   document.querySelectorAll('#bd-box [aria-invalid]').forEach(x=>x.removeAttribute('aria-invalid'));
   const plan=[], names=new Set();
   for(const r of rows){ const from=r.dataset.cat, ni=r.querySelector('[data-k=name]'), gi=r.querySelector('[data-k=goal]');
+    if(bdCatBad(ni.value)) return say('Jar names can use letters, numbers and simple marks, but not < > or quotes.',ni);
     const to=bdCatName(ni.value), goal=gi.value.trim()===''?0:bdCatNum(gi.value);
     if(!to) return say('Every jar needs a name.',ni);
     if(names.has(to.toLowerCase())) return say(`Two jars are called ${to}. Give each one its own name.`,ni);
     if(!(goal>=0) || goal>1e7) return say('Goals are a dollar amount, like 250.',gi);
     names.add(to.toLowerCase()); plan.push({from,to,goal}); }
   const nn=document.getElementById('bdc-new'), ng=document.getElementById('bdc-newg'); let add=null;
+  if(nn && bdCatBad(nn.value)) return say('Jar names can use letters, numbers and simple marks, but not < > or quotes.',nn);
   if(nn && bdCatName(nn.value)){ const nm=bdCatName(nn.value), g=ng.value.trim()===''?0:bdCatNum(ng.value);
     if(names.has(nm.toLowerCase())) return say(`There is already a jar called ${nm}.`,nn);
     if(!(g>=0) || g>1e7) return say('Goals are a dollar amount, like 250.',ng);
     if(bdCats().filter(c=>c.custom).length>=BD_MAX_CUSTOM) return say(`You can have up to ${BD_MAX_CUSTOM} jars of your own.`,nn);
     add={cat:nm, goal:g}; }
+  try{ _bmUndo=null; }catch(e){}
   let renamed=0;
   // two steps, so swapping two names never collides
   const tmp=plan.filter(x=>x.from!==x.to).map((x,i)=>({x, t:`__bd_tmp_${i}_${Date.now()}`}));
@@ -5411,6 +5458,7 @@ function bdCatSave(){
 }
 // rewrite one category name everywhere it is stored; old saved data keeps working because it is only ever a name
 function bdRenameCat(from,to,quiet){
+  if(String(to).indexOf('__bd_tmp_')!==0) to=bdCatName(to);
   if(window._lpSandbox || !from || !to || from===to) return false;
   const b=(state.budgets||[]).find(x=>x.cat===from); if(!b) return false;
   if(!b.base && BD_DEFAULT_CATS.includes(from)) b.base=from;
@@ -5441,6 +5489,7 @@ function bdCatRemove(btn){
   (state.qlHist||[]).forEach(h=>{ if(h.cat===cat) h.cat=tgt; }); if(state.catMap) Object.keys(state.catMap).forEach(k=>{ if(state.catMap[k]===cat) delete state.catMap[k]; });
   if(state.nsj && Array.isArray(state.nsj.allowed)) state.nsj.allowed=state.nsj.allowed.filter(c=>c!==cat);
   if(_bg.card===cat) _bg.card=null;
+  try{ _bmUndo=null; }catch(e){}
   try{ QA.log('bd_cat_remove',{}); }catch(e){} try{ save(); }catch(e){}
   try{ renderMonthly(); }catch(e){} bdCatOpen(_bdSh.opener);
 }
