@@ -1217,7 +1217,7 @@ window.QS_HERO_SPLIT=null;
 <div id="page-investments" class="page" data-ivtab="grove">
 
   <!-- Header -->
-  <div class="ivh-title">
+  <div class="ivhd-title">
     <div class="hero-title" style="font-size:1.3rem">Investments</div>
     <div class="hero-sub" style="margin:0">See what you own, how it has grown, and the companies behind it.</div>
   </div>
@@ -1225,12 +1225,12 @@ window.QS_HERO_SPLIT=null;
   <!-- Header card: total value, since your last visit, one chart, where the money came from (ivHeaderRender in js/landing.js) -->
   <section class="iv-hero" id="iv-hero" aria-label="Your investments">
     <div class="iv-hero-top">
-      <div class="ivh-main">
+      <div class="ivhd-main">
         <div class="iv-hero-label">Total value, in Canadian dollars</div>
         <div class="iv-hero-value" id="iv-hero-value">CA$0</div>
-        <div class="ivh-since" id="ivh-since"></div>
-        <div class="ivh-note" hidden><span id="port-last-updated"></span><span id="ivh-stale"></span><button type="button" class="ivh-more-btn" id="ivh-more-btn" aria-expanded="false" aria-controls="ivh-more" onclick="ivNoteToggle()">Details</button></div>
-        <div class="ivh-more" id="ivh-more" hidden><ul id="ivh-more-list"></ul><button class="btn-ghost iv-refresh" id="refresh-btn" type="button" onclick="refreshAllPrices()">⟳ Refresh prices</button></div>
+        <div class="ivhd-since" id="ivhd-since"></div>
+        <div class="ivhd-note" hidden><span id="port-last-updated"></span><span id="ivhd-stale"></span><button type="button" class="ivhd-more-btn" id="ivhd-more-btn" aria-expanded="false" aria-controls="ivhd-more" onclick="ivNoteToggle()">Details</button></div>
+        <div class="ivhd-more" id="ivhd-more" hidden><ul id="ivhd-more-list"></ul><button class="btn-ghost iv-refresh" id="refresh-btn" type="button" onclick="refreshAllPrices()">⟳ Refresh prices</button></div>
         <div class="iv-hero-gain" id="iv-hero-gain" hidden></div>
         <div class="iv-today" id="iv-today" hidden></div>
       </div>
@@ -1239,8 +1239,8 @@ window.QS_HERO_SPLIT=null;
         <button class="btn-ghost" id="add-account-btn" onclick="addAccount()">+ Add account</button>
       </div>
     </div>
-    <div class="ivh-chart" id="ivh-chart"></div>
-    <div class="ivh-src" id="ivh-src"></div>
+    <div class="ivhd-chart" id="ivhd-chart"></div>
+    <div class="ivhd-src" id="ivhd-src"></div>
     <details class="iv-terms" id="iv-terms" ontoggle="ivTermsToggle(this)">
       <summary>What do these numbers mean?</summary>
       <dl>

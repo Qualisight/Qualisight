@@ -9,27 +9,15 @@ function lpShowSignup(){
   showCreate();
 }
 // ── Investments page: tabs ──
-const IV_PANELS={grove:'grove',holdings:'alloc-accounts',analysis:'iv-analysis',trades:'iv-trades'};
 function ivTab(t, quiet){
   const pg=document.getElementById('page-investments'); if(!pg) return;
   if(!['grove','holdings','analysis','trades'].includes(t)) t='grove';
   pg.dataset.ivtab=t; try{ sessionStorage.setItem('qs_ivtab',t); }catch(e){}
-  try{ ivTabA11y(); }catch(e){}
   pg.querySelectorAll('.iv-tabs button').forEach(b=>{ const on=b.dataset.t===t; b.classList.toggle('on',on); b.setAttribute('aria-selected',on?'true':'false'); b.tabIndex=on?0:-1; });
   if(t==='trades') document.getElementById('iv-trades')?.classList.add('open');
   if(t==='grove'){ try{ groveSize(); groveStart(); }catch(e){} }
   if(t==='analysis'){ try{ ivAnalysisRender(); if(currentUser && !currentUser.isDemo && Date.now()-(_grove.priceSyncedAt||0)>4.5*60e3) groveSyncPrices().then(()=>ivAnalysisRender()).catch(()=>{}); }catch(e){ console.warn('analysis', e); } }
   if(!quiet){ const bar=pg.querySelector('.iv-tabs'); if(bar && bar.getBoundingClientRect().top<0) window.scrollTo({top:bar.getBoundingClientRect().top+window.scrollY-70}); try{ if(typeof QA!=='undefined') QA.log('iv_tab',{t}); }catch(e){} }
-}
-// tabs a screen reader can follow: each tab names its panel, and the arrow keys move between tabs
-function ivTabA11y(){
-  const pg=document.getElementById('page-investments'), bar=pg&&pg.querySelector('.iv-tabs'); if(!bar) return;
-  bar.querySelectorAll('button').forEach(b=>{ const id=IV_PANELS[b.dataset.t]; if(!b.id) b.id='ivt-'+b.dataset.t; b.setAttribute('aria-controls',id);
-    const p=document.getElementById(id); if(p && p.getAttribute('role')!=='tabpanel'){ p.setAttribute('role','tabpanel'); p.setAttribute('aria-labelledby',b.id); } });
-  if(bar.dataset.keys) return; bar.dataset.keys='1';
-  bar.addEventListener('keydown',e=>{ if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
-    const bs=[...bar.querySelectorAll('button')]; let i=bs.indexOf(document.activeElement); if(i<0) return; e.preventDefault();
-    i=e.key==='Home'?0:e.key==='End'?bs.length-1:(i+(e.key==='ArrowRight'?1:-1)+bs.length)%bs.length; bs[i].focus(); ivTab(bs[i].dataset.t); });
 }
 // ── Live: market hours and new prices while the page is open ──
 function ivToday(){
@@ -62,7 +50,7 @@ function ivSM(n,o){ const v=+n||0; return (v<0?'−':'+')+ivM(Math.abs(v),o); }
 function ivSP(p){ return (p<0?'−':'+')+Math.abs(p).toFixed(1)+'%'; }
 function ivUD(v){ return v<0?'down':'up'; }
 function ivAr(v){ return v<0?'▼':'▲'; }
-function ivCompact(n){ const a=Math.abs(n); return a>=1e6?'$'+(n/1e6).toFixed(a>=1e7?0:1)+'M':a>=1e4?'$'+Math.round(n/1e3)+'k':a>=1e3?'$'+(n/1e3).toFixed(1)+'k':'$'+Math.round(n); }
+function ivCompact(n){ const a=Math.abs(n); return a>=1e6?'$'+(n/1e6).toFixed(a>=1e7?0:1)+'M':a>=1e4?'$'+Math.round(n/1e3)+'k':a>=1e3?'$'+(n/1e3).toFixed(1)+'k':a>=10?'$'+Math.round(n):'$'+n.toFixed(2); }
 function ivWhen(t){ const d=new Date(t), o={month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}; if(d.getFullYear()!==new Date().getFullYear()) o.year='numeric'; return d.toLocaleString('en-CA',o); }
 function ivDayToDate(d){ const t=new Date(); t.setHours(12,0,0,0); return new Date(t.getTime()-(groveMarketDay()-d)*864e5); }
 function ivDateLbl(dt,yr){ return dt.toLocaleDateString('en-CA',yr?{month:'short',day:'numeric',year:'numeric'}:{month:'short',day:'numeric'}); }
@@ -84,14 +72,30 @@ function ivStaleCut(){
 function ivIsStale(day){ return !!day && String(day).slice(0,10) < ivStaleCut(); }
 function ivStaleTag(day){ return `<span class="iv-stale" title="This price has not updated in more than one trading day">Stale · ${escHtml(ivDayLabel(day))}</span>`; }
 
-// ── Since your last visit: the total you saw last time is kept in state.ivSeen = {t, v, c} ──
-function ivVisitStart(){ _ivh.visitAt=Date.now(); _ivh.stored=false; _ivh.uid=currentUser&&currentUser.id; _ivh.base=state.ivSeen&&state.ivSeen.v>0?{...state.ivSeen}:null; }
+// ── Since your last visit: state.ivSeen = {t, v, c, h:{key:[shares, value in CA$]}} ──
+// Each holding is compared with itself, so a holding added, removed or bought more of since then counts as money in or out
+// at today's price, and an exchange-rate move is part of the market move. Answering the currency question changes neither.
+function ivHKey(h){ return String(h.accountId||'')+'|'+String(h.ticker||h.name||'').toUpperCase(); }
+function ivSnap(T){ const m={}; T.H.forEach(h=>{ const k=ivHKey(h), o=m[k]||(m[k]=[0,0]); o[0]+=hNum(h.shares); o[1]+=hMV(h); });
+  Object.keys(m).forEach(k=>{ m[k]=[+m[k][0].toFixed(8), Math.round(m[k][1]*100)/100]; }); return m; }
+function ivSeenOk(b){ return !!b && isFinite(b.t) && b.t>1.6e12 && b.t<=Date.now()+864e5 && isFinite(b.v) && b.v>0 && b.h && typeof b.h==='object'; }
+function ivVisitStart(){ _ivh.visitAt=Date.now(); _ivh.stored=false; _ivh.uid=currentUser&&currentUser.id; _ivh.base=ivSeenOk(state.ivSeen)?JSON.parse(JSON.stringify(state.ivSeen)):null; }
 function ivSeenStore(why){
   if(window._lpSandbox || typeof currentUser==='undefined' || !currentUser || currentUser.isDemo) return;
   const T=ivTotals(); if(!T.H.length || !(T.mv>0)) return;
-  state.ivSeen={t:Date.now(), v:Math.round(T.mv*100)/100, c:Math.round(T.put*100)/100};
+  state.ivSeen={t:Date.now(), v:Math.round(T.mv*100)/100, c:Math.round(T.gs.bv*100)/100, h:ivSnap(T)};
   _ivh.stored=true; try{ save(); }catch(e){}
   try{ QA.log('iv_seen_saved',{why}); }catch(e){}
+}
+function ivSinceCalc(b,T){
+  const now=ivSnap(T); let move=0, flow=0, base=0;
+  new Set([...Object.keys(now),...Object.keys(b.h)]).forEach(k=>{
+    const a=b.h[k], n=now[k];
+    if(!a || !(a[1]>0)){ if(n) flow+=n[1]; return; }            // new since then: money in
+    if(!n){ flow-=a[1]; return; }                                // gone since then: money out
+    const px=n[0]>0?n[1]/n[0]:0, dSh=n[0]-a[0], f=dSh*px;        // bought or sold more: at today's price
+    flow+=f; move+=(n[1]-a[1])-f; base+=a[1]; });
+  return {move, flow, pct:base>0?move/base*100:null};
 }
 function ivOnPage(){ const p=document.getElementById('page-investments'); return !!(p && p.classList.contains('active')); }
 (function(){
@@ -108,29 +112,35 @@ function ivOnPage(){ const p=document.getElementById('page-investments'); return
   setInterval(()=>{ try{ if(ivOnPage() && !document.hidden && !_ivh.stored && _ivh.visitAt && Date.now()-_ivh.visitAt>=10*60e3) ivSeenStore('10min'); }catch(e){} }, 60e3);
 })();
 function ivSinceHtml(T){
-  let b=_ivh.base;
-  if(currentUser && currentUser.isDemo){   // the demo has no last visit, so it shows one from a few market days ago
-    const S=ivSeries('1y',T), p=S.pts[Math.max(0,S.pts.length-6)]; b=p&&S.pts.length>6?{t:ivDayToDate(p[0]).getTime(), v:p[1], c:T.put}:null;
+  const demo=!!(currentUser && currentUser.isDemo);
+  let R, when;
+  if(demo){ R={move:T.mv-T.mv/1.012, flow:0, pct:1.2}; when='a sample day'; }   // the demo has no last visit: a fixed sample, labelled
+  else {
+    const b=_ivh.base;
+    if(!ivSeenOk(b)) return `<span class="ivhd-since-l">Next time you visit, you will see here how your total changed.</span>`;
+    const bd=new Date(b.t), today=bd.toDateString()===new Date().toDateString();
+    when=today?'today at '+bd.toLocaleTimeString('en-CA',{hour:'numeric',minute:'2-digit'}):ivDateLbl(bd, bd.getFullYear()!==new Date().getFullYear());
+    R=ivSinceCalc(b,T);
   }
-  if(!b || !(b.v>0)) return `<span class="ivh-since-l">Next time you visit, you will see here how your total changed.</span>`;
-  const bd=new Date(b.t), today=bd.toDateString()===new Date().toDateString();
-  const when=today?'today at '+bd.toLocaleTimeString('en-CA',{hour:'numeric',minute:'2-digit'}):ivDateLbl(bd, bd.getFullYear()!==new Date().getFullYear());
-  const added=T.put-(b.c>0?b.c:T.put), move=(T.mv-b.v)-added, pct=move/b.v*100;
-  const addTxt=Math.abs(added)>=1?`<span class="ivh-since-add">${added>0?'Plus':'Minus'} ${ivM(Math.abs(added))} you ${added>0?'added':'took out'}</span>`:'';
-  if(Math.abs(move)<0.5) return `<span class="ivh-since-l">Since your last visit, ${escHtml(when)}</span> <b class="ivh-flat">No change from prices</b>${addTxt}`;
-  return `<span class="ivh-since-l">Since your last visit, ${escHtml(when)}</span> <b class="${ivUD(move)}"><i class="iv-ar" aria-hidden="true">${ivAr(move)}</i> ${ivSM(move)} (${ivSP(pct)})<span class="iv-sr"> ${move<0?'down':'up'}</span></b>${addTxt}`;
+  const {move,flow,pct}=R;
+  const flowTxt=Math.abs(flow)>=1?`<span class="ivhd-since-add">${flow>0?'Plus':'Minus'} ${ivM(Math.abs(flow))} you ${flow>0?'added':'took out'}</span>`:'';
+  const lab=`<span class="ivhd-since-l">${demo?'Sample: since your last visit':'Since your last visit, '+escHtml(when)}</span>`;
+  if(Math.abs(move)<0.5) return `${lab} <b class="ivhd-flat">No change from prices</b>${flowTxt}`;
+  return `${lab} <b class="${ivUD(move)}"><i class="iv-ar" aria-hidden="true">${ivAr(move)}</i> ${ivSM(move)}${pct!=null&&isFinite(pct)?` (${ivSP(pct)})`:''}<span class="iv-sr"> ${move<0?'down':'up'}</span></b>${flowTxt}`;
 }
 
 // ── Saved history for the chart: one point per day you visit, state.ivDaily = [[day, value, put in], ...] ──
 function ivRecordDay(T){
   if(window._lpSandbox || !currentUser || currentUser.isDemo || !T.H.length || !(T.mv>0)) return;
   if(T.H.some(h=>h.priceSymbol || h.priceDay) && !_grove.priceSyncedAt) return;   // wait until this visit's prices are in
-  const day=groveMarketDay(), v=Math.round(T.mv*100)/100, c=Math.round(T.put*100)/100;
+  const day=groveMarketDay(), v=Math.round(T.mv*100)/100, c=ivPutIn(T)==null?null:Math.round(ivPutIn(T)*100)/100;
   const L=Array.isArray(state.ivDaily)?state.ivDaily:(state.ivDaily=[]), last=L[L.length-1];
   if(last && last[0]===day){ last[1]=v; last[2]=c; return; }
   L.push([day,v,c]); while(L.length>400) L.shift();
   try{ save(); }catch(e){}
 }
+// what you put in, the same number as "You put in" below the chart. Null while a holding is unpriced or waits for its currency.
+function ivPutIn(T){ return (T.gs.unknown+T.gs.skip)>0 ? null : T.gs.bv; }
 function ivSeries(range,T){
   const today=groveMarketDay(), from=today-IV_RANGES[range], pts=[];
   const daily=(Array.isArray(state.ivDaily)?state.ivDaily:[]).filter(p=>Array.isArray(p) && p[1]>0 && p[0]<today);
@@ -139,48 +149,48 @@ function ivSeries(range,T){
     const now=new Date(), thisMonth=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0'), hist=(state.grove&&state.grove.history)||{};
     Object.keys(hist).sort().forEach(k=>{ const r=hist[k]; if(k>=thisMonth || !r || !(r.v>0)) return;
       const [y,m]=k.split('-').map(Number), end=new Date(y,m,0,12), d=today-Math.round((Date.now()-end.getTime())/864e5);
-      if(d<first) pts.push([d,+r.v,+r.c||0]); });
+      if(d<first) pts.push([d,+r.v,null]); });   // the grove's monthly record counts put-in differently, so no grey line from it
   }
-  daily.forEach(p=>pts.push([p[0],+p[1],+p[2]||0]));
+  daily.forEach(p=>pts.push([p[0],+p[1],p[2]>0?+p[2]:null]));
   const inR=pts.filter(p=>p[0]>=from);
-  if(inR.length>=2) return {mode:'saved', pts:[...inR,[today,T.mv,T.put]]};
+  if(inR.length>=2){ const P=[...inR,[today,T.mv,ivPutIn(T)]]; return {mode:'saved', pts:P, put:P.every(p=>p[2]>0)}; }
   // not enough saved days yet: what you hold now, at each day's saved closing price
   const H=ivaHoldings(); if(!H.length || !H.some(h=>(h.marks||[]).length>1)) return {mode:'none', pts:[]};
-  return {mode:'rebuilt', pts:ivaSeries(H, IV_RANGES[range]).map(([d,v])=>[d,v,T.put])};
+  return {mode:'rebuilt', pts:ivaSeries(H, IV_RANGES[range]).map(([d,v])=>[d,v,null]), put:false};   // no saved history: no flat grey line
 }
 function ivRange(r){ if(!IV_RANGES[r]) return; _ivh.range=r; _ivh.sig=''; try{ QA.log('iv_chart_range',{r}); }catch(e){} ivChartRender(ivTotals(),true); }
 function ivNiceTicks(lo,hi){ const raw=(hi-lo)/3||1, mag=Math.pow(10,Math.floor(Math.log10(raw))), st=[1,2,2.5,5,10].map(x=>x*mag).find(x=>x>=raw)||raw, out=[]; for(let v=Math.ceil(lo/st)*st; v<=hi+1e-9; v+=st) out.push(v); return out; }
 function ivChartRender(T, force){
-  const box=document.getElementById('ivh-chart'); if(!box) return;
+  const box=document.getElementById('ivhd-chart'); if(!box) return;
   if(_ivh.scrub && !force) return;
   const S=ivSeries(_ivh.range,T);
   const sig=_ivh.range+'|'+S.mode+'|'+S.pts.map(p=>p[0]+':'+Math.round(p[1])+':'+Math.round(p[2])).join(',');
   if(!force && sig===_ivh.sig && box.firstChild) return; _ivh.sig=sig; _ivh.S=S;
-  const seg=`<div class="ivh-seg" role="group" aria-label="Chart range">${[['1m','1M'],['1y','1Y'],['all','All']].map(([k,l])=>`<button type="button" class="${_ivh.range===k?'on':''}" aria-pressed="${_ivh.range===k}" onclick="ivRange('${k}')">${l}</button>`).join('')}</div>`;
+  const seg=`<div class="ivhd-seg" role="group" aria-label="Chart range">${[['1m','1M'],['1y','1Y'],['all','All']].map(([k,l])=>`<button type="button" class="${_ivh.range===k?'on':''}" aria-pressed="${_ivh.range===k}" onclick="ivRange('${k}')">${l}</button>`).join('')}</div>`;
   const pts=S.pts, n=pts.length;
-  if(n<2){ _ivh.ch=null; box.innerHTML=`<div class="ivh-chart-top"><div class="ivh-read"><span class="d">Value over time</span></div>${seg}</div><div class="ivh-chart-empty">Your chart fills in as prices are saved each day.</div>`; return; }
-  const W=640, H=200, vals=pts.flatMap(p=>[p[1],p[2]]).filter(x=>x>0);
+  if(n<2){ _ivh.ch=null; box.innerHTML=`<div class="ivhd-chart-top"><div class="ivhd-read"><span class="d">Value over time</span></div>${seg}</div><div class="ivhd-chart-empty">Your chart fills in as prices are saved each day.</div>`; return; }
+  const W=640, H=200, vals=pts.flatMap(p=>S.put?[p[1],p[2]]:[p[1]]).filter(x=>x>0);
   let lo=Math.min(...vals), hi=Math.max(...vals); if(hi-lo<hi*0.02){ lo*=0.985; hi*=1.015; }
   const pad=(hi-lo)*0.12; lo=Math.max(0,lo-pad); hi=hi+pad;
   const t0=pts[0][0], t1=pts[n-1][0], X=d=>t1>t0?(d-t0)/(t1-t0)*W:W, Y=v=>H-(v-lo)/(hi-lo)*H;
-  _ivh.ch={pts,X,Y,W,H};
+  _ivh.ch={pts,X,Y,W,H,put:!!S.put};
   const ticks=ivNiceTicks(lo,hi).filter(v=>v>lo && v<hi);
   const grid=ticks.map(v=>`<line x1="0" x2="${W}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" class="g" vector-effect="non-scaling-stroke"/>`).join('');
   const ylab=ticks.map(v=>`<span style="top:${(Y(v)/H*100).toFixed(2)}%">${ivCompact(v)}</span>`).join('');
   const line=pts.map((p,i)=>`${i?'L':'M'}${X(p[0]).toFixed(1)} ${Y(p[1]).toFixed(1)}`).join('');
-  let put=''; pts.forEach((p,i)=>{ const x=X(p[0]).toFixed(1), y=Y(p[2]).toFixed(1); put+=i?`H${x}V${y}`:`M${x} ${y}`; });   // steps: money goes in on a day, not gradually
+  let put=''; if(S.put) pts.forEach((p,i)=>{ const x=X(p[0]).toFixed(1), y=Y(p[2]).toFixed(1); put+=i?`H${x}V${y}`:`M${x} ${y}`; });   // steps: money goes in on a day, not gradually
   const dots=S.mode==='saved'&&n<=40?pts.map(p=>`<circle cx="${X(p[0]).toFixed(1)}" cy="${Y(p[1]).toFixed(1)}" r="2.4" class="pt"/>`).join(''):'';
   const d0=ivDayToDate(t0), long=(t1-t0)>200, from=groveMarketDay()-IV_RANGES[_ivh.range];
   const startL=(t0>from+3?'Since ':'')+ivDateLbl(d0, long || d0.getFullYear()!==new Date().getFullYear());
-  const note=S.mode==='rebuilt'?'This uses what you hold now, at each day\'s closing price. Your own history fills in as prices are saved each day.'
-    :'Each point is a day your total was saved. The grey line is what you put in, from what you entered.';
+  const note=S.mode==='rebuilt'?'This uses what you hold now, at each day\'s closing price. Your own history, with what you put in, fills in as prices are saved each day.'
+    :S.put?'Each point is a day your total was saved. The grey line is what you put in, from what you entered.':'Each point is a day your total was saved. What you put in shows once every holding has a price and a currency.';
   const first=pts[0], last=pts[n-1];
-  box.innerHTML=`<div class="ivh-chart-top"><div class="ivh-read" id="ivh-read"></div>${seg}</div>
-    <div class="ivc" id="ivc" tabindex="0" role="img" aria-label="Chart of your total value and what you put in, in Canadian dollars, from ${escHtml(ivDateLbl(d0,true))} to today. Value went from ${ivM(first[1])} to ${ivM(last[1])}. Use the left and right arrow keys to read each day.">
+  box.innerHTML=`<div class="ivhd-chart-top"><div class="ivhd-read" id="ivhd-read" aria-live="polite"></div>${seg}</div>
+    <div class="ivc" id="ivc" tabindex="0" role="group" aria-roledescription="chart" aria-label="Chart of your total value${S.put?' and what you put in':''}, in Canadian dollars, from ${escHtml(ivDateLbl(d0,true))} to today. Value went from ${ivM(first[1])} to ${ivM(last[1])}. Use the left and right arrow keys to read each day.">
       <div class="ivc-plot" id="ivc-plot"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
         <defs><linearGradient id="ivc-g" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#4ade80" stop-opacity="0.32"/><stop offset="1" stop-color="#4ade80" stop-opacity="0"/></linearGradient></defs>
         ${grid}<path d="${line}L${X(t1).toFixed(1)} ${H}L${X(t0).toFixed(1)} ${H}Z" fill="url(#ivc-g)"/>
-        <path d="${put}" class="c" vector-effect="non-scaling-stroke"/><path d="${line}" class="v" vector-effect="non-scaling-stroke"/>${dots}</svg>
+        ${put?`<path d="${put}" class="c" vector-effect="non-scaling-stroke"/>`:''}<path d="${line}" class="v" vector-effect="non-scaling-stroke"/>${dots}</svg>
         <div class="ivc-x" id="ivc-x" hidden><i class="v"></i><i class="c"></i></div></div>
       <div class="ivc-y" aria-hidden="true">${ylab}</div>
     </div>
@@ -189,14 +199,14 @@ function ivChartRender(T, force){
   ivReadShow(n-1); ivScrubBind();
 }
 function ivReadShow(i){
-  const ch=_ivh.ch, el=document.getElementById('ivh-read'); if(!ch||!el) return; const p=ch.pts[i]; if(!p) return;
+  const ch=_ivh.ch, el=document.getElementById('ivhd-read'); if(!ch||!el) return; const p=ch.pts[i]; if(!p) return;
   const isToday=i===ch.pts.length-1, dt=ivDayToDate(p[0]);
-  el.innerHTML=`<span class="d">${isToday?'Today':escHtml(ivDateLbl(dt, dt.getFullYear()!==new Date().getFullYear()))}</span><span class="k v"><i></i>Value <b>${ivM(p[1])}</b></span><span class="k c"><i></i>Put in <b>${ivM(p[2])}</b></span>`;
+  el.innerHTML=`<span class="d">${isToday?'Today':escHtml(ivDateLbl(dt, dt.getFullYear()!==new Date().getFullYear()))}</span><span class="k v"><i></i>Value <b>${ivM(p[1])}</b></span>${ch.put&&p[2]>0?`<span class="k c"><i></i>Put in <b>${ivM(p[2])}</b></span>`:''}`;
 }
 function ivScrubAt(i){
   const ch=_ivh.ch, x=document.getElementById('ivc-x'); if(!ch||!x) return; const p=ch.pts[i]; if(!p) return;
   x.hidden=false; x.style.left=(ch.X(p[0])/ch.W*100)+'%';
-  x.querySelector('.v').style.top=(ch.Y(p[1])/ch.H*100)+'%'; x.querySelector('.c').style.top=(ch.Y(p[2])/ch.H*100)+'%';
+  x.querySelector('.v').style.top=(ch.Y(p[1])/ch.H*100)+'%'; const ci=x.querySelector('.c'); ci.hidden=!(ch.put&&p[2]>0); if(!ci.hidden) ci.style.top=(ch.Y(p[2])/ch.H*100)+'%';
   ivReadShow(i);
 }
 function ivScrubEnd(){ _ivh.scrub=false; const x=document.getElementById('ivc-x'); if(x) x.hidden=true; if(_ivh.ch) ivReadShow(_ivh.ch.pts.length-1); try{ ivChartRender(ivTotals()); }catch(e){} }
@@ -218,7 +228,7 @@ function ivScrubBind(){
 }
 // ── Where your money came from: what you put in, what prices added, and the exchange rate's part ──
 function ivSourcesRender(T){
-  const el=document.getElementById('ivh-src'); if(!el) return;
+  const el=document.getElementById('ivhd-src'); if(!el) return;
   const gs=T.gs, growth=gs.mv-gs.bv, pct=gs.bv>0?growth/gs.bv*100:0, flat=Math.abs(growth)<0.005, miss=gs.unknown+gs.skip;
   const it=[];
   it.push(['You put in', gs.known?ivM(gs.bv):'After your answer', 'Your estimate, from what you entered', '']);
@@ -231,7 +241,7 @@ function ivSourcesRender(T){
   const html=`<div class="ivs-h">Where your money came from</div><div class="ivs-grid">${it.map(([l,v,s,c])=>`<div class="ivs-i"><span>${l}</span><b class="${c}">${v}</b><em>${s}</em></div>`).join('')}</div>${note}`;
   if(el.dataset.h!==html){ el.innerHTML=html; el.dataset.h=html; }
 }
-function ivHeroValueHtml(v){ const s=ivM(v,{cur:''}); return `<span class="ivh-cur">CA$</span>${s.replace(/\.(\d\d)$/,'<span class="cents">.$1</span>')}`; }
+function ivHeroValueHtml(v){ const s=ivM(v,{cur:''}); return `<span class="ivhd-cur">CA$</span>${s.replace(/\.(\d\d)$/,'<span class="cents">.$1</span>')}`; }
 function ivHeaderRender(){
   const hero=document.getElementById('iv-hero'); if(!hero) return;
   const T=ivTotals(), has=T.H.length>0;
@@ -241,7 +251,7 @@ function ivHeaderRender(){
   if(!_ivh.visitAt || _ivh.uid!==(currentUser&&currentUser.id)) ivVisitStart();
   if(!_ivh.base && !_ivh.stored && state.ivSeen && state.ivSeen.v>0) _ivh.base={...state.ivSeen};   // the saved data arrived after the page opened
   ivRecordDay(T);
-  const s=document.getElementById('ivh-since'); if(s){ const h=ivSinceHtml(T); if(s.dataset.h!==h){ s.innerHTML=h; s.dataset.h=h; } }
+  const s=document.getElementById('ivhd-since'); if(s){ const h=ivSinceHtml(T); if(s.dataset.h!==h){ s.innerHTML=h; s.dataset.h=h; } }
   ivChartRender(T);
   ivSourcesRender(T);
 }
@@ -260,14 +270,14 @@ function ivPriceDetails(F){
   return out;
 }
 function ivNoteExtras(){
-  const F=ivPriceFacts(), demo=!!(currentUser&&currentUser.isDemo), row=document.querySelector('#iv-hero .ivh-note');
+  const F=ivPriceFacts(), demo=!!(currentUser&&currentUser.isDemo), row=document.querySelector('#iv-hero .ivhd-note');
   if(row) row.hidden=!F.H.length;
-  const st=document.getElementById('ivh-stale');
+  const st=document.getElementById('ivhd-stale');
   if(st){ const h=!demo&&F.stale.length?`<span class="iv-stale" title="Not updated in more than one trading day">Stale · ${escHtml(String(F.stale[0].ticker))} ${escHtml(ivDayLabel(F.stale[0].priceDay))}${F.stale.length>1?` +${F.stale.length-1}`:''}</span>`:''; if(st.innerHTML!==h) st.innerHTML=h; }
-  const L=document.getElementById('ivh-more-list'); if(L){ const h=ivPriceDetails(F).map(x=>`<li>${x}</li>`).join(''); if(L.innerHTML!==h) L.innerHTML=h; }
+  const L=document.getElementById('ivhd-more-list'); if(L){ const h=ivPriceDetails(F).map(x=>`<li>${x}</li>`).join(''); if(L.innerHTML!==h) L.innerHTML=h; }
 }
 function ivNoteToggle(){
-  const b=document.getElementById('ivh-more-btn'), m=document.getElementById('ivh-more'); if(!b||!m) return;
+  const b=document.getElementById('ivhd-more-btn'), m=document.getElementById('ivhd-more'); if(!b||!m) return;
   const open=m.hidden; m.hidden=!open; b.setAttribute('aria-expanded',open?'true':'false'); b.textContent=open?'Hide details':'Details';
   try{ QA.log('iv_price_details',{open}); }catch(e){}
 }
@@ -413,31 +423,6 @@ function ivaSeries(H,days){
   }
   return pts;
 }
-function ivaLabel(d){ const n=groveMarketDay()-d; return n<=0?'Today':n===1?'Yesterday':`${n} days ago`; }
-function ivaDraw(){
-  const box=document.getElementById('iva-chart'); if(!box) return;
-  const cv=box.querySelector('canvas'), pts=_iva.pts||[]; if(!cv || pts.length<2) return;
-  const dpr=Math.min(2,window.devicePixelRatio||1), W=box.clientWidth, Hh=box.clientHeight; if(!W) return;
-  cv.width=W*dpr; cv.height=Hh*dpr; const x=cv.getContext('2d'); x.setTransform(dpr,0,0,dpr,0,0); x.clearRect(0,0,W,Hh);
-  const vs=pts.map(p=>p[1]), lo=Math.min(...vs), hi=Math.max(...vs), pad=(hi-lo)*0.12||hi*0.01||1, y0=lo-pad, y1=hi+pad;
-  const top=22, bot=Hh-20, X=i=>8+i*(W-16)/(pts.length-1), Y=v=>bot-(v-y0)/(y1-y0)*(bot-top);
-  const up=vs[vs.length-1]>=vs[0], col=up?'#4ade80':'#f87171';
-  const g=x.createLinearGradient(0,top,0,bot); g.addColorStop(0,up?'rgba(74,222,128,0.28)':'rgba(248,113,113,0.25)'); g.addColorStop(1,'rgba(0,0,0,0)');
-  x.beginPath(); pts.forEach((p,i)=>{ i?x.lineTo(X(i),Y(p[1])):x.moveTo(X(i),Y(p[1])); }); x.lineTo(X(pts.length-1),bot); x.lineTo(X(0),bot); x.closePath(); x.fillStyle=g; x.fill();
-  x.beginPath(); pts.forEach((p,i)=>{ i?x.lineTo(X(i),Y(p[1])):x.moveTo(X(i),Y(p[1])); }); x.strokeStyle=col; x.lineWidth=2; x.lineJoin='round'; x.stroke();
-  x.fillStyle='rgba(148,163,184,0.9)'; x.font='11px system-ui,sans-serif'; x.textAlign='left'; x.fillText(ivaLabel(pts[0][0]),8,Hh-5); x.textAlign='right'; x.fillText('Today',W-8,Hh-5);
-  if(_iva.hover!=null){ const i=_iva.hover, px=X(i), py=Y(pts[i][1]); x.strokeStyle='rgba(148,163,184,0.4)'; x.lineWidth=1; x.beginPath(); x.moveTo(px,top-6); x.lineTo(px,bot); x.stroke(); x.fillStyle=col; x.beginPath(); x.arc(px,py,4,0,7); x.fill(); }
-  else { const i=pts.length-1; x.fillStyle=col; x.beginPath(); x.arc(X(i),Y(pts[i][1]),3.5,0,7); x.fill(); }
-}
-function ivaHover(e){
-  const box=document.getElementById('iva-chart'), pts=_iva.pts||[]; if(!box || pts.length<2) return;
-  const r=box.getBoundingClientRect(), cx=(e.touches?e.touches[0].clientX:e.clientX)-r.left;
-  const i=Math.max(0,Math.min(pts.length-1,Math.round((cx-8)/((r.width-16)/(pts.length-1)))));
-  _iva.hover=i; _iva.hoverAt=Date.now(); ivaDraw();
-  const tip=document.getElementById('iva-tip'); if(tip){ tip.hidden=false; tip.style.left=Math.max(60,Math.min(r.width-60,8+i*(r.width-16)/(pts.length-1)))+'px'; tip.innerHTML=`${ivaLabel(pts[i][0])}: <b>$${Math.round(pts[i][1]).toLocaleString('en-CA')}</b>`; }
-}
-function ivaLeave(){ _iva.hover=null; const tip=document.getElementById('iva-tip'); if(tip) tip.hidden=true; ivaDraw(); }
-function ivaRange(n){ _iva.range=n; _iva.hover=null; try{ QA.log('iva_range',{n}); }catch(e){} ivAnalysisRender(); }
 function ivAnalysisRender(){
   const el=document.getElementById('iv-analysis'); if(!el) return;
   const H=ivaHoldings();
@@ -605,7 +590,6 @@ function ivaEarningsHtml(){
     ${_ivaE.at&&missing.length?`<div class="iva-fact" style="color:var(--muted);font-size:0.84rem">No date on file yet for ${missing.map(t=>escHtml(t.ticker)).join(', ')}. ${missing.some(t=>!t.sym)?'Toronto-only companies are not on the U.S. calendar we use.':'Dates usually appear a few weeks before a report.'}</div>`:''}
     ${note}</div>`;
 }
-window.addEventListener('resize',()=>{ try{ if(document.getElementById('page-investments')?.dataset.ivtab==='analysis') ivaDraw(); }catch(e){} });
 
 function ivJump(id){ ivTab({grove:'grove','alloc-accounts':'holdings','ck-mount':'holdings','iv-trades':'trades'}[id]||'grove'); }
 function ivGlancePick(id){
@@ -922,7 +906,14 @@ function asInit(){
 function asSheetBind(){
   const v=document.getElementById('as-view'); if(!v || v.dataset.sheet) return; v.dataset.sheet='1';
   v.addEventListener('click',e=>{ if(e.target===v) asClose(); });
-  document.addEventListener('keydown',e=>{ if(e.key==='Escape' && v.classList.contains('open') && !document.getElementById('inv-overlay')?.classList.contains('open')) asClose(); });
+  document.addEventListener('keydown',e=>{ if(e.key==='Escape' && !e.defaultPrevented && v.classList.contains('open') && !document.getElementById('inv-overlay')?.classList.contains('open')) asClose(); });
+  v.addEventListener('keydown',e=>{ if(e.key!=='Tab' || !v.classList.contains('open')) return;   // keep Tab inside the sheet
+    const f=[...v.querySelectorAll('button,a[href],input,select,textarea,[tabindex]:not([tabindex="-1"])')].filter(x=>!x.disabled && x.offsetParent!==null); if(!f.length) return;
+    const first=f[0], last=f[f.length-1];
+    if(e.shiftKey && (document.activeElement===first || !v.contains(document.activeElement))){ e.preventDefault(); last.focus(); }
+    else if(!e.shiftKey && document.activeElement===last){ e.preventDefault(); first.focus(); } });
+  const ov=document.getElementById('inv-overlay');
+  if(ov && 'MutationObserver' in window) new MutationObserver(()=>{ if(!ov.classList.contains('open') && v.classList.contains('open') && _as.view && _as.view.a){ try{ asRender(); }catch(e){} } }).observe(ov,{attributes:true,attributeFilter:['class']});
 }
 function asSheetOpen(){
   const v=document.getElementById('as-view'); if(!v) return;
@@ -938,11 +929,10 @@ function ivOwnFallback(o){
 }
 function ivOwn(o, src){
   if(!o || !o.ticker) return;
-  try{ QA.log('iv_own_open',{src, s:String(o.ticker)}); }catch(e){}
   if(typeof ivOwnSheet==='function') ivOwnSheet({...o, src}); else ivOwnFallback(o);
 }
 // the one primary action on an empty Investments page
-function ivStartGo(){ try{ QA.log('iv_own_open',{src:'empty'}); }catch(e){} if(typeof ivOwnSheet==='function') ivOwnSheet(); else addPortfolioEntry(); }
+function ivStartGo(){ if(typeof ivOwnSheet==='function') ivOwnSheet({src:'empty'}); else addPortfolioEntry(); }
 function asTypeOf(type, sym){ if(/^(GC|SI|PL|PA)=F$/.test(String(sym||''))) return 'metal'; return {EQUITY:'stock',ETF:'etf',CRYPTOCURRENCY:'crypto'}[type]; }
 function asOwnTicker(sym, type){ sym=String(sym||'').toUpperCase(); return type==='CRYPTOCURRENCY'?sym.replace(/-(CAD|USD)$/,''):sym; }
 function asOwnFromResult(i){
