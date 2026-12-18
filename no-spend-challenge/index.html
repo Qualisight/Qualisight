@@ -63,7 +63,7 @@ textarea.code{width:100%;min-height:92px;background:#0e121a;border:1px solid var
 .by{display:none;margin-top:0.8rem;font-size:0.85rem;color:var(--muted)}
 .cta{background:linear-gradient(135deg,rgba(74,222,128,0.14),rgba(74,222,128,0.03));border:1px solid rgba(74,222,128,0.4);border-radius:18px;padding:1.2rem;margin-top:1.4rem;display:flex;flex-wrap:wrap;gap:0.9rem;align-items:center;justify-content:space-between}
 .cta p{margin:0;max-width:500px;color:var(--text)}.cta small{display:block;color:var(--muted)}
-details{border-top:1px solid var(--border);padding:0.7rem 0}summary{cursor:pointer;font-weight:600;min-height:32px}
+details{border-top:1px solid var(--border);padding:0.5rem 0}summary{cursor:pointer;font-weight:600;min-height:44px;padding:0.55rem 0;box-sizing:border-box}
 footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);color:var(--muted);font-size:0.85rem}
 body.embed header,body.embed h1,body.embed .lead,body.embed .answer,body.embed .cta,body.embed .article,body.embed footer,body.embed .more,body.embed .noembed{display:none}body.embed .card{margin-top:0.6rem}body.embed .by{display:block}body.embed .wrap{padding:0 0.5rem}
 @media(max-width:640px){h1{font-size:1.6rem}.big{grid-template-columns:1fr}.f2{grid-template-columns:1fr}}
@@ -81,7 +81,8 @@ body.embed header,body.embed h1,body.embed .lead,body.embed .answer,body.embed .
 .key{display:flex;flex-wrap:wrap;gap:0.3rem 1rem;font-size:0.8rem;color:var(--muted);margin-top:0.5rem}
 .est{display:grid;grid-template-columns:minmax(0,1fr) 140px;gap:0.7rem;align-items:end;margin-top:1rem}
 .prhead{display:none}
-@media(max-width:640px){.est{grid-template-columns:1fr}.day{min-height:50px}.day small{font-size:0.6rem}}
+.day[aria-disabled="true"]{opacity:0.55;cursor:default}
+@media(max-width:640px){.est{grid-template-columns:1fr}.day{min-height:50px;min-width:0}.day small{font-size:0.6rem}.card{padding:0.8rem}.grid{gap:0.15rem}}
 @media print{
   body{background:#fff;color:#000}
   header,.answer,.lead,.cta,.article,footer,.more,.acts,.qs-help,#qsYt,.est,.by,#out .big,.noprint{display:none !important}
@@ -93,6 +94,7 @@ body.embed header,body.embed h1,body.embed .lead,body.embed .answer,body.embed .
   .grid .wd{color:#000}
   .day{background:#fff !important;border:1px solid #555 !important;color:#000;min-height:70pt;align-items:flex-start;justify-content:flex-start;padding:4pt}
   .day small{color:#000 !important}
+  .day[aria-disabled="true"]{opacity:1}
 }
 </style>
 </head>
@@ -109,7 +111,7 @@ body.embed header,body.embed h1,body.embed .lead,body.embed .answer,body.embed .
   <span class="hint" id="rq" style="display:block;margin:0 0 0.35rem">My rules. I can still pay for:</span>
   <div class="chips rules" role="group" aria-labelledby="rq" id="rules"></div>
   <div class="grid" id="grid" role="group" aria-label="January 2027. Tap a day to mark it."></div>
-  <div class="key noprint"><span>Tap once: no-spend day</span><span>Tap again: spent</span><span>Tap a third time: clear</span></div>
+  <div class="key noprint"><span>Tap once: no-spend day</span><span>Tap again: spent</span><span>Tap a third time: clear</span><span>Days open on the day itself</span></div><p class="hint noprint" id="nsjk" aria-live="polite"></p>
   <div id="out" aria-live="polite"></div>
   <div class="est">
     <div><label for="typ">On a normal day, about how much do you spend outside your rules? ($)</label><input type="number" inputmode="decimal" min="0" step="any" id="typ" value="35"></div>
@@ -123,7 +125,7 @@ body.embed header,body.embed h1,body.embed .lead,body.embed .answer,body.embed .
   <div class="by">No-Spend January tracker by <a href="https://qualisight.ca/no-spend-challenge/" target="_blank" rel="noopener">Qualisight</a>. Your days stay in this browser.</div>
 </section>
 
-<div class="cta"><p><b id="cta-h">Track it in Qualisight, free.</b><small>Qualisight counts your no-spend days next to your budget, and a day clears by itself if you log spending. Budgeting is free forever. No card, no bank login.</small></p>
+<div class="cta"><p><b id="cta-h">Track it in Qualisight, free.</b><small>Join in Qualisight: it counts your no-spend days and a day stops counting if you log spending that day. Budgeting is free forever. No card, no bank login.</small></p>
   <a class="btn" target="_top" data-at="mid" href="/?utm_source=organic&amp;utm_campaign=nospend">Track it in Qualisight, free</a></div>
 
 <div class="article">
@@ -185,14 +187,15 @@ body.embed header,body.embed h1,body.embed .lead,body.embed .answer,body.embed .
   function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
   function $(id){ return document.getElementById(id); }
   function money(n){ n=Math.round(n); return '$'+Math.max(0,n).toLocaleString('en-CA'); }
-  function count(){ var y=0,n=0,run=0,best=0; for(var d=1; d<=31; d++){ var v=S.days[d]; if(v==='y'){ y++; run++; best=Math.max(best,run); } else { if(v==='n') n++; run=0; } } return {y:y,n:n,best:best}; }
+  function dayOpen(d){ return d<=today(); }   // a day can be marked on the day itself or after, never ahead
+  function count(){ var y=0,n=0,run=0,best=0; for(var d=1; d<=31; d++){ var v=dayOpen(d)?S.days[d]:null; if(v==='y'){ y++; run++; best=Math.max(best,run); } else { if(v==='n') n++; run=0; } } return {y:y,n:n,best:best}; }
   function kept(days,typ){ return Math.max(0,days)*Math.max(0,typ); }
-  function today(){ var t=new Date(); return t.getFullYear()===2027&&t.getMonth()===0?t.getDate():0; }
+  function today(){ var t=new Date(), y=t.getFullYear(), m=t.getMonth(); return y<2027?0:(y===2027&&m===0?t.getDate():31); }
   function buildRules(){ $('rules').innerHTML=RULES.map(function(r){ return '<button type="button" data-r="'+r[0]+'" aria-pressed="'+(S.rules.indexOf(r[0])>=0)+'">'+r[1]+'</button>'; }).join(''); }
   function buildGrid(){ var td=today(), h=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(function(w){ return '<div class="wd" aria-hidden="true">'+w+'</div>'; }).join('');
     for(var i=0;i<5;i++) h+='<div aria-hidden="true"></div>';   // January 1, 2027 is a Friday
-    for(var d=1; d<=31; d++){ var v=S.days[d], lab=v==='y'?'No spend':v==='n'?'Spent':'';
-      h+='<button type="button" class="day'+(v?' '+v:'')+(d===td?' today':'')+'" data-d="'+d+'" aria-label="January '+d+(lab?', '+lab.toLowerCase():', not marked')+'"><b>'+d+'</b><small>'+(lab||'&nbsp;')+'</small></button>'; }
+    for(var d=1; d<=31; d++){ var f=!dayOpen(d), v=f?null:S.days[d], lab=v==='y'?'No spend':v==='n'?'Spent':'';
+      h+='<button type="button" class="day'+(v?' '+v:'')+(d===td?' today':'')+'" data-d="'+d+'"'+(f?' aria-disabled="true"':'')+' aria-label="January '+d+(f?', not open yet':lab?', '+lab.toLowerCase():', not marked')+'"><b>'+d+'</b><small>'+(lab||'&nbsp;')+'</small></button>'; }
     $('grid').innerHTML=h; }
   function render(){ var C=count(), est=kept(C.y,S.typ), t=new Date(), start=new Date(2027,0,1), dl=Math.ceil((start-new Date(t.getFullYear(),t.getMonth(),t.getDate()))/864e5);
     $('out').innerHTML='<div class="big"><div><span>No-spend days</span><b class="good">'+C.y+' of 31</b><em>'+(C.best>1?'longest run '+C.best+' days':C.y?'keep going':'tick a day to start')+'</em></div>'
@@ -204,7 +207,7 @@ body.embed header,body.embed h1,body.embed .lead,body.embed .answer,body.embed .
   }
   function edit(){ if(!edited){ edited=true; } }
   $('rules').addEventListener('click',function(e){ var b=e.target.closest('button[data-r]'); if(!b) return; var r=b.dataset.r, i=S.rules.indexOf(r); if(i>=0) S.rules.splice(i,1); else S.rules.push(r); b.setAttribute('aria-pressed',String(i<0)); edit(); save(); track('nsj_rule',{r:r, on:i<0}); });
-  $('grid').addEventListener('click',function(e){ var b=e.target.closest('button[data-d]'); if(!b) return; var d=+b.dataset.d, v=S.days[d], nv=!v?'y':v==='y'?'n':null;
+  $('grid').addEventListener('click',function(e){ var b=e.target.closest('button[data-d]'); if(!b) return; var d=+b.dataset.d; if(!dayOpen(d)){ var k=$('nsjk'); if(k) k.textContent='January '+d+' is not here yet. Mark each day on the day or after.'; return; } var kk=$('nsjk'); if(kk) kk.textContent=''; var v=S.days[d], nv=!v?'y':v==='y'?'n':null;
     if(nv) S.days[d]=nv; else delete S.days[d]; edit(); save(); if(!window._nsjMarked){ window._nsjMarked=1; track('nsj_mark',{s:nv||'clear'}); }
     buildGrid(); render(); var nb=$('grid').querySelector('[data-d="'+d+'"]'); if(nb) nb.focus(); });
   $('typ').value=S.typ; $('typ').addEventListener('input',function(){ var v=parseFloat(this.value); S.typ=isFinite(v)&&v>=0?Math.min(v,1e5):0; edit(); save(); render(); });
@@ -216,7 +219,7 @@ body.embed header,body.embed h1,body.embed .lead,body.embed .answer,body.embed .
     x.fillStyle='#4ade80'; x.font='800 34px'+F; x.fillText('Qualisight',80,95);
     x.fillStyle='#e8edf8'; x.font='800 64px'+F; x.fillText(C.y>0?C.y+' no-spend day'+(C.y===1?'':'s'):'I am doing',80,190); x.fillText(C.y>0?'in No-Spend January':'No-Spend January 2027',80,265);
     for(var d=1; d<=31; d++){ var i=d+4, col=i%7, row=Math.floor(i/7), X=650+col*68, Y=300+row*48, v=S.days[d];
-      x.fillStyle=v==='y'?'#4ade80':v==='n'?'#5a4a1c':'#1f2633'; x.fillRect(X,Y,58,40); x.fillStyle=v==='y'?'#0b0d12':'#97a2b8'; x.font='600 18px'+F; x.fillText(String(d),X+8,Y+26); }
+      if(!dayOpen(d)) v=null; x.fillStyle=v==='y'?'#4ade80':v==='n'?'#5a4a1c':'#1f2633'; x.fillRect(X,Y,58,40); x.fillStyle=v==='y'?'#0b0d12':'#97a2b8'; x.font='600 18px'+F; x.fillText(String(d),X+8,Y+26); }
     x.fillStyle='#97a2b8'; x.font='500 30px'+F; x.fillText('Join free at',80,400); x.fillText('qualisight.ca/no-spend-challenge',80,445);
     return c;
   }
