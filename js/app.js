@@ -996,18 +996,21 @@ function obImportPage(){
 // A budget made on /budget-calculator/, /biweekly-budget-calculator-canada/, /how-much-rent-can-i-afford-canada/ or
 // /budget-irregular-income-canada/ waits in this browser (qs_budget_plan) until sign-up.
 // v1: {income, at}. v2: {v:2, at, edited, src, income (monthly), freq ('w'|'2w'|'sm'|'m'|'irregular'), perPay, next (YYYY-MM-DD), lines:[{name, amt, group:'needs'|'wants'|'savings'}], left, saveRate}
+function obBudgetDrop(){ try{ localStorage.removeItem('qs_budget_plan'); }catch(e){} }
 function obBudgetPlan(){
-  try{ const p=JSON.parse(localStorage.getItem('qs_budget_plan')||'null');
-    if(!p || !(+p.income>=100) || +p.income>200000 || Date.now()-(p.at||0) > 30*864e5) return null;
+  let raw=null; try{ raw=localStorage.getItem('qs_budget_plan'); }catch(e){ return null; }
+  if(!raw) return null;
+  try{ const p=JSON.parse(raw);
+    if(!p || typeof p!=='object' || !(+p.income>=100) || +p.income>200000 || !(+p.at>0) || Date.now()-(+p.at) > 30*864e5){ obBudgetDrop(); return null; }   // expired or not a plan: clear it
     const income=Math.round(+p.income);
-    if(+p.v!==2) return {v:1, income, lines:[], at:+p.at||0};
+    if(+p.v!==2) return {v:1, income, lines:[], edited:true, at:+p.at||0};
     const G=['needs','wants','savings'];
     const lines=(Array.isArray(p.lines)?p.lines:[]).slice(0,40).map(l=>({name:String((l&&l.name)||'').replace(/\s+/g,' ').trim().slice(0,40)||'Other', amt:Math.round(Math.min(1e6,Math.max(0,+(l&&l.amt)||0))*100)/100, group:G.includes(l&&l.group)?l.group:'needs'})).filter(l=>l.amt>0);
     const spent=lines.reduce((t,l)=>t+l.amt,0), saved=lines.filter(l=>l.group==='savings').reduce((t,l)=>t+l.amt,0);
     const freq=['w','2w','sm','m','irregular'].includes(p.freq)?p.freq:null;
     const next=/^\d{4}-\d{2}-\d{2}$/.test(String(p.next||''))?String(p.next):null;
-    return {v:2, income, lines, freq, next, perPay:Math.max(0,Math.round(+p.perPay||0)), left:Math.round(income-spent), saveRate:income>0?Math.round(saved/income*100):0, saved:Math.round(saved), edited:!!p.edited, src:String(p.src||'').replace(/[^a-z0-9_]/gi,'').slice(0,30), at:+p.at||0};
-  }catch(e){ return null; }
+    return {v:2, income, lines, freq, next, perPay:Math.max(0,Math.round(+p.perPay||0)), left:Math.round(income-spent), saveRate:income>0?Math.round(saved/income*100):0, saved:Math.round(saved), extra:Math.max(0,Math.min(6,Math.round(+p.extra||0))), edited:!!p.edited, src:String(p.src||'').replace(/[^a-z0-9_]/gi,'').slice(0,30), at:+p.at||0};
+  }catch(e){ obBudgetDrop(); return null; }
 }
 // Which of the person's own jars a line from a calculator page belongs in. Keywords only: the jar names are read from state.budgets.
 const OB_BUD_KEYS=[
@@ -1049,7 +1052,7 @@ function obApplyBudgetPlan(bp){
   } else obFillJars(bp.income);
   // a pay frequency from the page becomes the payday the app already uses, unless the person has one
   try{ const k=pdKindOf(bp.freq);
-    if(k && !pdKind(state.fr)){ const S=frS(); S.f=k; if(k==='sm') S.smLast=true; else delete S.smLast;
+    if(k && bp.edited && !pdKind(state.fr)){ const S=frS(); S.f=k; if(k==='sm') S.smLast=true; else delete S.smLast;
       const nd=bp.next ? frRoll(bp.next,k) : null;
       if(nd && !isNaN(nd)){ S.next=frIso(nd); S.setOn=frIso(frToday()); if(k==='m') S.mday=pdMdayFor(nd); else delete S.mday; } } }catch(e){ console.warn('payday from plan',e); }
   return {matched, other, kept:Math.round(kept), own, map};
@@ -1067,7 +1070,10 @@ function obBudgetDone(){ frDone(true); try{ showPage('monthly'); window.scrollTo
   if(typeof showToast==='function') showToast('<strong>Your budget is saved.</strong> Log one thing you bought today and watch the jar move.'); }
 // One line for the first screen and the landing page: the same numbers the page showed.
 function obBudgetLine(bp){ if(!bp || bp.v!==2 || !bp.lines.length) return '';
-  return bp.left>=0 ? `You have ${obMoney(bp.left)} left each month${bp.saveRate>0?`, saving ${bp.saveRate}%`:''}` : `Your plan is ${obMoney(-bp.left)} over your pay each month`; }
+  const per=bp.src==='biweekly'?'in a normal month':'each month';
+  return bp.left>=0 ? `You have ${obMoney(bp.left)} left ${per}${bp.saveRate>0?`, saving ${bp.saveRate}%`:''}` : `Your plan is ${obMoney(-bp.left)} over your pay ${per}`; }
+// Plans the person did not change on the page are the page's example, and are named that way
+function obBudgetEx(bp){ return !!bp && !bp.edited; }
 // A renewal worked out on /mortgage-renewal-calculator/ waits in this browser until sign-up, then fills the Housing Renew tab.
 function obRenewPlan(){
   try{ const p=JSON.parse(localStorage.getItem('qs_renew_plan')||'null');
@@ -1114,12 +1120,14 @@ function lpMatchCalc(){
         if(btn){ btn.textContent=`Open ${lk} now`; btn.onclick=e=>{ e.preventDefault(); try{ QA.log('cta',{where:'lookup'}); }catch(_){} lpTryDemo(); }; }
         try{ QA.log('lp_match',{src:'lookup'}); }catch(e){}
         return; } } }catch(e){}
+  // A visit from the No-Spend page keeps its own campaign headline
+  try{ if(/(^|_)nospend(_|$)/.test((new URLSearchParams(location.search).get('utm_campaign')||sessionStorage.getItem('qs_camp')||'').toLowerCase())) return; }catch(e){}
   // A budget from a budget page wins when the visit came from one, or when it is the newest saved plan
   try{ const bp=obBudgetPlan();
     if(bp){ let camp=''; try{ camp=(new URLSearchParams(location.search).get('utm_campaign')||sessionStorage.getItem('qs_camp')||'').toLowerCase(); }catch(e){}
       const atOf=k=>{ try{ return +((JSON.parse(localStorage.getItem(k)||'null')||{}).at)||0; }catch(e){ return 0; } };
       const newest=['qs_page_plan','qs_renew_plan','qs_calc_plan','qs_home_plan'].every(k=>atOf(k)<=bp.at);
-      if(/budget|biweekly|rent|nospend/.test(camp) || newest){ if(lpBudgetMatch(bp)) return; } } }catch(e){ console.warn('budget match',e); }
+      if(/(^|_)(budget|biweekly|rent)(_|$)/.test(camp) || newest){ if(lpBudgetMatch(bp)) return; } } }catch(e){ console.warn('budget match',e); }
   const pp=obPagePlan();
   if(pp){ const h=document.getElementById('lp-h1'), sub=document.getElementById('lp-sub'), btn=document.querySelector('.lp-hero-actions .lp-btn-primary');
     if(h&&sub){
@@ -1159,13 +1167,17 @@ function lpBudgetMatch(bp){
   const h=document.getElementById('lp-h1'), sub=document.getElementById('lp-sub'), btn=document.querySelector('.lp-hero-actions .lp-btn-primary');
   if(!h||!sub) return false;
   let nd=null; try{ if(bp.next && pdKindOf(bp.freq)) nd=frRoll(bp.next, pdKindOf(bp.freq)); }catch(e){}
-  if(bp.src==='biweekly' && nd) h.innerHTML=`Your next pay lands ${escHtml(frDayLabel(nd).replace(/^\w+, /,''))}. <span class="grad">Give it a job, free.</span>`;
+  const ex=obBudgetEx(bp);
+  if(ex) h.innerHTML='Start from the example budget. <span class="grad">Make it yours, free.</span>';
+  else if(bp.src==='biweekly' && nd) h.innerHTML=`Your next pay lands ${escHtml(frDayLabel(nd).replace(/^\w+, /,''))}. <span class="grad">Give it a job, free.</span>`;
   else if(bp.v===2 && bp.lines.length) h.innerHTML=bp.left>=0?`You have ${obMoney(bp.left)} left each month. <span class="grad">Save it free.</span>`:`Your plan is ${obMoney(-bp.left)} over each month. <span class="grad">Fix it free.</span>`;
   else h.innerHTML='Your budget is ready. <span class="grad">Save it free.</span>';
-  sub.textContent = bp.v===2 && bp.lines.length
+  sub.textContent = ex
+    ? `The calculator's example${obBudgetLine(bp)?` (${obBudgetLine(bp).replace(/^You have /,'').replace(/^Your plan is /,'')})`:` of ${obMoney(bp.income)} a month`} becomes coin jars you can change to your own numbers. Budgeting is free forever. No bank login. No card.`
+    : bp.v===2 && bp.lines.length
     ? `${bp.src==='biweekly'&&nd?obBudgetLine(bp)+'. ':''}${bp.lines.length===1?'Your budget line becomes a coin jar with the same amount':'Your '+bp.lines.length+' budget lines become coin jars with the same amounts'}, and what you do not spend fills a treasure chest. Budgeting is free forever. No bank login. No card.`
     : `Save your ${obMoney(bp.income)} a month budget as coin jars and watch what you keep fill a treasure chest. Budgeting is free forever. No bank login. No card.`;
-  if(btn) btn.textContent='Save my budget free';
+  if(btn) btn.textContent=ex?'Start from the example':'Save my budget free';
   try{ const t=document.getElementById('lpp-title'); if(t && /storm/i.test(t.textContent)) t.textContent='Carrying debt too? Sample plan'; }catch(e){}
   try{ QA.log('lp_match',{src:'budget', v:bp.v, s:bp.src||''}); }catch(e){}
   return true;
@@ -1627,7 +1639,9 @@ function frImportBtns(){
     const rp=obRenewPlan(); if(rp && !((state.homeGuide||{}).own||{}).bal) return `<button type="button" class="ob2-go ob2-import" onclick="frImport('renew')">Use my mortgage renewal plan</button>${or}`;
     const cp=(!(state.debts||[]).length && obCalcPlan()); if(cp) return `<button type="button" class="ob2-go ob2-import" onclick="frImport('calc')">Use the ${cp.debts.length===1?'debt':cp.debts.length+' debts'} I already typed in</button>${or}`;
     const hp=(!(state.homeFund&&state.homeFund.price) && obHomePlan()); if(hp) return `<button type="button" class="ob2-go ob2-import" onclick="frImport('home')">Use my ${obMoney(hp.price)} home plan</button>${or}`;
-    const bp=(!(state.expenses||[]).length && obBudgetPlan()); if(bp){ const ln=obBudgetLine(bp); return `${ln?`<p class="bdi-line">${ln}.</p>`:''}<button type="button" class="ob2-go ob2-import" onclick="frImport('budget')">${ln?'Use the budget I just made':`Use my ${obMoney(bp.income)} a month budget`}</button>${or}`; }
+    const bp=(!(state.expenses||[]).length && obBudgetPlan()); if(bp){ const ln=obBudgetLine(bp), ex=obBudgetEx(bp);
+      if(ex) return `<p class="bdi-line">${ln?`The calculator's example: ${ln.charAt(0).toLowerCase()+ln.slice(1)}.`:`The calculator's example: ${obMoney(bp.income)} a month.`}</p><button type="button" class="ob2-go ob2-import" onclick="frImport('budget')">Start from the example budget</button>${or}`;
+      return `${ln?`<p class="bdi-line">${ln}.</p>`:''}<button type="button" class="ob2-go ob2-import" onclick="frImport('budget')">${ln?'Use the budget I just made':`Use my ${obMoney(bp.income)} a month budget`}</button>${or}`; }
   }catch(e){ console.warn('saved plan',e); }
   return '';
 }
@@ -1867,15 +1881,17 @@ function frResult(){
   if(g==='payday' && _fr.imp){
     const I=_fr.imp, P=frPayFacts(), line=obBudgetLine(I), nd=P.next;
     const jars=I.map.filter(m=>m.cat), names=[...new Set(jars.map(m=>m.cat))];
-    if(I.src==='biweekly' && nd){ head=`Your next pay lands <span id="fr-date">${frDayLabel(nd)}</span>`; big=obMoney(Math.abs(I.left)); bigL=I.left>=0?`left each month${I.saveRate>0?`, saving ${I.saveRate}%`:''}`:'over your pay each month'; }
-    else if(line){ head=I.left>=0?`You have <span id="fr-left">${obMoney(I.left)} left each month</span>${I.saveRate>0?`, saving ${I.saveRate}%`:''}`:`Your plan is <span id="fr-left">${obMoney(-I.left)} over</span> your pay each month`;
+    const per=I.src==='biweekly'?'in a normal month':'each month';
+    if(!I.edited){ head=line?`Start from the example budget: <span id="fr-left">${obMoney(Math.abs(I.left))} ${I.left>=0?'left':'over'} ${per}</span>`:`Start from the example budget: <span>${obMoney(I.income)} a month</span>`; }
+    else if(I.src==='biweekly' && nd){ head=`Your next pay lands <span id="fr-date">${frDayLabel(nd)}</span>`; big=obMoney(Math.abs(I.left)); bigL=I.left>=0?`left ${per}${I.saveRate>0?`, saving ${I.saveRate}%`:''}`:`over your pay ${per}`; }
+    else if(line){ head=I.left>=0?`You have <span id="fr-left">${obMoney(I.left)} left ${per}</span>${I.saveRate>0?`, saving ${I.saveRate}%`:''}`:`Your plan is <span id="fr-left">${obMoney(-I.left)} over</span> your pay ${per}`;
       big=nd?frDayLabel(nd):''; bigL=nd?`Your next pay lands ${frInDays(P.days)}`:''; }
     else { head=`Your <span>${obMoney(I.income)} a month</span> is split into jars`; }
     extra=I.lines.length
-      ? `We put your ${I.lines.length} line${I.lines.length===1?'':'s'} into ${names.length} jar${names.length===1?'':'s'}, on top of your take-home pay of <b>${obMoney(I.income)} a month</b>.${I.other?` ${I.other} line${I.other===1?'':'s'} went into Other.`:''}${I.own?` ${I.own} jar${I.own===1?'':'s'} kept the goal you had already set.`:''}${I.kept>0?` Your <b>${obMoney(I.kept)}</b> of savings stays out of the spending jars, so it counts as money you keep.${I.left>0?` On the Budget page it shows with your ${obMoney(I.left)} left as <b>${obMoney(I.kept+I.left)} not budgeted</b>.`:''}`:''}`
+      ? `We put your ${I.lines.length} line${I.lines.length===1?'':'s'} into ${names.length} jar${names.length===1?'':'s'}, on top of your take-home pay of <b>${obMoney(I.income)} a month</b>.${I.other?` ${I.other} line${I.other===1?'':'s'} went into Other.`:''}${I.own?` ${I.own} jar${I.own===1?'':'s'} kept the goal you had already set.`:''}${I.src==='biweekly'&&I.extra?` Your ${I.extra} extra cheque${I.extra===1?' is':'s are'} not in this budget, so you can plan ${I.extra===1?'it':'them'} separately.`:''}${I.kept>0?` Your <b>${obMoney(I.kept)}</b> of savings stays out of the spending jars, so it counts as money you keep.${I.left>0?` On the Budget page it shows with your ${obMoney(I.left)} left as <b>${obMoney(I.kept+I.left)} not budgeted</b>.`:''}`:''}`
       : `We split your <b>${obMoney(I.income)} a month</b> into jars as a starting point. What you do not spend fills your treasure chest.`;
     if(jars.length) extra+=`<details class="bdi-det"><summary>See where each line went</summary><ul class="bdi-map">${jars.slice(0,12).map(m=>`<li><span>${escHtml(m.name)}</span><b>${obMoney(m.amt)}</b><i>${escHtml(m.cat)}</i></li>`).join('')}${jars.length>12?`<li class="bdi-more">and ${jars.length-12} more</li>`:''}</ul></details>`;
-    note=I.lines.length ? (I.edited?'These are the numbers you typed on the calculator page. Change any jar on the Budget page.':'These are the example numbers from the calculator page, since you did not change them. Change any jar on the Budget page.') : 'The split is a common starting point, not a rule. Every jar can be changed.';
+    note=I.lines.length ? (I.edited?'These are the numbers you typed on the calculator page. Change any jar on the Budget page.':'These are the example numbers from the calculator page, not yours yet. Change any jar to your own numbers on the Budget page.') : 'The split is a common starting point, not a rule. Every jar can be changed.';
     go='See my budget';
   }
   else if(g==='payday'){
@@ -2045,6 +2061,7 @@ function frCalSaved(f,start,where,md){
 
 function dismissOnboarding(skipWalkthrough){
   document.getElementById('onboarding-overlay').classList.remove('open');
+  try{ if(typeof currentUser!=='undefined' && currentUser && !currentUser.isDemo && !window._lpSandbox) obBudgetDrop(); }catch(e){}   // a calculator plan is offered once: used or passed over, it is gone
   setTimeout(()=>{ try{ fbFirstSchedule(); }catch(e){} },0);   // a first-result question waiting for the onboarding screens to close
   state.onboardingDone = true;
   if(skipWalkthrough){
