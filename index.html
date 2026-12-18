@@ -99,6 +99,7 @@ try{(function(){ var q=location.search, ls=localStorage, tok=ls.getItem('sb-bsjy
 <!-- ═══════════ LANDING PAGE ═══════════ -->
 <div id="landing-page">
   <div id="lp-held" class="lp-held" hidden><span>You are signed in.</span><button type="button" class="lp-held-go" onclick="qsOpenHeld('bar')">Open my plan</button></div>
+  <div id="lp-wb" class="lp-wb" hidden><span>Welcome back.</span><button type="button" class="lp-wb-go" onclick="lpWbSignIn()">Sign in</button></div>
 
   <div class="lp-nav">
     <div class="lp-nav-left">
@@ -135,8 +136,8 @@ try{(function(){ var q=location.search, ls=localStorage, tok=ls.getItem('sb-bsjy
         <div id="lp-mine">
           <p class="lp-mine-lead">Now try yours. It stays on your device.</p>
           <div class="lp-mine-row">
-            <label class="lp-mine-f"><span>I owe</span><div class="lp-mine-in"><em>$</em><input id="lpm-owe" type="text" inputmode="decimal" placeholder="5,000" autocomplete="off" aria-label="How much you owe"></div></label>
-            <label class="lp-mine-f"><span>I pay each month</span><div class="lp-mine-in"><em>$</em><input id="lpm-pay" type="text" inputmode="decimal" placeholder="150" autocomplete="off" aria-label="What you pay each month"></div></label>
+            <label class="lp-mine-f"><span>I owe</span><div class="lp-mine-in"><em>$</em><input id="lpm-owe" type="text" inputmode="decimal" placeholder="e.g. 5,000" autocomplete="off" aria-label="How much you owe"></div></label>
+            <label class="lp-mine-f"><span>I pay each month</span><div class="lp-mine-in"><em>$</em><input id="lpm-pay" type="text" inputmode="decimal" placeholder="e.g. 150" autocomplete="off" aria-label="What you pay each month"></div></label>
           </div>
           <div class="lp-mine-types" id="lpm-types" role="group" aria-label="Type of debt"></div>
           <div class="lp-mine-out" id="lpm-out" aria-live="polite"></div>
@@ -145,14 +146,15 @@ try{(function(){ var q=location.search, ls=localStorage, tok=ls.getItem('sb-bsjy
       <div class="lp-play-ctl">
         <div class="lpp-row"><span id="lpp-lbl">Fast-forward</span><b id="lpp-val">Today</b></div>
         <input type="range" id="lpp-range" min="0" max="60" step="1" value="0" aria-label="Fast-forward">
+        <span class="lpp-tag" id="lpp-tag">Sample: $25,500 owed, not your numbers</span>
         <div class="lpp-read" id="lpp-read"></div>
         <div class="lpp-chips" id="lpp-chips"></div>
       </div>
     </div>
 
     <div class="lp-hero-actions">
-      <button class="lp-btn-primary" id="lp-hero-primary" onclick="heroPrimary(this)">Try it free, no sign-up</button>
-      <button class="lp-btn-secondary" id="lp-hero-secondary" onclick="heroSecondary()">Create a free account</button>
+      <button class="lp-btn-primary" id="lp-hero-primary" onclick="heroPrimary(this)">Start free</button>
+      <button class="lp-btn-secondary" id="lp-hero-secondary" onclick="heroSecondary()">See a sample plan first</button>
     </div>
     <p class="lp-hero-note">Budget and debt tools are free forever. No card, no bank login.</p>
     <p class="lp-alt">No debt? Try the free <a href="/budget-calculator/">budget calculator</a>, the <a href="/emergency-fund-calculator/">emergency fund calculator</a> or your <a href="/tfsa-limit-2027/">TFSA room for 2027</a>.</p>
@@ -163,9 +165,9 @@ try{(function(){ var q=location.search, ls=localStorage, tok=ls.getItem('sb-bsjy
 /* Hero versions. Add or edit one here; nothing else on the page needs to change.
    Pick one with ?hero=b in the link (it sticks for that visitor), or set QS_HERO_SPLIT to an array like ['a','b'] to split new visitors at random. */
 window.QS_HERO={
-  a:{h:"See the month you'll be <span class=\"grad\"><span class=\"nw\">debt-free.</span></span>", s:"Free for Canadians. See your date, then watch it move when you pay a little more. No bank login.", visual:'storm', chip:'Pay $50 more a month', primary:'Try it free, no sign-up', secondary:'Create a free account'},
-  b:{h:"What would $50 more a month do to <span class=\"grad\"><span class=\"nw\">your debt?</span></span>", s:"Free Canadian debt planner. Tap +$50 and see how much sooner you would be debt-free. No bank login, no card.", visual:'storm', chip:'Tap: +$50 a month', primary:'Try it free, no sign-up', secondary:'Create a free account'},
-  c:{h:"Know where your money goes and when your debt is <span class=\"grad\"><span class=\"nw\">gone.</span></span>", s:"Free budgeting and debt payoff, built on Canadian rules. No bank login, no card.", visual:'storm', chip:'Pay $50 more a month', primary:'Try it free, no sign-up', secondary:'Create a free account'}
+  a:{h:"See the month you'll be <span class=\"grad\"><span class=\"nw\">debt-free.</span></span>", s:"Free for Canadians. See your date, then watch it move when you pay a little more. No bank login.", visual:'storm', chip:'Pay $50 more a month', primary:'Start free', secondary:'See a sample plan first'},
+  b:{h:"What would $50 more a month do to <span class=\"grad\"><span class=\"nw\">your debt?</span></span>", s:"Free Canadian debt planner. Tap +$50 and see how much sooner you would be debt-free. No bank login, no card.", visual:'storm', chip:'Tap: +$50 a month', primary:'Start free', secondary:'See a sample plan first'},
+  c:{h:"Know where your money goes and when your debt is <span class=\"grad\"><span class=\"nw\">gone.</span></span>", s:"Free budgeting and debt payoff, built on Canadian rules. No bank login, no card.", visual:'storm', chip:'Pay $50 more a month', primary:'Start free', secondary:'See a sample plan first'}
 };
 window.QS_HERO_DEFAULT='a';
 window.QS_HERO_SPLIT=null;
@@ -698,12 +700,12 @@ window.QS_HERO_SPLIT=null;
       <div id="si-welcome" style="display:none;font-size:0.85rem;color:var(--muted);margin:0 0 0.8rem;line-height:1.5"><b class="si-wb-h">Welcome back. Sign in</b>Type your email and we will send you a link to sign in. No password needed.</div>
       <label class="auth-label">Email</label>
       <input class="auth-input" id="si-email" type="email" placeholder="you@example.com" autocomplete="email"
-        onkeydown="if(event.key==='Enter')document.getElementById('si-pass').focus()">
+        oninput="siMagicLabel()" onkeydown="if(event.key==='Enter')document.getElementById('si-pass').focus()">
       <div id="si-pw-or" class="si-pw-or" hidden>Or sign in with your password</div>
       <label class="auth-label">Password</label>
       <input class="auth-input" id="si-pass" type="password" placeholder="••••••••" autocomplete="current-password"
         onkeydown="if(event.key==='Enter')submitSignIn()">
-      <div class="auth-error" id="si-error"></div>
+      <div class="auth-error" id="si-error" role="alert"></div>
       <div style="text-align:right;margin-top:-0.3rem;margin-bottom:0.8rem">
         <span class="auth-link" style="font-size:0.75rem" onclick="showForgot()">Forgot password?</span>
       </div>
@@ -722,12 +724,12 @@ window.QS_HERO_SPLIT=null;
     <!-- FORGOT PASSWORD -->
     <div id="auth-forgot" style="display:none">
       <div class="auth-logo">Qualisight</div>
-      <div class="auth-tagline" style="margin-bottom:1.4rem">Enter your email and we'll send you a link to reset your password.</div>
+      <div class="auth-tagline" style="margin-bottom:1.4rem">Type your email. We will send a link. Tap it on this device, choose a new password, and you are signed in.</div>
       <label class="auth-label">Email</label>
       <input class="auth-input" id="fp-email" type="email" placeholder="you@example.com" autocomplete="email"
         onkeydown="if(event.key==='Enter')submitForgot()">
-      <div class="auth-error" id="fp-error"></div>
-      <div class="auth-error" id="fp-success" style="color:var(--accent)"></div>
+      <div class="auth-error" id="fp-error" role="alert"></div>
+      <div class="auth-error" id="fp-success" role="status" style="color:var(--accent)"></div>
       <button class="auth-btn" onclick="submitForgot()">Send Reset Link</button>
       <div class="auth-footer"><span class="auth-link" onclick="showSignIn()">Back to sign in</span></div>
     </div>
@@ -752,8 +754,15 @@ window.QS_HERO_SPLIT=null;
       <div class="auth-logo">Qualisight</div>
       <div class="auth-plan" id="cr-plan" hidden></div>
       <div class="auth-tagline" id="cr-tag" style="margin-bottom:0.9rem">Create your free account. Takes about a minute.</div>
-      <div class="auth-perks"><span>✓ No credit card</span><span>✓ No bank login</span><span>✓ Free forever for budgeting</span></div>
-      <div class="auth-price">Budget, debt and the dashboard are free forever. Debt Pro and the AI coach are free for 35 days, starting the day you log your first payment or do your first check-in. Investments and Housing are free for 14 days from sign-up. After that, Premium is CA$12 a month or CA$99 a year if you choose to subscribe. Nothing is ever charged unless you do, and a first payment is refunded if you email us within 7 days.</div>
+      <p class="cr-free">Budget and debt are free forever. No card.</p>
+      <details class="cr-trial"><summary>How the free trial works</summary>
+        <ul>
+          <li>Budget, debt and the dashboard: free forever.</li>
+          <li>Investments and Housing: free for 14 days from sign-up.</li>
+          <li>Debt Pro and the AI coach: free for 35 days, starting the day you log your first payment or do your first check-in.</li>
+          <li>After a trial, Premium is CA$12 a month or CA$99 a year, only if you choose it. You are never charged unless you subscribe, and a first payment is refunded if you email us within 7 days.</li>
+        </ul>
+      </details>
       <label class="auth-label">First name</label>
       <input class="auth-input" id="cr-name" type="text" placeholder="e.g. Alex" maxlength="32" autocomplete="name"
         onkeydown="if(event.key==='Enter')document.getElementById('cr-email').focus()">
@@ -762,12 +771,13 @@ window.QS_HERO_SPLIT=null;
         onkeydown="if(event.key==='Enter')document.getElementById('cr-pass').focus()">
       <label class="auth-label">Password</label>
       <div class="auth-pass-wrap">
-        <input class="auth-input" id="cr-pass" type="password" placeholder="At least 8 characters" autocomplete="new-password"
-          onkeydown="if(event.key==='Enter')validateAndShowTos()">
+        <input class="auth-input" id="cr-pass" type="password" placeholder="Choose a password" autocomplete="new-password" aria-describedby="cr-pass-hint"
+          oninput="crPassHint()" onkeydown="if(event.key==='Enter')validateAndShowTos()">
         <button type="button" class="auth-eye" aria-label="Show password" onclick="const i=document.getElementById('cr-pass');const show=i.type==='password';i.type=show?'text':'password';this.setAttribute('aria-label',show?'Hide password':'Show password');this.textContent=show?'Hide':'Show'">Show</button>
       </div>
+      <div class="cr-hint" id="cr-pass-hint">At least 8 characters</div>
       <label class="auth-opt"><input type="checkbox" id="cr-mc"><span>Email me a short note every Monday about my week (streak, spending pace, dates) and a check-in on the 1st of each month, with a link back. No dollar amounts. I can stop any time.</span></label>
-      <div class="auth-error" id="cr-error"></div>
+      <div class="auth-error" id="cr-error" role="alert"></div>
       <button class="auth-btn" id="cr-btn" onclick="validateAndShowTos()">Create my free account</button>
       <div class="auth-terms">By creating an account you agree to the <span class="auth-link" onclick="showTerms()">Terms of Service</span> and <span class="auth-link" onclick="showPrivacy()">Privacy Policy</span>. Qualisight is a tracking tool, not financial advice.</div>
       <div class="auth-footer">Already have an account? <span class="auth-link" onclick="showSignIn()">Sign in</span></div>
@@ -850,7 +860,7 @@ window.QS_HERO_SPLIT=null;
   <div class="demo-banner-left">
     <div class="demo-pulse"></div>
     <span class="demo-label">Demo</span>
-    <span>Sample data only. Create a free account to track your real finances.</span>
+    <span>Sample data only.<span class="db-more"> Create a free account to track your real finances.</span></span>
   </div>
   <div style="display:flex;gap:0.6rem;align-items:center">
     <button class="demo-btn" onclick="exitDemo()">Create Account</button>

@@ -299,7 +299,30 @@ function showSignIn(wb){
   document.getElementById('si-pass').value='';
   document.getElementById('si-error').textContent='';
   try{ document.getElementById('si-magic-ok').textContent=''; const m=document.getElementById('si-magic'); m.style.display=''; m.disabled=false; m.textContent='Email me a sign-in link'; }catch(e){}
+  try{ document.getElementById('si-error').style.color=''; const sb2=document.querySelector('#auth-signin .auth-btn'); if(sb2) sb2.classList.remove('si-demoted'); }catch(e){}
+  try{ siNextPageKeep(); }catch(e){}
   setTimeout(()=>document.getElementById('si-email').focus(),50);
+}
+// ── Wrong password: one plain line, and the email sign-in link offered with the typed email. After 2 misses the link becomes the main button. ──
+let _siFails=0;
+function siEmailOk(v){ return /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(String(v||'').trim()); }
+function siMagicLabel(){
+  try{ const mg=document.getElementById('si-magic'), em=(document.getElementById('si-email').value||'').trim().toLowerCase(); if(!mg || mg.disabled) return;
+    mg.textContent = (_siFails>0 && siEmailOk(em) && em.length<=34) ? 'Email a sign-in link to '+em : 'Email me a sign-in link'; }catch(e){}
+}
+function siWrong(){
+  const err=document.getElementById('si-error'), box=document.getElementById('auth-signin'), mg=document.getElementById('si-magic'), ok=document.getElementById('si-magic-ok'), sb2=box&&box.querySelector('.auth-btn');
+  if(!err||!box||!mg||!ok) return;
+  const n=_siFails, wb=box.classList.contains('si-wb'), primary=n>=2||wb;
+  err.style.color='';
+  err.textContent = n>=2 ? 'Still no match. Skip the password: we will email you a link that signs you in.' : 'That email and password do not match. Try again, or get a sign-in link by email.';
+  if(!wb && n>=2 && sb2){ err.after(mg); mg.after(ok); mg.classList.add('si-magic-first'); sb2.classList.add('si-demoted'); }
+  siMagicLabel();
+  try{ QA.log('signin_fail',{n}); QA.log('signin_link_offer',{n, primary}); }catch(e){}
+}
+// The page a link asked for (?page=debt) is kept for an hour on this device, so a sign-in link opened from email still lands there
+function siNextPageKeep(){
+  try{ const p=(new URLSearchParams(location.search).get('page')||'').toLowerCase(); if(/^(budget|monthly|debt|dashboard|investments|home|housing|rental)$/.test(p)) localStorage.setItem('qs_next_page', JSON.stringify({p, at:Date.now()})); }catch(e){}
 }
 // ── Welcome back: someone who has signed in on this device before gets sign-in, not the sales page ──
 // qs_was_in is a plain "1" set on sign-in. No email or name is stored. The email box is only filled if the browser fills it itself.
@@ -313,6 +336,11 @@ function siMode(wb){
   else { const sb2=box.querySelector('.auth-btn'); if(sb2 && sb2.nextElementSibling!==mg){ sb2.after(mg); mg.after(ok); } mg.classList.remove('si-magic-first'); if(w) w.style.display='none'; if(or) or.hidden=true; }
 }
 function qsWasIn(){ try{ return localStorage.getItem('qs_was_in')==='1'; }catch(e){ return false; } }
+// Signed out, but this device signed in before: the landing page keeps a "Welcome back. Sign in" bar at the top
+function lpWbShow(){
+  try{ const b=document.getElementById('lp-wb'); if(!b) return; const on=!currentUser && !window._qsHeld && qsWasIn(); b.hidden=!on; }catch(e){}
+}
+function lpWbSignIn(){ try{ QA.log('lp_wb_tap',{}); }catch(e){} showSignIn(true); }
 function qsWelcomeBack(from){
   showSignIn(true);
   setTimeout(()=>{ try{ QA.log('welcome_back',{from:from||'device'}); }catch(e){} },1500);   // events.js loads after this runs
@@ -368,9 +396,19 @@ async function qsRetryLoad(b){
     if(b){ b.disabled=false; b.textContent='Try again'; }
   }catch(e){ const er=document.getElementById('si-retry-msg'); if(er) er.textContent='Still could not load it.'; if(b){ b.disabled=false; b.textContent='Try again'; } }
 }
+// The sign-in event can start loading the account first, so wait until this account's data is in before opening the asked-for page
+function qsPageAfterLoad(uid, n){
+  n=n||0;
+  try{ if(typeof currentUser==='undefined' || !currentUser || currentUser.id!==uid) return;
+    if(window._qsLoadedFor===uid){ qsPageParam(); return; } }catch(e){ return; }
+  if(n<130) setTimeout(()=>qsPageAfterLoad(uid,n+1),100);
+}
 // ?page=debt (or budget, home, investments, dashboard) opens that page after sign-in
 function qsPageParam(){
-  try{ const u=new URL(location.href), p=(u.searchParams.get('page')||'').toLowerCase(); if(!p) return;
+  try{ const u=new URL(location.href); let p=(u.searchParams.get('page')||'').toLowerCase();
+    let kept=null; try{ kept=JSON.parse(localStorage.getItem('qs_next_page')||'null'); localStorage.removeItem('qs_next_page'); }catch(e){}
+    if(!p && kept && kept.p && Date.now()-(+kept.at||0)<36e5) p=String(kept.p);
+    if(!p) return;
     u.searchParams.delete('page'); history.replaceState(null,'',u.pathname+(u.searchParams.toString()?'?'+u.searchParams:'')+u.hash);
     const id=({budget:'monthly',monthly:'monthly',debt:'debt',dashboard:'dashboard',investments:'investments',home:'rental',housing:'rental',rental:'rental'})[p];
     if(id && id!=='dashboard' && currentUser && !currentUser.isDemo && !isNewAccount()) showPage(id);
@@ -554,6 +592,7 @@ async function submitMagicLink(){
   if(!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){ err.textContent='Type your email above first, then tap this again.'; try{ document.getElementById('si-email').focus(); }catch(e){} return; }
   if(Date.now()-_magicAt<60000){ ok.textContent='A link was just sent. Check your inbox and spam folder. You can ask for another in a minute.'; return; }
   btn.disabled=true; btn.textContent='Sending...';
+  try{ siNextPageKeep(); }catch(e){}
   let limited=false, failed=false;
   try{
     const { error } = await sb.auth.signInWithOtp({ email, options:{ shouldCreateUser:false, emailRedirectTo:'https://qualisight.ca/' } });
@@ -561,12 +600,13 @@ async function submitMagicLink(){
       if(st===429 || m.includes('rate') || m.includes('seconds')) limited=true;
       else if(st>=500 || m.includes('fetch') || m.includes('network')) failed=true; /* any other error (such as no account with this email) gets the same neutral message */ }
   }catch(e){ failed=true; }
-  btn.disabled=false; btn.textContent='Email me a sign-in link';
+  btn.disabled=false; btn.textContent='Email me a sign-in link'; siMagicLabel();
   try{ QA.log('magic_send',{ok:!limited&&!failed, lim:limited}); }catch(e){}
   if(limited){ err.textContent='Too many tries. Wait a minute, then try again.'; return; }
   if(failed){ err.textContent='That did not send. Check your connection and try again.'; return; }
   _magicAt=Date.now();
-  ok.textContent='If that email has an account, a sign-in link is on its way. Open it on this device. It works once and expires soon.';
+  err.textContent='';
+  ok.textContent='If that email has an account, a sign-in link is on its way. Open it on this device. It works once and expires soon. Check spam if it is not there in a few minutes.';
 }
 function showCreate(){
   if(window._qsHeld){ qsOpenHeld('create'); return; }
@@ -579,18 +619,78 @@ function showCreate(){
     else if(typeof obRenewPlan==='function' && obRenewPlan()) t='Save your mortgage renewal plan';
     else if(typeof obCalcPlan==='function' && obCalcPlan()) t='Save the debt plan you just made';
     else if(typeof obHomePlan==='function' && obHomePlan()) t=`Save your <b>${obMoney(obHomePlan().price)}</b> home plan`;
-    else if(typeof obBudgetPlan==='function' && obBudgetPlan()) t='Save the budget you just made';
+    else if(typeof obBudgetPlan==='function' && obBudgetPlan()){ const bp=obBudgetPlan(); t=obBudgetEx(bp)?'Start from the example budget':(bp.src==='biweekly'?'Save your paycheque plan':'Save the budget you just made'); }
     if(plan&&tag){ plan.hidden=!t; plan.innerHTML=t; tag.textContent=t?'One free account and it is yours. Takes about a minute.':'Create your free account. Takes about a minute.'; }
   }catch(e){}
-  ['cr-name','cr-email','cr-pass'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=''; });
+  // what they typed stays (a failed try, Back, or "I typed the wrong email" never wipes the form); only the message clears
+  ['cr-name','cr-email','cr-pass'].forEach(id=>{ const el=document.getElementById(id); if(el) el.removeAttribute('aria-invalid'); });
   document.getElementById('cr-error').textContent='';
-  setTimeout(()=>document.getElementById('cr-name').focus(),50);
+  try{ crPassHint(); }catch(e){}
+  try{ const sc=document.getElementById('auth-screen'); if(sc) sc.scrollTop=0; }catch(e){}
+  setTimeout(()=>{ try{ const f=['cr-name','cr-email','cr-pass'].map(id=>document.getElementById(id)).find(el=>el && !el.value) || document.getElementById('cr-btn'); f.focus({preventScroll:true}); }catch(e){} },50);
+}
+// ── Sign-up errors in plain words. The code is a short name for QA, never the email. ──
+function crErrCode(error){
+  const c=String((error&&error.code)||'').toLowerCase(), m=String((error&&error.message)||'').toLowerCase(), st=+(error&&error.status), nm=String((error&&error.name)||'');
+  if(st>=500) return 'server';   // supabase-js reports a 5xx as a retryable fetch error too, with its status
+  if(nm==='AuthRetryableFetchError' || nm==='TypeError' || (st===0 && !c) || /failed to fetch|networkerror|load failed|network request/.test(m)) return 'network';
+  if(/^(user_already_exists|email_exists|identity_already_exists)$/.test(c) || /already (registered|exists|been registered|in use)/.test(m)) return 'exists';
+  if(c==='weak_password' || nm==='AuthWeakPasswordError'){ const r=Array.isArray(error.reasons)?error.reasons:[]; return r.includes('pwned')?'pwned':r.includes('characters')?'weak':'short'; }
+  if(/password/.test(m) && /(at least|characters|short)/.test(m)) return 'short';
+  if(c==='email_address_not_authorized') return 'email_blocked';
+  if(c==='email_address_invalid' || (/email/.test(m) && /(invalid|validate|format)/.test(m))) return 'email';
+  if(st===429 || /rate_limit/.test(c) || /rate limit|too many/.test(m)) return 'rate';
+  if(c==='signup_disabled' || /signups? not allowed|signups? (are )?disabled/.test(m)) return 'disabled';
+  if(st>=500) return 'server';
+  return 'other';
+}
+const CR_ERR={
+  v_name:['Type your first name.','cr-name'],
+  v_email:['Check your email address. It needs an @ and a dot, like you@example.com.','cr-email'],
+  v_short:['Your password needs at least 8 characters.','cr-pass'],
+  email:['That email address does not look right. Check it for a typo.','cr-email'],
+  email_blocked:['We cannot send email to that address. Try another email.','cr-email'],
+  short:['Your password needs at least 8 characters.','cr-pass'],
+  weak:['Make your password stronger: mix letters and numbers.','cr-pass'],
+  pwned:['That password showed up in a known data leak. Pick a different one.','cr-pass'],
+  network:['Could not reach Qualisight. Check your connection and try again.',''],
+  rate:['Too many tries in a short time. Wait a minute, then try again.',''],
+  disabled:['New accounts are paused for a moment. Email hello@qualisight.ca and we will set you up.',''],
+  server:['Something went wrong on our side. Wait a minute and try again.',''],
+  other:['That did not work. Try again, or email hello@qualisight.ca for help.','']
+};
+function crShowErr(code){
+  const err=document.getElementById('cr-error'); if(!err) return;
+  ['cr-name','cr-email','cr-pass'].forEach(id=>{ const el=document.getElementById(id); if(el) el.removeAttribute('aria-invalid'); });
+  if(code==='exists'){
+    err.innerHTML='That email already has an account. <button type="button" class="cr-err-btn" onclick="crToSignIn()">Sign in instead</button>';
+  } else {
+    const E=CR_ERR[code]||CR_ERR.other; err.textContent=E[0];
+    if(E[1]){ const f=document.getElementById(E[1]); if(f){ f.setAttribute('aria-invalid','true'); try{ f.focus({preventScroll:true}); }catch(e){} } }
+  }
+  try{ err.scrollIntoView({block:'nearest'}); }catch(e){}
+  try{ QA.log('signup_error',{code, m:String(err.textContent||'').trim().slice(0,90)}); }catch(e){}
+}
+// "Sign in instead": the sign-in form, with the email they typed already in it
+function crToSignIn(){
+  const em=((document.getElementById('cr-email')||{}).value||'').trim().toLowerCase();
+  try{ QA.log('signup_to_signin',{}); }catch(e){}
+  showSignIn();
+  try{ const si=document.getElementById('si-email'); si.value=em; setTimeout(()=>{ try{ document.getElementById('si-pass').focus(); }catch(e){} },80); }catch(e){}
+}
+// The password rule shows before they submit, and turns green once it is met
+function crPassHint(){
+  const h=document.getElementById('cr-pass-hint'), i=document.getElementById('cr-pass'); if(!h||!i) return;
+  const ok=i.value.length>=8; h.classList.toggle('ok',ok); h.textContent=ok?'\u2713 At least 8 characters':'At least 8 characters';
+  if(ok && i.getAttribute('aria-invalid')){ i.removeAttribute('aria-invalid'); const e=document.getElementById('cr-error'); if(e && /8 characters/.test(e.textContent)) e.textContent=''; }
 }
 function showForgot(){
+  let em=''; try{ em=(document.getElementById('si-email').value||'').trim(); }catch(e){}
   showPanel('auth-forgot');
-  document.getElementById('fp-email').value='';
+  document.getElementById('fp-email').value=em;
   document.getElementById('fp-error').textContent='';
   document.getElementById('fp-success').textContent='';
+  try{ const b=document.querySelector('#auth-forgot .auth-btn'); b.style.display=''; b.disabled=false; b.textContent='Send Reset Link'; }catch(e){}
   setTimeout(()=>document.getElementById('fp-email').focus(),50);
 }
 async function submitForgot(){
@@ -598,15 +698,19 @@ async function submitForgot(){
   const err   = document.getElementById('fp-error');
   const ok    = document.getElementById('fp-success');
   const btn   = document.querySelector('#auth-forgot .auth-btn');
-  if(!email||!email.includes('@')){ err.textContent='Please enter your email address.'; return; }
+  ok.textContent='';
+  if(!siEmailOk(email)){ err.textContent='Type the email you signed up with, like you@example.com.'; return; }
   btn.textContent='Sending...'; btn.disabled=true;
-  const { error } = await sb.auth.resetPasswordForEmail(email, {
-    redirectTo: 'https://qualisight.ca/',
-  });
+  let error=null; try{ ({ error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: 'https://qualisight.ca/' })); }catch(e){ error=e; }
   btn.textContent='Send Reset Link'; btn.disabled=false;
-  if(error){ err.textContent=error.message; return; }
+  if(error){ const code=crErrCode(error);
+    try{ QA.log('forgot_send',{ok:false, code}); }catch(e){}
+    if(code==='network'){ err.textContent='Could not reach Qualisight. Check your connection and try again.'; return; }
+    if(code==='rate'){ err.textContent='A link was sent a moment ago. Wait a minute before asking for another, and check spam.'; return; }
+    if(code!=='other'){ err.textContent='That did not send. Wait a minute and try again.'; return; } }
+  else { try{ QA.log('forgot_send',{ok:true}); }catch(e){} }
   err.textContent='';
-  ok.textContent='✓ Reset link sent, check your inbox.';
+  ok.textContent='If that email has an account, a reset link is on its way. Open it on this device, choose a new password, and you are signed in. It can take a few minutes, so check spam too.';
   btn.style.display='none';
 }
 
@@ -636,20 +740,26 @@ async function submitSignIn(){
   const pass  = document.getElementById('si-pass').value;
   const err   = document.getElementById('si-error');
   const btn   = document.querySelector('#auth-signin .auth-btn');
-  if(!email||!pass){ err.textContent='Please enter your email and password.'; return; }
+  err.style.color='';
+  if(!email||!pass){ err.textContent=email?'Type your password, or get a sign-in link by email below.':'Type your email and password.'; return; }
 
   btn.textContent='Signing in...'; btn.disabled=true;
   try{
     const { data, error } = await sb.auth.signInWithPassword({email, password:pass});
     if(error){
-      err.textContent = error.message.includes('not confirmed')
-        ? 'Please verify your email first, check your inbox.'
-        : 'Incorrect email or password. Or tap "Email me a sign-in link" below.';
+      const c=String(error.code||'').toLowerCase(), m=String(error.message||'').toLowerCase(), code=crErrCode(error);
+      if(c==='email_not_confirmed' || m.includes('not confirmed')) err.textContent='Confirm your email first: tap the link we sent when you signed up. Or get a sign-in link below.';
+      else if(code==='network') err.textContent='Could not reach Qualisight. Check your connection and try again.';
+      else if(code==='rate') err.textContent='Too many tries in a short time. Wait a minute, or get a sign-in link by email below.';
+      else if(code==='server') err.textContent='Something went wrong on our side. Wait a minute and try again.';
+      else { _siFails++; siWrong(); }
       return;
     }
+    _siFails=0;
     await handleSignedInUser(data.user);
+    qsPageAfterLoad(data.user.id);
   } catch(e){
-    err.textContent='Something went wrong. Please try again.';
+    err.textContent='Could not reach Qualisight. Check your connection and try again.';
   } finally {
     btn.textContent='Sign In'; btn.disabled=false;
   }
@@ -661,10 +771,11 @@ function validateAndShowTos(){
   const email = document.getElementById('cr-email').value.trim().toLowerCase();
   const pass  = document.getElementById('cr-pass').value;
   const err   = document.getElementById('cr-error');
-  if(!name)                        { err.textContent='Enter your first name.'; return; }
-  if(!email||!email.includes('@')) { err.textContent='Enter a valid email address.'; return; }
-  if(pass.length<8)                { err.textContent='Password must be at least 8 characters.'; return; }
+  if(!name)            { crShowErr('v_name'); return; }
+  if(!siEmailOk(email)){ crShowErr('v_email'); return; }
+  if(pass.length<8)    { crShowErr('v_short'); return; }
   err.textContent='';
+  ['cr-name','cr-email','cr-pass'].forEach(id=>{ const el=document.getElementById(id); if(el) el.removeAttribute('aria-invalid'); });
   // The button itself is the agreement (the terms line sits right under it), so create the account now
   const btn=document.getElementById('cr-btn'); if(btn){ if(btn.disabled) return; btn.disabled=true; btn.textContent='Creating your account...'; }
   Promise.resolve(acceptTermsAndCreate()).finally(()=>{ if(btn){ btn.disabled=false; btn.textContent='Create my free account'; } });
@@ -689,11 +800,16 @@ async function acceptTermsAndCreate(){
   const pass  = document.getElementById('cr-pass').value;
   const err   = document.getElementById('cr-error');
 
-  const { data, error } = await sb.auth.signUp({
-    email, password: pass,
-    options: { data: { name, termsAcceptedAt: new Date().toISOString(), ...getSignupSource() } }
-  });
-  if(error){ err.textContent=error.message; showCreate(); return; }
+  let data=null, error=null;
+  try{
+    ({ data, error } = await sb.auth.signUp({
+      email, password: pass,
+      options: { data: { name, termsAcceptedAt: new Date().toISOString(), ...getSignupSource() } }
+    }));
+  }catch(e){ error=e; }
+  // With email confirmation on, an email that already has an account comes back as a user with no identities and no session
+  if(!error && data && data.user && !data.session && Array.isArray(data.user.identities) && data.user.identities.length===0) error={code:'user_already_exists', message:'User already registered'};
+  if(error || !data || !data.user){ crShowErr(error?crErrCode(error):'other'); return; }   // the form keeps what they typed
 
   // Email confirmation is OFF - Supabase returns a session immediately
   if(data.session){
@@ -1144,6 +1260,7 @@ function lpMatchCalc(){
       else if(pp.src==='rrspdl'){ h.innerHTML='Your RRSP goal for March 1. <span class="grad">Track it as you fill it.</span>'; sub.textContent='Pick a monthly amount, count down to the deadline and watch your RRSP grow with every deposit. Investment tracking is free for 14 days, then CA$12 a month. No bank login. No card to start.'; if(btn) btn.textContent='Track my RRSP room'; }
       else { h.innerHTML=(pp.saved>0?`You pay ${obMoney(pp.saved)} less tax in 2027.`:'Your 2027 budget.')+' <span class="grad">Give it a job.</span>'; sub.textContent='Turn your pay into coin jars so the money you keep goes somewhere on purpose. Budgeting is free forever. No bank login. No card.'; if(btn) btn.textContent='Plan my 2027 budget free'; }
       try{ QA.log('lp_match',{src:pp.src}); }catch(e){}
+      lpStormOff(pp.src);
     }
     return; }
   const rp=obRenewPlan();
@@ -1151,7 +1268,7 @@ function lpMatchCalc(){
     if(h&&sub){ h.innerHTML='Your renewal, planned. <span class="grad">Save it free.</span>';
       sub.textContent='Keep your new payment, the lump sum that holds it steady, and a countdown to your renewal date. Housing tools are free for 14 days. Budgeting and debt stay free forever. No bank login. No card.';
       if(btn) btn.textContent='Save my renewal plan';
-      try{ QA.log('lp_match',{src:'renew'}); }catch(e){} }
+      try{ QA.log('lp_match',{src:'renew'}); }catch(e){} lpStormOff('renew'); }
     return; }
   const plan=obCalcPlan();
   if(!plan){ const hp=obHomePlan();
@@ -1162,6 +1279,7 @@ function lpMatchCalc(){
     sub.textContent=`Save your ${obMoney(hp.price)} home plan and watch your down payment date get closer every month. No bank login. No card.`;
     if(btn) btn.textContent='Save my plan free';
     try{ QA.log('lp_match',{src:'home'}); }catch(e){}
+    lpStormOff('home');
     return; }
   const h=document.getElementById('lp-h1'), sub=document.getElementById('lp-sub'), btn=document.querySelector('.lp-hero-actions .lp-btn-primary'), n=plan.debts.length;
   if(!h||!sub) return;
@@ -1169,6 +1287,11 @@ function lpMatchCalc(){
   sub.textContent=`Save the ${n===1?'debt':n+' debts'} you typed in and watch the storm clear with every payment. No bank login. No card.`;
   if(btn) btn.textContent='Save my plan free';
   try{ QA.log('lp_match',{src:'calc',n}); }catch(e){}
+}
+// Someone who arrives with a budget, home, renewal or date-page plan sees their own headline without a sample debt storm under it
+function lpStormOff(src){
+  try{ const p=document.getElementById('lp-play'); if(p) p.style.display='none';
+    const h=document.querySelector('.lp-hero'); if(h){ h.classList.add('lp-hero-noplay'); h.dataset.plan=String(src||''); } }catch(e){}
 }
 // The landing headline for a budget made on a calculator page: the same numbers, and what is free.
 function lpBudgetMatch(bp){
@@ -1186,7 +1309,7 @@ function lpBudgetMatch(bp){
     ? `${bp.src==='biweekly'&&nd?obBudgetLine(bp)+'. ':''}${bp.lines.length===1?'Your budget line becomes a coin jar with the same amount':'Your '+bp.lines.length+' budget lines become coin jars with the same amounts'}, and what you do not spend fills a treasure chest. Budgeting is free forever. No bank login. No card.`
     : `Save your ${obMoney(bp.income)} a month budget as coin jars and watch what you keep fill a treasure chest. Budgeting is free forever. No bank login. No card.`;
   if(btn) btn.textContent=ex?'Start from the example':'Save my budget free';
-  try{ const t=document.getElementById('lpp-title'); if(t) t.textContent='Carrying debt too? Sample plan'; }catch(e){}   // the preview below is a sample debt plan, never a number about this budget
+  lpStormOff('budget');   // the sample debt storm is not about this budget, so it stays out of their first screen
   try{ QA.log('lp_match',{src:'budget', v:bp.v, s:bp.src||''}); }catch(e){}
   return true;
 }
@@ -7189,14 +7312,13 @@ function pitDraw(dt){
   ctx.strokeStyle='#e5e7eb'; ctx.lineWidth=1.8*k; ctx.beginPath(); ctx.moveTo(fX,fBase); ctx.lineTo(fX,fBase-30*k); ctx.stroke();
   const wv=still?0:Math.sin(t*(3+c*6))*(2+4*c)*k;
   ctx.fillStyle='#4ade80'; ctx.beginPath(); ctx.moveTo(fX,fBase-30*k); ctx.quadraticCurveTo(fX+10*k,fBase-30*k+wv,fX+20*k,fBase-26*k); ctx.quadraticCurveTo(fX+10*k,fBase-20*k-wv,fX,fBase-19*k); ctx.fill();
+  // the date pill by the flag is drawn at the end, on top of the clouds, so it is never cut off
+  let datePill=null;
   {
     const pl = (_pit.share || _pit.extra===D.saved) ? D.promise : D.plan;   // the share card always shows the saved plan, never a what-if
     const lbl = free ? 'Debt-free!' : pl.canFinish ? `${pl===D.promise?'Calm by':'With +$'+_pit.extra+':'} ${pitShortDate(pl.months)}` : pl.why==='long' ? 'Over 50 years away' : 'Not in sight yet';
     ctx.font=`700 ${11*k}px ${DS_FONT}`; const tw=ctx.measureText(lbl).width+16*k;
-    const tx=Math.max(6, Math.min(W-tw-6, fX-tw+12*k)), ty=fBase-56*k;
-    ctx.fillStyle='rgba(8,12,18,0.78)'; dsRR(ctx,tx,ty,tw,21*k,10.5*k); ctx.fill();
-    ctx.strokeStyle='rgba(255,255,255,0.12)'; ctx.lineWidth=1; ctx.stroke();
-    ctx.fillStyle=free?'#bbf7d0':'#f1f5f9'; ctx.textAlign='left'; ctx.textBaseline='middle'; ctx.fillText(lbl,tx+8*k,ty+10.8*k); ctx.textBaseline='alphabetic';
+    datePill={lbl, x:Math.max(6, Math.min(W-tw-6, fX-tw+12*k)), y:Math.max(4, fBase-56*k), w:tw, h:21*k};
   }
 
   // ── Debt clouds ──
@@ -7326,6 +7448,9 @@ function pitDraw(dt){
     p.vy+=600*k*dt; p.x+=p.vx*dt; p.y+=p.vy*dt; if(p.vy>0 && p.y>seaY+6*k) return false; ctx.fillStyle=p.c; ctx.beginPath(); ctx.arc(p.x,p.y,p.s,0,Math.PI*2); ctx.fill(); return true; });
 
   // ── Labels on the clouds, with a ring showing how much of that debt is paid ──
+  // Labels never sit on top of each other or the date pill: a label that would overlap slides sideways, or else moves down.
+  const placed = datePill ? [{x:datePill.x, y:datePill.y, w:datePill.w, h:datePill.h}] : [];
+  const hits=(x,y,w,h)=>placed.find(b=>x<b.x+b.w+4*k && x+w+4*k>b.x && y<b.y+b.h+3*k && y+h+3*k>b.y);
   if(!share){
     const maxLabels=Math.max(2,Math.floor(W/125));
     const live=clouds.filter(cl=>!cl.done).sort((a,b)=>(b.focus-a.focus)||(b.d.balance-a.d.balance)).slice(0,maxLabels);
@@ -7336,7 +7461,14 @@ function pitDraw(dt){
       const maxW=Math.min(W/Math.max(1,Math.min(n,maxLabels))-8,200*k);
       let nm=name; while(nm.length>2 && ctx.measureText(nm).width+aw+40*k>maxW) nm=nm.slice(0,-1); if(nm!==name) nm=nm.replace(/\s+$/,'')+'…';
       const nw=ctx.measureText(nm).width, th=22*k, tw=nw+aw+38*k;
-      const tx=Math.max(4,Math.min(W-tw-4,cl.x-tw/2)), ty=cl.y+cl.R*0.6+5*k;
+      let tx=Math.max(4,Math.min(W-tw-4,cl.x-tw/2)), ty=cl.y+cl.R*0.6+5*k;
+      const bh=th+(cl.focus?15*k:0);
+      for(let tries=0; tries<6; tries++){ const b=hits(tx,ty,tw,bh); if(!b) break;
+        const right=b.x+b.w+6*k, left=b.x-tw-6*k;
+        if(right+tw<=W-4 && !hits(right,ty,tw,bh)) { tx=right; break; }
+        if(left>=4 && !hits(left,ty,tw,bh)) { tx=left; break; }
+        ty=b.y+b.h+4*k; }
+      placed.push({x:tx,y:ty,w:tw,h:bh});
       ctx.save(); ctx.shadowColor='rgba(0,0,0,0.35)'; ctx.shadowBlur=8*k; ctx.shadowOffsetY=2*k;
       ctx.fillStyle=cl.focus?'#fbbf24':'rgba(10,14,20,0.82)'; dsRR(ctx,tx,ty,tw,th,th/2); ctx.fill(); ctx.restore();
       if(!cl.focus){ ctx.strokeStyle='rgba(255,255,255,0.12)'; ctx.lineWidth=1; dsRR(ctx,tx+0.5,ty+0.5,tw-1,th-1,th/2); ctx.stroke(); }
@@ -7350,6 +7482,11 @@ function pitDraw(dt){
       if(cl.focus){ ctx.font=`800 ${8.5*k}px ${DS_FONT}`; ctx.fillStyle='#fbbf24'; ctx.textAlign='center'; ctx.fillText('PAYING THIS FIRST',tx+tw/2,ty+th+11*k); }
     });
   }
+  if(datePill){ const P=datePill;
+    ctx.font=`700 ${11*k}px ${DS_FONT}`;
+    ctx.fillStyle='rgba(8,12,18,0.82)'; dsRR(ctx,P.x,P.y,P.w,P.h,P.h/2); ctx.fill();
+    ctx.strokeStyle='rgba(255,255,255,0.12)'; ctx.lineWidth=1; ctx.stroke();
+    ctx.fillStyle=free?'#bbf7d0':'#f1f5f9'; ctx.textAlign='left'; ctx.textBaseline='middle'; ctx.fillText(P.lbl,P.x+8*k,P.y+10.8*k); ctx.textBaseline='alphabetic'; }
 
   // ── Storm level, payments, banners ──
   if(!share){
@@ -16249,12 +16386,14 @@ captureSignupSource();
         open();
       } else {
         document.getElementById('landing-page').classList.remove('hidden');
+        try{ lpWbShow(); }catch(e){}
         // A tool page's "Save" button sends ?signup=1: open account creation straight away
         // Links in our emails send ?signin=1: a signed-out person lands on sign-in (with the email-link option), not the sales page
         let iq=null; try{ iq=new URLSearchParams(location.search).get('signin'); }catch(e){}
         // A sign-in link that was already used or is too old comes back with an error in the address: say so and offer a fresh one
         try{ if(hashParams.get('error_code') || hashParams.get('error')){ history.replaceState(null,'',location.pathname+location.search); showSignIn(); document.getElementById('si-error').textContent='That sign-in link was already used or has expired. Type your email and tap "Email me a sign-in link" for a new one.'; iq='x'; } }catch(e){}
         if(iq==='1'){
+          try{ siNextPageKeep(); }catch(e){}
           try{ const u=new URL(location.href); u.searchParams.delete('signin'); history.replaceState(null,'',u.pathname+(u.searchParams.toString()?'?'+u.searchParams:'')+u.hash); }catch(e){}
           try{ qsWelcomeBack('link'); setTimeout(()=>{ try{ QA.log('signin_link',{}); }catch(e){} },1500); }catch(e){}
         } else if(iq!=='x' && !LQ.camp && !LQ.signup && qsWasIn()){
