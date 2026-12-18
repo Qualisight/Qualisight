@@ -42,7 +42,12 @@ const QA = (function(){
   try{ if(new URLSearchParams(location.search).get('notrack')==='1') store('qs_notrack','1'); }catch(e){}
   const off = ()=> store('qs_notrack')==='1' || /HeadlessChrome|bot|crawl|spider/i.test(navigator.userAgent||'');
   let vid=store('qs_vid'); if(!vid){ vid=rid(); store('qs_vid',vid); }
-  let sid=sstore('qs_tab'); const newSession=!sid; if(!sid){ sid=rid(); sstore('qs_tab',sid); }
+  // One session id per browser tab, kept in sessionStorage. Where that is blocked, the tab's window.name keeps it, so a reload is not a new session.
+  const okSid=v=>typeof v==='string' && /^[a-z0-9]{6,20}$/.test(v);
+  let sid=sstore('qs_tab'); if(!okSid(sid)) sid=null;
+  if(!sid){ try{ const m=/(?:^|;)qs_sid=([a-z0-9]{6,20})(?:;|$)/.exec(window.name||''); if(m){ sid=m[1]; sstore('qs_tab',sid); } }catch(e){} }
+  const newSession=!sid;
+  if(!sid){ sid=rid(); sstore('qs_tab',sid); if(sstore('qs_tab')!==sid){ try{ if(!window.name || /^qs_sid=/.test(window.name)) window.name='qs_sid='+sid; }catch(e){} } }
   const t0=Date.now();
   let stage='landed';
   const RANK={landed:0,scrolled:1,tapped:2,demo:3,signup_open:4,signed_up:5,activated:6};
@@ -119,10 +124,7 @@ const QA = (function(){
   wrap('lpTryDemo',    ()=>{ QA.reach('tapped'); QA.log('cta',{w:'demo',at:clickWhere()}); });
   wrap('startDemo',    ()=>{ QA.reach('demo'); QA.log('demo_start',{}); });
   wrap('exitDemo',     ()=>{ QA.log('demo_exit',{secs:Math.round((Date.now()-QA.t0)/1000)}); });
-  let lastSuErr='';
   wrap('showCreate',   ()=>{
-    // a failed sign-up shows its error and then reopens this form, which clears it, so grab it first
-    const t=(($('cr-error')||{}).textContent||'').trim(); if(t && t!==lastSuErr){ lastSuErr=t; QA.log('signup_error',{m:t.slice(0,90)}); }
     QA.reach('signup_open'); QA.log('signup_open',{demo:!!(QA_user()&&QA_user().isDemo)}); });
   wrap('acceptTermsAndCreate', null, ()=>{
     const verify = $('auth-verify') && $('auth-verify').style.display==='block';
@@ -143,7 +145,8 @@ const QA = (function(){
   wrap('handleSignedInUser', null, onUser);
   let polls=0; const poll=setInterval(()=>{ onUser(); if(++polls>40) clearInterval(poll); },750);
   wrap('showOnboarding', ()=>QA.log('onboard_open',{}));
-  wrap('dismissOnboarding', (skip)=>QA.log('onboard_close',{skip:!!skip}));
+  // how comes from the caller: finished (saw a result), skipped, to_budget or tour. skip stays for older reports and is now true only for a skip.
+  wrap('dismissOnboarding', (sw,how)=>{ const h=['finished','skipped','to_budget','tour'].includes(how)?how:'other'; QA.log('onboard_close',{skip:h==='skipped', how:h}); });
   wrap('showPaywall', (src)=>QA.log('paywall',{src:(typeof src==='string'&&src)?src.slice(0,16):'other'}));
   wrap('startCheckout', ()=>{ QA.log('checkout',{}); QA.flush(); });
   let lastPage='';
@@ -155,7 +158,12 @@ const QA = (function(){
   wrap('toggleAI', ()=>{ premUse('coach'); });
 
   // ── First real data a user adds (counts only, never amounts) ──
-  function qaCounts(){ try{ return {income:(state.income||[]).length, expenses:(state.expenses||[]).length, debts:(state.debts||[]).length, holdings:(state.portfolio||[]).length, accounts:(state.accounts||[]).length}; }catch(e){ return {}; } }
+  // real:false when nothing came from the person: the calculator's unchanged example budget, or typical numbers filled in after a skip.
+  // est:true when some typical numbers were filled in where they skipped a question.
+  function qaRealData(){ try{ const F=state.fr||{}, O=state.onb||{};
+    if(O.exBudget || F.skipFill) return {real:false, est:true};
+    return {real:true, est:!!F.est}; }catch(e){ return {real:true, est:false}; } }
+  function qaCounts(){ try{ return {income:(state.income||[]).length, expenses:(state.expenses||[]).filter(e=>!(e&&e.pre)).length, debts:(state.debts||[]).length, holdings:(state.portfolio||[]).length, accounts:(state.accounts||[]).length}; }catch(e){ return {}; } }
   wrap('save', ()=>{
     const u=QA_user(); if(!u || u.isDemo || !window._qaBase) return;
     const c=qaCounts();
@@ -163,14 +171,15 @@ const QA = (function(){
     try{ if(c.income>0) qaAct('b','budget_created', !(window._qaBase.income>0)); if(c.debts>0) qaAct('d','debt_added', !(window._qaBase.debts>0)); }catch(e){}
     Object.keys(c).forEach(k=>{
       const key='qs_fd_'+u.id.slice(0,8)+'_'+k;
-      if(c[k]>0 && !(window._qaBase[k]>0) && !localStorage.getItem(key)){ try{ localStorage.setItem(key,'1'); }catch(e){} window._qaBase[k]=c[k]; QA.reach('activated'); QA.log('first_data',{k}); }
+      if(c[k]>0 && !(window._qaBase[k]>0) && !localStorage.getItem(key)){ try{ localStorage.setItem(key,'1'); }catch(e){} window._qaBase[k]=c[k]; const r=qaRealData(); if(r.real) QA.reach('activated'); QA.log('first_data',{k, real:r.real, est:r.est}); }
     });
   });
 
   // ── Errors people see on forms ──
   const watchText=(id,name)=>{ const el=$(id); if(!el||!('MutationObserver' in window)) return; let last='';
-    new MutationObserver(()=>{ const t=(el.textContent||'').trim(); if(t && t!==last && !(name==='signup_error' && t===lastSuErr)){ last=t; if(name==='signup_error') lastSuErr=t; QA.log(name,{m:t.slice(0,90)}); } }).observe(el,{childList:true,characterData:true,subtree:true}); };
-  watchText('cr-error','signup_error'); watchText('si-error','signin_error');
+    new MutationObserver(()=>{ const t=(el.textContent||'').trim(); if(t && t!==last){ last=t; QA.log(name,{m:t.slice(0,90)}); } }).observe(el,{childList:true,characterData:true,subtree:true}); };
+  // signup_error {code, m} is logged once by acceptTermsAndCreate itself, so the sign-up error box is not watched here
+  watchText('si-error','signin_error');
 
   // ── JavaScript errors (capped) ──
   let jsErr=0;

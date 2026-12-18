@@ -5939,4 +5939,25 @@ details.dq-snow[open]>summary::after{content:'Hide'}
 
 
 /* ==SU-WEEK1-START== */
+/* Onboarding inputs: the hint reads as an example, not a typed value */
+.ob2-input input::placeholder{color:var(--muted);opacity:0.6;font-weight:500}
+/* Dashboard, first week: the person's own result leads the check-in card */
+.fr-res1{padding-bottom:0.8rem;margin-bottom:0.8rem;border-bottom:1px solid rgba(255,255,255,0.08)}
+.fr-res1-v{font-family:var(--font-display,inherit);font-weight:800;font-size:2rem;line-height:1.15;color:#4ade80;margin:0.15rem 0 0.25rem;overflow-wrap:anywhere}
+.fr-res1-v.over{color:#fbbf24}
+.fr-res1-s{color:var(--muted);font-size:0.9rem;line-height:1.45;margin:0}
+/* Starter quests: buttons wrap under the words on a phone instead of squeezing them */
+.obc-go,.obc-alt{min-height:44px}
+.obc-above{flex:none;color:var(--muted);font-size:0.74rem}
+@media(max-width:480px){
+  .obc-item{flex-wrap:wrap;row-gap:0.15rem;padding:0.15rem 0}
+  .obc-t{flex:1 1 9rem}
+  .obc-alt{order:5;margin-left:calc(22px + 0.6rem)}
+}
+/* Budget: rent counted as paid in the first minute */
+.bdh-pre{display:flex;align-items:center;justify-content:space-between;gap:0.6rem;flex-wrap:wrap;margin:0.55rem 0 0;padding:0.55rem 0.75rem;border-radius:12px;background:rgba(74,222,128,0.07);border:1px solid rgba(74,222,128,0.22);color:var(--muted);font-size:0.86rem;line-height:1.4}
+.bdh-pre b{color:var(--text)}
+.bdh-pre .bd-link{min-height:auto;padding:0;font-size:inherit}
+.bdh-pre-undo{flex:none;min-height:44px;min-width:44px;padding:0 0.95rem;border-radius:10px;border:1px solid var(--border);background:transparent;color:var(--text);font:inherit;font-weight:700;cursor:pointer}
+.bdh-pre-undo:focus-visible{outline:2px solid #4ade80;outline-offset:2px}
 /* ==SU-WEEK1-END== */
