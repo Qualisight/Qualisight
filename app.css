@@ -5742,6 +5742,8 @@ button.bm-cat-summary{width:100%;background:none;border:0;color:inherit;font:inh
 
 /* First minute */
 #bm-status.bdf-wrap{padding:0;background:none;border:0;box-shadow:none;margin-bottom:0.9rem}
+#bm-status.bdf-wrap{display:block;width:100%;grid-column:1/-1}
+#bd-top-slot:not(:empty){margin-bottom:0.9rem}
 #bm-status.bdf-wrap:empty{display:none}
 .bdf{background:radial-gradient(120% 90% at 100% 0%,rgba(74,222,128,0.10),transparent 60%),var(--card);border:1px solid var(--border);border-radius:18px;padding:1.1rem 1.15rem}
 .bdf-step{display:block;font-size:0.76rem;font-weight:700;color:var(--green);letter-spacing:0.02em}

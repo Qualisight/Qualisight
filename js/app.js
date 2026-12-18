@@ -738,6 +738,10 @@ const _tq={cur:null, q:[], t1:null, t2:null};
 function toastPri(msg,o){ if(o && o.pri!=null) return +o.pri||0; return /Undo<\/button>|is saved\.<\/strong>/.test(String(msg))?2:1; }
 function showToast(msg,o){
   o=o||{}; const pri=toastPri(msg,o);
+  try{ const Q=window._bdQuiet, F=state.bdFirst, first=F && (F.step==='log'||F.step==='pay'||F.step==='fixed'||(F.step==='remind' && (!F.at || F.at===bmToday())));
+    if(pri<2 && ((Q && Date.now()<Q.until) || first)){
+      if(/Badge|Quest|XP|level \d|You're now level/i.test(String(msg))){ try{ QA.log('bd_toast_dropped',{why:'first'}); }catch(e){} return; }
+      if(Q && Date.now()<Q.until){ if(Q.n>=1){ try{ QA.log('bd_toast_dropped',{why:'first'}); }catch(e){} return; } Q.n++; } } }catch(e){}
   const it={msg:String(msg==null?'':msg), pri, min:o.min!=null?o.min:(pri>=2?6000:1800), dur:o.dur||(pri>=2?8000:7000)};
   const c=_tq.cur, el=document.getElementById('rollover-toast');
   if(c && el && el.classList.contains('show') && Date.now()-c.at<c.min && (pri<c.pri || (pri===c.pri && pri<2))){ toastQueue(it); return; }
@@ -1049,13 +1053,16 @@ function obApplyBudgetPlan(bp){
       sums[c]=(sums[c]||0)+l.amt; map.push({name:l.name, cat:c, amt:l.amt});
     });
     Object.entries(sums).forEach(([cat,v])=>{ const b=state.budgets.find(x=>x.cat===cat); if(b && !(b.goal>0)) b.goal=Math.round(v*100)/100; else if(b) own++; });
+    // rent and biweekly pages pass only bills: the money left over goes into the everyday jars, savings lines stay out
+    if(kept>0) state.bdSaveKeep=Math.round(kept*100)/100;
+    var spread=0; try{ spread=bdSpreadLeft(); }catch(e){ console.warn('spread',e); }
   } else obFillJars(bp.income);
   // a pay frequency from the page becomes the payday the app already uses, unless the person has one
   try{ const k=pdKindOf(bp.freq);
     if(k && bp.edited && !pdKind(state.fr)){ const S=frS(); S.f=k; if(k==='sm') S.smLast=true; else delete S.smLast;
       const nd=bp.next ? frRoll(bp.next,k) : null;
       if(nd && !isNaN(nd)){ S.next=frIso(nd); S.setOn=frIso(frToday()); if(k==='m') S.mday=pdMdayFor(nd); else delete S.mday; } } }catch(e){ console.warn('payday from plan',e); }
-  return {matched, other, kept:Math.round(kept), own, map};
+  return {matched, other, kept:Math.round(kept), own, map, spread:typeof spread==='number'?spread:0};
 }
 function obImportBudget(){
   const bp=obBudgetPlan(); if(!bp) return;
@@ -1178,7 +1185,7 @@ function lpBudgetMatch(bp){
     ? `${bp.src==='biweekly'&&nd?obBudgetLine(bp)+'. ':''}${bp.lines.length===1?'Your budget line becomes a coin jar with the same amount':'Your '+bp.lines.length+' budget lines become coin jars with the same amounts'}, and what you do not spend fills a treasure chest. Budgeting is free forever. No bank login. No card.`
     : `Save your ${obMoney(bp.income)} a month budget as coin jars and watch what you keep fill a treasure chest. Budgeting is free forever. No bank login. No card.`;
   if(btn) btn.textContent=ex?'Start from the example':'Save my budget free';
-  try{ const t=document.getElementById('lpp-title'); if(t && /storm/i.test(t.textContent)) t.textContent='Carrying debt too? Sample plan'; }catch(e){}
+  try{ const t=document.getElementById('lpp-title'); if(t) t.textContent='Carrying debt too? Sample plan'; }catch(e){}   // the preview below is a sample debt plan, never a number about this budget
   try{ QA.log('lp_match',{src:'budget', v:bp.v, s:bp.src||''}); }catch(e){}
   return true;
 }
@@ -1888,7 +1895,7 @@ function frResult(){
       big=nd?frDayLabel(nd):''; bigL=nd?`Your next pay lands ${frInDays(P.days)}`:''; }
     else { head=`Your <span>${obMoney(I.income)} a month</span> is split into jars`; }
     extra=I.lines.length
-      ? `We put your ${I.lines.length} line${I.lines.length===1?'':'s'} into ${names.length} jar${names.length===1?'':'s'}, on top of your take-home pay of <b>${obMoney(I.income)} a month</b>.${I.other?` ${I.other} line${I.other===1?'':'s'} went into Other.`:''}${I.own?` ${I.own} jar${I.own===1?'':'s'} kept the goal you had already set.`:''}${I.src==='biweekly'&&I.extra?` Your ${I.extra} extra cheque${I.extra===1?' is':'s are'} not in this budget, so you can plan ${I.extra===1?'it':'them'} separately.`:''}${I.kept>0?` Your <b>${obMoney(I.kept)}</b> of savings stays out of the spending jars, so it counts as money you keep.${I.left>0?` On the Budget page it shows with your ${obMoney(I.left)} left as <b>${obMoney(I.kept+I.left)} not budgeted</b>.`:''}`:''}`
+      ? `We put your ${I.lines.length} line${I.lines.length===1?'':'s'} into ${names.length} jar${names.length===1?'':'s'}, on top of your take-home pay of <b>${obMoney(I.income)} a month</b>.${I.other?` ${I.other} line${I.other===1?'':'s'} went into Other.`:''}${I.own?` ${I.own} jar${I.own===1?'':'s'} kept the goal you had already set.`:''}${I.src==='biweekly'&&I.extra?` Your ${I.extra} extra cheque${I.extra===1?' is':'s are'} not in this budget, so you can plan ${I.extra===1?'it':'them'} separately.`:''}${I.spread>0?` The <b>${obMoney(I.spread)}</b> left over went into your everyday jars (food, transit, fun, shopping and other), so you can see what is safe to spend each day.`:''}${I.kept>0?` Your <b>${obMoney(I.kept)}</b> of savings stays out of the spending jars, so it counts as money you keep.${I.left>0?` On the Budget page it shows as <b>${obMoney(I.spread?I.kept:I.kept+I.left)} not in any jar</b>.`:''}`:''}`
       : `We split your <b>${obMoney(I.income)} a month</b> into jars as a starting point. What you do not spend fills your treasure chest.`;
     if(jars.length) extra+=`<details class="bdi-det"><summary>See where each line went</summary><ul class="bdi-map">${jars.slice(0,12).map(m=>`<li><span>${escHtml(m.name)}</span><b>${obMoney(m.amt)}</b><i>${escHtml(m.cat)}</i></li>`).join('')}${jars.length>12?`<li class="bdi-more">and ${jars.length-12} more</li>`:''}</ul></details>`;
     note=I.lines.length ? (I.edited?'These are the numbers you typed on the calculator page. Change any jar on the Budget page.':'These are the example numbers from the calculator page, not yours yet. Change any jar to your own numbers on the Budget page.') : 'The split is a common starting point, not a rule. Every jar can be changed.';
@@ -4755,7 +4762,9 @@ function bdSafe(){
   const now=new Date(), y=now.getFullYear(), m=now.getMonth(), dim=new Date(y,m+1,0).getDate(), dom=now.getDate(), left=dim-dom+1;
   const B=state.budgets||[], E=state.expenses||[];
   const ti=(state.income||[]).reduce((t,x)=>t+(+x.actual||0),0), te=E.reduce((t,x)=>t+(+x.actual||0),0), tg=B.reduce((t,b)=>t+(+b.goal||0),0);
-  const plan=tg>0?tg:ti, spentBy={}, dueBy={};
+  // everyday jars all at $0 while income is not in any jar: that money (less savings set aside) is still spendable
+  const evG=B.filter(b=>b&&!bmFixedCat(b.cat)).reduce((t,b)=>t+(+b.goal||0),0), unsplit=tg>0&&evG<=0&&ti>tg+0.5?Math.max(0,ti-tg-(+state.bdSaveKeep||0)):0;
+  const plan=(tg>0?tg:ti)+unsplit, spentBy={}, dueBy={};
   E.forEach(e=>{ spentBy[e.cat]=(spentBy[e.cat]||0)+(+e.actual||0); });
   const due=(state.bills||[]).filter(b=>!bmBillPaid(b)); due.forEach(b=>{ dueBy[b.cat]=(dueBy[b.cat]||0)+(+b.amt||0); });
   const dueAmt=due.reduce((t,b)=>t+(+b.amt||0),0);
@@ -4770,7 +4779,7 @@ function bdSafe(){
   try{ if(state.fr && pdKind(state.fr)) pd=frPayNext(state.fr); }catch(e){ pd=null; }
   if(pd && !isNaN(pd)){ const dt=frDaysTo(pd); if(dt>=1 && dt<left){ mode='payday'; days=dt; } }
   const safe=mode==='payday'?perDay*days:avail;
-  return {mode, pd, days, left, dim, ti, te, tg, plan, avail, safe, perDay, overs, dueAmt, dueN:due.length, fixedRes, fixedCats, month:now.toLocaleDateString('en-CA',{month:'long'})};
+  return {mode, pd, days, left, dim, ti, te, tg, plan, avail, safe, perDay, overs, dueAmt, dueN:due.length, fixedRes, fixedCats, unsplit, month:now.toLocaleDateString('en-CA',{month:'long'})};
 }
 function bdList(a){ return a.length<=1?(a[0]||''):a.slice(0,-1).join(', ')+' and '+a[a.length-1]; }
 function bmHeroHtml(ti,te,tg,net,sr){
@@ -4800,10 +4809,11 @@ function bmHeroHtml(ti,te,tg,net,sr){
     body=`<div class="bdh-big">${fmtW(S.safe)}</div>
       <p class="bdh-pace">${pace}</p>
       ${said?`<p class="bdh-honest">${cap(said)}. ${parts.length>1?'These are':'That is'} already taken out.</p>`:''}
+      ${S.unsplit>0?`<p class="bdh-honest">You have not split this into jars yet. ${fmtW(S.unsplit)} of it is not in any jar. <button type="button" class="bd-link" onclick="bdSplitNow()">Split it into jars</button></p>`:''}
       <p class="bdh-roll">Anything you do not spend stays yours next period.</p>`;
   }
   const nb=S.tg>0&&S.ti>S.tg+0.5?S.ti-S.tg:0;
-  const facts=`<div class="bdh-facts"><span>${S.tg>0?'Plan':'Income'} <b>${fmtW(S.plan)}</b></span><span>Spent <b>${fmtW(S.te)}</b></span>${nb?`<span>Not in any jar: <b>${fmtW(nb)}</b></span>`:''}<span><b>${S.left}</b> day${S.left===1?'':'s'} left in ${month}</span></div>`;
+  const facts=`<div class="bdh-facts"><span>${S.tg>0?'Plan':'Income'} <b>${fmtW(S.plan)}</b></span><span>Spent <b>${fmtC(S.te)}</b></span>${nb?`<span>Not in any jar: <b>${fmtW(nb)}</b></span>`:''}<span><b>${S.left}</b> day${S.left===1?'':'s'} left in ${month}</span></div>`;
   const firstMo=new Date().getDate()>1 && bdSetupThisMonth() && (state.expenses||[]).filter(e=>!e.billId).length<3 && !(currentUser&&currentUser.isDemo)
     ? `<p class="bdh-roll">This assumes you have not spent on everyday things yet this month. Add what you have spent to be exact.</p>` : '';
   const open=!!window._bdDays;
@@ -4851,6 +4861,7 @@ function bmPaceRender(ti,te,tg,fresh){
 
 // ══ Quick log: type "coffee 4.50", it lands in the right jar ══
 const QL_RULES=[
+  ['shopping',/\b(phone case|case|charger|chargers|cable|cables|earbuds|headphones|screen protector|adapter)\b/i],
   ['rent',/\b(rent|mortgage|landlord|condo fee|property tax)\b/i],
   ['debt',/\b(credit card payment|loan payment|osap|line of credit|loc payment)\b/i],
   ['insurance',/\b(insurance|intact|aviva|desjardins ins|belair|td insurance|cooperators)\b/i],
@@ -4980,7 +4991,8 @@ function bmLog(cat,name,amt,src,day,o){
   let tail='';
   try{ const j=(bgMonthStats().jars||[]).find(x=>x.cat===cat); if(j) tail=j.over?` The ${escHtml(bgShort(cat))} jar is ${fmtW(j.spent-j.goal)} over.`:` ${fmtW(j.left)} left in ${escHtml(bgShort(cat))}.`; }catch(_){}
   bmUndoOffer(`<strong>Logged ${fmt(amt)}</strong> ${escHtml(name)}${d!==bmToday()?` for ${bmDayLabel(d).toLowerCase()}`:''}.${tail}`, snap);
-  if(state.expenses.length===1) try{ nudgeCheckin('First expense logged.'); }catch(_){}
+  if(state.expenses.length===1){ window._bdQuiet={until:Date.now()+30000, n:0};   // the very first log: Logged with Undo, then at most one more message
+    const F=state.bdFirst; if(!(F && F.step==='remind')) try{ nudgeCheckin('First expense logged.'); }catch(_){} }   // in the first minute the payday card is the reminder
   return e;
 }
 // ── jar status, summary and jar card ──
@@ -5124,6 +5136,26 @@ const BM_SPLIT={rent:0.30, food:0.12, utilities:0.05, transport:0.08, fun:0.05, 
 function bmCanonKey(cat){ const K=Object.keys(QL_CANON), kd=String(bdKindOf(cat)||''); return K.find(k=>QL_CANON[k].test(kd)) || K.find(k=>QL_CANON[k].test(String(cat||''))) || null; }
 // income: take-home a month. fixed: amounts the person typed, {rent, utilities}; rent is used as is, utilities is at least the typed bill.
 // Returns {category: monthly goal} for the categories in state.budgets. Categories with no share (custom ones) get nothing here.
+// The everyday share of the one split (food, transit, fun, shopping, other), scaled to put a whole amount into the everyday jars.
+// Used when a page passed only bills: the money left over goes where everyday spending happens.
+function bmSplitEveryday(amount){
+  const out={}, used=new Set(), jars=[], a=Math.round(+amount||0); if(!(a>0)) return out;
+  (state.budgets||[]).forEach(b=>{ if(!b||!b.cat||bmFixedCat(b.cat)) return; const k=bmCanonKey(b.cat); if(k && BM_SPLIT[k] && !used.has(k)){ used.add(k); jars.push({cat:b.cat,k}); } });
+  if(!jars.length){ const o=(state.budgets||[]).find(b=>b&&!bmFixedCat(b.cat)); if(o) out[o.cat]=a; return out; }
+  const share=jars.reduce((t,j)=>t+BM_SPLIT[j.k],0); let sum=0;
+  jars.forEach(j=>{ out[j.cat]=Math.max(0,Math.floor(a*BM_SPLIT[j.k]/share/10)*10); sum+=out[j.cat]; });
+  const big=jars.slice().sort((x,y)=>BM_SPLIT[y.k]-BM_SPLIT[x.k])[0]; out[big.cat]+=a-sum;   // whole dollars add up to the amount
+  return out;
+}
+// Fill empty everyday jars with income not given to any jar, less money set aside to save. Returns the amount placed.
+function bdSpreadLeft(){
+  const B=state.budgets||[], ti=(state.income||[]).reduce((t,x)=>t+(+x.actual||0),0), tg=B.reduce((t,b)=>t+(+b.goal||0),0);
+  const every=B.filter(b=>b&&!bmFixedCat(b.cat)); if(!every.length || every.some(b=>b.goal>0)) return 0;
+  const left=Math.round(ti-tg-(+state.bdSaveKeep||0)); if(!(left>0)) return 0;
+  const G=bmSplitEveryday(left); every.forEach(b=>{ if(G[b.cat]>0) b.goal=G[b.cat]; }); return left;
+}
+function bdSplitNow(){ const a=bdSpreadLeft(); if(!a) return; try{ QA.log('bd_split_left',{}); }catch(e){} save(); renderMonthly(); try{ renderDashboard(); }catch(e){}
+  showToast(`<strong>${fmtW(a)} is now in your everyday jars.</strong> Change any of them under Categories and goals.`); }
 function bmSplit(income, fixed){
   fixed=fixed||{}; const out={}, used=new Set(), jars=[];
   const B=(state.budgets||[]).filter(b=>b&&b.cat), byKind=b=>{ const kd=String(bdKindOf(b.cat)||''); return Object.keys(QL_CANON).find(k=>QL_CANON[k].test(kd))||null; };
@@ -5282,7 +5314,7 @@ function bmTodayRender(){
   const el=document.getElementById('bm-today'); if(!el) return;
   ensureEngagementFields();
   if(!currentUser || currentUser.isDemo || window._lpSandbox || bdFirstStep()){ el.innerHTML=''; return; }
-  const today=todayStr(), y=bmYesterday(), logged=bmDayHasLog(today);
+  const today=todayStr(), y=bmYesterday(), logged=(state.expenses||[]).some(e=>e.d===today && !e.auto && !e.billId) || (state.noSpendDays||[]).includes(today);   // a bill paid today is not everyday spending
   const startD=currentUser&&currentUser.createdAt?String(currentUser.createdAt).slice(0,10):'';
   const canCatch = !(state.bdFirst && state.bdFirst.step==='remind') && !bmDayHasLog(y) && y.slice(0,7)===today.slice(0,7) && (!startD || y>=startD) && (state.expenses||[]).length+(state.noSpendDays||[]).length>0;
   const rows=[];
@@ -5336,9 +5368,12 @@ function bdWeekStart(d){ const n=new Date(d||new Date()); n.setHours(12,0,0,0); 
 function bdWeekStats(ws){
   const a=frIso(ws), e=new Date(ws); e.setDate(e.getDate()+6); const b=frIso(e), inW=d=>d&&d>=a&&d<=b;
   const ex=(state.expenses||[]).filter(x=>inW(x.d) && !x.auto);
-  const days=new Set([...ex.map(x=>x.d), ...(state.noSpendDays||[]).filter(inW)]).size;
+  const dset=new Set([...ex.map(x=>x.d), ...(state.noSpendDays||[]).filter(inW)]);
+  // days logged earlier and kept in the week record count too (a week that crosses month end keeps its December days)
+  const R=state.bdWeeks&&state.bdWeeks[a]; if(R && Array.isArray(R.ds)) R.ds.forEach(d=>{ if(inW(d)) dset.add(d); });
+  const days=Math.max(dset.size, R?(Array.isArray(R.ds)?(+R.floor||0):(+R.days||0)):0);
   const byCat={}; ex.forEach(x=>{ if(x.billId||bmFixedCat(x.cat)) return; byCat[x.cat]=(byCat[x.cat]||0)+(+x.actual||0); });
-  return {a, b, A:ws, B:e, days, byCat, every:Object.values(byCat).reduce((t,v)=>t+v,0)};
+  return {a, b, A:ws, B:e, days, ds:[...dset].sort(), byCat, every:Object.values(byCat).reduce((t,v)=>t+v,0)};
 }
 function bdWeekOk(st,g){ if(g && g.k==='days') return st.days>=g.target; if(g && g.k==='cut') return st.days>=1 && (st.byCat[g.cat]||0)<=g.target; return st.days>=3; }
 function bdFirstWeek(){ let f=''; (state.expenses||[]).forEach(e=>{ if(e.d && (!f||e.d<f)) f=e.d; }); (state.noSpendDays||[]).forEach(d=>{ if(!f||d<f) f=d; });
@@ -5353,7 +5388,7 @@ function bdWeekRecord(){
     const st=bdWeekStats(ws), prev=W[k]||null, g=G&&G.wk===k?G:(prev&&prev.g)||null;
     if(!prev && !st.days && i>0) continue;   // nothing known about that week
     const days=Math.max(st.days, (prev&&prev.days)||0), ok=!!(prev&&prev.ok) || ((st.days>0||!prev) && bdWeekOk(Object.assign({},st,{days}),g));
-    W[k]={ok, g, days}; }   // a stored week never goes down: after the month rollover its expenses are archived, but its result stays
+    W[k]={ok, g, days, ds:st.ds}; if(prev && !Array.isArray(prev.ds) && (+prev.days||0)>st.ds.length) W[k].floor=+prev.days; }   // old records without dates keep their count as a floor   // a stored week never goes down: after the month rollover its expenses are archived, but its result stays
   const keys=Object.keys(W).sort(); while(keys.length>60) delete W[keys.shift()];
 }
 function bdWeekStreak(){
@@ -5431,7 +5466,7 @@ function bmHistHtml(te,tg){
 }
 // ── Welcome back: after 3 or more days with nothing logged. No guilt, two ways forward. ──
 // The last day an expense was logged (kept in state.bdLastExp too, so it survives the month rollover)
-function bdLastLogDay(){ let L=/^\d{4}-\d{2}-\d{2}$/.test(state.bdLastExp||'')?state.bdLastExp:''; (state.expenses||[]).forEach(e=>{ if(e.d && !e.auto && !e.imp && e.d>L) L=e.d; }); return L||null; }
+function bdLastLogDay(){ let L=/^\d{4}-\d{2}-\d{2}$/.test(state.bdLastExp||'')?state.bdLastExp:''; (state.expenses||[]).forEach(e=>{ if(e.d && !e.auto && !e.imp && e.d>L) L=e.d; }); if(L) (state.noSpendDays||[]).forEach(d=>{ if(d>L && d<=bmToday()) L=d; }); return L||null; }
 function bdWelcomeRender(){
   const el=document.getElementById('bd-welcome'); if(!el) return;
   if(window._lpSandbox || !currentUser || currentUser.isDemo || bdFirstStep()){ el.innerHTML=''; return; }
@@ -5669,7 +5704,7 @@ function bmWrapShow(src){
   const w=state.wrap; if(!w) return;
   if(src!=='auto' && src!=='tap') src='tap';
   _bdWr.amt=false;
-  const vs = w.prevTe>0 ? (w.te<=w.prevTe?`${fmtW(w.prevTe-w.te)} less than the month before`:`${fmtW(w.te-w.prevTe)} more than the month before`) : '';
+  const vs = w.prevTe>0 ? (w.te<=w.prevTe?`Spent ${fmtW(w.prevTe-w.te)} less than the month before`:`Spent ${fmtW(w.te-w.prevTe)} more than the month before`) : '';
   const why=w.tier ? (w.why||'') : '';
   const thin=!!w.thin;
   const head = w.tier ? (why?`A ${w.tier} trophy: ${escHtml(why.charAt(0).toLowerCase()+why.slice(1))}.`:`A ${w.tier} trophy for ${escHtml(w.name)}.`) : thin ? 'Here is what was logged.' : w.tg>0 && w.te>w.tg ? 'A stretch of a month. Next month starts fresh.' : 'Here is how it went.';
@@ -5681,7 +5716,7 @@ function bmWrapShow(src){
     w.imp ? `<div class="bdw-tile"><i class="bdw-ic up" aria-hidden="true">▲</i><div><b>Most improved: ${escHtml(bgShort(w.imp.cat))}</b><span>${w.imp.pct}% less than the month before</span></div></div>` : '',
   ].join('');
   const money = thin ? `<div class="bdw-money"><span>Spending logged: <b>${fmtW(w.te)}</b></span></div>`
-    : `<div class="bdw-money"><span>Spent <b>${fmtW(w.te)}</b>${w.tg>0?` of ${fmtW(w.tg)}`:''}</span>${w.ti>0?`<span>${w.net>=0?`Saved <b>${fmtW(w.net)}</b>, ${Math.round(w.sr*100)}% of income`:`Spent <b>${fmtW(-w.net)}</b> more than income`}</span>`:''}${vs?`<span>${vs}</span>`:''}</div>`;
+    : `<div class="bdw-money"><span>Spent <b>${fmtW(w.te)}</b>${w.tg>0?` of ${fmtW(w.tg)}`:''}</span>${w.ti>0?`<span>${w.net>=0?(()=>{ let sw=0; try{ sw=swDone(w.mk)||0; }catch(e){} return sw>=w.net-0.5?`Saved <b>${fmtW(w.net)}</b>, ${Math.round(w.sr*100)}% of income`:sw>0?`Not spent: <b>${fmtW(w.net)}</b>, ${fmtW(sw)} of it moved to savings`:`Not spent: <b>${fmtW(w.net)}</b>, ${Math.round(w.sr*100)}% of income`; })():`Spent <b>${fmtW(-w.net)}</b> more than income`}</span>`:''}${vs?`<span>${vs}</span>`:''}</div>`;
   const thinP = thin ? `<p class="bdw-thin">Not enough logged in ${escHtml(w.name)} to judge it. Check in on ${BD_MIN_DAYS} or more days and next month gets a full recap.</p>` : '';
   const html=`<div class="bdw">
     <div class="bdw-hero"><canvas id="bdw-cup" width="96" height="104" aria-hidden="true"></canvas><div><h3 id="bdw-t">${escHtml(w.name)}, wrapped</h3><p>${head}</p></div>
