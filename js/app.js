@@ -4118,6 +4118,7 @@ function bgPerson(ctx,x,y,s,happy,bad,t,still,cheer,walk,face,reach){
 // Budgets for old data or a brand-new account. Everything else reads state.budgets, so custom categories work everywhere.
 function bmEnsureBudgets(){
   if(!state.budgets || !state.budgets.length){
+    if(typeof BD_DEFAULT_CATS!=='undefined' && Array.isArray(BD_DEFAULT_CATS) && BD_DEFAULT_CATS.length){ state.budgets=BD_DEFAULT_CATS.map(cat=>({cat, goal:0})); return; }   // the jars code owns the starting list
     state.budgets=[
       {cat:'Rent/Mortgage',goal:0},{cat:'Food & Groceries',goal:0},
       {cat:'Utilities',goal:0},{cat:'Transportation',goal:0},
