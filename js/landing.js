@@ -2363,13 +2363,14 @@ function lpOpenWorld(id){
     : /rrsp/.test(camp) ? {h:'You know your RRSP room. <span class="grad">Now watch it grow.</span>', s:'Your RRSP, TFSA and FHSA become trees that grow with every deposit. Budgeting and debt payoff are free forever. No bank login.', t:'Clear debt, then grow'}
     : /tfsa/.test(camp) ? {h:'You know your TFSA room. <span class="grad">Now watch it grow.</span>', s:'Your TFSA, RRSP and FHSA become trees that grow with every deposit. Budgeting and debt payoff are free forever. No bank login.', t:'Clear debt, then grow'}
     : /debt|credit|loan|payoff/.test(camp) ? {h:'See the exact month <span class="grad">you\'ll be <span class="nw">debt-free.</span></span>', s:'Add your debts and watch the storm clear with every payment. Snowball or avalanche, built on real interest math. Free forever.', t:'Your debt storm'}
-    : /budget|spend|save|jar/.test(camp) ? {h:'Your budget, <span class="grad">as coin jars.</span>', s:'Each spending goal is a jar. Stay under and it stays full; what you save fills a treasure chest. Carrying debt too? Type it below and see the month it is gone.', t:'Your debt storm'}
+    : /nospend/.test(camp) ? {h:'No-Spend January. <span class="grad">Track it free.</span>', s:'Mark each day you spend nothing outside your rules, and watch the days add up. Budgeting is free forever. No bank login. No card.', t:'Carrying debt too? Sample plan'}
+    : /budget|spend|save|jar/.test(camp) ? {h:'Your budget, <span class="grad">as coin jars.</span>', s:'Each spending goal is a jar. Stay under and it stays full; what you save fills a treasure chest. Carrying debt too? Type it below and see the month it is gone.', t:'Carrying debt too? Sample plan'}
     : /home|house|fhsa|mortgage|condo/.test(camp) ? {h:'Your road to <span class="grad">your first home.</span>', s:'Your FHSA, minimum down payment, closing costs and the lender\'s stress test, all on one road. Built on Canadian rules.', t:'Clear debt, then buy sooner'}
     : null;
   if(!V) return;
   const h1=document.getElementById('lp-h1'), sub=document.getElementById('lp-sub'), t=document.getElementById('lpp-title');
   if(h1) h1.innerHTML=V.h; if(sub) sub.textContent=V.s; if(t) t.textContent=V.t;
-  if(/budget|tfsa|rrsp|emergency|safety|invest/.test(camp)){ const al=document.querySelector('.lp-alt'); if(al) al.hidden=true; }
+  if(/budget|spend|tfsa|rrsp|emergency|safety|invest/.test(camp)){ const al=document.querySelector('.lp-alt'); if(al) al.hidden=true; }
   if(V.inv){ try{ const b=document.getElementById('lp-hero-primary');
     if(b){ b.textContent='See investments in the demo'; b.dataset.base='See investments in the demo'; b.onclick=e=>{ e.preventDefault(); if(heroSaveMode(b)) lpShowSignup(); else lpOpenWorld('investments'); }; }
     if(typeof QA!=='undefined') QA.log('lp_match',{src:'invest'}); }catch(e){} }
