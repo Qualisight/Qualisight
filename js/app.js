@@ -2266,7 +2266,7 @@ function startDemo(){
   currentUser={name:'Demo',email:null,id:null,isDemo:true}; window._qsLoadedFor=null;
   state=JSON.parse(JSON.stringify(DEMO_STATE));
   try{ const t=new Date(), dom=t.getDate(); let k=0;
-    state.expenses.forEach(e=>{ if(e.d) return; const day=BM_FIXED.test(e.cat)?1:Math.max(1, dom-((k++*5+2)%dom));
+    state.expenses.forEach(e=>{ if(e.d) return; const day=bmFixedCat(e.cat)?1:Math.max(1, dom-((k++*5+2)%dom));
       const dd=new Date(t.getFullYear(),t.getMonth(),day); e.d=dd.getFullYear()+'-'+String(dd.getMonth()+1).padStart(2,'0')+'-'+String(dd.getDate()).padStart(2,'0'); }); }catch(e){}
   document.getElementById('trial-banner').style.display='none';
   showApp(); renderAll();
@@ -3215,10 +3215,10 @@ function toggleExpCC(){
 
 function handleExpCatChange(){
   const cat      = document.getElementById('exp-cat').value;
-  const rec=document.getElementById('exp-rec'); if(rec && !rec.dataset.touched) rec.checked=/rent|mortgage|insurance|utilit|phone|internet/i.test(cat);
+  const rec=document.getElementById('exp-rec'); if(rec && !rec.dataset.touched) rec.checked=/rent|mortgage|insurance|utilit|phone|internet/i.test(bdKindOf(cat));
   const group    = document.getElementById('exp-debt-group');
   const sel      = document.getElementById('exp-debt-sel');
-  if(cat === 'Debt Payment' && state.debts.length){
+  if(/debt/i.test(bdKindOf(cat)) && state.debts.length){
     group.style.display = 'block';
     sel.innerHTML = '<option value="">Select debt…</option>' +
       state.debts.map((d,i)=>`<option value="${i}">${d.name}, ${fmt(d.balance)} @ ${d.rate}%</option>`).join('');
@@ -3259,7 +3259,7 @@ function addExpense(){
   window._bmFlash=cat;
 
   // Auto-reduce linked debt if Debt Payment category selected
-  if(cat === 'Debt Payment'){
+  if(/debt/i.test(bdKindOf(cat))){
     const sel = document.getElementById('exp-debt-sel');
     const debtIdx = sel ? parseInt(sel.value) : NaN;
     if(!isNaN(debtIdx) && sel?.value !== '') {
@@ -4136,7 +4136,7 @@ function renderMonthly(){
     const prev = catSel.value;
     catSel.innerHTML=state.budgets.map(b=>`<option value="${escHtml(b.cat)}">${escHtml(b.cat)}</option>`).join('');
     if(prev && [...catSel.options].some(o=>o.value===prev)) catSel.value=prev;
-    else { const day=[...catSel.options].find(o=>/food|grocer/i.test(o.value)); if(day) catSel.value=day.value; } // most first entries are everyday spending, not rent
+    else { const day=[...catSel.options].find(o=>/food|grocer/i.test(bdKindOf(o.value))); if(day) catSel.value=day.value; } // most first entries are everyday spending, not rent
     handleExpCatChange();
   }
 
@@ -4240,7 +4240,7 @@ function renderMonthly(){
               <span class="bm-cat-name">${escHtml(b.cat)}<span class="bm-cat-count">${b.items.length} item${b.items.length===1?'':'s'}</span></span>
               <span class="bm-cat-amounts"><span class="spent">${fmtW(b.spent)}</span>${b.goal>0?` of ${fmtW(b.goal)}`:''}</span>
             </span>
-            <span class="bm-cat-bar" aria-hidden="true"><span class="bm-cat-fill ${fillCls}" style="width:${pv}%"></span>${b.goal>0 && !BM_FIXED.test(b.cat)?`<i class="bm-cat-tick" style="left:${Math.min(100,bmDayFrac()*100).toFixed(1)}%"></i>`:''}</span>
+            <span class="bm-cat-bar" aria-hidden="true"><span class="bm-cat-fill ${fillCls}" style="width:${pv}%"></span>${b.goal>0 && !bmFixedCat(b.cat)?`<i class="bm-cat-tick" style="left:${Math.min(100,bmDayFrac()*100).toFixed(1)}%"></i>`:''}</span>
           </span>
           <span class="bm-cat-status ${over?'over':'left'}">${statusTxt}</span>
         </button>
@@ -4284,6 +4284,7 @@ function renderMonthly(){
   try{ bdSecSubs(ti,tg); }catch(e){ console.warn('sections',e); }
 
   try{ renderBudgetGame(); }catch(e){ console.warn('budget game', e); }
+  try{ bdTopPlace(); }catch(e){ console.warn('nsj place', e); }
   // The payday card sits under the log box. In the first minute it waits until one thing is logged, so logging stays first.
   try{ const F=state.bdFirst, wait=!!first || !!(F && F.step==='log');
     const can=!wait && (state.income||[]).length>0 && (state.budgets||[]).some(b=>b&&b.goal>0), show=can && (!!window._bdPdOpen || !!(F && F.step==='remind') || !!window._pdJust);
@@ -4307,10 +4308,10 @@ function bmDayLabel(iso){ const t=bmToday(); if(iso===t) return 'Today'; const y
 function bmDropTx(d,type,amt){ const tx=d.transactions||[]; const k=tx.findIndex(t=>t.type===type && Math.abs((+t.amount||0)-amt)<0.005); if(k>=0) tx.splice(k,1); }
 let _bmUndo=null, _bmUndoSig='', _bmUndoTxt='';
 // The undo snapshot covers the streak and no-spend days too, so undoing a log puts the day back the way it was
-function bmSnap(){ try{ ensureEngagementFields(); }catch(e){} return JSON.parse(JSON.stringify({expenses:state.expenses||[], income:state.income||[], yearly:state.yearly||[], debts:state.debts||[], bills:state.bills||[],
+function bmSnap(){ try{ ensureEngagementFields(); }catch(e){} return JSON.parse(JSON.stringify({expenses:state.expenses||[], income:state.income||[], yearly:state.yearly||[], debts:state.debts||[], bills:state.bills||[], budgets:state.budgets||[],
   noSpendDays:state.noSpendDays||[], lastActivityDate:state.lastActivityDate||null, streakCount:state.streakCount||0, longestStreak:state.longestStreak||0, shields:state.shields||0, qlHist:state.qlHist||[], bdFirst:state.bdFirst||null})); }
 // A short fingerprint of what an undo would put back, so a later change is never thrown away by an old Undo
-function bdSig(){ const s=a=>(a||[]).reduce((t,x)=>t+(+x.actual||+x.amt||+x.balance||0),0).toFixed(2); return [(state.expenses||[]).length,s(state.expenses),(state.income||[]).length,s(state.income),(state.bills||[]).length,s(state.debts)].join('|'); }
+function bdSig(){ const s=a=>(a||[]).reduce((t,x)=>t+(+x.actual||+x.amt||+x.balance||0),0).toFixed(2); return [(state.expenses||[]).length,s(state.expenses),(state.income||[]).length,s(state.income),(state.bills||[]).length,s(state.debts),(state.budgets||[]).map(b=>b.cat+':'+(+b.goal||0)).join(',')].join('|'); }
 function bmUndoOffer(msg,snap){
   _bmUndo=snap; _bmUndoSig=bdSig(); _bmUndoTxt=String(msg).replace(/<[^>]+>/g,'').replace(/\s+/g,' ').trim();
   showToast(`${msg} <button type="button" class="toast-undo" onclick="bmUndo()">Undo</button>`, {pri:2, min:6000, dur:9000});
@@ -4588,6 +4589,9 @@ function bdBillAdd(){
   setTimeout(()=>{ try{ document.getElementById('bd-bill-name')?.focus(); }catch(e){} },50);
 }
 const BM_FIXED=/rent|mortgage|insurance|utilit|debt|phone|internet|loan/i;
+// A renamed starting jar keeps what it was ("Rent/Mortgage" renamed "Home" is still rent). bdKind comes from the jars code; without it a jar is its name.
+function bdKindOf(c){ try{ return typeof bdKind==='function' ? (bdKind(c)||c) : c; }catch(e){ return c; } }
+function bmFixedCat(c){ return BM_FIXED.test(String(bdKindOf(c)||'')); }
 function bmDayFrac(){ const n=new Date(), dim=new Date(n.getFullYear(),n.getMonth()+1,0).getDate(); return n.getDate()/dim; }
 // Safe to spend: the plan for this month (goals, or income when no goals are set), minus everything spent,
 // minus bills not paid yet, minus what fixed jars (rent, insurance, debt) still need. Until payday it is the daily pace times the days to payday.
@@ -4602,7 +4606,7 @@ function bdSafe(){
   let fixedRes=0; const overs=[], fixedCats=[];
   B.forEach(b=>{ const g=+b.goal||0, sp=spentBy[b.cat]||0, d=dueBy[b.cat]||0;
     if(g>0 && sp>g+0.5) overs.push({cat:b.cat, by:sp-g});
-    if(tg>0 && BM_FIXED.test(b.cat)){ const r=Math.max(0,g-sp-d); fixedRes+=r; if(r>=5) fixedCats.push({cat:b.cat, r}); } });
+    if(tg>0 && bmFixedCat(b.cat)){ const r=Math.max(0,g-sp-d); fixedRes+=r; if(r>=5) fixedCats.push({cat:b.cat, r}); } });
   fixedCats.sort((a,b)=>b.r-a.r);
   overs.sort((a,b)=>b.by-a.by);
   const avail=plan-te-dueAmt-fixedRes, perDay=avail/left;
@@ -4653,8 +4657,8 @@ function bdDaysHtml(ti,te,tg){
   const now=new Date(), y=now.getFullYear(), m=now.getMonth(), dim=new Date(y,m+1,0).getDate(), dom=now.getDate();
   const month=now.toLocaleDateString('en-CA',{month:'long'});
   const ym=y+'-'+String(m+1).padStart(2,'0'), byDay=Array(dim+1).fill(0); let undated=0;
-  (state.expenses||[]).forEach(e=>{ if(BM_FIXED.test(e.cat)||e.billId) return; if(e.d && e.d.slice(0,7)===ym){ const d=+e.d.slice(8,10); if(d>=1&&d<=dim) byDay[d]+=(+e.actual||0); } else undated++; });
-  let evGoal=0; (state.budgets||[]).forEach(b=>{ if(b.goal>0 && !BM_FIXED.test(b.cat)) evGoal+=b.goal; });
+  (state.expenses||[]).forEach(e=>{ if(bmFixedCat(e.cat)||e.billId) return; if(e.d && e.d.slice(0,7)===ym){ const d=+e.d.slice(8,10); if(d>=1&&d<=dim) byDay[d]+=(+e.actual||0); } else undated++; });
+  let evGoal=0; (state.budgets||[]).forEach(b=>{ if(b.goal>0 && !bmFixedCat(b.cat)) evGoal+=b.goal; });
   const per=evGoal>0?evGoal/dim:0, maxv=Math.max(per*1.7, ...byDay.slice(1), 1);
   let cols='', nums='', nOver=0;
   for(let d=1; d<=dim; d++){
@@ -4699,7 +4703,7 @@ const QL_RULES=[
 const QL_CANON={rent:/rent|mortgage|housing/i, debt:/debt/i, insurance:/insur/i, utilities:/utilit|phone|internet|hydro/i, transport:/transport|transit|car|gas|travel/i, food:/food|grocer|dining/i, fun:/entertain|fun|leisure/i, shopping:/shop|clothes/i, other:/other|misc/i};
 function fmtC(n){ n=+n||0; return (Math.abs(n)<100 && Math.round(n*100)%100!==0) ? '$'+n.toFixed(2) : fmtW(n); }
 function qlCats(){ return (state.budgets||[]).map(b=>b.cat); }
-function qlCanonCat(c){ const cats=qlCats(), re=QL_CANON[c]; return (re && cats.find(x=>re.test(x))) || null; }
+function qlCanonCat(c){ const cats=qlCats(), re=QL_CANON[c]; if(!re) return null; return cats.find(x=>re.test(bdKindOf(x))) || cats.find(x=>re.test(x)) || null; }
 function qlKey(name){ return (String(name).toLowerCase().match(/[a-z&]+(?: ?[a-z&]+)?/)||[''])[0].split(' ')[0]; }
 function qlGuess(name){
   const cats=qlCats(), k=qlKey(name), nm=String(name).toLowerCase().trim(), nm2=nm.replace(/^\d+\s*x?\s+/,'').replace(/\b([a-z]{3,}?)(e?s)\b/g,(m,a,b)=>/(ss|us|is)$/.test(m)?m:a+(b==='es'&&!/(ch|sh|x)$/.test(a)?'e':''));
@@ -4772,7 +4776,7 @@ function qlRemember(name,cat,amt){
 // Recent purchases as one-tap chips: the 6 used most, most recent first among ties
 function qlChipsRender(){
   const el=document.getElementById('ql-chips'), lab=document.getElementById('ql-lab'); if(!el) return;
-  if(!state.qlHist){ state.qlHist=[]; (state.expenses||[]).forEach(e=>{ if(!e.billId && !BM_FIXED.test(e.cat)) qlRemember(e.name,e.cat,e.actual); }); }
+  if(!state.qlHist){ state.qlHist=[]; (state.expenses||[]).forEach(e=>{ if(!e.billId && !bmFixedCat(e.cat)) qlRemember(e.name,e.cat,e.actual); }); }
   const billNames=new Set((state.bills||[]).map(b=>b.name.toLowerCase()));
   const top=(state.qlHist||[]).filter(h=>!billNames.has(h.name.toLowerCase()) && qlCats().includes(h.cat)).slice(0,6);
   if(!top.length && bdFirstStarter()){
@@ -4946,12 +4950,13 @@ function bmLastMonth(){ const n=new Date(), m=(n.getMonth()+11)%12, y=n.getMonth
   (state.yearly||[]).forEach(r=>{ if(r.type==='Expense' && (r.year||y)===y){ const v=+(r.monthly||[])[m]||0; if(v>0){ out[r.cat]=(out[r.cat]||0)+v; any=true; } } }); return any?out:null; }
 // The one automatic split. Shares of take-home pay add up to 80%, so about 20% is left to keep.
 const BM_SPLIT={rent:0.30, food:0.12, utilities:0.05, transport:0.08, fun:0.05, shopping:0.05, insurance:0.04, debt:0.06, other:0.05};
-function bmCanonKey(cat){ return Object.keys(QL_CANON).find(k=>QL_CANON[k].test(String(cat||'')))||null; }
+function bmCanonKey(cat){ const K=Object.keys(QL_CANON), kd=String(bdKindOf(cat)||''); return K.find(k=>QL_CANON[k].test(kd)) || K.find(k=>QL_CANON[k].test(String(cat||''))) || null; }
 // income: take-home a month. fixed: amounts the person typed, {rent, utilities}; rent is used as is, utilities is at least the typed bill.
 // Returns {category: monthly goal} for the categories in state.budgets. Categories with no share (custom ones) get nothing here.
 function bmSplit(income, fixed){
   fixed=fixed||{}; const out={}, used=new Set(), jars=[];
-  (state.budgets||[]).forEach(b=>{ const k=bmCanonKey(b.cat); if(k && BM_SPLIT[k] && !used.has(k)){ used.add(k); jars.push({cat:b.cat,k}); } });
+  const B=(state.budgets||[]).filter(b=>b&&b.cat), byKind=b=>{ const kd=String(bdKindOf(b.cat)||''); return Object.keys(QL_CANON).find(k=>QL_CANON[k].test(kd))||null; };
+  [B.filter(b=>bdKindOf(b.cat)!==b.cat), B.filter(b=>!b.custom), B].forEach(list=>list.forEach(b=>{ const k=byKind(b); if(k && BM_SPLIT[k] && !used.has(k) && !jars.some(j=>j.cat===b.cat)){ used.add(k); jars.push({cat:b.cat,k}); } }));
   const pot=Math.max(0,(+income||0)*0.8), r10=v=>Math.max(0,Math.round(v/10)*10);
   let fx=0; const isFixed=j=>j.k==='rent'&&fixed.rent>0;
   jars.forEach(j=>{ if(isFixed(j)){ out[j.cat]=Math.round(fixed.rent); fx+=out[j.cat]; } });
@@ -5133,12 +5138,29 @@ function bdNextRender(){
 }
 // ── This week: one optional goal, and a streak counted in weeks with one free miss a month ──
 function bdPdOpen(){ window._bdPdOpen=1; try{ QA.log('bd_payday_open',{}); }catch(e){} renderMonthly(); setTimeout(()=>{ const c=document.getElementById('pay-cal-bm'); if(c){ try{ c.scrollIntoView({behavior:'smooth',block:'nearest'}); c.querySelector('.pd-chips button[aria-pressed="true"]')?.focus({preventScroll:true}); }catch(e){} } },60); }
+// A jar renamed by the jars code: keep this week's goal, saved weeks and bills pointing at it
+try{ window.addEventListener('bd:catrename', ev=>{ try{ const d=ev&&ev.detail||{}, from=d.from, to=d.to; if(!from||!to||from===to) return;
+  if(state.bdWeek && state.bdWeek.cat===from) state.bdWeek.cat=to;
+  Object.values(state.bdWeeks||{}).forEach(r=>{ if(r && r.g && r.g.cat===from) r.g.cat=to; });
+  (state.bills||[]).forEach(b=>{ if(b && b.cat===from) b.cat=to; });
+  if(_ql.cat===from) _ql.cat=to;
+  (window._bdWkSug||[]).forEach(x=>{ if(x.cat===from) x.cat=to; });
+}catch(e){ console.warn('cat rename',e); } }); }catch(e){}
+// No-Spend January (Dec 26 to Jan 31): the jars code draws its card into #bd-top inside the jars area. When that area is hidden, the card moves under the log box.
+function bdTopPlace(){
+  const slot=document.getElementById('bd-top-slot'), mount=document.getElementById('bg-game-mount'); if(!slot||!mount) return;
+  [...document.querySelectorAll('#bd-top')].slice(1).forEach(t=>{ if(slot.contains(t)) t.remove(); });
+  const top=document.getElementById('bd-top'); if(!top) return;
+  const d=new Date(), inWin=(d.getMonth()===11&&d.getDate()>=26)||d.getMonth()===0, hidden=getComputedStyle(mount).display==='none';
+  if(inWin && hidden && typeof bdTopRender==='function'){ if(!slot.contains(top)) slot.appendChild(top); try{ bdTopRender(); }catch(e){} }
+  else if(slot.contains(top)){ mount.insertBefore(top, mount.firstChild); try{ if(typeof bdTopRender==='function') bdTopRender(); }catch(e){} }
+}
 function bdWeekStart(d){ const n=new Date(d||new Date()); n.setHours(12,0,0,0); n.setDate(n.getDate()-((n.getDay()+6)%7)); return n; }
 function bdWeekStats(ws){
   const a=frIso(ws), e=new Date(ws); e.setDate(e.getDate()+6); const b=frIso(e), inW=d=>d&&d>=a&&d<=b;
   const ex=(state.expenses||[]).filter(x=>inW(x.d) && !x.auto);
   const days=new Set([...ex.map(x=>x.d), ...(state.noSpendDays||[]).filter(inW)]).size;
-  const byCat={}; ex.forEach(x=>{ if(x.billId||BM_FIXED.test(x.cat)) return; byCat[x.cat]=(byCat[x.cat]||0)+(+x.actual||0); });
+  const byCat={}; ex.forEach(x=>{ if(x.billId||bmFixedCat(x.cat)) return; byCat[x.cat]=(byCat[x.cat]||0)+(+x.actual||0); });
   return {a, b, A:ws, B:e, days, byCat, every:Object.values(byCat).reduce((t,v)=>t+v,0)};
 }
 function bdWeekOk(st,g){ if(g && g.k==='days') return st.days>=g.target; if(g && g.k==='cut') return st.days>=1 && (st.byCat[g.cat]||0)<=g.target; return st.days>=3; }
@@ -5183,7 +5205,7 @@ function bmWeekRender(){
   if(bdFirstStep() || (!(state.expenses||[]).length && !tg && !ti)){ el.innerHTML=''; return; }
   bdWeekRecord();
   const ws=bdWeekStart(), wk=frIso(ws), st=bdWeekStats(ws), G=state.bdWeek&&state.bdWeek.wk===wk?state.bdWeek:null, S=bdWeekStreak();
-  const now=new Date(), dim=new Date(now.getFullYear(),now.getMonth()+1,0).getDate(); let evGoal=0; (state.budgets||[]).forEach(b=>{ if(b.goal>0 && !BM_FIXED.test(b.cat)) evGoal+=b.goal; });
+  const now=new Date(), dim=new Date(now.getFullYear(),now.getMonth()+1,0).getDate(); let evGoal=0; (state.budgets||[]).forEach(b=>{ if(b.goal>0 && !bmFixedCat(b.cat)) evGoal+=b.goal; });
   const plan=evGoal/dim*7, dayN=((now.getDay()+6)%7)+1;
   let goal='';
   if(G){
