@@ -906,7 +906,9 @@ function asInit(){
 function asSheetBind(){
   const v=document.getElementById('as-view'); if(!v || v.dataset.sheet) return; v.dataset.sheet='1';
   v.addEventListener('click',e=>{ if(e.target===v) asClose(); });
-  document.addEventListener('keydown',e=>{ if(e.key==='Escape' && !e.defaultPrevented && v.classList.contains('open') && !document.getElementById('inv-overlay')?.classList.contains('open')) asClose(); });
+  // Esc closes only the top sheet: if the add sheet was open when the key went down, it is the one that closes
+  document.addEventListener('keydown',e=>{ if(e.key==='Escape') _as.escUnder=!!document.getElementById('inv-overlay')?.classList.contains('open'); },true);
+  document.addEventListener('keydown',e=>{ if(e.key==='Escape' && !e.defaultPrevented && !_as.escUnder && v.classList.contains('open')) asClose(); });
   v.addEventListener('keydown',e=>{ if(e.key!=='Tab' || !v.classList.contains('open')) return;   // keep Tab inside the sheet
     const f=[...v.querySelectorAll('button,a[href],input,select,textarea,[tabindex]:not([tabindex="-1"])')].filter(x=>!x.disabled && x.offsetParent!==null); if(!f.length) return;
     const first=f[0], last=f[f.length-1];
