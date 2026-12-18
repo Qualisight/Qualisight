@@ -123,18 +123,21 @@ const DEMO_STATE = {
       holdings:[]
     },
   ],
+  // Sample prices, set by hand in December 2026 to be roughly current. They are not live and the page says so.
+  // AAPL is the US share: priced and paid in US dollars (costCur), shown as US$ and converted at the sample rate in fx.
   portfolio: [
-    {ticker:'XEQT', type:'ETF',    shares:197, cost:25.10, price:28.74, accountId:'acc-1', targetPct:60, live:false, lastRefreshed:null},
-    {ticker:'VFV',  type:'ETF',    shares:26,  cost:118.20,price:134.50,accountId:'acc-1', targetPct:25, live:false, lastRefreshed:null},
-    {ticker:'AAPL', type:'Stocks', shares:10,  cost:172.40,price:196.20,accountId:'acc-2', targetPct:50, live:false, lastRefreshed:null},
-    {ticker:'RY.TO',type:'Stocks', shares:13,  cost:128.60,price:141.30,accountId:'acc-2', targetPct:50, live:false, lastRefreshed:null},
-    {ticker:'BTC',  type:'Crypto', shares:0.08,cost:54000, price:87400, accountId:'acc-6', targetPct:0, live:false, lastRefreshed:null},
-    {ticker:'VFV',  type:'ETF',    shares:30,  cost:121.40,price:134.50,accountId:'acc-3', targetPct:100, live:false, lastRefreshed:null},
-    {ticker:'XEQT', type:'ETF',    shares:340, cost:26.20, price:28.74, accountId:'acc-4', targetPct:100, live:false, lastRefreshed:null},
-    {ticker:'1 oz Gold Maple Leaf', type:'Gold', metal:'gold', shares:1, cost:3200, price:3200, qty:1, unit:'oz', accountId:'acc-5', targetPct:0, live:false, lastRefreshed:null},
-    {ticker:'10 oz silver bar', type:'Gold', metal:'silver', shares:10, cost:45, price:45, qty:10, unit:'oz', accountId:'acc-5', targetPct:0, live:false, lastRefreshed:null},
-    {ticker:'ETH', type:'Crypto', shares:0.6, cost:2400, price:2650, accountId:'acc-6', targetPct:0, live:false, lastRefreshed:null},
+    {ticker:'XEQT', type:'ETF',    shares:197, cost:36.80, price:43.80, accountId:'acc-1', targetPct:60, live:false, lastRefreshed:null},
+    {ticker:'VFV',  type:'ETF',    shares:26,  cost:152.40,price:184.65,accountId:'acc-1', targetPct:25, live:false, lastRefreshed:null},
+    {ticker:'AAPL', type:'Stocks', shares:10,  cost:248.10,price:328.73,costCur:'USD', accountId:'acc-2', targetPct:50, live:false, lastRefreshed:null},
+    {ticker:'RY.TO',type:'Stocks', shares:13,  cost:206.50,price:257.67,accountId:'acc-2', targetPct:50, live:false, lastRefreshed:null},
+    {ticker:'BTC',  type:'Crypto', shares:0.08,cost:74000, price:66280, accountId:'acc-6', targetPct:0, live:false, lastRefreshed:null},
+    {ticker:'VFV',  type:'ETF',    shares:30,  cost:160.20,price:184.65,accountId:'acc-3', targetPct:100, live:false, lastRefreshed:null},
+    {ticker:'XEQT', type:'ETF',    shares:340, cost:38.90, price:43.80, accountId:'acc-4', targetPct:100, live:false, lastRefreshed:null},
+    {ticker:'1 oz Gold Maple Leaf', type:'Gold', metal:'gold', shares:1, cost:4100, price:5800, qty:1, unit:'oz', accountId:'acc-5', targetPct:0, live:false, lastRefreshed:null},
+    {ticker:'10 oz silver bar', type:'Gold', metal:'silver', shares:10, cost:52, price:70, qty:10, unit:'oz', accountId:'acc-5', targetPct:0, live:false, lastRefreshed:null},
+    {ticker:'ETH', type:'Crypto', shares:0.6, cost:3100, price:2450, accountId:'acc-6', targetPct:0, live:false, lastRefreshed:null},
   ],
+  fx: {usdcad:1.39, day:null, sample:true},
   trades: [
     {date:'2026-03-19', sym:'BTC', buy:67000, sell:87400, shares:0.03, profit:612, wl:'W'},
     {date:'2026-03-13', sym:'RCL', buy:272, sell:286, shares:9, profit:126, wl:'W'},
@@ -2269,7 +2272,7 @@ function demoNudge(why){
   const pg=((document.querySelector('.page.active')||{}).id||'').replace('page-','');
   const copy={debt:['Want your own debt-free month?','Type in your real debts. Free forever, no card, no bank login.'],
     monthly:['Want coin jars for your own money?','Set them up in about a minute. Free forever, no card, no bank login.'],
-    investments:['Track what you really own','Free for 14 days, then $12 a month. Budget and debt tools stay free.'],
+    investments:['Track what you really own','CA$12 a month after a 14-day free trial, no card. Budget and debt tools stay free.'],
     rental:['Plan your own road home','Put in your real price and savings. Free for 14 days, then $12 a month.']}[pg]
     ||['Like it? Set up your own in about a minute.','Free forever for budgeting and debt. No card, no bank login.'];
   let n=document.getElementById('demo-nudge');
@@ -2585,7 +2588,10 @@ function hCur(h){
 function qsFxRate(){ try{ const f=state&&state.fx, r=f?+f.usdcad:0; return r>0.5 && r<3 ? r : 0; }catch(e){ return 0; } }
 function hFx(h){ const c=hCur(h); if(c==='USD'){ const r=qsFxRate(); return r||1; } return 1; }
 function hNoPrice(h){ return !hNum(h&&h.price); }
-function hPrice(h){ return hNum(h&&h.price) || hNum(h&&h.cost); }
+// A feed price more than 20 times above or below what the person paid is likely a different product (a wrong listing).
+// Such a holding is valued at what was paid and shows "Price may not match this holding. Check the ticker." instead of a gain.
+function hPriceOdd(h){ if(!h || !h.priceSymbol) return false; const p=hNum(h.price), c=hNum(h.cost); if(!p || !c) return false; const r=p/c; return r>20 || r<0.05; }
+function hPrice(h){ return (hNum(h&&h.price) && !hPriceOdd(h) ? hNum(h.price) : 0) || hNum(h&&h.cost) || hNum(h&&h.price); }
 function hMV(h){ return h ? hPrice(h)*hNum(h.shares)*hFx(h) : 0; }
 // The currency of what was paid (h.costCur, 'USD' or 'CAD'). A holding priced in C$ (or by hand) paid in C$.
 // A US-dollar holding saved before costCur existed has no answer yet: null. Its value still counts,
@@ -2594,7 +2600,7 @@ function costCurOf(h){ const c=String((h&&h.costCur)||'').toUpperCase(); if(c===
 function hGainOk(h){ return costCurOf(h)!=null; }
 // A gain can be shown: the cost currency is known, there is a real price, and value and cost can be put in one currency
 function hGainShow(h){
-  if(!hGainOk(h) || hNoPrice(h)) return false;
+  if(!hGainOk(h) || hNoPrice(h) || hPriceOdd(h)) return false;
   const vc=hCur(h), cc=costCurOf(h);
   if(vc!=='USD' && vc!=='CAD') return false;
   return vc===cc || !!qsFxRate();
@@ -8247,6 +8253,7 @@ function ivUndo(){
   if(typeof showToast==='function') showToast('<strong>Restored.</strong> Everything is back.');
 }
 function removeHolding(ticker, accountId){
+  if(window._lpSandbox) return;
   const snap=ivSnap();
   state.portfolio = accountId
     ? state.portfolio.filter(h=>!(h.ticker===ticker && h.accountId===accountId))
@@ -8389,18 +8396,11 @@ async function toggleNewsPanel(ticker){
   if(_activenewsTicker === ticker && panel.classList.contains('open') && (_rowIdx<0 || _rowIdx===window._ivNewsRow)){
     closeNewsPanel(); return;
   }
-  window._ivNewsRow = _rowIdx>=0 ? _rowIdx : [...document.querySelectorAll('#alloc-accounts .iv-holding')].findIndex(r=>r.querySelector('#newsbtn-'+CSS.escape(ticker)));
+  window._ivNewsRow = _rowIdx>=0 ? _rowIdx : (_ivNewsFrom!=null ? _ivNewsFrom : [...document.querySelectorAll('#alloc-accounts .iv-holding')].findIndex(r=>r.dataset.tk===ticker));
+  _ivNewsFrom=null;
   try{ QA.log('iv_news',{}); }catch(e){}
-  if(_activenewsTicker){
-    const prev = document.getElementById('newsbtn-'+_activenewsTicker);
-    if(prev) prev.classList.remove('active');
-  }
-
   _activenewsTicker = ticker;
-  const btn = document.getElementById('newsbtn-'+ticker);
-  if(btn) btn.classList.add('active');
-
-  document.getElementById('news-panel-ticker').textContent = ticker + ', Recent News';
+  document.getElementById('news-panel-ticker').textContent = 'Recent news on ' + ticker;
   document.getElementById('news-headlines').innerHTML = '<div class="news-loading">Fetching headlines...</div>';
   panel.classList.add('open'); ivNewsPlace();
   panel.scrollIntoView({behavior:'smooth', block:'nearest'});
@@ -8430,10 +8430,6 @@ async function toggleNewsPanel(ticker){
 
 function closeNewsPanel(){
   document.getElementById('news-panel').classList.remove('open'); window._ivNewsRow=null; window._ivNewsHTML='';
-  if(_activenewsTicker){
-    const btn = document.getElementById('newsbtn-'+_activenewsTicker);
-    if(btn) btn.classList.remove('active');
-  }
   _activenewsTicker = null;
 }
 
@@ -8456,6 +8452,7 @@ function addAccount(){
 }
 
 function saveAccount(){
+  if(window._lpSandbox) return;
   const type = document.getElementById('ac-type').value;
   const name = document.getElementById('ac-name').value.trim() || type;
   if(!state.accounts) state.accounts=[];
@@ -8471,6 +8468,7 @@ function saveAccount(){
 }
 
 function removeAccount(id){
+  if(window._lpSandbox) return;
   const snap=ivSnap(), acc=(state.accounts||[]).find(a=>a.id===id); if(!acc) return;
   const n=(state.portfolio||[]).filter(h=>h.accountId===id).length;
   state.accounts = state.accounts.filter(a=>a.id!==id);
@@ -8490,149 +8488,117 @@ function calcAccountBalance(accountId){
 function updateAccountBalance(id, val){}
 
 const _ivOpen={};
+// ── Holdings list: money and price helpers. Every figure says its currency. Totals of $1,000 or more drop the cents. ──
+function ivCurTag(cur){ return cur==='?'?'$':cur==='USD'?'US$':cur==='CAD'||!cur?'CA$':String(cur)+' '; }
+function ivMoney(n, cur){
+  const v=+n; if(!isFinite(v)) return 'n/a';
+  const a=Math.abs(v), r=Math.round(a*100)/100;
+  const txt = r>=1000 ? Math.round(r).toLocaleString('en-CA') : r.toLocaleString('en-CA',{minimumFractionDigits:2,maximumFractionDigits:2});
+  return (v<0 && r>0?'\u2212':'')+ivCurTag(cur)+txt;
+}
+function ivPxTxt(n, cur){ const v=+n; if(!isFinite(v)||!(v>0)) return 'n/a'; return ivCurTag(cur)+v.toLocaleString('en-CA',{minimumFractionDigits:2,maximumFractionDigits:v<1?4:2}); }
+// a gain or loss: sign, arrow, word for screen readers, and colour (green up, amber down)
+function ivChg(gl, pct, cur){
+  const up=gl>=0, p=pct==null||!isFinite(pct) ? '' : ` (${up?'+':'\u2212'}${Math.abs(pct).toFixed(1)}%)`;
+  return `<span class="ivh-chg ${up?'up':'dn'}"><i aria-hidden="true">${up?'\u25B2':'\u25BC'}</i><span class="ivh-sr">${up?'Up':'Down'} </span>${up?'+':''}${ivMoney(gl,cur||'CAD')}${p}</span>`;
+}
+function ivAcctLabel(acc){ if(!acc) return ''; if(acc.unsure) return 'Not sure'; return acc.type==='Cash'?'Regular':acc.type==='Gold'?'Metals':String(acc.type||''); }
 function renderAllocator(){
   if(!window._lpSandbox && typeof mergeDupHoldings==='function' && mergeDupHoldings()>0 && typeof save==='function') save();
   if(!state.accounts) state.accounts=[];
   const accounts = state.accounts;
   const el = document.getElementById('alloc-accounts');
   if(!el) return;
+  try{ ivTabsA11y(); }catch(e){}
 
   if(!accounts.length){
-    el.innerHTML=`
-      <div style="text-align:center;padding:2.5rem 1.5rem;background:var(--card);border-radius:14px;border:1px solid var(--border)">
-        <div style="font-size:2rem;margin-bottom:0.8rem"></div>
-        <div style="font-family:var(--font-display);font-size:1rem;font-weight:700;color:var(--text);margin-bottom:0.4rem">No accounts yet</div>
-        <div style="font-size:0.85rem;color:var(--muted);margin-bottom:1.2rem;max-width:320px;margin-left:auto;margin-right:auto;line-height:1.6">
-          Add your TFSA, RRSP or taxable account to track your holdings and allocation targets in one place.
-        </div>
-        <button class="btn" onclick="openInvest({})" style="padding:0.6rem 1.4rem">+ Add your first investment</button>
+    // the page header already has the one primary button; this is a calm pointer to it
+    el.innerHTML=`<div class="ivh-empty">
+        <b>Nothing here yet</b>
+        <span>Add what you own and it shows up here, sorted by account. It takes about 30 seconds.</span>
+        <button type="button" class="btn-ghost ivh-empty-btn" onclick="ivOwnSheet({src:'holdings_empty'})">Add your first investment</button>
       </div>`;
     return;
   }
-
-  // News panel: keep it available by appending once outside the loop
-  let newsHtml = `<div class="news-panel" id="news-panel" style="margin-top:0.8rem">
-    <div class="news-panel-header">
-      <div class="news-ticker-label" id="news-panel-ticker"></div>
-      <button class="news-close-btn" onclick="closeNewsPanel()">✕</button>
-    </div>
-    <div class="news-section-title">Recent Headlines</div>
-    <div id="news-headlines"></div>
-  </div>`;
-
-  el.innerHTML = accounts.map((acc, accIdx)=>{
+  const demo=!!(typeof currentUser!=='undefined' && currentUser && currentUser.isDemo);
+  let rowN=0;
+  el.innerHTML = (demo?`<p class="ivh-sample">Sample prices for the demo, set in December 2026. They do not move. Your own account uses market prices, delayed at least 15 minutes.</p>`:'') + accounts.map(acc=>{
     const color    = ACCOUNT_COLORS[acc.type] || '#94a3b8';
-
     const holdings = state.portfolio.filter(h=>h.accountId===acc.id);
     const acctMV   = calcAccountBalance(acc.id);
     const ags      = qsGainSums(holdings);
     const acctBV   = ags.bv;
     const acctGL   = ags.mv - acctBV;
-    const acctRet  = acctBV>0 ? (acctGL/acctBV*100) : 0;
-    const basis    = acctMV || 1;
-
+    const acctRet  = acctBV>0 ? (acctGL/acctBV*100) : null;
     const pcts = qsPctSplit(holdings.map(hMV));
     const holdingRows = holdings.map((h,hi)=>{
-      const mv  = hMV(h);
-      const bv  = hBV(h);
-      const gl  = mv - bv;
+      const ri=rowN++;
+      const mv  = hMV(h), bv = hBV(h), gl = mv - bv;
       const ret = bv>0 ? (gl/bv*100) : null;
       const actualPct = pcts[hi];
-      const targetPct = h.targetPct || 0;
+      const targetPct = +h.targetPct || 0;
       const tk = String(h.ticker==null?'':h.ticker);
-
-      const liveDot = (h.priceDay || h.priceSymbol)
-        ? `<span class="iv-live-dot" title="Market price${h.priceDay?' from '+ivDayLabel(h.priceDay):''}"></span>`
-        : `<span class="iv-stale-dot" title="${hNoPrice(h)?'No price yet, counted at what you paid':'Price you entered'}"></span>`;
-
-      // allocation bar
-      let fillCls, statusCls, statusTxt, barWidth, targetMarker='';
-      if(targetPct){
-        const diff = actualPct - targetPct;
-        const absDiff = Math.abs(diff);
-        const onTrack = absDiff < 2;
-        fillCls   = onTrack ? 'ontrack' : (diff>0 ? 'over' : 'under');
-        statusCls = fillCls;
-        statusTxt = onTrack ? '✓ On target'
-          : (diff>0 ? `▲ ${absDiff.toFixed(1)}% over` : `▼ ${absDiff.toFixed(1)}% under`);
-        barWidth  = Math.min(100, actualPct);
-        targetMarker = `<div class="iv-alloc-target" style="left:${Math.min(100,targetPct)}%" title="Target ${targetPct}%"></div>`;
-      } else {
-        fillCls='notarget'; statusCls='notarget'; statusTxt='No target set';
-        barWidth = Math.min(100, actualPct);
-      }
-
-      const allocMeta = targetPct
-        ? `<span class="iv-alloc-actual"><strong>${actualPct.toFixed(1)}%</strong> of account · target ${targetPct}%</span>
-           <span class="iv-alloc-status ${statusCls}">${statusTxt}</span>`
-        : `<span class="iv-alloc-actual"><strong>${actualPct.toFixed(1)}%</strong> of account</span>
-           <span class="iv-alloc-status notarget">${statusTxt}</span>`;
-
+      const cur = hCur(h), gold=h.type==='Gold', odd=hPriceOdd(h);
+      const qty = gold ? `${hShares(h.qty||(+h.shares).toFixed(2))} ${escHtml(String(h.unit||'oz'))}` : `${hShares(h.shares)} ${h.type==='Crypto'?'coins':h.type==='Bond'?'units':(+h.shares===1?'share':'shares')}`;
+      const pxTxt = hNoPrice(h) ? 'no price yet' : odd ? 'price to check' : `${ivPxTxt(h.price,cur)} each`;
+      const dot = (h.priceDay || h.priceSymbol) ? `<i class="iv-live-dot" aria-hidden="true"></i>` : '';
+      let glHtml;
+      if(odd) glHtml=`<span class="ivh-warn">Price may not match this holding. Check the ticker.</span>`;
+      else if(hGainShow(h)) glHtml=ivChg(gl, ret);
+      else glHtml=`<span class="ivh-muted">${hGainOk(h)?'Gain shows once there is a market price':'Gain after one answer below'}</span>`;
       const ckk = (h.type==='Stocks' && Number(h.shares)>0) ? ckKey(h.ticker) : null;
       const ckOn = !!(ckk && _ck.open && _ck.open.key===ckk && _ck.open.acc===acc.id);
-      return `<div class="iv-holding">
-        <div class="iv-hold-top">
-          <div class="iv-hold-id">
-            <span class="iv-hold-ticker">${escHtml(tk)}</span>${liveDot}
-            <span class="iv-hold-type">${escHtml(String(h.type||''))}</span>
-            <span class="iv-hold-shares">${hShares(h.shares)} @ ${hNoPrice(h)?'no price yet':hPx(h,h.price)}</span>
-          </div>
-          <div class="iv-hold-right">
-            <div class="iv-hold-mv">
-              <div class="iv-hold-mv-val">${fmt(mv)}</div>
-              ${hGainShow(h) ? `<div class="iv-hold-mv-ret ${gl>=0?'pos':'neg'}">${gl>=0?'+':''}${fmt(gl)} (${ret==null?'return n/a':(ret>=0?'+':'')+ret.toFixed(1)+'%'})</div>` : `<div class="iv-hold-mv-ret">${hGainOk(h)?'No gain shown until there is a market price':'Gain after one answer'}</div>`}
-            </div>
-          </div>
+      const tap = ckk ? `ckToggle(${jsq(ckk)},${jsq(acc.id)})` : (gold ? `editHolding(${jsq(acc.id)},${jsq(tk)})` : `ivRowNews(this,${jsq(tk)})`);
+      const tapWhat = ckk ? (ckOn?'Close the company check-up':'Open the company check-up') : gold ? 'Edit' : 'Show news';
+      const valTxt = ivMoney(mv,'CAD');
+      let target='';
+      if(targetPct){
+        const diff=actualPct-targetPct, ad=Math.abs(diff);
+        target = ad<2 ? `<span class="ivh-tgt ok">On target (${targetPct}%)</span>` : `<span class="ivh-tgt">${ad.toFixed(1)}% ${diff>0?'over':'under'} your ${targetPct}% target</span>`;
+      }
+      return `<div class="iv-holding ivh" data-row="${ri}" data-acc="${escHtml(acc.id)}" data-tk="${escHtml(tk)}">
+        <div class="ivh-line">
+          <button type="button" class="ivh-main" onclick="${tap}"${ckk?` aria-expanded="${ckOn}"`:''} aria-label="${escHtml(tk)}, ${escHtml(valTxt)}. ${tapWhat}">
+            <span class="ivh-l"><span class="ivh-name"><b class="ivh-tk">${escHtml(tk)}</b>${dot}<span class="ivh-type">${escHtml(gold?String(h.metal||'gold'):String(h.type||''))}</span>${h.est?'<span class="ivh-est">Estimate</span>':''}</span>
+              <span class="ivh-sub">${qty} · ${pxTxt}</span></span>
+            <span class="ivh-r"><b class="ivh-mv">${valTxt}</b>${glHtml}</span>
+          </button>
+          <button type="button" class="ivh-more" aria-haspopup="menu" aria-expanded="false" aria-label="More for ${escHtml(tk)}" onclick="ivMore(this)"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></svg></button>
         </div>
-        ${hGainOk(h) ? '' : `<div class="iv-cc-ask" role="group" aria-label="Currency you paid in for ${escHtml(tk)}" style="display:flex;flex-wrap:wrap;align-items:center;gap:0.4rem;margin:0.5rem 0;font-size:0.85rem;line-height:1.4">
-          <span style="flex:1 1 220px">Was the price you paid for <b>${escHtml(tk)}</b> in US dollars or Canadian dollars?</span>
-          <button type="button" class="iv-act-btn" style="min-height:44px" onclick="ivSetCostCur(${jsq(acc.id)},${jsq(tk)},'USD')">US dollars</button>
-          <button type="button" class="iv-act-btn" style="min-height:44px" onclick="ivSetCostCur(${jsq(acc.id)},${jsq(tk)},'CAD')">Canadian dollars</button>
+        ${hGainOk(h) ? '' : `<div class="iv-cc-ask ivh-ask" role="group" aria-label="Currency you paid in for ${escHtml(tk)}">
+          <span>Was the price you paid for <b>${escHtml(tk)}</b> in US dollars or Canadian dollars?</span>
+          <button type="button" class="iv-act-btn" onclick="ivSetCostCur(${jsq(acc.id)},${jsq(tk)},'USD')">US dollars</button>
+          <button type="button" class="iv-act-btn" onclick="ivSetCostCur(${jsq(acc.id)},${jsq(tk)},'CAD')">Canadian dollars</button>
         </div>`}
-        <div class="iv-alloc">
-          <div class="iv-alloc-track">
-            <div class="iv-alloc-fill ${fillCls}" style="width:${barWidth}%"></div>
-            ${targetMarker}
-          </div>
-          <div class="iv-hold-foot">
-            <div class="iv-alloc-meta">${allocMeta}</div>
-            <div class="iv-hold-actions">
-              ${ckk?`<button class="iv-act-btn ck-open${ckOn?' active':''}" onclick="ckToggle(${jsq(ckk)},${jsq(acc.id)})" aria-expanded="${ckOn}" title="Sales, profit, EPS and news for this company">Check-up</button>`:''}
-              <button class="iv-act-btn news" id="newsbtn-${escHtml(tk)}" onclick="toggleNewsPanel(${jsq(tk)})" title="News">News</button>
-              <button class="iv-act-btn" onclick="editHolding(${jsq(acc.id)},${jsq(tk)})" aria-label="Edit ${escHtml(tk)}">Edit</button>
-              <button class="iv-act-btn del" onclick="removeHolding(${jsq(tk)},${jsq(acc.id)})" aria-label="Remove ${escHtml(tk)}">✕</button>
-            </div>
-          </div>
+        <div class="ivh-alloc" aria-hidden="${targetPct?'false':'true'}">
+          <div class="ivh-track"><div class="ivh-fill" style="width:${Math.min(100,actualPct)}%"></div>${targetPct?`<div class="iv-alloc-target" style="left:${Math.min(100,targetPct)}%"></div>`:''}</div>
+          <div class="ivh-meta"><span>${actualPct.toFixed(1)}% of this account</span>${target}</div>
         </div>
         ${ckOn?'<div id="ck-mount" class="ck-inline"></div>':''}
       </div>`;
     }).join('');
 
-    const badgeStyle = `background:${color}22;color:${color};`;
-
+    const badgeStyle = acc.unsure ? '' : `background:${color}22;color:${color};`;
     const isOpen = (acc.id in _ivOpen) ? _ivOpen[acc.id] : (accounts.indexOf(acc)===0 || accounts.length<=2);
-    return `<details class="iv-acct"${isOpen?' open':''} ontoggle="_ivOpen[${jsq(acc.id)}]=this.open">
-      <summary class="iv-acct-head">
-        <div class="iv-acct-left">
-          <span class="iv-acct-badge" style="${badgeStyle}">${acc.type==='Cash'?'Taxable':escHtml(String(acc.type??''))}</span>
-          <span class="iv-acct-name">${escHtml(acc.name)}</span>
-        </div>
-        <div class="iv-acct-right">
-          <div class="iv-acct-mv">
-            <div class="iv-acct-mv-label">Market value</div>
-            <div class="iv-acct-mv-val">${fmt(acctMV)}</div>
-            ${ags.known ? `<div class="iv-acct-mv-gain" style="color:${acctGL>=0?'var(--accent)':'var(--red)'}">${acctGL>=0?'+':''}${fmt(acctGL)}${acctBV>0?` (${acctRet>=0?'+':''}${acctRet.toFixed(1)}%)`:''}</div>` : ''}
-          </div>
-          <span class="iv-acct-count">${holdings.length} holding${holdings.length===1?'':'s'}</span>
-          <svg class="iv-acct-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
-        </div>
+    const nm = String(acc.name||ivAcctLabel(acc));
+    return `<details class="iv-acct ivh-acct"${isOpen?' open':''} ontoggle="_ivOpen[${jsq(acc.id)}]=this.open">
+      <summary class="iv-acct-head ivh-head">
+        <span class="ivh-head-l">
+          <span class="iv-acct-badge${acc.unsure?' ivh-unsure':''}" style="${badgeStyle}">${escHtml(ivAcctLabel(acc))}</span>
+          <span class="ivh-acct-name">${escHtml(nm)}</span>
+          <span class="ivh-count">${holdings.length} holding${holdings.length===1?'':'s'}</span>
+        </span>
+        <span class="ivh-head-r">
+          <b class="ivh-acct-mv">${ivMoney(acctMV,'CAD')}</b>
+          ${ags.known ? ivChg(acctGL, acctRet) : ''}
+        </span>
+        <svg class="iv-acct-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
       </summary>
       <div class="iv-acct-body">
-        ${holdings.length
-          ? holdingRows + `<div class="iv-acct-total"><span class="iv-acct-total-label">Total value</span><span class="iv-acct-total-val">${fmt(acctMV)}</span></div>`
-          : `<div class="iv-acct-empty">No holdings yet. Add one below.</div>`}
-        <button class="iv-add-holding" onclick="addHoldingToAccount(${jsq(acc.id)})">+ Add holding to ${escHtml(acc.name)}</button>
-        <button class="iv-acct-remove" onclick="removeAccount(${jsq(acc.id)})">Remove this account</button>
+        ${acc.unsure?`<p class="ivh-note">You were not sure which account this is. When you know, open a holding's menu and pick Edit to move it.</p>`:''}
+        ${holdings.length ? holdingRows : `<div class="iv-acct-empty">No holdings yet.</div>`}
+        <button class="iv-add-holding" onclick="ivOwnSheet({acctId:${jsq(acc.id)}, src:'account'})">+ Add to ${escHtml(nm)}</button>
+        <button class="iv-acct-remove" onclick="ivAcctRemoveAsk(this, ${jsq(acc.id)})">Remove this account</button>
       </div>
     </details>`;
   }).join('');
@@ -8640,9 +8606,61 @@ function renderAllocator(){
   // Ensure news panel is always in DOM
   const _newsWasOpen = !!(_activenewsTicker && window._ivNewsRow!=null && !document.getElementById('news-panel'));
   if(!document.getElementById('news-panel')){
-    el.insertAdjacentHTML('afterend', `<div id="news-panel" class="news-panel"><div class="news-panel-header"><div class="news-ticker-label" id="news-panel-ticker"></div><button class="news-close-btn" onclick="closeNewsPanel()">✕</button></div><div class="news-section-title">Recent Headlines</div><div id="news-headlines"></div></div>`);
+    el.insertAdjacentHTML('afterend', `<div id="news-panel" class="news-panel" role="region" aria-labelledby="news-panel-ticker"><div class="news-panel-header"><div class="news-ticker-label" id="news-panel-ticker"></div><button class="news-close-btn" onclick="closeNewsPanel()" aria-label="Close news">✕</button></div><div class="news-section-title">Recent headlines</div><div id="news-headlines"></div></div>`);
   }
   if(_newsWasOpen) ivNewsRemount();
+}
+// ── Row menu: News, Log a buy, Edit, Delete (Delete asks first) ──
+function ivMoreClose(){ document.querySelectorAll('.ivh-menu').forEach(m=>{ const b=m.closest('.ivh')?.querySelector('.ivh-more'); if(b) b.setAttribute('aria-expanded','false'); m.remove(); }); }
+function ivRowOf(el){ const r=el && el.closest('.ivh'); return r ? {row:r, acc:r.dataset.acc, tk:r.dataset.tk, h:(state.portfolio||[]).find(x=>x.accountId===r.dataset.acc && String(x.ticker)===r.dataset.tk)} : null; }
+function ivMore(btn){
+  const was=btn.getAttribute('aria-expanded')==='true'; ivMoreClose(); if(was) return;
+  const R=ivRowOf(btn); if(!R || !R.h) return;
+  const buyable=R.h.type!=='Gold';
+  const m=document.createElement('div'); m.className='ivh-menu'; m.setAttribute('role','menu'); m.setAttribute('aria-label','More for '+R.tk);
+  m.innerHTML=`${R.h.type!=='Gold'?`<button type="button" role="menuitem" onclick="ivMenuDo(this,'news')">News</button>`:''}${buyable?`<button type="button" role="menuitem" onclick="ivMenuDo(this,'buy')">Log a buy</button>`:''}<button type="button" role="menuitem" onclick="ivMenuDo(this,'edit')">Edit</button><button type="button" role="menuitem" class="del" onclick="ivMenuDo(this,'del')">Delete</button>`;
+  btn.closest('.ivh-line').after(m); btn.setAttribute('aria-expanded','true');
+  m.addEventListener('keydown',ivMenuKey);
+  setTimeout(()=>{ const f=m.querySelector('[role=menuitem]'); f&&f.focus(); },0);
+  try{ QA.log('iv_row_more',{}); }catch(e){}
+}
+function ivMenuKey(e){
+  const items=[...e.currentTarget.querySelectorAll('button')], i=items.indexOf(document.activeElement);
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){ e.preventDefault(); items[(i+(e.key==='ArrowDown'?1:-1)+items.length)%items.length]?.focus(); }
+  else if(e.key==='Home'){ e.preventDefault(); items[0]?.focus(); } else if(e.key==='End'){ e.preventDefault(); items[items.length-1]?.focus(); }
+  else if(e.key==='Escape'||e.key==='Tab'){ const b=e.currentTarget.closest('.ivh')?.querySelector('.ivh-more'); ivMoreClose(); if(e.key==='Escape'){ e.preventDefault(); b&&b.focus(); } }
+}
+function ivMenuDo(el, what){
+  const R=ivRowOf(el); if(!R || !R.h) return;
+  if(what==='news'){ ivMoreClose(); ivRowNews(R.row.querySelector('.ivh-main'), R.tk); return; }
+  if(what==='edit'){ ivMoreClose(); editHolding(R.acc, R.tk); return; }
+  if(what==='buy'){ ivMoreClose(); ivLogBuyFor(R.acc, R.tk); return; }
+  if(what==='del'){
+    const m=el.closest('.ivh-menu'), acc=(state.accounts||[]).find(a=>a.id===R.acc);
+    m.setAttribute('role','alertdialog'); m.classList.add('ask');
+    m.innerHTML=`<p>Delete <b>${escHtml(R.tk)}</b> from ${escHtml(String((acc&&acc.name)||'this account'))}? You can undo it right after.</p><div class="ivh-ask-btns"><button type="button" onclick="ivMoreClose()">Keep it</button><button type="button" class="del" onclick="ivMenuDo(this,'del2')">Delete</button></div>`;
+    setTimeout(()=>m.querySelector('button')?.focus(),0); return;
+  }
+  if(what==='del2'){ ivMoreClose(); if(window._lpSandbox) return; try{ QA.log('iv_row_delete',{type:R.h.type}); }catch(e){} removeHolding(R.tk, R.acc); }
+}
+document.addEventListener('click',e=>{ if(e.target.isConnected && !e.target.closest('.ivh-menu') && !e.target.closest('.ivh-more')) { if(document.querySelector('.ivh-menu')) ivMoreClose(); } });
+// tapping a fund or coin row shows its headlines right under it
+function ivRowNews(btn, tk){
+  const rows=[...document.querySelectorAll('#alloc-accounts .iv-holding')], row=btn && btn.closest('.iv-holding');
+  const idx=rows.indexOf(row), panel=document.getElementById('news-panel');
+  if(_activenewsTicker===tk && panel && panel.classList.contains('open') && idx===window._ivNewsRow){ closeNewsPanel(); return; }
+  _ivNewsFrom=idx;
+  toggleNewsPanel(tk);
+}
+let _ivNewsFrom=null;
+function ivAcctRemoveAsk(btn, id){
+  if(window._lpSandbox) return;
+  const acc=(state.accounts||[]).find(a=>a.id===id); if(!acc) return;
+  const n=(state.portfolio||[]).filter(h=>h.accountId===id).length;
+  if(btn.dataset.ask){ removeAccount(id); return; }
+  btn.dataset.ask='1'; btn.classList.add('ask');
+  btn.textContent=n?`Tap again to remove ${String(acc.name||'this account')} and its ${n} holding${n===1?'':'s'}`:`Tap again to remove ${String(acc.name||'this account')}`;
+  setTimeout(()=>{ if(btn.isConnected){ delete btn.dataset.ask; btn.classList.remove('ask'); btn.textContent='Remove this account'; } },5000);
 }
 // The news panel opens right under the holding whose News button was tapped
 function ivNewsPlace(){
@@ -8651,10 +8669,9 @@ function ivNewsPlace(){
 }
 function ivNewsRemount(){
   const panel=document.getElementById('news-panel'); if(!panel) return;
-  document.getElementById('news-panel-ticker').textContent=_activenewsTicker+', Recent News';
+  document.getElementById('news-panel-ticker').textContent='Recent news on '+_activenewsTicker;
   document.getElementById('news-headlines').innerHTML=window._ivNewsHTML||'';
   panel.classList.add('open'); ivNewsPlace();
-  const btn=document.querySelectorAll('#alloc-accounts .iv-holding')[window._ivNewsRow]?.querySelector('[id^="newsbtn-"]'); if(btn) btn.classList.add('active');
 }
 
 // Quick helper: open Add Holding form pre-selecting a specific account
@@ -8730,6 +8747,7 @@ function saveAlloc(){}
 // ══════════════════════════════════════════
 function addTrade(){ document.getElementById('trade-form').style.display='block'; }
 function saveTrade(){
+  if(window._lpSandbox) return;
   const date=document.getElementById('t-date').value;
   const sym=document.getElementById('t-sym').value.trim().toUpperCase();
   const buy=parseFloat(document.getElementById('t-buy').value)||0;
@@ -8741,7 +8759,7 @@ function saveTrade(){
   const profit=(sell-buy)*shares;
   if(!state.trades) state.trades=[];
   state.trades.push({date,sym,buy,sell,shares,profit,wl:profit>=0?'W':'L'});
-  if(typeof showToast==='function') showToast(`<strong>Logged ${escHtml(sym)}.</strong> ${profit>=0?'A gain':'A loss'} of ${fmtPlain(Math.abs(profit))}.`);
+  if(typeof showToast==='function') showToast(`<strong>Logged ${escHtml(sym)}.</strong> ${profit>=0?'Up':'Down'} ${ivMoney(Math.abs(profit),'?')} on this trade.`);
   document.getElementById('trade-form').style.display='none';
   ['t-date','t-sym','t-buy','t-sell','t-shares'].forEach(id=>document.getElementById(id).value='');
   save(); renderTrades();
@@ -8749,40 +8767,35 @@ function saveTrade(){
 
 function removeTrade(i){ const snap=ivSnap(), t=(state.trades||[])[i]; if(!t) return; state.trades.splice(i,1); save(); renderTrades(); ivUndoOffer(`<strong>Removed the ${escHtml(t.sym||t.ticker||'')} trade.</strong>`, snap); }
 
+// Closed trades, newest first. Facts only: no win rate or win/loss tally (that rewards trading, not investing).
+const IV_TRADES_MAX=50;
 function renderTrades(){
   const tbody = document.getElementById('trade-body-inline');
   if(!tbody) return;
-
-  const sorted = [...state.trades].sort((a,b)=>new Date(b.date)-new Date(a.date));
-  const recent = sorted.slice(0, 50);
-
-  if(!state.trades.length){
-    tbody.innerHTML='<tr><td colspan="7" class="empty-state">No trades logged yet.</td></tr>';
+  const all = state.trades||[];
+  const sorted = [...all].sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
+  const recent = sorted.slice(0, IV_TRADES_MAX);
+  const day = d=>{ try{ const x=new Date(String(d).slice(0,10)+'T12:00:00'); return isNaN(x)?escHtml(String(d||'')):x.toLocaleDateString('en-CA',{month:'short',day:'numeric',year:'numeric'}); }catch(e){ return ''; } };
+  if(!all.length){
+    tbody.innerHTML='<tr><td colspan="6" class="empty-state">No closed trades yet. When you sell something, log it here to keep a record.</td></tr>';
   } else {
     tbody.innerHTML = recent.map(t=>{
-      const ri = state.trades.indexOf(t);
-      return `<tr>
-        <td style="color:var(--muted)">${t.date}</td>
-        <td><strong>${escHtml(t.sym)}</strong></td>
-        <td>${fmt(t.buy)}</td>
-        <td>${fmt(t.sell)}</td>
-        <td class="${t.profit>=0?'pos':'neg'}">${t.profit>=0?'+':''}${fmt(t.profit)}</td>
-        <td><span class="trade-badge badge-${t.wl.toLowerCase()}">${t.wl}</span></td>
-        <td><button class="btn-red" onclick="removeTrade(${ri})">✕</button></td>
+      const ri = all.indexOf(t), p=+t.profit||0, sh=+t.shares||0;
+      return `<tr class="ivt-row">
+        <td data-l="Date" class="ivt-date">${day(t.date)}</td>
+        <td data-l="Symbol" class="ivt-sym"><strong>${escHtml(String(t.sym||t.ticker||''))}</strong>${sh?`<span>${hShares(sh)} sold</span>`:''}</td>
+        <td data-l="Bought at">${ivPxTxt(t.buy,'?')}</td>
+        <td data-l="Sold at">${ivPxTxt(t.sell,'?')}</td>
+        <td data-l="Result" class="ivt-res">${ivChg(p, (+t.buy>0? (t.sell-t.buy)/t.buy*100 : null), '?')}</td>
+        <td class="ivt-x"><button type="button" class="ivt-del" onclick="removeTrade(${ri})" aria-label="Remove the ${escHtml(String(t.sym||''))} trade from ${escHtml(String(t.date||''))}">✕</button></td>
       </tr>`;
     }).join('');
   }
-
-  const total = state.trades.reduce((s,t)=>s+t.profit,0);
-  const wins  = state.trades.filter(t=>t.wl==='W').length;
-  const wr    = state.trades.length>0 ? ((wins/state.trades.length)*100).toFixed(0) : 0;
+  const total = all.reduce((s,t)=>s+(+t.profit||0),0);
   const statsEl = document.getElementById('trade-stats-inline');
-  if(statsEl) statsEl.innerHTML =
-    state.trades.length
-      ? `P&L: <span class="${total>=0?'pos':'neg'}" style="font-weight:600">${total>=0?'+':''}${fmt(total)}</span>
-         &nbsp;·&nbsp; Win rate: <span style="font-weight:600">${wr}%</span>
-         &nbsp;·&nbsp; ${state.trades.length} trades${state.trades.length>5?' (showing last 5)':''}`
-      : '';
+  if(statsEl) statsEl.innerHTML = all.length
+    ? `Total from ${all.length} closed trade${all.length===1?'':'s'}: ${ivChg(total,null,'?')}${all.length>IV_TRADES_MAX?` · showing the latest ${IV_TRADES_MAX}`:''}<span class="ivt-cur">In the currency you traded in.</span>`
+    : 'A record of things you sold';
 }
 
 // ══════════════════════════════════════════
@@ -13195,7 +13208,7 @@ function qsSimplifyInvestUI(){
   const r=document.getElementById('refresh-btn'), a=document.getElementById('add-account-btn'), b=document.getElementById('add-holding-btn');
   if(r) r.style.display=has?'':'none';
   if(a) a.style.display=has?'':'none';
-  if(b) b.textContent=has?'+ Add holding':'+ Add your first investment';
+  if(b) b.textContent=has?'+ Add money or a holding':'+ Add your first investment';
   const tot=_grove.tot||{}, grown=Object.values(tot).some(t=>t && t.contrib>0);
   const s=document.querySelector('.grove-share-btn'); if(s) s.style.display=grown?'':'none';
 }
@@ -13217,15 +13230,15 @@ const INV_ACCOUNTS = [
   { type:'TFSA', label:'TFSA',            hint:'Tax-free savings',          classes:['Stocks','ETF','Bond'] },
   { type:'RRSP', label:'RRSP',            hint:'Retirement',                classes:['Stocks','ETF','Bond'] },
   { type:'FHSA', label:'FHSA',            hint:'First home savings',        classes:['Stocks','ETF','Bond'] },
-  { type:'Cash', label:'Taxable',         hint:'Regular investing account', classes:['Stocks','ETF','Bond'] },
+  { type:'Cash', label:'Regular',         hint:'Non-registered, taxable', classes:['Stocks','ETF','Bond'] },
   { type:'Crypto', label:'Crypto wallet',  hint:'Bitcoin, Ethereum and other coins', classes:['Crypto'] },
   { type:'Gold', label:'Precious metals', hint:'Bars and coins you hold',   classes:['Metal'] },
 ];
 const INV_CLASS = {
-  Stocks:{label:'Stock',   qty:'Shares',          ph:'e.g. AAPL, RY.TO', fetch:true },
-  ETF:   {label:'ETF',     qty:'Shares',          ph:'e.g. XEQT, VFV',   fetch:true },
-  Bond:  {label:'Bond',    qty:'Units',           ph:'e.g. ZAG, XBB',    fetch:true },
-  Crypto:{label:'Crypto',  qty:'Coins',           ph:'e.g. BTC, ETH, SOL', fetch:false },
+  Stocks:{label:'Stock',   qty:'Shares',          ph:'Ticker, like RY.TO', fetch:true },
+  ETF:   {label:'ETF',     qty:'Shares',          ph:'Ticker, like XEQT',  fetch:true },
+  Bond:  {label:'Bond',    qty:'Units',           ph:'Ticker, like ZAG',   fetch:true },
+  Crypto:{label:'Crypto',  qty:'Coins',           ph:'Coin, like BTC',     fetch:false },
   Metal: {label:'Metal',   qty:'Weight',          ph:'',                 fetch:false },
 };
 const INV_METALS = ['gold','silver','platinum','palladium'];
@@ -13236,7 +13249,7 @@ function invTypeOf(acc){ return ['TFSA','RRSP','FHSA','Gold','Crypto'].includes(
 
 function openInvest(opts={}){
   _inv = { accType:null, accountId:null, cls:null, metal:'gold', edit:null };
-  try{ document.getElementById('inv-sheet')?.classList.remove('iv-quick'); }catch(e){}
+  try{ const sh=document.getElementById('inv-sheet'); sh?.classList.remove('iv-quick','iv-own'); sh?.setAttribute('aria-label', opts.edit?'Edit an investment':'Add an investment'); }catch(e){}
   if(opts.edit){
     const h=opts.edit, acc=(state.accounts||[]).find(a=>a.id===h.accountId);
     _inv.edit={ accountId:h.accountId, ticker:h.ticker };
@@ -13282,15 +13295,15 @@ function invRender(){
       ${_inv.cls==='Metal'?`
         <div class="inv-chips small">${INV_METALS.map(m=>chip(_inv.metal===m, m[0].toUpperCase()+m.slice(1), null, `invPickMetal('${m}')`)).join('')}</div>
         <div class="inv-grid">
-          <label class="inv-field wide">What is it?<input id="inv-name" class="inv-input" data-first placeholder="e.g. 1 oz Maple Leaf coin, 10 oz bar" maxlength="60" oninput="invSummary()"></label>
-          <label class="inv-field">Weight<span class="inv-pair"><input id="inv-qty" class="inv-input" type="number" min="0" step="any" placeholder="1" oninput="invSummary()"><select id="inv-unit" class="inv-input" onchange="invSummary()"><option value="oz">oz</option><option value="g">grams</option><option value="kg">kg</option></select></span></label>
-          <label class="inv-field">Total you paid ($)<input id="inv-paid" class="inv-input" type="number" min="0" step="any" placeholder="3200" oninput="invSummary()"></label>
+          <label class="inv-field wide">What is it?<input id="inv-name" class="inv-input" data-first placeholder="Like a 1 oz Maple Leaf coin" maxlength="60" oninput="invSummary()"></label>
+          <label class="inv-field">Weight<span class="inv-pair"><input id="inv-qty" class="inv-input" type="number" min="0" step="any" placeholder="Weight" oninput="invSummary()"><select id="inv-unit" class="inv-input" onchange="invSummary()"><option value="oz">oz</option><option value="g">grams</option><option value="kg">kg</option></select></span></label>
+          <label class="inv-field">Total you paid ($)<input id="inv-paid" class="inv-input" type="number" min="0" step="any" placeholder="Total paid" oninput="invSummary()"></label>
           <label class="inv-field wide">Price per oz today ($) <em>optional</em><input id="inv-price" class="inv-input" type="number" min="0" step="any" placeholder="Leave blank to value it at what you paid" oninput="invSummary()"></label>
         </div>`:`
         <div class="inv-grid">
           <label class="inv-field">Ticker<input id="inv-ticker" class="inv-input" data-first placeholder="${c.ph}" autocapitalize="characters" oninput="invSummary()"></label>
-          <label class="inv-field">${c.qty}<input id="inv-qty" class="inv-input" type="number" min="0" step="any" placeholder="10" oninput="invSummary()"></label>
-          <label class="inv-field">Price you paid each ($)<input id="inv-cost" class="inv-input" type="number" min="0" step="any" placeholder="28.50" oninput="invSummary()"></label>
+          <label class="inv-field">${c.qty}<input id="inv-qty" class="inv-input" type="number" min="0" step="any" inputmode="decimal" placeholder="How many" oninput="invSummary()"></label>
+          <label class="inv-field">Price you paid each ($)<input id="inv-cost" class="inv-input" type="number" min="0" step="any" inputmode="decimal" placeholder="Price each" oninput="invSummary()"></label>
           <label class="inv-field">Price today ($) <em>${c.fetch?'optional, we look it up':'optional'}</em><input id="inv-price" class="inv-input" type="number" min="0" step="any" placeholder="${c.fetch?'Auto':'Same as paid'}" oninput="invSummary()"></label>
         </div>
         ${c.fetch?`<div class="inv-cc" id="inv-cc" role="group" aria-labelledby="inv-cc-q" style="margin-top:0.6rem"><div class="inv-note" id="inv-cc-q" style="margin:0 0 0.35rem">What currency did you pay in?</div><div class="inv-chips small"><button type="button" class="inv-chip" data-cc="CAD" onclick="invPickCc('CAD')">I paid in C$</button><button type="button" class="inv-chip" data-cc="USD" onclick="invPickCc('USD')">I paid in US$</button></div></div>
@@ -13385,6 +13398,13 @@ function hMergeInto(keep,add){
   let addCost=+add.cost||0;
   if(kc && ac && kc!==ac){ const r=qsFxRate(); if(r) addCost = kc==='CAD' ? addCost*r : addCost/r; }
   if(!kc && ac) keep.costCur=ac;   // a repeat buy can answer the question for an older US holding
+  // dated buys (lots) are kept when either side has them; the average cost below stays the number the app uses
+  if((keep.lots&&keep.lots.length) || (add.lots&&add.lots.length)){
+    const lk=(keep.lots&&keep.lots.length) ? keep.lots : [{d:null, sh:+keep.shares||0, px:+keep.cost||0, cur:kc||null}];
+    const la=(add.lots&&add.lots.length) ? add.lots : [{d:null, sh:+add.shares||0, px:+add.cost||0, cur:ac||kc||null}];
+    keep.lots=lk.concat(la).slice(-240);
+  }
+  if(add.est) keep.est=true;
   keep.cost=parseFloat((((+keep.cost||0)*(+keep.shares||0)+addCost*(+add.shares||0))/tot).toFixed(4));
   keep.shares=parseFloat(tot.toFixed(6));
   if(add.live||!keep.live){ if(+add.price>0) keep.price=add.price; if(add.live){ keep.live=true; keep.lastRefreshed=add.lastRefreshed||keep.lastRefreshed; } }
@@ -13412,6 +13432,7 @@ function mergeDupHoldings(){
 }
 async function invSave(){
   const err=document.getElementById('inv-err'); err.textContent='';
+  if(window._lpSandbox) return;
   if(_inv.edit && !window._lpSandbox){ try{ groveTrack(groveTotals()); }catch(e){} }   // this month's record exists before an edit
   let _ivBefore=ivPlotContribs(); const _ivEdit=!!_inv.edit;
   const accDef=invAccDef(_inv.accType);
@@ -13441,15 +13462,38 @@ async function invSave(){
     const wantFeed = !px && INV_CLASS[_inv.cls].fetch && currentUser && !currentUser.isDemo; if(wantFeed) _inv.feed=true;
     rec={ ticker:t, type:_inv.cls, shares:q, cost, price:px>0?px:cost, live:false, lastRefreshed:null };   // a typed price is not a market price
     { const cc=_inv.ccFrom || _inv.costCur || null; if(INV_CLASS[_inv.cls].fetch && cc && (!_inv.edit || _inv.ccTouched || _inv.ccFrom)) rec.costCur=cc; }
+    // Log a buy saves the date of the buy as a lot, next to the average cost
+    const dEl=document.getElementById('inv-date');
+    if(dEl && !_inv.edit){
+      const d=String(dEl.value||'');
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(d)){ err.textContent='Pick the date you bought it.'; return; }
+      if(d>ivTodayIso()){ err.textContent='The date can\'t be in the future. Pick the day you bought it.'; return; }
+      rec.lots=[{d, sh:q, px:cost, cur:rec.costCur || (/\.(TO|V|NE|CN)$/.test(t)?'CAD':null)}];
+    }
   }
-  if(needNew){ acc={ id:'acc-'+Date.now(), type:accDef.type, name:accDef.type==='Cash'?'Taxable account':accDef.type==='Gold'?'Precious metals':accDef.type==='Crypto'?'Crypto wallet':accDef.label, holdings:[] }; state.accounts.push(acc); }
+  const C=invCommit(rec, accDef, needNew?null:acc, _inv.edit, _ivBefore, {goldPx:rec.type==='Gold' && invVal('inv-price')>0});
+  const merged=C.merged; _ivBefore=C.before;
+  closeInvest(); save(); renderPortfolio(); renderAllocator();
+  if(_inv.feed){ _inv.feed=false; try{ groveSyncPrices({force:true}).catch(()=>{}); }catch(e){} }
+  if(!_ivEdit){ try{ ivAfterAdd(_ivBefore); }catch(e){ console.warn('plant', e); } }
+  if(_inv.quick){ _inv.quick=false; try{ QA.log('iv_quickbuy_saved',{merged:!!merged, type:rec.type}); }catch(e){} }
+  if(typeof showToast==='function') showToast(merged ? `<strong>Added to your ${escHtml(merged.ticker)}.</strong> You now hold ${hShares(merged.shares)} at an average cost of ${hCostPx(merged,merged.cost)} each.` : `<strong>${_inv.edit?'Saved':'Added'}.</strong> ${escHtml(rec.ticker)} is in your ${accDef.label}.`);
+}
+// The one save path for a holding: finds or makes the account, then edits, merges a repeat buy into the
+// holding already there (hSame / hMergeInto), or adds a new row. Used by the add sheet and the one-number sheet.
+// Returns {merged, acc, before}. Does not save, render or close anything.
+function invCommit(rec, accDef, acc, edit, before, opt){
+  opt=opt||{};
+  if(!state.accounts) state.accounts=[];
+  if(!acc){ acc={ id:'acc-'+Date.now()+Math.floor(Math.random()*1e3), type:accDef.type, name:opt.name || (accDef.type==='Cash'?'Taxable account':accDef.type==='Gold'?'Precious metals':accDef.type==='Crypto'?'Crypto wallet':accDef.label), holdings:[] }; if(opt.unsure) acc.unsure=true; state.accounts.push(acc); }
   rec.accountId=acc.id;
   // editing replaces the original row; adding the same ticker to the same account merges it
   let existing=null, merged=null;
-  if(_inv.edit) existing=state.portfolio.find(h=>h.accountId===_inv.edit.accountId && h.ticker===_inv.edit.ticker);
+  if(edit) existing=state.portfolio.find(h=>h.accountId===edit.accountId && h.ticker===edit.ticker);
   if(existing){
     const moved=String(existing.ticker||'').toUpperCase()!==String(rec.ticker||'').toUpperCase();
     Object.assign(existing, rec, {targetPct:existing.targetPct||0});
+    delete existing.est;   // the person typed the real numbers: no longer an estimate
     if(moved){ ['priceSymbol','priceCurrency','priceDay','listing'].forEach(k=>{ delete existing[k]; }); existing.marks=[]; }   // a new ticker: the old market data was a different product
   }
   else {
@@ -13459,21 +13503,18 @@ async function invSave(){
       try{ groveTrack(groveTotals()); }catch(e){}
       let b=null; try{ b=ivPlotContribs(); }catch(e){}
       same.costCur=rec.costCur; groveRebase(b);
-      try{ _ivBefore=ivPlotContribs(); }catch(e){}
+      try{ before=ivPlotContribs(); }catch(e){}
     }
     if(same){ hMergeInto(same,rec); merged=same; }
     else state.portfolio.push({ targetPct:0, ...rec });
   }
-  if(rec.type==='Gold' && invVal('inv-price')>0) state.portfolio.forEach(h=>{ if(h.type==='Gold' && (h.metal||'gold')===rec.metal) h.price=rec.price; });
-  if(_ivEdit) groveRebase(_ivBefore);   // editing is a correction, not money put in
-  closeInvest(); save(); renderPortfolio(); renderAllocator();
-  if(_inv.feed){ _inv.feed=false; try{ groveSyncPrices({force:true}).catch(()=>{}); }catch(e){} }
-  if(!_ivEdit){ try{ ivAfterAdd(_ivBefore); }catch(e){ console.warn('plant', e); } }
-  if(_inv.quick){ _inv.quick=false; try{ QA.log('iv_quickbuy_saved',{merged:!!merged, type:rec.type}); }catch(e){} }
-  if(typeof showToast==='function') showToast(merged ? `<strong>Added to your ${escHtml(merged.ticker)}.</strong> You now hold ${hShares(merged.shares)} at an average cost of ${hCostPx(merged,merged.cost)} each.` : `<strong>${_inv.edit?'Saved':'Added'}.</strong> ${escHtml(rec.ticker)} is in your ${accDef.label}.`);
+  if(opt.goldPx) state.portfolio.forEach(h=>{ if(h.type==='Gold' && (h.metal||'gold')===rec.metal) h.price=rec.price; });
+  if(edit) groveRebase(before);   // editing is a correction, not money put in
+  return {merged, acc, before};
 }
+function ivTodayIso(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 function invRemove(){
-  if(!_inv.edit) return;
+  if(!_inv.edit || window._lpSandbox) return;
   const snap=ivSnap(), tk=_inv.edit.ticker;
   setTimeout(()=>ivUndoOffer(`<strong>Removed ${escHtml(tk)}.</strong>`, snap), 0);
   state.portfolio=state.portfolio.filter(h=>!(h.accountId===_inv.edit.accountId && h.ticker===_inv.edit.ticker));
@@ -13509,9 +13550,11 @@ function ivCheckinRender(){
   let mo='This month'; try{ mo=GROVE_MONTHS[groveNow().getMonth()]; }catch(e){}
   let streak=0; try{ streak=groveStreak(); }catch(e){}
   const done=ivMonthDone();
-  const html = done
-    ? `<span class="iv-ci-ic done" aria-hidden="true">✓</span><div class="iv-ci-txt"><b>${mo} check-in done</b><span>You put money in this month${streak>1?`. That is ${streak} months in a row`:''}. Nice and steady.</span></div><button type="button" class="iv-ci-btn ghost" onclick="ivQuickBuy()">Log another buy</button>`
-    : `<span class="iv-ci-ic" aria-hidden="true">${mo.slice(0,3)}</span><div class="iv-ci-txt"><b>${mo} check-in</b><span>${streak>0?`Bought more this month? Log it to keep your ${streak}-month streak going.`:'Bought more this month? Log it in a few taps and your grove grows.'}</span></div><button type="button" class="iv-ci-btn" onclick="ivQuickBuy()">Log a buy</button>`;
+  const est=list.filter(h=>h.est);
+  const firm = est.length ? `<span class="ivh-firm">${est.length===1?`Your ${escHtml(String(est[0].ticker))} amount is an estimate.`:`${est.length} holdings are estimates.`} <button type="button" class="ck-link" onclick="ivFirmUp()">Add exact shares</button></span>` : '';
+  const html = (done
+    ? `<span class="iv-ci-ic done" aria-hidden="true">✓</span><div class="iv-ci-txt"><b>${mo} check-in done</b><span>You put money in this month${streak>1?`. That is ${streak} months in a row`:''}. Nice and steady.</span>FIRM</div><button type="button" class="iv-ci-btn ghost" onclick="ivQuickBuy()">Log another buy</button>`
+    : `<span class="iv-ci-ic" aria-hidden="true">${mo.slice(0,3)}</span><div class="iv-ci-txt"><b>${mo} check-in</b><span>${streak>0?`Bought more this month? Log it to keep your ${streak}-month streak going.`:'Bought more this month? Log it in a few taps and your grove grows.'}</span>FIRM</div><button type="button" class="iv-ci-btn" onclick="ivQuickBuy()">Log a buy</button>`).replace('FIRM', firm);
   if(el.dataset.html!==html){ el.innerHTML=html; el.dataset.html=html; }
   el.hidden=false; el.classList.toggle('done',done);
 }
@@ -13523,15 +13566,15 @@ function ivQuickBuy(){
   if(window._lpSandbox) return;
   const list=ivBuyable();
   try{ QA.log('iv_checkin_tap',{done:ivMonthDone(), n:list.length}); }catch(e){}
-  if(!list.length){ openInvest({}); return; }
+  if(!list.length){ ivOwnSheet({src:'checkin'}); return; }
   if(list.length===1){ ivQuickPick(0); return; }
   window._ivQb=list;
   const sh=document.getElementById('inv-sheet'), ov=document.getElementById('inv-overlay'); if(!sh||!ov) return;
-  sh.classList.remove('iv-quick');
+  sh.classList.remove('iv-quick','iv-own'); sh.setAttribute('aria-label','Log a buy');
   sh.innerHTML=`<div class="inv-head"><div class="inv-title">Log a buy</div><button type="button" class="inv-x" onclick="closeInvest()" aria-label="Close">×</button></div>
     <div class="inv-step"><div class="inv-label">Which one did you buy more of?</div>
       <div class="iv-qb-list">${list.map((h,i)=>`<button type="button" class="iv-qb" onclick="ivQuickPick(${i})"${i?'':' data-first'}><b>${escHtml(String(h.ticker))}</b><span>${escHtml(ivAccLabel(h))} · you have ${+(+h.shares).toFixed(4)}</span></button>`).join('')}</div>
-      <button type="button" class="iv-qb-new" onclick="openInvest({})">Something new</button>
+      <button type="button" class="iv-qb-new" onclick="ivOwnSheet({src:'logbuy'})">Something new</button>
     </div>`;
   ov.classList.add('open');
   setTimeout(()=>{ const f=document.querySelector('#inv-sheet [data-first]'); f&&f.focus(); },50);
@@ -13556,8 +13599,13 @@ function ivQuickTrim(h){
   const steps=[...sh.querySelectorAll('.inv-step')], det=steps.find(s=>s.querySelector('#inv-ticker'));
   steps.forEach(s=>{ if(s!==det) s.style.display='none'; });
   ['inv-ticker','inv-price'].forEach(id=>{ const f=document.getElementById(id), w=f&&f.closest('.inv-field'); if(w) w.style.display='none'; });   // only Shares and Price paid
+  { const cc=costCurOf(h), cw=document.getElementById('inv-cost')?.closest('.inv-field');
+    if(cw && cw.firstChild && cw.firstChild.nodeType===3) cw.firstChild.nodeValue=`Price you paid each (${ivCurTag(cc||'CAD')})`;
+    const qw=document.getElementById('inv-qty')?.closest('.inv-field'); if(qw && qw.firstChild && qw.firstChild.nodeType===3) qw.firstChild.nodeValue=h.type==='Crypto'?'Coins you bought':'Shares you bought';
+    const g=det && det.querySelector('.inv-grid'), t=ivTodayIso();
+    if(g && !document.getElementById('inv-date')) g.insertAdjacentHTML('beforeend', `<label class="inv-field">Date you bought<input id="inv-date" class="inv-input" type="date" value="${t}" max="${t}"></label>`); }
   if(det){
-    const lab=det.querySelector('.inv-label'); if(lab) lab.innerHTML='How many did you buy, and at what price?';
+    const lab=det.querySelector('.inv-label'); if(lab) lab.innerHTML='How many did you buy, at what price, and when?';
     det.insertAdjacentHTML('afterbegin', `<div class="iv-qb-where">Adding to your <b>${escHtml(String(h.ticker))}</b> in your ${escHtml(ivAccLabel(h))}. We work out the new average price for you. <button type="button" class="ck-link" onclick="ivQuickFull()">Change</button></div>`);
   }
   setTimeout(()=>{ const q=document.getElementById('inv-qty'); if(q) q.focus(); },80);
@@ -13604,8 +13652,344 @@ function ivAccessLine(){
     return `<p class="iv-access">Investments is free until <b>${end}</b> (${TRIAL_DAYS} days from sign-up), with no card needed. After that it is part of Premium, CA$12 a month or CA$99 a year. Your budget and the free debt tools stay free.</p>`;
   }catch(e){ return ''; }
 }
-function ivStartPick(type){ try{ QA.log('iv_empty_pick',{type}); }catch(e){} groveAddAccount(type); }
+function ivStartPick(type){ try{ QA.log('iv_empty_pick',{type}); }catch(e){} ivOwnSheet({acct:['TFSA','RRSP','FHSA'].includes(type)?type:'Cash', src:'empty_pick'}); }
 function ivTermsToggle(el){ if(el && el.open){ try{ QA.log('iv_terms_open',{}); }catch(e){} } }
+
+// ══════════════════════════════════════════
+// THE ONE-NUMBER SHEET: "I own this" in about 30 seconds
+// ivOwnSheet(o): o is optional: {ticker, name, price, cur:'CAD'|'USD', type, src, acct, acctId}
+//   ticker: as listed (RY.TO, AAPL, XEQT.TO, BTC or BTC-CAD). No ticker: the sheet starts with "What do you invest in?"
+//   price/cur: a price the caller already has (a company view). type: Stocks | ETF | Bond | Crypto, or the lookup's
+//   EQUITY | ETF | MUTUALFUND | CRYPTOCURRENCY. acct: TFSA | RRSP | FHSA | Cash | Crypto | unsure skips the account
+//   question; acctId picks one account. src is logged (iv_own_open) and 'asset' or 'search' also logs as_add on save.
+// Steps: what (search + shortcuts) -> which account -> about how much is it worth today -> done.
+// Saves through invCommit (hSame / hMergeInto), so a repeat buy merges into the holding already there.
+// Dollars only, with a known price: shares = value / price, saved with h.est = true so the check-in can ask to firm it up.
+// ══════════════════════════════════════════
+const IV_OWN_CHIPS=[['XEQT.TO','XEQT','ETF'],['VEQT.TO','VEQT','ETF'],['XGRO.TO','XGRO','ETF'],['VGRO.TO','VGRO','ETF'],['VFV.TO','VFV','ETF'],['XIC.TO','XIC','ETF'],['ZSP.TO','ZSP','ETF'],['RY.TO','RBC','Stocks'],['TD.TO','TD','Stocks'],['SHOP.TO','Shopify','Stocks'],['BTC','Bitcoin','Crypto']];
+// demo only: sample prices for the shortcuts, set by hand in December 2026 and labelled as samples on screen
+const IV_OWN_SAMPLE={'XEQT':[43.80,'CAD'],'VEQT':[51.20,'CAD'],'XGRO':[34.10,'CAD'],'VGRO':[42.30,'CAD'],'VFV':[184.65,'CAD'],'XIC':[48.90,'CAD'],'ZSP':[98.40,'CAD'],'RY':[257.67,'CAD'],'TD':[118.40,'CAD'],'SHOP':[231.40,'CAD'],'BTC':[66280,'CAD'],'AAPL':[328.73,'USD']};
+const IV_OWN_ACCTS=[['TFSA','TFSA','Tax-free savings'],['RRSP','RRSP','Retirement savings'],['FHSA','FHSA','First home savings'],['Cash','Regular','Non-registered'],['unsure','Not sure','Sort it out later']];
+let _own={open:false};
+function ivOwnNorm(o){
+  let t=String(o.ticker||'').trim().toUpperCase().replace(/\s+/g,'');
+  let ty=String(o.type||'');
+  ty={EQUITY:'Stocks',STOCK:'Stocks',STOCKS:'Stocks',ETF:'ETF',MUTUALFUND:'ETF',FUND:'ETF',CRYPTOCURRENCY:'Crypto',CRYPTO:'Crypto',BOND:'Bond'}[ty.toUpperCase()] || (INV_CLASS[ty]?ty:'');
+  if(/-(CAD|USD)$/.test(t)){ t=t.replace(/-(CAD|USD)$/,''); ty='Crypto'; }
+  if(!ty) ty = t==='BTC'||t==='ETH'||t==='SOL' ? 'Crypto' : 'Stocks';
+  return {t, ty};
+}
+function ivOwnSheet(o){
+  o=(o && typeof o==='object') ? o : {};
+  if(window._lpSandbox) return;                      // landing previews never save or open sheets
+  if(typeof currentUser==='undefined' || !currentUser) return;
+  const src=String(o.src||'other').slice(0,24);
+  const demo=!!currentUser.isDemo;
+  if(!demo && !canAccessPremium()){ try{ QA.log('iv_own_open',{src, gated:true}); }catch(e){} showPaywall('iv_own'); return; }
+  const sh=document.getElementById('inv-sheet'), ov=document.getElementById('inv-overlay'); if(!sh||!ov) return;
+  _own={open:true, step:'what', src, o, t:'', name:'', ty:'', price:null, cur:null, pxDay:null, pxSample:false, pxBusy:false, pxSeq:0,
+        acct:null, acctId:null, amtCur:'CAD', showSh:false, saved:0, before:null, res:[], q:'', qSeq:0, last:null, err:''};
+  try{ _own.before=ivPlotContribs(); }catch(e){ _own.before={}; }
+  if(o.acctId){ const a=(state.accounts||[]).find(x=>x.id===o.acctId); if(a){ _own.acctId=a.id; _own.acct=a.unsure?'unsure':invTypeOf(a); } }
+  else if(o.acct){ const k=String(o.acct); if(['TFSA','RRSP','FHSA','Cash','Crypto','unsure'].includes(k)) _own.acct=k; }
+  sh.classList.remove('iv-quick'); sh.classList.add('iv-own'); sh.setAttribute('aria-label','Add what you own');
+  try{ QA.log('iv_own_open',{src, tk:!!o.ticker}); }catch(e){}
+  if(o.ticker){ const n=ivOwnNorm(o); ivOwnPick(n.t, o.name||'', n.ty, o.price, o.cur, true); }
+  else ivOwnRender();
+  ov.classList.add('open');
+  try{ window._ivOwnBack=document.activeElement; }catch(e){}
+}
+function ivOwnClose(){ closeInvest(); }
+function ivOwnBackTo(step){ _own.err=''; _own.step=step; ivOwnRender(); }
+// pick what it is; the price is looked up in the background while the account question shows
+function ivOwnPick(t, name, ty, px, cur, fromOpen){
+  if(!_own.open) return;
+  t=String(t||'').toUpperCase(); if(!t) return;
+  _own.t=t; _own.name=String(name||''); _own.ty=ty||ivOwnNorm({ticker:t}).ty; _own.err='';
+  _own.price=null; _own.cur=null; _own.pxDay=null; _own.pxSample=false; _own.amtCur='CAD'; _own.showSh=false;
+  if(+px>0){ _own.price=+px; _own.cur=String(cur||'').toUpperCase()==='USD'?'USD':'CAD'; _own.pxDay=ivTodayIso(); }
+  else ivOwnPrice();
+  if(_own.ty==='Crypto') _own.acct='Crypto';
+  else if(_own.acct==='Crypto') _own.acct=null;
+  _own.step = _own.acct ? 'amt' : 'acct';
+  if(!fromOpen){ try{ QA.log('iv_own_pick',{type:_own.ty, how:_own.lastHow||'chip'}); }catch(e){} }
+  ivOwnRender();
+}
+function ivOwnBase(t){ return String(t||'').toUpperCase().replace(/\.(TO|V|NE|CN)$/,''); }
+async function ivOwnPrice(){
+  const my=++_own.pxSeq, t=_own.t, ty=_own.ty;
+  // 1. a holding you already have (same listing, or the same Canadian ticker written without .TO)
+  const held=(state.portfolio||[]).find(h=>h && h.type!=='Gold' && +h.price>0 && !hPriceOdd(h) && (String(h.ticker).toUpperCase()===t || (hCur(h)!=='USD' && /\.(TO|V|NE|CN)$/.test(t) && ivOwnBase(h.ticker)===ivOwnBase(t) && !/\./.test(String(h.ticker)))));
+  if(held){ _own.price=+held.price; _own.cur=hCur(held)==='USD'?'USD':'CAD'; _own.pxDay=held.priceDay||null; _own.pxSample=!!currentUser.isDemo; return; }
+  // 2. the demo: sample prices only
+  if(currentUser.isDemo){ const s=IV_OWN_SAMPLE[ivOwnBase(t)]; if(s && (ivOwnBase(t)!==t || !/\./.test(t))){ _own.price=s[0]; _own.cur=s[1]; _own.pxSample=true; } return; }
+  // 3. the app's own price table (the same one the daily feed fills); if it has never seen this ticker, ask the feed once
+  if(typeof sb==='undefined' || !sb.from) return;
+  const key=qsPriceKey({ticker:t, type:ty==='Crypto'?'Crypto':'Stocks'}); if(!key || !QS_PRICE_KEY_RE.test(key)) return;
+  _own.pxBusy=true; ivOwnPxLine();
+  // a Canadian listing is often stored under the plain ticker (SEC:XEQT), so read both and take a C$ match
+  const alt=/^SEC:.+\.(TO|V|NE|CN)$/.test(key) ? key.replace(/\.(TO|V|NE|CN)$/,'') : null;
+  const read=async()=>{ const r=await sb.from('prices').select('key,symbol,price,currency,day,status').in('key',[key,QS_FX_KEY].concat(alt?[alt]:[])); return (r && r.data)||[]; };
+  const pickRow=rows=>{ const a=rows.find(r=>r.key===key && r.status==='ok' && +r.price>0); if(a) return a; return alt ? rows.find(r=>r.key===alt && r.status==='ok' && +r.price>0 && String(r.currency||'').toUpperCase()==='CAD') : null; };
+  try{
+    let rows=await read(), row=pickRow(rows);
+    if(!row || row.status!=='ok' || !(+row.price>0)){
+      try{ await sb.functions.invoke('refresh-prices',{ body:{ keys:[key] } }); }catch(e){}
+      if(my!==_own.pxSeq) return;
+      rows=await read(); row=pickRow(rows);
+    }
+    if(my!==_own.pxSeq) return;
+    const fx=rows.find(r=>r.key===QS_FX_KEY); if(fx && fx.status==='ok' && +fx.price>0.5 && +fx.price<3) _own.fx=+fx.price;
+    if(row && row.status==='ok' && +row.price>0){ _own.price=+row.price; _own.cur=String(row.currency||'CAD').toUpperCase()==='USD'?'USD':'CAD'; _own.pxDay=row.day||null; _own.pxSym=row.symbol||null; }
+  }catch(e){ console.warn('own price', e); }
+  if(my!==_own.pxSeq) return;
+  _own.pxBusy=false;
+  if(!_own.price && _own.step==='amt') _own.showSh=true;
+  if(_own.step==='amt') ivOwnRender(true); else ivOwnPxLine();
+}
+function ivOwnFx(){ return _own.fx || qsFxRate() || 0; }
+function ivOwnAcctName(){
+  if(_own.acct==='unsure') return 'Not sure yet';
+  if(_own.acctId){ const a=(state.accounts||[]).find(x=>x.id===_own.acctId); if(a) return a.unsure?'Not sure yet':String(a.name||ivAcctLabel(a)); }
+  if(_own.acct==='Crypto') return 'crypto wallet';
+  return _own.acct==='Cash'?'regular account':_own.acct||'';
+}
+function ivOwnDots(){
+  const steps=['what','acct','amt'], i=steps.indexOf(_own.step);
+  return `<div class="ivo-dots" aria-hidden="true">${steps.map((s,j)=>`<i class="${j<=i?'on':''}"></i>`).join('')}</div>`;
+}
+function ivOwnHead(title, back){
+  return `<div class="inv-head ivo-head">${back?`<button type="button" class="ivo-back" onclick="ivOwnBackTo('${back}')" aria-label="Back">‹</button>`:'<span class="ivo-back-sp"></span>'}${ivOwnDots()}<button type="button" class="inv-x" onclick="ivOwnClose()" aria-label="Close">×</button></div>
+    <h2 class="ivo-title" id="ivo-title" tabindex="-1">${title}</h2>`;
+}
+function ivOwnRender(keepFocus){
+  const sh=document.getElementById('inv-sheet'); if(!sh || !_own.open) return;
+  const st=_own.step;
+  let html='';
+  if(st==='what'){
+    const held=[...new Map((state.portfolio||[]).filter(h=>h && +h.shares>0 && h.type!=='Gold' && String(h.ticker||'').trim()).map(h=>[String(h.ticker).toUpperCase(),h])).values()].slice(0,6);
+    html=ivOwnHead('What do you invest in?', '')+`
+      <div class="ivo-search" role="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16.5 16.5L21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <input id="ivo-q" type="search" autocomplete="off" spellcheck="false" placeholder="Search a name or ticker" aria-label="Search a stock, ETF or crypto" aria-controls="ivo-res" value="${escHtml(_own.q||'')}" oninput="ivOwnType(this.value)" onkeydown="ivOwnKey(event)"></div>
+      <div id="ivo-res" class="ivo-res" role="listbox" aria-label="Search results"></div>
+      ${held.length?`<div class="ivo-sec">Add money to what you have</div><div class="ivo-chips">${held.map(h=>`<button type="button" class="ivo-chip held" onclick="_own.lastHow='held';ivOwnPick(${jsq(String(h.ticker).toUpperCase())},'',${jsq(h.type)})"><b>${escHtml(String(h.ticker))}</b><span>${escHtml(ivAccLabel(h)||'')}</span></button>`).join('')}</div>`:''}
+      <div class="ivo-sec">Common Canadian ETFs and stocks people track</div>
+      <div class="ivo-chips">${IV_OWN_CHIPS.map(([s,l,ty])=>`<button type="button" class="ivo-chip" onclick="_own.lastHow='chip';ivOwnPick('${s}',${jsq(l)},'${ty}')"><b>${escHtml(l)}</b></button>`).join('')}</div>
+      <p class="ivo-fine">Shortcuts, not suggestions.</p>
+      <button type="button" class="ivo-link" onclick="ivOwnFull()">Something else, like a bond or metal? Use the full form</button>`;
+  } else if(st==='acct'){
+    const nm=_own.name && ![_own.t, ivOwnBase(_own.t)].includes(_own.name.toUpperCase()) ? `<span>${escHtml(_own.name)}</span>`:'';
+    const same=_own.acct && _own.acct!=='unsure' ? (state.accounts||[]).filter(a=>!a.unsure && invTypeOf(a)===_own.acct) : [];
+    html=ivOwnHead('Which account is it in?', _own.o.ticker?'':'what')+`
+      <div class="ivo-pick"><b>${escHtml(_own.t)}</b>${nm}</div>
+      <div class="ivo-accts" role="group" aria-labelledby="ivo-title">${IV_OWN_ACCTS.map(([k,l,sub])=>`<button type="button" class="ivo-acct${_own.acct===k?' on':''}" aria-pressed="${_own.acct===k}" onclick="ivOwnAcct('${k}')"><b>${l}</b><span>${sub}</span></button>`).join('')}</div>
+      ${same.length>1?`<div class="ivo-sec">Which ${escHtml(_own.acct==='Cash'?'regular account':_own.acct)}?</div><div class="ivo-chips">${same.map(a=>`<button type="button" class="ivo-chip" onclick="ivOwnAcctId(${jsq(a.id)})"><b>${escHtml(String(a.name||a.type))}</b></button>`).join('')}</div>`:''}
+      <p class="ivo-fine">"Not sure" puts it in a holding spot called Not sure yet. You can move it later.</p>`;
+  } else if(st==='amt'){
+    if(!_own.price && !_own.pxBusy) _own.showSh=true;   // no price: shares are the only way to value it
+    const usd=_own.cur==='USD', cls=_own.ty, unit=cls==='Crypto'?'coin':cls==='Bond'?'unit':'share';
+    const pxLine=ivOwnPxText();
+    const prev=document.getElementById('ivo-amt'), keep={amt:prev?prev.value:'', sh:(document.getElementById('ivo-sh')||{}).value||'', cost:(document.getElementById('ivo-cost')||{}).value||''};
+    html=ivOwnHead('About how much is it worth today?', (_own.o.acct||_own.o.acctId||_own.ty==='Crypto')?(_own.o.ticker?'':'what'):'acct')+`
+      <div class="ivo-pick"><b>${escHtml(_own.t)}</b><span>${_own.acct==='unsure'?'in your Not sure yet spot':'in your '+escHtml(ivOwnAcctName())}</span></div>
+      <div class="ivo-amt${_own.showSh?' dim':''}">
+        <label class="ivo-amt-box"><span class="ivo-cur">${_own.amtCur==='USD'?'US$':'CA$'}</span><input id="ivo-amt" type="number" inputmode="decimal" min="0" step="any" placeholder="Amount" aria-label="About how much it is worth today, in ${_own.amtCur==='USD'?'US':'Canadian'} dollars" value="${escHtml(keep.amt)}" oninput="ivOwnHint()" onkeydown="if(event.key==='Enter')ivOwnSave()"></label>
+        ${usd?`<div class="ivo-seg" role="radiogroup" aria-label="Currency of the amount"><button type="button" role="radio" aria-checked="${_own.amtCur==='CAD'}" class="${_own.amtCur==='CAD'?'on':''}" onclick="ivOwnCur('CAD')">CA$</button><button type="button" role="radio" aria-checked="${_own.amtCur==='USD'}" class="${_own.amtCur==='USD'?'on':''}" onclick="ivOwnCur('USD')">US$</button></div>`:''}
+      </div>
+      <p class="ivo-px" id="ivo-px" aria-live="polite">${pxLine}</p>
+      <p class="ivo-hint" id="ivo-hint" aria-live="polite"></p>
+      ${_own.showSh?`<div class="ivo-sh" id="ivo-shbox">
+          <label class="inv-field">${cls==='Crypto'?'Coins':cls==='Bond'?'Units':'Shares'} you have<input id="ivo-sh" class="inv-input" type="number" inputmode="decimal" min="0" step="any" placeholder="How many" value="${escHtml(keep.sh)}" oninput="ivOwnHint()"></label>
+          <label class="inv-field">Average cost per ${unit} (${usd?'US$':'CA$'}) <em>optional</em><input id="ivo-cost" class="inv-input" type="number" inputmode="decimal" min="0" step="any" placeholder="What you paid each" value="${escHtml(keep.cost)}" oninput="ivOwnHint()"></label>
+        </div>`:`<button type="button" class="ivo-link" onclick="ivOwnShares()" aria-expanded="false">I know my ${unit}s</button>`}
+      <div class="inv-err" id="ivo-err" role="alert">${escHtml(_own.err||'')}</div>
+      <button type="button" class="ivo-save" id="ivo-save" onclick="ivOwnSave()">Add to ${escHtml(_own.acct==='unsure'?'Not sure yet':_own.acct==='Cash'?'Regular':_own.acct==='Crypto'?'crypto wallet':(_own.acct||'account'))}</button>
+      <p class="ivo-fine">${_own.showSh?'Average cost is your estimate from what you enter.':'Saved as an estimate. You can add exact shares any time.'}</p>`;
+  } else if(st==='done'){
+    const L=_own.last||{};
+    html=`<div class="inv-head ivo-head"><span class="ivo-back-sp"></span><span></span><button type="button" class="inv-x" onclick="ivOwnClose()" aria-label="Close">×</button></div>
+      <div class="ivo-done" role="status">
+        <svg class="ivo-seed" viewBox="0 0 120 120" aria-hidden="true">
+          <ellipse cx="60" cy="98" rx="34" ry="7" fill="rgba(74,222,128,0.10)"/>
+          <path class="soil" d="M30 96 Q60 86 90 96" stroke="#7c5a3a" stroke-width="5" fill="none" stroke-linecap="round"/>
+          <path class="stem" d="M60 94 C60 80 60 70 60 56" stroke="#4ade80" stroke-width="4" fill="none" stroke-linecap="round"/>
+          <path class="leaf l1" d="M60 66 C48 66 40 58 38 48 C50 48 58 54 60 66Z" fill="#4ade80"/>
+          <path class="leaf l2" d="M60 60 C72 60 80 52 82 42 C70 42 62 48 60 60Z" fill="#86efac"/>
+          <circle class="seed" cx="60" cy="92" r="5" fill="#a16207"/>
+        </svg>
+        <h2 class="ivo-title" id="ivo-title" tabindex="-1">Added to your ${escHtml(L.where||'account')}</h2>
+        <p>${escHtml(L.tk||'')}${L.mv?`, about ${escHtml(L.mv)}`:''}.${L.merged?' Added to the one you already had.':''}${L.est?' Saved as an estimate, so the monthly check-in will ask for exact shares when you have them.':''}</p>
+      </div>
+      <div class="ivo-done-btns"><button type="button" class="ivo-ghost" onclick="ivOwnAnother()">Add another</button><button type="button" class="ivo-save" onclick="ivOwnDone()">Done</button></div>`;
+  }
+  sh.innerHTML=html;
+  if(st==='what' && _own.res.length) ivOwnResRender();
+  setTimeout(()=>{
+    if(!_own.open) return;
+    const f = st==='what' ? document.getElementById('ivo-q') : st==='amt' ? (_own.showSh?document.getElementById('ivo-sh'):document.getElementById('ivo-amt')) : st==='done' ? document.querySelector('#inv-sheet .ivo-save') : document.querySelector('#inv-sheet .ivo-acct');
+    if(f && !(keepFocus && sh.contains(document.activeElement))) try{ f.focus({preventScroll:true}); }catch(e){}
+    if(st==='amt') ivOwnHint();
+  },40);
+}
+function ivOwnPxText(){
+  if(_own.pxBusy) return 'Looking up the latest price…';
+  if(!_own.price) return _own.ty==='Crypto' && !currentUser.isDemo ? 'No price found for this coin yet. Enter how many you have below.' : 'No price found for this one yet. Enter how many you have below.';
+  const unit=_own.ty==='Crypto'?'coin':_own.ty==='Bond'?'unit':'share';
+  const when=_own.pxSample?'sample price for the demo':_own.pxDay?`price from ${ivDayLabel(_own.pxDay)}, delayed at least 15 minutes`:'latest price we have';
+  return `1 ${unit} is about ${ivPxTxt(_own.price,_own.cur)} (${when}).`;
+}
+function ivOwnPxLine(){ const p=document.getElementById('ivo-px'); if(p) p.textContent=ivOwnPxText(); }
+function ivOwnCur(c){ _own.amtCur=c==='USD'?'USD':'CAD'; ivOwnRender(true); }
+function ivOwnShares(){ _own.showSh=true; try{ QA.log('iv_own_shares',{}); }catch(e){} ivOwnRender(); }
+function ivOwnAcct(k){
+  _own.acct=k; _own.acctId=null; _own.err='';
+  try{ QA.log('iv_own_acct',{acct:k}); }catch(e){}
+  const same=k!=='unsure' ? (state.accounts||[]).filter(a=>!a.unsure && invTypeOf(a)===k) : [];
+  if(same.length>1){ ivOwnRender(); return; }   // ask which one
+  if(same.length===1) _own.acctId=same[0].id;
+  _own.step='amt'; ivOwnRender();
+}
+function ivOwnAcctId(id){ _own.acctId=id; _own.step='amt'; ivOwnRender(); }
+// search reuses the company lookup's search (asCall), Canadian listings first
+function ivOwnType(v){
+  _own.q=String(v||'').trim(); clearTimeout(_own.qT);
+  const box=document.getElementById('ivo-res'); if(!box) return;
+  if(!_own.q){ _own.res=[]; box.innerHTML=''; return; }
+  box.innerHTML='<div class="ivo-msg">Searching…</div>';
+  _own.qT=setTimeout(()=>ivOwnSearch(_own.q),280);
+}
+async function ivOwnSearch(q){
+  const my=++_own.qSeq; let res=[];
+  try{ res=(await asCall({action:'search',q})).results||[]; }
+  catch(e){ const b=document.getElementById('ivo-res'); if(b && my===_own.qSeq) b.innerHTML=`<div class="ivo-msg">Search is not reachable right now. ${/^[A-Za-z0-9.\-]{1,12}$/.test(q)?`<button type="button" class="ivo-link" onclick="_own.lastHow='typed';ivOwnPick(${jsq(q.toUpperCase())},'','')">Use ${escHtml(q.toUpperCase())} as the ticker</button>`:'Try a ticker, like XEQT.'}</div>`; return; }
+  if(my!==_own.qSeq || !_own.open) return;
+  res.sort((a,b)=>(b.canadian?1:0)-(a.canadian?1:0));
+  _own.res=res.filter(r=>r && r.symbol && r.type!=='INDEX').slice(0,6);
+  try{ QA.log('iv_own_search',{n:_own.res.length}); }catch(e){}
+  ivOwnResRender();
+}
+function ivOwnResRender(){
+  const b=document.getElementById('ivo-res'); if(!b) return;
+  const kind={EQUITY:'Stock',ETF:'ETF',CRYPTOCURRENCY:'Crypto',MUTUALFUND:'Fund'};
+  if(!_own.res.length){ b.innerHTML=`<div class="ivo-msg">Nothing found. Try the ticker, like RY.TO or AAPL.${/^[A-Za-z0-9.\-]{1,12}$/.test(_own.q)?` <button type="button" class="ivo-link" onclick="_own.lastHow='typed';ivOwnPick(${jsq(_own.q.toUpperCase())},'','')">Use ${escHtml(_own.q.toUpperCase())} anyway</button>`:''}</div>`; return; }
+  b.innerHTML=_own.res.map((r,i)=>`<button type="button" class="ivo-opt" role="option" aria-selected="false" onclick="ivOwnResPick(${i})"><b>${escHtml(r.symbol)}</b><span>${escHtml(r.name||'')}</span><i>${r.canadian?'Canada':escHtml(r.exchange||'')}${kind[r.type]?' · '+kind[r.type]:''}</i></button>`).join('');
+}
+function ivOwnResPick(i){ const r=_own.res[i]; if(!r) return; const n=ivOwnNorm({ticker:r.symbol, type:r.type}); _own.lastHow='search'; _own.fromSearch=true; ivOwnPick(n.t, r.name||'', n.ty); }
+function ivOwnKey(e){
+  if(e.key==='Enter'){ e.preventDefault(); if(_own.res.length) ivOwnResPick(0); else if(/^[A-Za-z0-9.\-]{1,12}$/.test(_own.q)){ _own.lastHow='typed'; ivOwnPick(_own.q.toUpperCase(),'',''); } }
+  if(e.key==='ArrowDown'){ const f=document.querySelector('#ivo-res .ivo-opt'); if(f){ e.preventDefault(); f.focus(); } }
+}
+// what the numbers will save as, said in words before saving
+function ivOwnCalc(){
+  const num=id=>{ const e=document.getElementById(id); if(!e || String(e.value).trim()==='') return null; const v=parseFloat(e.value); return isFinite(v)?v:NaN; };
+  const amt=num('ivo-amt'), sh=_own.showSh?num('ivo-sh'):null, cost=_own.showSh?num('ivo-cost'):null;
+  const usd=_own.cur==='USD', px=_own.price||0;
+  if(sh!=null){
+    if(!(sh>0) || sh>1e10) return {err:`Enter how many you have, as a number above 0.`};
+    if(cost!=null && (!(cost>0) || cost>1e9)) return {err:'Average cost should be a number above 0, or leave it blank.'};
+    const c = cost!=null ? cost : px;
+    if(!(c>0)) return {err:'We have no price for this one, so enter what you paid for each.'};
+    return {sh, cost:c, price:px||c, est:cost==null || !px, how:'shares'};
+  }
+  if(amt==null) return {err:'', empty:true};
+  if(!(amt>0)) return {err:'Enter an amount above $0, like 500.'};
+  if(amt>1e9) return {err:'That number is too big. Check for extra zeros.'};
+  if(!px) return {err:'We could not find a price for this one. Tap "I know my shares" and enter them instead.'};
+  let perShare=px;
+  if(usd && _own.amtCur==='CAD'){ const fx=ivOwnFx(); if(!fx) return {err:'We do not have today\'s exchange rate. Switch to US$, or enter your shares.'}; perShare=px*fx; }
+  const n=amt/perShare;
+  if(!(n>0) || !isFinite(n)) return {err:'Enter an amount above $0, like 500.'};
+  return {sh:parseFloat(n.toFixed(6)), cost:px, price:px, est:true, how:'dollars', amt};
+}
+function ivOwnHint(){
+  const h=document.getElementById('ivo-hint'), er=document.getElementById('ivo-err'); if(!h) return;
+  if(er){ er.textContent=''; } _own.err='';
+  const c=ivOwnCalc(); if(c.err || c.empty){ h.textContent=''; return; }
+  const unit=_own.ty==='Crypto'?'coins':_own.ty==='Bond'?'units':'shares';
+  h.textContent = c.how==='dollars' ? `That is about ${hShares(+c.sh.toFixed(c.sh<1?4:2))} ${unit}.` : `About ${ivMoney(c.sh*(c.price)*(_own.cur==='USD'?(ivOwnFx()||1):1),'CAD')} today.`;
+}
+function ivOwnSave(){
+  if(window._lpSandbox || !_own.open) return;
+  if(!currentUser.isDemo && !canAccessPremium()){ showPaywall('iv_own'); return; }
+  const er=document.getElementById('ivo-err');
+  const c=ivOwnCalc();
+  if(c.err || c.empty){ _own.err=c.err||'Enter about how much it is worth, like 500.'; if(er) er.textContent=_own.err; try{ QA.log('iv_own_err',{how:c.empty?'empty':'bad'}); }catch(e){} document.getElementById(_own.showSh?'ivo-sh':'ivo-amt')?.focus(); return; }
+  const ty=_own.ty||'Stocks', cls=INV_CLASS[ty]?ty:'Stocks';
+  // which account
+  let accType=_own.acct==='unsure'?'Cash':(_own.acct||'Cash'); if(cls==='Crypto') accType='Crypto';
+  const accDef=invAccDef(accType);
+  if(!accDef.classes.includes(cls)){ _own.err=`${accDef.label} accounts can't hold ${cls.toLowerCase()} here.`; if(er) er.textContent=_own.err; return; }
+  let acc=null;
+  if(_own.acctId) acc=(state.accounts||[]).find(a=>a.id===_own.acctId)||null;
+  if(!acc && _own.acct==='unsure') acc=(state.accounts||[]).find(a=>a.unsure)||null;
+  if(!acc && _own.acct!=='unsure') acc=(state.accounts||[]).find(a=>!a.unsure && invTypeOf(a)===accType)||null;
+  const rec={ ticker:_own.t, type:cls, shares:c.sh, cost:parseFloat((+c.cost).toFixed(4)), price:c.price, live:false, lastRefreshed:null };
+  if(INV_CLASS[cls].fetch) rec.costCur=_own.cur==='USD'?'USD':'CAD';
+  if(c.est) rec.est=true;
+  let before=_own.before; try{ if(!_own.saved) before=ivPlotContribs(); }catch(e){}
+  const C=invCommit(rec, accDef, acc, null, before, {unsure:_own.acct==='unsure', name:_own.acct==='unsure'?'Not sure yet':null});
+  if(!_own.saved) _own.before=C.before;
+  if(C.acc && _own.acct!=='unsure') _own.acctId=C.acc.id;
+  save(); renderPortfolio(); renderAllocator();
+  if(INV_CLASS[cls].fetch || cls==='Crypto'){ try{ if(currentUser && !currentUser.isDemo) groveSyncPrices({force:true}).catch(()=>{}); }catch(e){} }
+  _own.saved++;
+  const h=C.merged || state.portfolio.find(x=>x.accountId===C.acc.id && String(x.ticker).toUpperCase()===_own.t);
+  _own.last={ tk:(C.merged?C.merged.ticker:_own.t), where:C.acc.unsure?'Not sure yet spot':(accType==='Cash'?'regular account':accType==='Crypto'?'crypto wallet':accType), mv:h?ivMoney(hMV(h),'CAD'):'', merged:!!C.merged, est:!!c.est };
+  try{ QA.log('iv_own_saved',{est:!!c.est, type:cls, how:c.how, merged:!!C.merged, src:_own.src}); }catch(e){}
+  if(_own.src==='asset' || _own.src==='search' || _own.fromSearch){ try{ QA.log('as_add',{s:_own.t, from:'own', src:_own.src}); }catch(e){} }
+  _own.step='done'; ivOwnRender();
+}
+function ivOwnAnother(){
+  try{ QA.log('iv_own_another',{}); }catch(e){}
+  Object.assign(_own,{step:'what', t:'', name:'', ty:'', price:null, cur:null, pxDay:null, pxSample:false, acct:_own.o.acct||null, acctId:_own.o.acctId||null, amtCur:'CAD', showSh:false, res:[], q:'', err:'', fromSearch:false, o:{src:_own.src, acct:_own.o.acct, acctId:_own.o.acctId}});
+  if(_own.acctId){ const a=(state.accounts||[]).find(x=>x.id===_own.acctId); if(a) _own.acct=a.unsure?'unsure':invTypeOf(a); }
+  ivOwnRender();
+}
+// the sprout was the moment; the grove updates quietly (no second, full-screen celebration)
+function ivOwnDone(){ try{ QA.log('iv_own_done',{n:_own.saved}); }catch(e){} closeInvest(); }
+function ivOwnFull(){ try{ QA.log('iv_own_full',{step:_own.step}); }catch(e){} const keep=_own; _own={open:false}; const sh=document.getElementById('inv-sheet'); if(sh) sh.classList.remove('iv-own'); openInvest(keep.acct&&keep.acct!=='unsure'?{accType:keep.acct}:{}); }
+// closing the sheet: count a cancel only when nothing was saved
+(function(){ const _c=closeInvest; closeInvest=function(){
+  if(_own && _own.open){ if(!_own.saved){ try{ QA.log('iv_own_cancel',{step:_own.step, src:_own.src}); }catch(e){} } _own.open=false;
+    const sh=document.getElementById('inv-sheet'); if(sh){ sh.classList.remove('iv-own'); sh.setAttribute('aria-label','Add an investment'); }
+    const b=window._ivOwnBack; window._ivOwnBack=null; setTimeout(()=>{ try{ if(b && document.contains(b) && b.focus) b.focus({preventScroll:true}); }catch(e){} },0); }
+  return _c.apply(this, arguments); }; })();
+
+// Every "add" on the page opens the one-number sheet. The full form stays one tap away ("Use the full form").
+addPortfolioEntry   = function(){ ivOwnSheet({src:'add'}); };
+addHoldingToAccount = function(accountId){ ivOwnSheet({acctId:accountId, src:'account'}); };
+// Log a buy for one holding, from its More menu
+function ivLogBuyFor(accId, tk){
+  if(window._lpSandbox) return;
+  const list=ivBuyable(), i=list.findIndex(h=>h.accountId===accId && String(h.ticker)===String(tk));
+  if(i<0) return; window._ivQb=list; ivQuickPick(i);
+}
+// holdings saved from dollars only: the check-in asks for exact shares when you have them
+function ivFirmUp(){
+  const h=(state.portfolio||[]).find(x=>x && x.est && +x.shares>0); if(!h) return;
+  try{ QA.log('iv_firm_up',{type:h.type}); }catch(e){}
+  openInvest({edit:h});
+}
+
+// ── Investments tabs: tab panels, roving focus and arrow keys (WAI-ARIA tabs pattern) ──
+const IV_TAB_PANELS={grove:'grove', holdings:'alloc-accounts', analysis:'iv-analysis', trades:'iv-trades'};
+function ivTabsA11y(){
+  const bar=document.querySelector('#page-investments .iv-tabs'); if(!bar) return;
+  const cur=(document.getElementById('page-investments')||{}).dataset?.ivtab||'grove';
+  bar.querySelectorAll('[role=tab]').forEach(b=>{ const on=b.dataset.t===cur; b.tabIndex=on?0:-1; b.setAttribute('aria-selected', on?'true':'false');
+    const p=document.getElementById(IV_TAB_PANELS[b.dataset.t]); if(p){ p.setAttribute('role','tabpanel'); p.setAttribute('aria-labelledby', b.id||''); if(!p.hasAttribute('tabindex')) p.tabIndex=-1; } });
+  if(!bar.dataset.kb){ bar.dataset.kb='1';
+    bar.addEventListener('keydown',e=>{
+      const tabs=[...bar.querySelectorAll('[role=tab]')], i=tabs.indexOf(document.activeElement); if(i<0) return;
+      let j=null; if(e.key==='ArrowRight') j=(i+1)%tabs.length; else if(e.key==='ArrowLeft') j=(i-1+tabs.length)%tabs.length; else if(e.key==='Home') j=0; else if(e.key==='End') j=tabs.length-1;
+      if(j==null) return; e.preventDefault(); tabs[j].focus(); tabs[j].click();
+    });
+    bar.addEventListener('click',()=>setTimeout(ivTabsA11y,0));
+    try{ new MutationObserver(()=>ivTabsA11y()).observe(document.getElementById('page-investments'),{attributes:true, attributeFilter:['data-ivtab']}); }catch(e){}
+  }
+}
+// The demo holds its sample prices still: no ticking numbers (calm), and nothing that looks like a live market.
+groveSimLive = function(){ try{ clearInterval(_grove.liveT); }catch(e){} };
 
 
 // ── Hide amounts: blurs every dollar figure in the app, remembered on this device ──

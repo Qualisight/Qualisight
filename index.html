@@ -877,7 +877,7 @@ window.QS_HERO_SPLIT=null;
       <li><strong>Housing</strong>, rent vs buy analysis, mortgage calculator, appreciation projections</li>
     </ul>
     <div class="paywall-free-note">Your dashboard, budget, debt-free date and payment tracking are always free.</div>
-    <div class="pw-plan" id="pw-plan" role="radiogroup" aria-label="Billing"><button type="button" role="radio" data-plan="month" onclick="pwPlan('month')"><b>Monthly</b><span>CA$12 a month</span></button><button type="button" role="radio" data-plan="year" onclick="pwPlan('year')"><b>Yearly</b><span>CA$99 a year, about $8.25/mo</span><em>Save 31%</em></button></div>
+    <div class="pw-plan" id="pw-plan" role="radiogroup" aria-label="Billing"><button type="button" role="radio" data-plan="month" onclick="pwPlan('month')"><b>Monthly</b><span>CA$12 a month</span></button><button type="button" role="radio" data-plan="year" onclick="pwPlan('year')"><b>Yearly</b><span>CA$99 a year, about CA$8.25 a month</span><em>Save 31%</em></button></div>
     <button class="paywall-btn" id="paywall-subscribe-btn" onclick="startCheckout()">
       Subscribe, CA$12/month
       <span style="display:block;font-size:0.72rem;font-weight:500;opacity:0.85;margin-top:0.15rem">Billed monthly · Cancel anytime</span>
@@ -1235,7 +1235,7 @@ window.QS_HERO_SPLIT=null;
         <div class="iv-today" id="iv-today"></div>
       </div>
       <div class="iv-hero-actions">
-        <button class="btn" id="add-holding-btn" onclick="addPortfolioEntry()">+ Add holding</button>
+        <button class="btn" id="add-holding-btn" onclick="ivOwnSheet({src:'header'})">+ Add money or a holding</button>
         <button class="btn-ghost" id="add-account-btn" onclick="addAccount()">+ Add account</button>
         <button class="btn-ghost iv-refresh" id="refresh-btn" onclick="refreshAllPrices()">⟳ Refresh prices</button>
       </div>
@@ -1272,10 +1272,10 @@ window.QS_HERO_SPLIT=null;
 
   <!-- Money grove: rendered by renderGrove() -->
   <div class="iv-tabs" role="tablist" aria-label="Investments sections">
-    <button type="button" role="tab" data-t="grove" onclick="ivTab('grove')">Grove</button>
-    <button type="button" role="tab" data-t="holdings" onclick="ivTab('holdings')">Holdings</button>
-    <button type="button" role="tab" data-t="analysis" onclick="ivTab('analysis')">Analysis</button>
-    <button type="button" role="tab" data-t="trades" onclick="ivTab('trades')">Trades</button>
+    <button type="button" role="tab" id="ivt-grove" aria-controls="grove" data-t="grove" onclick="ivTab('grove')">Grove</button>
+    <button type="button" role="tab" id="ivt-holdings" aria-controls="alloc-accounts" data-t="holdings" onclick="ivTab('holdings')">Holdings</button>
+    <button type="button" role="tab" id="ivt-analysis" aria-controls="iv-analysis" data-t="analysis" onclick="ivTab('analysis')">Analysis</button>
+    <button type="button" role="tab" id="ivt-trades" aria-controls="iv-trades" data-t="trades" onclick="ivTab('trades')">Trades</button>
   </div>
   <div id="grove" class="grove"></div>
   <div id="iv-analysis" class="iv-analysis" aria-live="off"></div>
@@ -1369,8 +1369,8 @@ window.QS_HERO_SPLIT=null;
         <div id="t-err" role="alert" style="color:var(--red,#f87171);font-size:0.85rem;margin:-0.4rem 0 0.8rem"></div>
         <div style="overflow-x:auto">
         <table class="tbl">
-          <thead><tr><th>Date</th><th>Symbol</th><th>Bought</th><th>Sold</th><th>P/L</th><th>W/L</th><th></th></tr></thead>
-          <tbody id="trade-body-inline"><tr><td colspan="7" class="empty-state">No trades logged yet.</td></tr></tbody>
+          <thead><tr><th>Date</th><th>Symbol</th><th>Bought at</th><th>Sold at</th><th>Result</th><th><span class="ivh-sr">Remove</span></th></tr></thead>
+          <tbody id="trade-body-inline"><tr><td colspan="6" class="empty-state">No closed trades yet.</td></tr></tbody>
         </table></div>
       </div>
     </div>
