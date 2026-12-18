@@ -970,40 +970,34 @@ window.QS_HERO_SPLIT=null;
 
 <!-- ═══════════ MONTHLY BUDGET ═══════════ -->
 <div id="page-monthly" class="page">
-  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;gap:1rem;flex-wrap:wrap">
-    <div>
-      <div class="hero-title" style="font-size:1.3rem">Budget</div>
-      <div class="hero-sub" style="margin:0">Log what you spend, see where you stand this month.</div>
-    </div>
-    <button class="btn" id="bm-setup-btn" onclick="showQuickSetup()">Quick Setup</button>
+  <div class="bd-head">
+    <h1 class="hero-title" style="font-size:1.3rem">Budget</h1>
+    <div class="hero-sub" style="margin:0">Log it, and see what is safe to spend.</div>
   </div>
 
-  <!-- Daily streak reinforcement -->
-  <div class="budget-streak-strip streak-mount" id="bm-streak"></div>
+  <!-- After a few days away: start fresh, or add one rough total -->
+  <div id="bd-welcome"></div>
 
-  <!-- This month: one sentence, one money bar, a strip of days -->
-  <div class="bm-status" id="bm-status"></div>
-  <div class="bm-pace" id="bm-pace"></div>
-  <div id="bm-week"></div>
-  <div id="bm-today"></div>
-  <div class="coach-ask" id="ca-monthly" hidden></div>
+  <!-- Hero: safe to spend until payday or month end. A new budget gets the first-minute questions here instead. -->
+  <div class="bm-status" id="bm-status" aria-live="polite"></div>
+  <div class="bm-pace" id="bm-pace" aria-hidden="true"></div>
 
-  <!-- Quick log expense (the daily action, up top) -->
-  <div class="bm-log-card">
-    <div class="bm-section-head" style="margin-bottom:0.7rem">
-      <div class="bm-section-title">Log spending</div>
+  <!-- Quick log (the daily action, right under the hero) -->
+  <div class="bm-log-card" id="bd-log">
+    <div class="bm-section-head" style="margin-bottom:0.6rem">
+      <h2 class="bm-section-title" id="bd-log-t"><label for="ql-in">What did you spend?</label></h2>
     </div>
     <div class="ql-row">
-      <input id="ql-in" class="ql-in" placeholder="Coffee 4.50" autocomplete="off" enterkeyhint="done" aria-label="What did you spend? Type what it was and the amount" oninput="qlPreview()" onkeydown="if(event.key==='Enter'){event.preventDefault();qlSubmit();}">
+      <input id="ql-in" class="ql-in" placeholder="Coffee 4.50" autocomplete="off" enterkeyhint="done" aria-describedby="ql-prev" oninput="qlPreview()" onkeydown="if(event.key==='Enter'){event.preventDefault();qlSubmit();}">
       <button type="button" class="ql-go" onclick="qlSubmit()">Log</button>
     </div>
     <div class="ql-prev" id="ql-prev" aria-live="polite"></div>
     <div class="ql-lab" id="ql-lab" hidden>Log again in one tap</div>
     <div class="ql-chips" id="ql-chips"></div>
+    <div class="bd-undo" id="bd-undo" aria-live="polite"></div>
+    <div id="bm-today" class="bm-today2"></div>
     <div class="ql-tools">
-      <button type="button" class="ql-link" onclick="bringOpen('budget')">Bring in from your bank: paste or CSV file</button>
-      <input type="file" id="imp-file" accept=".csv,text/csv" hidden onchange="impFile(this)">
-      <details class="ql-more ql-more-wrap" id="ql-more"><summary>More options: card, debt payment, monthly bill</summary>
+      <details class="ql-more ql-more-wrap" id="ql-more"><summary>More: card, debt payment, monthly bill</summary>
     <div class="bm-log-row">
       <div class="bm-field">
         <label for="exp-cat">Category</label>
@@ -1011,108 +1005,110 @@ window.QS_HERO_SPLIT=null;
       </div>
       <div class="bm-field full">
         <label for="exp-name">Description</label>
-        <input id="exp-name" class="bm-input" placeholder="e.g. Groceries at Loblaws" list="exp-names" autocomplete="off"><datalist id="exp-names"></datalist>
+        <input id="exp-name" class="bm-input" placeholder="Groceries at Loblaws" list="exp-names" autocomplete="off"><datalist id="exp-names"></datalist>
       </div>
       <div class="bm-field">
         <label for="exp-amt">Amount ($)</label>
-        <input id="exp-amt" class="bm-input" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00" onkeydown="if(event.key==='Enter'){event.preventDefault();addExpense();}">
+        <input id="exp-amt" class="bm-input" type="number" inputmode="decimal" min="0" step="0.01" placeholder="45.20" onkeydown="if(event.key==='Enter'){event.preventDefault();addExpense();}">
       </div>
-      <button class="bm-log-btn" onclick="addExpense()">Add</button>
+      <button type="button" class="bm-log-btn" onclick="addExpense()">Add</button>
     </div>
     <label class="bm-rep"><input type="checkbox" id="exp-rec" onchange="this.dataset.touched=1"> Repeats every month (rent, phone, insurance)</label>
     <div class="bm-err" id="exp-err" role="alert"></div>
 
     <!-- Debt-payment target (shown only when Debt Payment category chosen) -->
     <div id="exp-debt-group" style="display:none;margin-top:0.7rem">
-      <label style="display:block;font-size:0.72rem;color:var(--muted);margin-bottom:0.35rem">Apply to which debt? <span style="font-weight:400">, reduces the balance</span></label>
+      <label for="exp-debt-sel" style="display:block;font-size:0.8rem;color:var(--muted);margin-bottom:0.35rem">Apply to which debt? It lowers the balance.</label>
       <select id="exp-debt-sel" class="bm-select" style="max-width:340px">
-        <option value="">Select debt…</option>
+        <option value="">Select debt</option>
       </select>
     </div>
 
     <!-- Credit-card linkage (hidden until tapped) -->
     <div id="exp-cc-toggle-row" style="display:none" class="bm-cc-link">
-      <button id="exp-cc-toggle-btn" class="bm-cc-toggle" onclick="toggleExpCC()">Paid with a credit card?</button>
+      <button type="button" id="exp-cc-toggle-btn" class="bm-cc-toggle" onclick="toggleExpCC()">Paid with a credit card?</button>
       <div id="exp-cc-expand" style="display:none;margin-top:0.5rem;align-items:center;gap:0.5rem;flex-wrap:wrap">
-        <select id="exp-cc" class="bm-select" style="flex:1;min-width:180px;max-width:300px">
-          <option value="">Select a card…</option>
+        <select id="exp-cc" class="bm-select" aria-label="Credit card" style="flex:1;min-width:180px;max-width:300px">
+          <option value="">Select a card</option>
         </select>
-        <button class="btn-ghost" style="font-size:0.8rem;padding:0.4rem 0.8rem" onclick="addExpenseWithCC()">Confirm &amp; Log</button>
-        <button onclick="toggleExpCC()" class="bm-cc-toggle">Cancel</button>
+        <button type="button" class="btn-ghost" style="font-size:0.8rem;padding:0.4rem 0.8rem" onclick="addExpenseWithCC()">Confirm &amp; Log</button>
+        <button type="button" onclick="toggleExpCC()" class="bm-cc-toggle">Cancel</button>
       </div>
     </div>
       </details>
     </div>
   </div>
 
+  <!-- Next up: the next bills and payday -->
+  <div id="bd-next"></div>
+  <!-- This week: one optional goal and a weekly streak -->
+  <div id="bm-week"></div>
+  <div class="coach-ask" id="ca-monthly" hidden></div>
+
   <!-- Budget game: coin jars, XP, quests, badges. Sits right under the log form so each entry visibly lands in a jar -->
   <div id="bg-game-mount"></div>
 
-  <div id="bm-bills"></div>
-  <div id="bm-subs"></div>
-  <div id="bm-safety"></div>
-  <!-- Spending vs Goals: collapsible category cards -->
-  <div class="bm-section-head" id="bm-svg-head">
-    <div>
-      <div class="bm-section-title">Spending vs goals</div>
-      <div class="bm-section-hint">Tap a category to see its expenses. The small line on each everyday bar is an even pace for today.</div>
+  <!-- Collapsed sections, each opened by a real button -->
+  <section class="bd-sec" id="bd-sec-bills" aria-labelledby="bd-sb-bills">
+    <h2 class="bd-sec-h"><button type="button" class="bd-sec-btn" id="bd-sb-bills" aria-expanded="false" aria-controls="bd-sec-bills-body" onclick="bdSec('bills')"><span class="bd-sec-t">Bills and subscriptions</span><span class="bd-sec-s" id="bd-sub-bills"></span></button></h2>
+    <div class="bd-sec-body" id="bd-sec-bills-body">
+      <div id="bm-bills"></div>
+      <div id="bm-subs"></div>
     </div>
-  </div>
-  <div class="bm-cats" id="expense-cats"></div>
+  </section>
 
-  <!-- Setup accordion: income + goals (set once, tucked away) -->
-  <div class="bm-setup" id="bm-setup">
-    <div class="bm-setup-head" onclick="toggleBudgetSetup()">
-      <span class="bm-setup-icon"></span>
-      <div class="bm-setup-titles">
-        <div class="bm-setup-title">Income &amp; spending goals</div>
-        <div class="bm-setup-sub" id="bm-setup-sub">Set these once a month, then forget them.</div>
-      </div>
-      <span class="bm-setup-chevron">▼</span>
+  <section class="bd-sec" id="bd-sec-safety" aria-labelledby="bd-sb-safety">
+    <h2 class="bd-sec-h"><button type="button" class="bd-sec-btn" id="bd-sb-safety" aria-expanded="false" aria-controls="bd-sec-safety-body" onclick="bdSec('safety')"><span class="bd-sec-t">Savings and safety net</span><span class="bd-sec-s" id="bd-sub-safety"></span></button></h2>
+    <div class="bd-sec-body" id="bd-sec-safety-body">
+      <div id="bm-safety"></div>
     </div>
-    <div class="bm-setup-body">
-      <div class="bm-setup-inner">
+  </section>
 
-        <!-- Income -->
-        <div class="bm-subhead">Monthly income</div>
-        <div class="bm-log-row" style="grid-template-columns:1.2fr 1fr auto">
-          <div class="bm-field">
-            <label for="inc-name">Source</label>
-            <input id="inc-name" class="bm-input" placeholder="e.g. Paycheck">
-          </div>
-          <div class="bm-field">
-            <label for="inc-amt">Amount ($)</label>
-            <input id="inc-amt" class="bm-input" type="number" inputmode="decimal" min="0" placeholder="0.00" onkeydown="if(event.key==='Enter'){event.preventDefault();addIncome();}">
-          </div>
-          <button class="bm-log-btn" onclick="addIncome()">Add</button>
+  <section class="bd-sec" id="bm-setup" aria-labelledby="bd-sb-goals">
+    <h2 class="bd-sec-h"><button type="button" class="bd-sec-btn" id="bd-sb-goals" aria-expanded="false" aria-controls="bd-sec-goals-body" onclick="bdSec('goals')"><span class="bd-sec-t">Categories and goals</span><span class="bd-sec-s" id="bm-setup-sub"></span></button></h2>
+    <div class="bd-sec-body" id="bd-sec-goals-body">
+      <!-- Spending vs goals: one card per category -->
+      <div class="bm-section-head" id="bm-svg-head">
+        <div>
+          <h3 class="bm-section-title">Spending vs goals</h3>
+          <div class="bm-section-hint">Open a category to see its expenses. The small line on each everyday bar is an even pace for today.</div>
         </div>
-        <div class="bm-inc-list" id="income-list"></div>
-
-        <!-- Goals -->
-        <div class="bm-subhead">Monthly spending goals</div>
-        <div class="bm-goal-tools" id="bm-goal-tools"></div>
-        <div class="bm-goals-grid" id="budget-goals-grid"></div>
-        <button class="bm-save-btn" onclick="saveBudgetGoals()">Save goals</button>
-
       </div>
-    </div>
-  </div>
+      <div class="bm-cats" id="expense-cats"></div>
 
-  <!-- ═══ YEAR AT A GLANCE - collapsible ═══ -->
-  <div class="bm-year" id="bm-year">
-    <div class="bm-year-head" onclick="toggleYearGlance()">
-      <span class="bm-setup-icon"></span>
-      <div class="bm-year-titles">
-        <div class="bm-setup-title">Year at a glance</div>
-        <div class="bm-setup-sub">Your whole year, month by month. Fills automatically.</div>
+      <!-- Income -->
+      <h3 class="bm-subhead">Monthly income</h3>
+      <div class="bm-log-row" style="grid-template-columns:1.2fr 1fr auto">
+        <div class="bm-field">
+          <label for="inc-name">Source</label>
+          <input id="inc-name" class="bm-input" placeholder="Paycheque">
+        </div>
+        <div class="bm-field">
+          <label for="inc-amt">Amount each month ($)</label>
+          <input id="inc-amt" class="bm-input" type="text" inputmode="decimal" placeholder="3,200" onkeydown="if(event.key==='Enter'){event.preventDefault();addIncome();}">
+        </div>
+        <button type="button" class="bm-log-btn" onclick="addIncome()">Add</button>
       </div>
-      <span class="bm-year-chevron">▼</span>
+      <div class="bm-err" id="inc-err" role="alert"></div>
+      <div class="bm-inc-list" id="income-list"></div>
+
+      <!-- Goals -->
+      <h3 class="bm-subhead">Monthly spending goals</h3>
+      <p class="bm-section-hint" id="bd-goal-per">Each goal is dollars a month.</p>
+      <div class="bm-goal-tools" id="bm-goal-tools"></div>
+      <div class="bm-goals-grid" id="budget-goals-grid"></div>
+      <button type="button" class="bm-save-btn" onclick="saveBudgetGoals()">Save goals</button>
     </div>
-    <div class="bm-year-body">
+  </section>
+
+  <!-- Year at a glance -->
+  <section class="bd-sec" id="bm-year" aria-labelledby="bd-sb-year">
+    <h2 class="bd-sec-h"><button type="button" class="bd-sec-btn" id="bd-sb-year" aria-expanded="false" aria-controls="bd-sec-year-body" onclick="bdSec('year')"><span class="bd-sec-t">Year at a glance</span><span class="bd-sec-s">Month by month, fills in by itself</span></button></h2>
+    <div class="bd-sec-body" id="bd-sec-year-body">
       <div class="bm-year-inner">
         <div class="bm-year-controls">
           <select id="yr-filter" aria-label="Year to show" onchange="renderYearly()" class="bm-select" style="max-width:130px"></select>
-          <button class="btn-ghost" onclick="addYearlyEntry()">+ Add manual row</button>
+          <button type="button" class="btn-ghost" onclick="addYearlyEntry()">Add a row by hand</button>
         </div>
         <div class="bm-yearstat-row" id="yearly-stats"></div>
         <div class="bm-yeartable-wrap">
@@ -1122,19 +1118,29 @@ window.QS_HERO_SPLIT=null;
           </table>
         </div>
         <div id="yearly-entry-form" style="display:none;margin-top:1rem">
-          <div class="bm-subhead" style="margin-top:0">Add manual row</div>
-          <div style="font-size:0.75rem;color:var(--muted);margin-bottom:0.8rem">For annual expenses or income that doesn't come from monthly tracking.</div>
+          <div class="bm-subhead" style="margin-top:0">Add a row by hand</div>
+          <div style="font-size:0.8rem;color:var(--muted);margin-bottom:0.8rem">For yearly costs or income that you do not log month by month.</div>
           <div class="bm-log-row" style="grid-template-columns:1.4fr 1fr 1fr auto">
-            <div class="bm-field"><label>Category</label><input id="yr-cat" class="bm-input" placeholder="e.g. Car Insurance (annual)"></div>
-            <div class="bm-field"><label>Type</label><select id="yr-type" class="bm-select"><option>Income</option><option>Expense</option><option>Investment</option></select></div>
-            <div class="bm-field"><label>Monthly Amount ($)</label><input id="yr-amt" class="bm-input" type="number" placeholder="0.00"></div>
-            <button class="bm-log-btn" onclick="saveYearlyEntry()">Save</button>
+            <div class="bm-field"><label for="yr-cat">Category</label><input id="yr-cat" class="bm-input" placeholder="Car insurance (yearly)"></div>
+            <div class="bm-field"><label for="yr-type">Type</label><select id="yr-type" class="bm-select"><option>Income</option><option>Expense</option><option>Investment</option></select></div>
+            <div class="bm-field"><label for="yr-amt">Amount a month ($)</label><input id="yr-amt" class="bm-input" type="number" placeholder="120"></div>
+            <button type="button" class="bm-log-btn" onclick="saveYearlyEntry()">Save</button>
           </div>
-          <button class="bm-cc-toggle" style="margin-top:0.6rem" onclick="document.getElementById('yearly-entry-form').style.display='none'">Cancel</button>
+          <button type="button" class="bm-cc-toggle" style="margin-top:0.6rem" onclick="document.getElementById('yearly-entry-form').style.display='none'">Cancel</button>
         </div>
       </div>
     </div>
-  </div>
+  </section>
+
+  <!-- Import from your bank -->
+  <section class="bd-sec" id="bd-sec-import" aria-labelledby="bd-sb-import">
+    <h2 class="bd-sec-h"><button type="button" class="bd-sec-btn" id="bd-sb-import" aria-expanded="false" aria-controls="bd-sec-import-body" onclick="bdSec('import')"><span class="bd-sec-t">Import from your bank (CSV)</span><span class="bd-sec-s">Read on this device, never uploaded</span></button></h2>
+    <div class="bd-sec-body" id="bd-sec-import-body">
+      <p class="bd-imp-p">Download this month's transactions from your bank's website as a CSV file, or copy the list and paste it. You check every row before anything is added. No bank login.</p>
+      <div class="bd-imp-acts"><button type="button" class="sn-btn" onclick="bringOpen('budget')">Paste or choose a file</button><a class="bd-link" href="/download-bank-transactions-csv/" target="_blank" rel="noopener">Steps for each bank</a></div>
+      <input type="file" id="imp-file" accept=".csv,text/csv" hidden onchange="impFile(this)">
+    </div>
+  </section>
 </div>
 
 <!-- Legacy stub so showPage('yearly') redirects cleanly -->

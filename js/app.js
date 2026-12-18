@@ -732,16 +732,33 @@ function monthIndexFromKey(key){ // "YYYY-MM" 0-11
   return parseInt(key.split('-')[1]) - 1;
 }
 
-function showToast(msg){
-  const toast = document.getElementById('rollover-toast');
-  document.getElementById('rollover-toast-text').innerHTML = msg;
-  toast.classList.add('show');
-  // Auto-dismiss after 7 seconds
-  clearTimeout(window._toastTimer);
-  window._toastTimer = setTimeout(dismissToast, 7000);
+// Toasts take turns. An Undo or a "month is saved" message stays up at least 6 seconds; later, less important ones wait for it.
+// showToast(msg, {pri:0|1|2, min:ms, dur:ms}). Without pri: 2 for Undo and month-saved messages, else 1.
+const _tq={cur:null, q:[], t1:null, t2:null};
+function toastPri(msg,o){ if(o && o.pri!=null) return +o.pri||0; return /Undo<\/button>|is saved\.<\/strong>/.test(String(msg))?2:1; }
+function showToast(msg,o){
+  o=o||{}; const pri=toastPri(msg,o);
+  const it={msg:String(msg==null?'':msg), pri, min:o.min!=null?o.min:(pri>=2?6000:1800), dur:o.dur||(pri>=2?8000:7000)};
+  const c=_tq.cur, el=document.getElementById('rollover-toast');
+  if(c && el && el.classList.contains('show') && Date.now()-c.at<c.min && (pri<c.pri || (pri===c.pri && pri<2))){ toastQueue(it); return; }
+  if(c && el && el.classList.contains('show') && pri>c.pri && Date.now()-c.at<c.min) toastQueue(Object.assign({},c,{min:Math.min(c.min,2500)}));   // an interrupted message comes back after
+  toastShow(it);
+}
+function toastQueue(it){
+  _tq.q.push(it); _tq.q.sort((a,b)=>b.pri-a.pri);
+  while(_tq.q.length>3){ const lo=Math.min(..._tq.q.map(x=>x.pri)), i=_tq.q.findIndex(x=>x.pri===lo), gone=_tq.q.splice(i,1)[0]; try{ QA.log('bd_toast_dropped',{pri:gone.pri}); }catch(e){} }
+}
+function toastShow(it){
+  const el=document.getElementById('rollover-toast'), tx=document.getElementById('rollover-toast-text'); if(!el||!tx) return;
+  tx.innerHTML=it.msg; el.classList.add('show'); it.at=Date.now(); _tq.cur=it;
+  clearTimeout(_tq.t1); clearTimeout(_tq.t2); clearTimeout(window._toastTimer);
+  _tq.t1=setTimeout(()=>{ if(_tq.cur===it && _tq.q.length) toastShow(_tq.q.shift()); }, it.min);
+  _tq.t2=setTimeout(()=>{ if(_tq.cur===it) dismissToast(); }, it.dur);
 }
 function dismissToast(){
-  document.getElementById('rollover-toast').classList.remove('show');
+  const el=document.getElementById('rollover-toast'); if(el) el.classList.remove('show');
+  _tq.cur=null; clearTimeout(_tq.t1); clearTimeout(_tq.t2);
+  if(_tq.q.length) setTimeout(()=>{ if(!_tq.cur && _tq.q.length) toastShow(_tq.q.shift()); }, 400);
 }
 
 function checkAndRollover(){
@@ -1339,33 +1356,27 @@ function calCheckin(){
   save(); if(typeof renderDashboardPlus==='function') renderDashboardPlus();
   if(typeof showToast==='function') showToast('<strong>Check-in downloaded.</strong> Open the file to add it to your calendar. It repeats on the 1st of each month.');
 }
-// One take-home number becomes income plus nine starting jar goals. Existing goals are never overwritten.
-function obFillJars(a){
+// One take-home number becomes income plus starting jar goals, through the one shared split (bmSplit). Existing goals are never overwritten.
+function obFillJars(a, fixed){
   if(!Array.isArray(state.income)) state.income=[];
   state.income.push({name:'Paycheque', actual:Math.round(a*100)/100});
-  const split={'Rent/Mortgage':0.30,'Food & Groceries':0.12,'Utilities':0.05,'Transportation':0.08,'Entertainment':0.05,'Shopping':0.05,'Insurance':0.04,'Debt Payment':0.06,'Other':0.05};
-  if(!Array.isArray(state.budgets)) state.budgets=[];
-  Object.entries(split).forEach(([cat,p])=>{ const g=Math.round(a*p/10)*10; const ex=state.budgets.find(x=>x.cat===cat); if(ex){ if(!(ex.goal>0)) ex.goal=g; } else state.budgets.push({cat,goal:g}); });
+  bmEnsureBudgets();
+  const G=bmSplit(a, fixed);
+  state.budgets.forEach(b=>{ if(!(b.goal>0) && G[b.cat]>0) b.goal=G[b.cat]; });
 }
-function bmStartHtml(){
-  return `<div class="bm-qs"><b>Start with one number</b>
-    <p>What lands in your bank account each month, after tax? We split it into nine coin jars as a starting point. Change any of them later.</p>
-    <div class="bm-qs-row"><label class="bm-qs-in"><em>$</em><input id="bm-qs-pay" type="text" inputmode="decimal" placeholder="3,500" autocomplete="off" aria-label="Monthly take-home pay" onkeydown="if(event.key==='Enter')bmQuickStart()" oninput="document.getElementById('bm-qs-err').textContent=''"></label>
-      <button type="button" class="bm-qs-go" onclick="bmQuickStart()">Fill my jars</button></div>
-    <div class="bm-qs-chips">${[2500,3500,4500,6000].map(v=>`<button type="button" onclick="document.getElementById('bm-qs-pay').value='${v.toLocaleString('en-CA')}'">${obMoney(v)}</button>`).join('')}</div>
-    <div class="bm-qs-err" id="bm-qs-err" role="alert"></div>
-    <small>A rough guess is fine. No bank login.</small></div>`;
-}
+// The Budget page's empty state is the first-minute flow (bdFirstHtml)
+function bmStartHtml(){ return bdFirstHtml(); }
+// Kept for older buttons: a monthly take-home number in #bm-qs-pay fills the jars, then the log box gets focus
 function bmQuickStart(){
-  const el=document.getElementById('bm-qs-pay'), err=document.getElementById('bm-qs-err');
-  const a=Math.max(0, parseFloat(String(el&&el.value||'').replace(/[, $]/g,''))||0);
-  if(!(a>0) || a>1000000){ if(err) err.textContent='Type roughly what you take home each month, for example 3,500.'; return; }
+  const el=document.getElementById('bm-qs-pay'), err=document.getElementById('bdf-err')||document.getElementById('bm-qs-err');
+  const a=bdNum(el&&el.value);
+  if(!(a>0) || a>1000000){ if(err) err.textContent='Type roughly what you take home each month, for example 3,500.'; try{ el&&el.focus(); }catch(e){} return; }
   obFillJars(a);
-  try{ recordActivity(); }catch(e){}
   try{ QA.log('bm_quickstart',{}); }catch(e){}
+  bdFirstSet('log');
   save(); renderAll(); showPage('monthly');
-  if(typeof showToast==='function') showToast(`<strong>Your jars are ready.</strong> Keep about ${obMoney(a*0.2)} a month and your chest fills. Now log one thing you bought today.`);
-  setTimeout(()=>{ const n=document.getElementById('exp-name'); if(n){ try{ n.scrollIntoView({behavior:'smooth',block:'center'}); n.focus({preventScroll:true}); }catch(e){} } }, 400);
+  showToast(`<strong>Your jars are ready.</strong> They leave about ${obMoney(a*0.2)} a month to keep. Now log one thing you bought today.`, {pri:2, min:5000});
+  setTimeout(()=>{ const n=document.getElementById('ql-in'); if(n){ try{ n.scrollIntoView({behavior:'smooth',block:'center'}); n.focus({preventScroll:true}); }catch(e){} } }, 400);
 }
 function obPick(id){ _ob.quest=id; _ob.step=2; try{ QA.log('onb_pick',{q:id}); }catch(e){} obRender(); }
 function obChip(id,v){ const el=document.getElementById(id); if(el){ el.value=Number(v).toLocaleString('en-CA'); obErr(''); } }
@@ -2314,22 +2325,11 @@ function submitEarlyAccess(){
 // ══════════════════════════════════════════
 // NAVIGATION
 // ══════════════════════════════════════════
+// Quick Setup and "Categories and goals" are one flow: open the goals section on the Budget page and start at the first goal.
 function showQuickSetup(){
-  const fields = document.getElementById('quick-setup-fields');
-  fields.innerHTML = (state.budgets||[]).map((b,i)=>`
-    <div style="display:flex;align-items:center;gap:0.8rem">
-      <label style="flex:1;font-size:0.85rem;color:var(--text);font-weight:500">${b.cat}</label>
-      <div style="display:flex;align-items:center;gap:0.4rem">
-        <span style="font-size:0.85rem;color:var(--muted)">$</span>
-        <input id="qs-goal-${i}" type="number" value="${b.goal||''}" placeholder="0"
-          style="width:110px;background:var(--card2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:var(--font-body);font-size:0.85rem;padding:0.45rem 0.6rem;outline:none;transition:border-color 0.15s;text-align:right;font-variant-numeric:tabular-nums"
-          onfocus="this.style.borderColor='rgba(74,222,128,0.4)'" onblur="this.style.borderColor='rgba(255,255,255,0.07)'"
-          onkeydown="if(event.key==='Enter'){document.getElementById('qs-goal-${i+1}')?.focus()}">
-        <span style="font-size:0.75rem;color:var(--muted);width:1.8rem">/mo</span>
-      </div>
-    </div>`).join('');
-  document.getElementById('quick-setup-overlay').classList.add('open');
-  setTimeout(()=>document.getElementById('qs-goal-0')?.focus(), 100);
+  try{ const pg=document.getElementById('page-monthly'); if(pg && !pg.classList.contains('active')) showPage('monthly'); }catch(e){}
+  bdSec('goals',true);
+  setTimeout(()=>{ const s=document.getElementById('bm-setup'), i=document.getElementById('bg-0'); try{ if(s) s.scrollIntoView({behavior:'smooth',block:'start'}); if(i) i.focus({preventScroll:true}); }catch(e){} },150);
 }
 
 function saveQuickSetup(){
@@ -2953,13 +2953,13 @@ function renderDashboard(){
 // MONTHLY BUDGET
 // ══════════════════════════════════════════
 function addIncome(){
-  const name=document.getElementById('inc-name').value.trim();
-  const actual=parseFloat(document.getElementById('inc-amt').value)||0;
-  if(!name||!actual) return;
+  const nm=document.getElementById('inc-name'), am=document.getElementById('inc-amt'), err=document.getElementById('inc-err');
+  const name=((nm&&nm.value)||'').trim()||'Paycheque', actual=Math.round((bdNum(am&&am.value)||0)*100)/100;
+  if(!(actual>0) || actual>10000000){ if(err) err.textContent='Type the amount, for example 1600.'; try{ am&&am.focus(); }catch(e){} return; }
+  if(err) err.textContent='';
   state.income.push({name, actual, rec:true});
-  document.getElementById('inc-name').value='';
-  document.getElementById('inc-amt').value='';
-  recordActivity(); checkJourneyMilestone();
+  if(nm) nm.value=''; if(am) am.value='';
+  checkJourneyMilestone();   // adding income sets up the budget; it is not a logged day, so the streak does not move
   save(); renderMonthly(); renderDashboard();
   wtAutoAdvance(1);
 }
@@ -3250,6 +3250,7 @@ function addExpense(){
   const actual= Math.round((parseFloat(document.getElementById('exp-amt').value)||0)*100)/100;
   const err=document.getElementById('exp-err'); if(err) err.textContent='';
   if(!(actual>0)){ if(err) err.textContent='Enter how much it was, for example 45.20.'; document.getElementById('exp-amt')?.focus(); return; }
+  const snap=bmSnap();
   state.expenses.push({cat, name, actual, d:bmToday()}); qlRemember(name,cat,actual);
   const _recBox=document.getElementById('exp-rec');
   if(_recBox && _recBox.checked){ const b=bmAddBill(cat,name,actual); if(b){ state.expenses[state.expenses.length-1].billId=b.id;
@@ -3277,13 +3278,15 @@ function addExpense(){
   // Reset debt selector
   const debtSel = document.getElementById('exp-debt-sel');
   if(debtSel) debtSel.value='';
-  recordActivity(); checkJourneyMilestone();
+  bdAfterLog(state.expenses[state.expenses.length-1]); checkJourneyMilestone();
   save(); renderMonthly(); renderDebt(); renderDashboard();
+  try{ QA.log('bm_log',{src:'form'}); QA.log('bd_log',{src:'form', guessed:false}); }catch(e){}
+  bmUndoOffer(`<strong>Logged ${fmt(actual)}</strong> ${escHtml(name)} in ${escHtml(cat)}.`, snap);
   wtAutoAdvance(3);
   if(state.expenses.length===1 && nudgeCheckin('First expense logged.')) return;
   if(!state.seenCCHint && !wtIsActive() && !currentUser?.isDemo){
     setTimeout(()=>{
-      showToast('<strong>Paid with a credit card?</strong> Open the category and tap the card button next to the expense. The charge is added to that card on your Debt page.');
+      showToast('<strong>Paid with a credit card?</strong> Open the category and tap the card button next to the expense. The charge is added to that card on your Debt page.', {pri:0});
       state.seenCCHint = true;
       save();
     }, 800);
@@ -3295,8 +3298,10 @@ function addExpenseWithCC(){
   const name  = document.getElementById('exp-name').value.trim();
   const actual= parseFloat(document.getElementById('exp-amt').value)||0;
   const ccIdx = document.getElementById('exp-cc')?.value;
-  if(!name||!actual){ return; }
+  const err=document.getElementById('exp-err'); if(err) err.textContent='';
+  if(!name||!(actual>0)){ if(err) err.textContent=!name?'Add what it was, for example Groceries.':'Enter how much it was, for example 45.20.'; return; }
   if(!ccIdx){ addExpense(); return; } // nothing selected, just log normally
+  const snap=bmSnap(); let msg=`<strong>Logged ${fmt(actual)}</strong> ${escHtml(name)}.`;
 
   state.expenses.push({cat, name, actual, d:bmToday()}); qlRemember(name,cat,actual);
   window._bmFlash=cat;
@@ -3309,7 +3314,7 @@ function addExpenseWithCC(){
     debt.transactions.unshift({ type:'charge', amount:actual, date:dpTodayIso(), note:name, balance:debt.balance });
     if(debt.transactions.length > 20) debt.transactions = debt.transactions.slice(0,20);
     const _ce=state.expenses[state.expenses.length-1]; _ce.linkedCard=debt.name; _ce.cc={name:debt.name, amt:actual};
-    showToast(`<strong>${escHtml(name)}</strong> (${fmt(actual)}) charged to ${escHtml(debt.name)}. Balance: ${fmt(debt.balance)}.`);
+    msg=`<strong>${escHtml(name)}</strong> (${fmt(actual)}) charged to ${escHtml(debt.name)}. Balance: ${fmt(debt.balance)}.`;
   }
 
   document.getElementById('exp-name').value='';
@@ -3319,8 +3324,10 @@ function addExpenseWithCC(){
   if(expand) expand.style.display='none';
   const btn = document.getElementById('exp-cc-toggle-btn');
   if(btn) btn.style.color='var(--muted)';
-  recordActivity(); checkJourneyMilestone();
+  bdAfterLog(state.expenses[state.expenses.length-1]); checkJourneyMilestone();
   save(); renderMonthly(); renderDebt(); renderDashboard();
+  try{ QA.log('bm_log',{src:'card'}); QA.log('bd_log',{src:'form', guessed:false}); }catch(e){}
+  bmUndoOffer(msg, snap);
   wtAutoAdvance(3);
 }
 
@@ -4108,9 +4115,8 @@ function bgPerson(ctx,x,y,s,happy,bad,t,still,cheer,walk,face,reach){
   ctx.restore();
 }
 
-function renderMonthly(){
-  try{ bmAutoBills(); }catch(e){ console.warn('auto bills',e); }
-  // Ensure budgets exist (handles old data)
+// Budgets for old data or a brand-new account. Everything else reads state.budgets, so custom categories work everywhere.
+function bmEnsureBudgets(){
   if(!state.budgets || !state.budgets.length){
     state.budgets=[
       {cat:'Rent/Mortgage',goal:0},{cat:'Food & Groceries',goal:0},
@@ -4119,6 +4125,10 @@ function renderMonthly(){
       {cat:'Insurance',goal:0},{cat:'Debt Payment',goal:0},{cat:'Other',goal:0},
     ];
   }
+}
+function renderMonthly(){
+  try{ bmAutoBills(); }catch(e){ console.warn('auto bills',e); }
+  bmEnsureBudgets();
 
   // Populate category dropdown from budgets
   const catSel=document.getElementById('exp-cat');
@@ -4137,45 +4147,43 @@ function renderMonthly(){
   if(ccToggleRow && ccSel){
     if(cards.length){
       ccToggleRow.style.display='block';
-      ccSel.innerHTML = `<option value="">Select a card…</option>` +
-        cards.map(({d,i})=>`<option value="${i}">${escHtml(d.name)} (${fmt(d.balance)})</option>`).join('');
+      ccSel.innerHTML = `<option value="">Select a card</option>` +
+        cards.map(({d,i})=>`<option value="${i}">${escHtml(d.name)} (${fmtPlain(d.balance)})</option>`).join('');
     } else {
       ccToggleRow.style.display='none';
     }
   }
 
-  // ── Totals (used by status bar + summary) ──
-  const ti=state.income.reduce((s,x)=>s+x.actual,0);
-  const te=state.expenses.reduce((s,x)=>s+x.actual,0);
-  const tg=state.budgets.reduce((s,b)=>s+b.goal,0);
+  // ── Totals ──
+  const ti=state.income.reduce((s,x)=>s+(+x.actual||0),0);
+  const te=state.expenses.reduce((s,x)=>s+(+x.actual||0),0);
+  const tg=state.budgets.reduce((s,b)=>s+(+b.goal||0),0);
   const net=ti-te;
   const sr=ti>0?((net/ti)*100).toFixed(0):0;
-  const leftToSpend = tg - te; // vs budget goals
 
-  // ── This-month status bar ──
+  // ── Hero: safe to spend, or the first-minute questions for a new budget ──
   const statusEl=document.getElementById('bm-status');
-  const fresh=!(ti>0) && !(tg>0);
-  // A brand-new budget shows one question, not a page of zeros
-  ['bm-setup-btn','bm-streak'].forEach(id=>{ const el=document.getElementById(id); if(el) el.style.display=fresh?'none':''; });
-  { const pg=document.getElementById('page-monthly'); if(pg) pg.classList.toggle('bm-fresh', fresh && !state.expenses.length && !(currentUser&&currentUser.isDemo)); }
-  if(statusEl && fresh){
-    statusEl.innerHTML=bmStartHtml();
-  } else if(statusEl){
-    statusEl.classList.add('bmh-wrap');
-    statusEl.innerHTML=bmHeroHtml(ti,te,tg,net,sr);
+  const first=bdFirstStep();
+  { const pg=document.getElementById('page-monthly'); if(pg){ pg.classList.remove('bm-fresh'); pg.classList.toggle('bd-first', !!first); } }
+  { const F=state.bdFirst; if(F && F.step==='remind' && state.onb && state.onb.payCal){ F.step='done'; try{ QA.log('bd_first_minute',{step:'remind_set'}); }catch(e){} } }
+  if(statusEl){
+    if(first){ statusEl.classList.remove('bmh-wrap'); statusEl.classList.add('bdf-wrap'); statusEl.innerHTML=bdFirstHtml(); }
+    else { statusEl.classList.remove('bdf-wrap'); statusEl.classList.add('bmh-wrap'); statusEl.innerHTML=bmHeroHtml(ti,te,tg,net,sr);
+      try{ const pg=document.getElementById('page-monthly'), S=bdSafe(), k=S.mode+(S.avail<0?'1':'0');
+        if(pg && pg.classList.contains('active') && S.plan>0 && !(window._bdHeroSeen||(window._bdHeroSeen={}))[k]){ window._bdHeroSeen[k]=1; QA.log('bd_hero_view',{mode:S.mode, over:S.avail<0}); } }catch(e){} }
   }
-  if(statusEl && fresh) statusEl.classList.remove('bmh-wrap');
 
-  try{ bmPaceRender(ti,te,tg,fresh); }catch(e){ console.warn('pace',e); }
-  try{ qlChipsRender(); if(!document.getElementById('ql-in')?.value) qlPreview(); bmGoalToolsRender(); }catch(e){ console.warn('quick log',e); }
-  try{ bmTodayRender(); bmWeekRender(); bmWrapMaybe(); }catch(e){ console.warn('retention',e); }
+  try{ bmPaceRender(ti,te,tg,!!first); }catch(e){ console.warn('pace',e); }
+  try{ qlChipsRender(); if(!document.getElementById('ql-in')?.value) qlPreview(); bmGoalToolsRender(); bdLogHeadRender(); bdUndoRender(); }catch(e){ console.warn('quick log',e); }
+  try{ bdWelcomeRender(); }catch(e){ console.warn('welcome back',e); }
+  try{ bmTodayRender(); bdNextRender(); bmWeekRender(); bmWrapMaybe(); }catch(e){ console.warn('retention',e); }
   try{ bmBillsRender(); }catch(e){ console.warn('bills',e); }
   try{ subsRender(); }catch(e){ console.warn('subs',e); }
   try{ snRender(); }catch(e){ console.warn('safety',e); }
   try{ const dl=document.getElementById('exp-names'); if(dl){ const names=[...new Set([...(state.expenses||[]).map(x=>x.name), ...(state.bills||[]).map(x=>x.name)].filter(Boolean))].slice(-40); dl.innerHTML=names.map(n=>`<option value="${escHtml(n)}"></option>`).join(''); } }catch(e){}
   if(window._bmFlash){ const c=window._bmFlash; window._bmFlash=null; setTimeout(()=>{ const el=[...document.querySelectorAll('#expense-cats .bm-cat')].find(x=>x.getAttribute('data-cat')===c); if(el){ el.classList.remove('bm-hit'); void el.offsetWidth; el.classList.add('bm-hit'); } },30); }
 
-  // ── Income list (inside setup) ──
+  // ── Income list (inside Categories and goals) ──
   const incList=document.getElementById('income-list');
   if(incList){
     incList.innerHTML=state.income.length
@@ -4184,45 +4192,37 @@ function renderMonthly(){
           <span class="bm-inc-right">
             <button type="button" class="bm-inc-rec ${r.rec===false?'':'on'}" onclick="toggleIncRec(${i})" aria-pressed="${r.rec!==false}" title="Carry this into next month">${r.rec===false?'This month only':'Every month'}</button>
             <span class="bm-inc-amt">${fmt(r.actual)}</span>
-            <button class="bm-txn-btn del" onclick="removeIncome(${i})" aria-label="Remove ${escHtml(r.name)}">✕</button>
+            <button type="button" class="bm-txn-btn del" onclick="removeIncome(${i})" aria-label="Remove ${escHtml(r.name)}">✕</button>
           </span>
         </div>`).join('')
       : '<div class="bm-cat-empty">No income added yet.</div>';
   }
 
-  // ── Budget goals grid (inside setup) ──
+  // ── Budget goals grid (labelled inputs) ──
   const goalsEl=document.getElementById('budget-goals-grid');
   if(goalsEl){
     goalsEl.innerHTML=state.budgets.map((b,i)=>`
       <div class="bm-goal-cell">
-        <div class="bm-goal-label" title="${escHtml(b.cat)}">${escHtml(b.cat)}</div>
+        <label class="bm-goal-label" for="bg-${i}" title="${escHtml(b.cat)}">${escHtml(b.cat)}</label>
         <div class="bm-goal-inputrow">
-          <span class="pre">$</span>
-          <input id="bg-${i}" class="bm-goal-input" type="number" value="${b.goal||''}" placeholder="0">
-          <span class="post">/mo</span>
+          <span class="pre" aria-hidden="true">$</span>
+          <input id="bg-${i}" class="bm-goal-input" type="number" inputmode="decimal" min="0" value="${b.goal||''}" placeholder="0" aria-describedby="bd-goal-per">
+          <span class="post" aria-hidden="true">/mo</span>
         </div>
       </div>`).join('');
   }
-  // Reflect whether goals are set in the setup subtitle
-  const setupSub=document.getElementById('bm-setup-sub');
-  if(setupSub){
-    const goalsSet=state.budgets.filter(b=>b.goal>0).length;
-    setupSub.textContent = goalsSet
-      ? `${state.income.length} income source${state.income.length===1?'':'s'} · ${goalsSet} goal${goalsSet===1?'':'s'} set`
-      : 'Set these once a month, then forget them.';
-  }
 
-  // ── Spending vs Goals - collapsible category cards ──
+  // ── Spending vs goals: one card per category, each opened by a real button ──
   const expEl=document.getElementById('expense-cats');
-  const budgetsWithSpend=state.budgets.map(b=>{
+  const budgetsWithSpend=state.budgets.map((b,bi)=>{
     const items=state.expenses.filter(e=>e.cat===b.cat);
-    const spent=items.reduce((s,x)=>s+x.actual,0);
-    return {...b, items, spent};
+    const spent=items.reduce((s,x)=>s+(+x.actual||0),0);
+    return {...b, items, spent, bi};
   }).filter(b=>b.goal>0||b.spent>0);
 
-  if(!budgetsWithSpend.length){
-    expEl.innerHTML='<div class="empty-state">Log an expense above, or open the setup panel to set your spending goals.</div>';
-  } else {
+  if(expEl && !budgetsWithSpend.length){
+    expEl.innerHTML='<div class="empty-state">Log an expense above, or set your spending goals below.</div>';
+  } else if(expEl){
     const openCats = window._bmOpenCats || {};
     const bmRow=b=>{
       const ratio = b.goal>0 ? b.spent/b.goal : 0;
@@ -4230,48 +4230,46 @@ function renderMonthly(){
       const fillCls = b.goal<=0 ? 'nogoal' : (ratio<0.75?'good':ratio<=1?'warn':'over');
       const remaining = b.goal - b.spent;
       const over = b.goal>0 && remaining<0;
-      const statusTxt = b.goal>0
-        ? (over ? `${fmtW(Math.abs(remaining))} over` : `${fmtW(remaining)} left`)
-        : 'no goal';
-      const isOpen = openCats[b.cat];
+      const statusTxt = b.goal>0 ? (over ? `${fmtW(Math.abs(remaining))} over` : `${fmtW(remaining)} left`) : 'No goal';
+      const isOpen = !!openCats[b.cat], did='bmc-'+b.bi;
       return `<div class="bm-cat ${over?'over':''} ${isOpen?'open':''}" data-cat="${escHtml(b.cat)}">
-        <div class="bm-cat-summary" onclick="toggleBudgetCat(this)">
-          <span class="bm-cat-chevron">▶</span>
-          <div class="bm-cat-main">
-            <div class="bm-cat-toprow">
+        <button type="button" class="bm-cat-summary" aria-expanded="${isOpen}" aria-controls="${did}" onclick="toggleBudgetCat(this)">
+          <span class="bm-cat-chevron" aria-hidden="true">▶</span>
+          <span class="bm-cat-main">
+            <span class="bm-cat-toprow">
               <span class="bm-cat-name">${escHtml(b.cat)}<span class="bm-cat-count">${b.items.length} item${b.items.length===1?'':'s'}</span></span>
-              <span class="bm-cat-amounts"><span class="spent">${fmtW(b.spent)}</span>${b.goal>0?` / ${fmtW(b.goal)}`:''}</span>
-            </div>
-            <div class="bm-cat-bar"><div class="bm-cat-fill ${fillCls}" style="width:${pv}%"></div>${b.goal>0 && !BM_FIXED.test(b.cat)?`<i class="bm-cat-tick" style="left:${Math.min(100,bmDayFrac()*100).toFixed(1)}%" title="Where an even pace would put you today"></i>`:''}</div>
-          </div>
-          <span class="bm-cat-status ${over?'over':'left'}">${b.goal>0?statusTxt:''}</span>
-        </div>
-        <div class="bm-cat-detail">
+              <span class="bm-cat-amounts"><span class="spent">${fmtW(b.spent)}</span>${b.goal>0?` of ${fmtW(b.goal)}`:''}</span>
+            </span>
+            <span class="bm-cat-bar" aria-hidden="true"><span class="bm-cat-fill ${fillCls}" style="width:${pv}%"></span>${b.goal>0 && !BM_FIXED.test(b.cat)?`<i class="bm-cat-tick" style="left:${Math.min(100,bmDayFrac()*100).toFixed(1)}%"></i>`:''}</span>
+          </span>
+          <span class="bm-cat-status ${over?'over':'left'}">${statusTxt}</span>
+        </button>
+        <div class="bm-cat-detail" id="${did}"${isOpen?'':' hidden'}>
           <div class="bm-cat-detail-inner">
             ${b.items.length ? b.items.map(r=>{
               const gi  = state.expenses.indexOf(r);
               const ccs = state.debts.map((d,di)=>({d,di})).filter(({d})=>d.type==='credit_card'||!d.type);
               const ccBtn = !r.linkedCard
-                ? `<button class="bm-txn-btn" onclick="showExpenseCC(${gi})" title="Charge to a credit card" aria-label="Charge to a credit card"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg></button>`
-                : `<span class="bm-txn-btn" title="Charged to ${escHtml(r.linkedCard)}" style="color:var(--accent);cursor:default"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg></span>`;
+                ? `<button type="button" class="bm-txn-btn" onclick="showExpenseCC(${gi})" title="Charge to a credit card" aria-label="Charge ${escHtml(r.name)} to a credit card"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg></button>`
+                : `<span class="bm-txn-btn" title="Charged to ${escHtml(r.linkedCard)}" style="color:var(--accent);cursor:default"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg><span class="bd-sr">Charged to ${escHtml(r.linkedCard)}</span></span>`;
               return `<div class="bm-txn">
                 <span class="bm-txn-name">${escHtml(r.name)}${r.billId?'<span class="bm-rec-tag" title="A monthly bill">Monthly</span>':''}${r.d?`<span class="bm-txn-date">${bmDayLabel(r.d)}</span>`:''}</span>
                 <span class="bm-txn-right">
                   <span class="bm-txn-amt">${fmt(r.actual)}</span>
                   ${ccBtn}
-                  <button class="bm-txn-btn del" onclick="removeExpense(${gi})" aria-label="Remove ${escHtml(r.name)}">✕</button>
+                  <button type="button" class="bm-txn-btn del" onclick="removeExpense(${gi})" aria-label="Remove ${escHtml(r.name)}">✕</button>
                 </span>
               </div>
               <div id="exp-cc-row-${gi}" style="display:none;padding:0.4rem 0 0.2rem">
                 <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap">
-                  <select id="exp-cc-sel-${gi}" class="bm-select" style="flex:1;min-width:150px;font-size:0.8rem;padding:0.4rem 0.6rem">
-                    <option value="">Select card…</option>
+                  <select id="exp-cc-sel-${gi}" class="bm-select" aria-label="Card for ${escHtml(r.name)}" style="flex:1;min-width:150px;font-size:0.8rem;padding:0.4rem 0.6rem">
+                    <option value="">Select card</option>
                     ${ccs.length
-                      ? ccs.map(({d,di})=>`<option value="${di}">${escHtml(d.name)} (${fmt(d.balance)})</option>`).join('')
+                      ? ccs.map(({d,di})=>`<option value="${di}">${escHtml(d.name)} (${fmtPlain(d.balance)})</option>`).join('')
                       : `<option disabled>No debts yet, add one on the Debt page</option>`}
                   </select>
-                  <button class="btn" style="font-size:0.78rem;padding:0.35rem 0.7rem" onclick="linkExpenseToCC(${gi})">Charge it</button>
-                  <button class="bm-cc-toggle" onclick="document.getElementById('exp-cc-row-${gi}').style.display='none'">Cancel</button>
+                  <button type="button" class="btn" style="font-size:0.78rem;padding:0.35rem 0.7rem" onclick="linkExpenseToCC(${gi})">Charge it</button>
+                  <button type="button" class="bm-cc-toggle" onclick="document.getElementById('exp-cc-row-${gi}').style.display='none'">Cancel</button>
                 </div>
               </div>`;
             }).join('') : '<div class="bm-cat-empty">No expenses logged in this category yet.</div>'}
@@ -4283,11 +4281,19 @@ function renderMonthly(){
     expEl.innerHTML=(act.length?act.map(bmRow).join(''):'')
       +(idle.length?(act.length?`<details class="bm-idle"${window._bmIdleOpen?' open':''} ontoggle="window._bmIdleOpen=this.open"><summary>${idle.length} more jar${idle.length===1?'':'s'} with nothing spent yet</summary>${idle.map(bmRow).join('')}</details>`:idle.map(bmRow).join('')):'');
   }
+  try{ bdSecSubs(ti,tg); }catch(e){ console.warn('sections',e); }
 
   try{ renderBudgetGame(); }catch(e){ console.warn('budget game', e); }
-  // A finished budget (pay in and jars filled) earns the payday card, under the log box so logging stays first
-  try{ pdMount('bm', document.querySelector('#page-monthly .bm-log-card'), (state.income||[]).length>0 && (state.budgets||[]).some(b=>b&&b.goal>0)); }catch(e){ console.warn('payday card', e); }
+  // The payday card sits under the log box. In the first minute it waits until one thing is logged, so logging stays first.
+  try{ const F=state.bdFirst, wait=!!first || !!(F && F.step==='log');
+    const can=!wait && (state.income||[]).length>0 && (state.budgets||[]).some(b=>b&&b.goal>0), show=can && (!!window._bdPdOpen || !!(F && F.step==='remind') || !!window._pdJust);
+    window._bdPdCan=can && !show && !pdOff() && !(state.onb && state.onb.payCal) && !(window._pdHide&&window._pdHide.bm);
+    pdMount('bm', document.getElementById('bd-next'), show);
+    try{ bdNextRender(); }catch(e){}
+    if(show && F && F.step==='remind' && !window._bdRemindLogged && document.getElementById('pay-cal-bm')){ window._bdRemindLogged=1; try{ QA.log('bd_first_minute',{step:'remind'}); }catch(e){} }
+  }catch(e){ console.warn('payday card', e); }
   renderYearly(); // Year at a Glance lives on this page, render it here only
+  bdSecSync();
 }
 
 // Budget page collapse toggles
@@ -4299,10 +4305,31 @@ function bmDayLabel(iso){ const t=bmToday(); if(iso===t) return 'Today'; const y
   const ys=y.getFullYear()+'-'+String(y.getMonth()+1).padStart(2,'0')+'-'+String(y.getDate()).padStart(2,'0'); if(iso===ys) return 'Yesterday';
   const d=new Date(iso+'T12:00:00'); return isNaN(d)?'':d.toLocaleDateString('en-CA',{month:'short',day:'numeric'}); }
 function bmDropTx(d,type,amt){ const tx=d.transactions||[]; const k=tx.findIndex(t=>t.type===type && Math.abs((+t.amount||0)-amt)<0.005); if(k>=0) tx.splice(k,1); }
-let _bmUndo=null;
-function bmSnap(){ return JSON.parse(JSON.stringify({expenses:state.expenses||[], income:state.income||[], yearly:state.yearly||[], debts:state.debts||[], bills:state.bills||[]})); }
-function bmUndoOffer(msg,snap){ _bmUndo=snap; if(typeof showToast==='function') showToast(`${msg} <button type="button" onclick="bmUndo()" style="margin-left:0.5rem;background:none;border:1px solid currentColor;color:inherit;border-radius:8px;padding:0.25rem 0.7rem;font:inherit;font-weight:700;cursor:pointer;min-height:32px">Undo</button>`); }
-function bmUndo(){ if(!_bmUndo) return; Object.assign(state,_bmUndo); _bmUndo=null; save(); renderMonthly(); try{ renderYearly(); renderDebt(); renderDashboard(); }catch(e){} try{ QA.log('bm_undo',{}); }catch(e){} showToast('<strong>Restored.</strong> Everything is back.'); }
+let _bmUndo=null, _bmUndoSig='', _bmUndoTxt='';
+// The undo snapshot covers the streak and no-spend days too, so undoing a log puts the day back the way it was
+function bmSnap(){ try{ ensureEngagementFields(); }catch(e){} return JSON.parse(JSON.stringify({expenses:state.expenses||[], income:state.income||[], yearly:state.yearly||[], debts:state.debts||[], bills:state.bills||[],
+  noSpendDays:state.noSpendDays||[], lastActivityDate:state.lastActivityDate||null, streakCount:state.streakCount||0, longestStreak:state.longestStreak||0, shields:state.shields||0, qlHist:state.qlHist||[], bdFirst:state.bdFirst||null})); }
+// A short fingerprint of what an undo would put back, so a later change is never thrown away by an old Undo
+function bdSig(){ const s=a=>(a||[]).reduce((t,x)=>t+(+x.actual||+x.amt||+x.balance||0),0).toFixed(2); return [(state.expenses||[]).length,s(state.expenses),(state.income||[]).length,s(state.income),(state.bills||[]).length,s(state.debts)].join('|'); }
+function bmUndoOffer(msg,snap){
+  _bmUndo=snap; _bmUndoSig=bdSig(); _bmUndoTxt=String(msg).replace(/<[^>]+>/g,'').replace(/\s+/g,' ').trim();
+  showToast(`${msg} <button type="button" class="toast-undo" onclick="bmUndo()">Undo</button>`, {pri:2, min:6000, dur:9000});
+  try{ bdUndoRender(); }catch(e){}
+}
+function bmUndo(){
+  if(!_bmUndo) return;
+  if(bdSig()!==_bmUndoSig){ _bmUndo=null; try{ bdUndoRender(); }catch(e){} showToast('That can no longer be undone here, because something changed after it. Remove the item from its category instead.'); return; }
+  Object.assign(state,_bmUndo); _bmUndo=null; save(); renderMonthly(); try{ renderYearly(); renderDebt(); renderDashboard(); }catch(e){} try{ QA.log('bm_undo',{}); }catch(e){}
+  showToast('<strong>Undone.</strong> Everything is back the way it was.', {pri:2, min:2500});
+  try{ document.getElementById('ql-in')?.focus({preventScroll:true}); }catch(e){}
+}
+// Undo stays reachable in the log box after the toast is gone
+function bdUndoRender(){
+  const el=document.getElementById('bd-undo'); if(!el) return;
+  if(!_bmUndo || bdSig()!==_bmUndoSig){ el.innerHTML=''; return; }
+  const t=_bmUndoTxt.length>70?_bmUndoTxt.slice(0,68)+'...':_bmUndoTxt;
+  el.innerHTML=`<span class="bd-undo-t">${escHtml(t)}</span><button type="button" class="bd-undo-btn" onclick="bmUndo()" aria-label="Undo: ${escHtml(_bmUndoTxt)}">Undo</button>`;
+}
 function toggleIncRec(i){ const r=state.income[i]; if(!r) return; r.rec = r.rec===false; save(); renderMonthly(); showToast(r.rec?`<strong>${escHtml(r.name)}</strong> will carry into next month.`:`<strong>${escHtml(r.name)}</strong> is for this month only.`); }
 // Monthly bills: a list that resets every month. Nothing counts as spent until it is marked paid.
 function bmAddBill(cat,name,amt){
@@ -4315,17 +4342,27 @@ function bmAddBill(cat,name,amt){
 function bmBillPaid(b){ return (state.expenses||[]).some(e=>e.billId===b.id); }
 function bmPayBill(id){
   const b=(state.bills||[]).find(x=>x.id===id); if(!b || bmBillPaid(b)) return;
-  bmPayBillCore(b);
-  try{ QA.log('bm_bill_paid',{}); }catch(e){}
-  recordActivity(); save(); renderMonthly(); try{ renderDashboard(); }catch(e){}
-  showToast(`<strong>${escHtml(b.name)} paid.</strong> ${fmt(b.amt)} logged in ${escHtml(b.cat)}.`);
+  bdPayBillAs(b, b.amt);
 }
-function bmPayBillCore(b,auto){
-  const ex={cat:b.cat, name:b.name, actual:b.amt, d:bmToday(), billId:b.id}; if(auto) ex.auto=true;
+// Marks a bill paid for this month at the amount given (the bill's amount, or what was typed in the log box)
+function bdPayBillAs(b, amt){
+  if(!b || bmBillPaid(b)) return;
+  amt=Math.round((+amt||+b.amt||0)*100)/100; if(!(amt>0)) return;
+  const snap=bmSnap();
+  bmPayBillCore(b,false,amt);
+  try{ bdAfterLog(state.expenses[state.expenses.length-1]); }catch(e){}
+  try{ QA.log('bm_bill_paid',{}); QA.log('bd_log',{src:'bill', guessed:false}); }catch(e){}
+  save(); renderMonthly(); try{ renderDashboard(); }catch(e){}
+  const mo=new Date().toLocaleDateString('en-CA',{month:'long'});
+  bmUndoOffer(`<strong>${escHtml(b.name)} is paid for ${mo}.</strong> ${fmt(amt)} logged in ${escHtml(b.cat)}.`, snap);
+}
+function bmPayBillCore(b,auto,amt){
+  const a=amt>0?Math.round(amt*100)/100:b.amt;
+  const ex={cat:b.cat, name:b.name, actual:a, d:bmToday(), billId:b.id}; if(auto) ex.auto=true;
   state.expenses.push(ex);
   window._bmFlash=b.cat;
   const debt=b.debt && (state.debts||[]).find(d=>d.name===b.debt);
-  const paid=debt && debt.balance>0 ? dtPay(debt, b.amt, b.name) : null;
+  const paid=debt && debt.balance>0 ? dtPay(debt, a, b.name) : null;
   if(paid){ const pay=paid.pay;
     ex.debtName=debt.name; ex.debtPay={name:debt.name, amt:pay}; try{ renderDebt(); }catch(e){} }
 }
@@ -4354,7 +4391,7 @@ function subsKey(n){ return String(n||'').toLowerCase().replace(/[^a-z0-9+ ]/g,'
 function subsList(){
   const ign=new Set((state.subsIgnore||[]).map(subsKey)), out=new Map();
   (state.bills||[]).forEach(b=>{ if(SUBS_RE.test(b.name)){ const k=subsKey(b.name); if(!ign.has(k)) out.set(k,{name:b.name, amt:+b.amt||0, bill:true}); } });
-  const ym=new Date().toISOString().slice(0,7);
+  const ym=bmToday().slice(0,7);   // local month, not UTC: after 7pm Toronto on the last day UTC is already next month
   (state.expenses||[]).forEach(e=>{ if(e.billId || !SUBS_RE.test(e.name||'')) return; if(e.d && e.d.slice(0,7)!==ym) return; const k=subsKey(e.name); if(ign.has(k)) return;
     const o=out.get(k); if(o){ if(!o.bill) o.amt+=(+e.actual||0); } else out.set(k,{name:e.name, amt:+e.actual||0, bill:false}); });
   return [...out.values()].filter(x=>x.amt>0).sort((a,b)=>b.amt-a.amt);
@@ -4437,7 +4474,7 @@ function snRender(){
     <div class="sn-add"><input type="text" id="sn-cname" maxlength="40" placeholder="Savings account" aria-label="Account name"><label class="sn-in"><em>$</em><input id="sn-cbal" inputmode="decimal" placeholder="1,000" aria-label="Balance" onkeydown="if(event.key==='Enter')snAddCash()"></label><button type="button" class="sn-btn" onclick="snAddCash()">Add account</button></div>
     <div class="sn-err" id="sn-cerr" role="alert"></div>
     <div class="sn-h" style="margin-top:1rem">Savings goals</div>${goals||'<div class="sn-empty">A car repair, a trip, school, a new phone. Name it and see what to put aside each month.</div>'}
-    <div class="sn-add"><input type="text" id="sn-gname" maxlength="40" placeholder="New phone" aria-label="Goal name"><label class="sn-in"><em>$</em><input id="sn-gtarget" inputmode="decimal" placeholder="2,000" aria-label="Goal amount"></label><label class="sn-row" style="gap:0.35rem">Save by <input type="month" id="sn-gby" aria-label="Save it by (optional)" min="${new Date().toISOString().slice(0,7)}"> <span style="font-size:0.74rem">optional</span></label><button type="button" class="sn-btn" onclick="snAddGoal()">Add goal</button></div>
+    <div class="sn-add"><input type="text" id="sn-gname" maxlength="40" placeholder="New phone" aria-label="Goal name"><label class="sn-in"><em>$</em><input id="sn-gtarget" inputmode="decimal" placeholder="2,000" aria-label="Goal amount"></label><label class="sn-row" style="gap:0.35rem">Save by <input type="month" id="sn-gby" aria-label="Save it by (optional)" min="${bmToday().slice(0,7)}"> <span style="font-size:0.74rem">optional</span></label><button type="button" class="sn-btn" onclick="snAddGoal()">Add goal</button></div>
     <div class="sn-err" id="sn-gerr" role="alert"></div></div>`;
 }
 function snDemoBlock(){ return false; }
@@ -4525,72 +4562,127 @@ function snRemoveGoal(id){ const S=snS(), i=S.goals.findIndex(x=>x.id===id); if(
 
 function bmBillsRender(){
   const el=document.getElementById('bm-bills'); if(!el) return;
-  const bills=state.bills||[]; if(!bills.length){ el.innerHTML=''; return; }
-  const due=bills.filter(b=>!bmBillPaid(b)), dueAmt=due.reduce((t,b)=>t+b.amt,0);
-  el.innerHTML=`<div class="bm-bills"><div class="bm-bills-head"><div class="bm-section-title" style="font-size:1rem">Monthly bills</div>
-    <div class="bm-bills-sub">${due.length?`${fmt(dueAmt)} still to pay`:'All paid this month'}</div></div>
-    ${bills.map(b=>{ const paid=bmBillPaid(b), day=b.day||1; return `<div class="bm-bill"><div class="bm-bill-main"><div class="bm-bill-name">${escHtml(b.name)}</div>
+  const bills=state.bills||[], add=`<div class="bd-billadd"><label class="bd-sr" for="bd-bill-name">Bill name</label><input type="text" id="bd-bill-name" maxlength="40" placeholder="Phone bill" autocomplete="off">
+      <label class="sn-in"><em>$</em><input id="bd-bill-amt" inputmode="decimal" placeholder="55" aria-label="Amount each month" onkeydown="if(event.key==='Enter')bdBillAdd()"></label><button type="button" class="sn-btn" onclick="bdBillAdd()">Add bill</button></div>
+    <div class="sn-err" id="bd-bill-err" role="alert"></div>`;
+  if(!bills.length){ el.innerHTML=`<div class="bm-bills"><p class="bd-empty">No monthly bills yet. Add rent, your phone or anything that repeats. It is set aside before your safe-to-spend number.</p>${add}</div>`; return; }
+  const due=bills.filter(b=>!bmBillPaid(b)), dueAmt=due.reduce((t,b)=>t+(+b.amt||0),0);
+  el.innerHTML=`<div class="bm-bills"><div class="bm-bills-head"><h3 class="bm-section-title" style="font-size:1rem">Monthly bills</h3>
+    <div class="bm-bills-sub">${due.length?`${fmtC(dueAmt)} still to pay`:'All paid this month'}</div></div>
+    ${bills.map(b=>{ const paid=bmBillPaid(b), day=b.day||1; return `<div class="bm-bill${paid?' paid':''}"><div class="bm-bill-main"><div class="bm-bill-name">${escHtml(b.name)}</div>
       <div class="bm-bill-meta"><span>${escHtml(b.cat)}, due the</span><select aria-label="Day ${escHtml(b.name)} is due" onchange="bmSetDay('${b.id}',this.value)">${Array.from({length:31},(_,i)=>`<option value="${i+1}"${i+1===day?' selected':''}>${bmOrd(i+1)}</option>`).join('')}</select>
-      <button type="button" class="bm-bill-auto ${b.auto?'on':''}" aria-pressed="${!!b.auto}" onclick="bmToggleAuto('${b.id}')" title="Log this bill by itself on its due day">${b.auto?'Auto on':'Auto off'}</button></div></div>
+      <button type="button" class="bm-bill-auto ${b.auto?'on':''}" aria-pressed="${!!b.auto}" onclick="bmToggleAuto('${b.id}')" title="Log this bill by itself on its due day">${b.auto?'Logs itself: on':'Logs itself: off'}</button></div></div>
       <span class="bm-bill-amt">${fmt(b.amt)}</span>
-      ${paid?'<span class="bm-bill-paid">Paid</span>':`<button type="button" class="bm-bill-pay" onclick="bmPayBill('${b.id}')">Mark paid</button>`}
+      ${paid?'<span class="bm-bill-paid"><span aria-hidden="true">✓ </span>Paid</span>':`<button type="button" class="bm-bill-pay" onclick="bmPayBill('${b.id}')" aria-label="Mark ${escHtml(b.name)} paid">Mark paid</button>`}
       <button type="button" class="bm-txn-btn del" onclick="bmRemoveBill('${b.id}')" aria-label="Stop ${escHtml(b.name)} repeating" title="Stop repeating">✕</button></div>`; }).join('')}
-  </div>`;
+    ${add}</div>`;
+}
+function bdBillAdd(){
+  const n=document.getElementById('bd-bill-name'), a=document.getElementById('bd-bill-amt'), er=document.getElementById('bd-bill-err');
+  const name=((n&&n.value)||'').trim().slice(0,40), amt=Math.round((bdNum(a&&a.value)||0)*100)/100;
+  if(!name){ if(er) er.textContent='Give the bill a name, like Phone bill.'; n&&n.focus(); return; }
+  if(!(amt>0) || amt>100000){ if(er) er.textContent='Type how much it is each month, like 55.'; a&&a.focus(); return; }
+  const b=bmAddBill(qlGuess(name), name.charAt(0).toUpperCase()+name.slice(1), amt);
+  save(); renderMonthly(); try{ renderDashboard(); }catch(e){}
+  showToast(`<strong>${escHtml(b.name)}</strong> is set aside each month (${fmt(amt)}, in ${escHtml(b.cat)}). Mark it paid when it comes out.`);
+  setTimeout(()=>{ try{ document.getElementById('bd-bill-name')?.focus(); }catch(e){} },50);
 }
 const BM_FIXED=/rent|mortgage|insurance|utilit|debt|phone|internet|loan/i;
 function bmDayFrac(){ const n=new Date(), dim=new Date(n.getFullYear(),n.getMonth()+1,0).getDate(); return n.getDate()/dim; }
-function bmHeroHtml(ti,te,tg,net,sr){
+// Safe to spend: the plan for this month (goals, or income when no goals are set), minus everything spent,
+// minus bills not paid yet, minus what fixed jars (rent, insurance, debt) still need. Until payday it is the daily pace times the days to payday.
+function bdSafe(){
   const now=new Date(), y=now.getFullYear(), m=now.getMonth(), dim=new Date(y,m+1,0).getDate(), dom=now.getDate(), left=dim-dom+1;
+  const B=state.budgets||[], E=state.expenses||[];
+  const ti=(state.income||[]).reduce((t,x)=>t+(+x.actual||0),0), te=E.reduce((t,x)=>t+(+x.actual||0),0), tg=B.reduce((t,b)=>t+(+b.goal||0),0);
+  const plan=tg>0?tg:ti, spentBy={}, dueBy={};
+  E.forEach(e=>{ spentBy[e.cat]=(spentBy[e.cat]||0)+(+e.actual||0); });
+  const due=(state.bills||[]).filter(b=>!bmBillPaid(b)); due.forEach(b=>{ dueBy[b.cat]=(dueBy[b.cat]||0)+(+b.amt||0); });
+  const dueAmt=due.reduce((t,b)=>t+(+b.amt||0),0);
+  let fixedRes=0; const overs=[], fixedCats=[];
+  B.forEach(b=>{ const g=+b.goal||0, sp=spentBy[b.cat]||0, d=dueBy[b.cat]||0;
+    if(g>0 && sp>g+0.5) overs.push({cat:b.cat, by:sp-g});
+    if(tg>0 && BM_FIXED.test(b.cat)){ const r=Math.max(0,g-sp-d); fixedRes+=r; if(r>=5) fixedCats.push({cat:b.cat, r}); } });
+  fixedCats.sort((a,b)=>b.r-a.r);
+  overs.sort((a,b)=>b.by-a.by);
+  const avail=plan-te-dueAmt-fixedRes, perDay=avail/left;
+  let pd=null, mode='month', days=left;
+  try{ if(state.fr && pdKind(state.fr)) pd=frPayNext(state.fr); }catch(e){ pd=null; }
+  if(pd && !isNaN(pd)){ const dt=frDaysTo(pd); if(dt>=1 && dt<left){ mode='payday'; days=dt; } }
+  const safe=mode==='payday'?perDay*days:avail;
+  return {mode, pd, days, left, dim, ti, te, tg, plan, avail, safe, perDay, overs, dueAmt, dueN:due.length, fixedRes, fixedCats, month:now.toLocaleDateString('en-CA',{month:'long'})};
+}
+function bdList(a){ return a.length<=1?(a[0]||''):a.slice(0,-1).join(', ')+' and '+a[a.length-1]; }
+function bmHeroHtml(ti,te,tg,net,sr){
+  const S=bdSafe(), month=S.month;
+  if(!(S.plan>0)) return `<div class="bdh-k">${month} so far</div>
+    <div class="bdh-big">${fmtW(te)} <span class="bdh-unit">spent</span></div>
+    <p class="bdh-honest">Add what you earn and this shows what is safe to spend each day.</p>
+    ${!currentUser||currentUser.isDemo||window._lpSandbox?'':'<button type="button" class="bdh-act" onclick="bdFirstRestart()">Set up safe to spend</button>'}`;
+  const over=S.avail<0;
+  const pdTxt=S.pd?S.pd.toLocaleDateString('en-CA',{weekday:'short',month:'short',day:'numeric'}):'';
+  const label=S.mode==='payday'?`Safe to spend until payday (${pdTxt})`:`Safe to spend until the end of ${month}`;
+  const parts=[];
+  if(S.overs.length===1) parts.push(`the ${escHtml(bgShort(S.overs[0].cat))} jar is over by ${fmtW(S.overs[0].by)}`);
+  else if(S.overs.length>1) parts.push(`${S.overs.length} jars are over (${S.overs.slice(0,3).map(o=>`${escHtml(bgShort(o.cat))} by ${fmtW(o.by)}`).join(', ')}${S.overs.length>3?', and more':''})`);
+  if(S.dueAmt>0) parts.push(`${fmtC(S.dueAmt)} of bills ${S.dueN===1?'is':'are'} still due`);
+  if(S.fixedRes>=20){ const nm=S.fixedCats.slice(0,3).map(f=>escHtml(bgShort(f.cat))); parts.push(`${fmtW(S.fixedRes)} is kept for ${nm.length?bdList(nm):'fixed costs'}${S.fixedCats.length>3?' and more':''}`); }
+  const said=parts.length?bdList(parts):'', cap=t=>t.charAt(0).toUpperCase()+t.slice(1);
+  let body;
+  if(over){
+    body=`<div class="bdh-big over">${fmtW(-S.avail)} <span class="bdh-unit">over plan</span></div>
+      <p class="bdh-honest">You have spent ${fmtW(-S.avail)} more than your plan for ${month}${S.dueAmt>0||S.fixedRes>=20?', counting bills and fixed costs still to come':''}.${said?` ${cap(said)}.`:''}</p>
+      <p class="bdh-next"><b>Next step:</b> keep the rest of ${month} to must-haves, or raise a goal if the plan was too tight.</p>
+      <button type="button" class="bdh-act" onclick="showQuickSetup()">Adjust my goals</button>`;
+  } else {
+    const pace=S.days>1?`About <b>${fmtW(S.perDay)} a day</b> for the next ${S.days} days`:`That is what is left for today`;
+    body=`<div class="bdh-big">${fmtW(S.safe)}</div>
+      <p class="bdh-pace">${pace}</p>
+      ${said?`<p class="bdh-honest">${cap(said)}. ${parts.length>1?'These are':'That is'} already taken out.</p>`:''}
+      <p class="bdh-roll">Anything you do not spend stays yours next period.</p>`;
+  }
+  const facts=`<div class="bdh-facts"><span>${S.tg>0?'Plan':'Income'} <b>${fmtW(S.plan)}</b></span><span>Spent <b>${fmtW(S.te)}</b></span><span><b>${S.left}</b> day${S.left===1?'':'s'} left in ${month}</span></div>`;
+  const open=!!window._bdDays;
+  return `<div class="bdh-k" id="bdh-label">${label}</div>${body}${facts}
+    <button type="button" class="bdh-more" aria-expanded="${open}" aria-controls="bdh-detail" onclick="bdDays(this)">${month} day by day</button>
+    <div id="bdh-detail"${open?'':' hidden'}>${bdDaysHtml(ti,te,tg)}</div>`;
+}
+function bdDays(btn){ window._bdDays=!window._bdDays; const d=document.getElementById('bdh-detail'); if(d) d.hidden=!window._bdDays; if(btn) btn.setAttribute('aria-expanded', window._bdDays?'true':'false'); try{ QA.log('bd_days',{open:!!window._bdDays}); }catch(e){} }
+// This month by day (everyday spending only) and the months before it. Days over the daily plan carry a + mark, not only a colour.
+function bdDaysHtml(ti,te,tg){
+  const now=new Date(), y=now.getFullYear(), m=now.getMonth(), dim=new Date(y,m+1,0).getDate(), dom=now.getDate();
   const month=now.toLocaleDateString('en-CA',{month:'long'});
-  const L=tg-te, over=tg>0 && L<0;
-  const line = tg>0 ? (over ? `${fmtW(-L)} over your goals` : `${fmtW(L)} left to spend`) : `${fmtW(te)} spent`;
-  const sub = `${tg>0?`of ${fmtW(tg)} budgeted. `:'Set spending goals to see what is left. '}${left} day${left===1?'':'s'} to go.`;
-  // one bar for the whole month: spent, over, left within goals, and income not given to any goal
-  const base=Math.max(ti,te,tg,1), inGoal=Math.min(te,tg>0?tg:te), ov=tg>0?Math.max(0,te-tg):0, lf=Math.max(0,tg-te), sv=ti>0?Math.max(0,ti-Math.max(tg,te)):0;
-  const seg=(c,v)=>v>0?`<i class="${c}" style="width:${(v/base*100).toFixed(2)}%"></i>`:'';
-  const leg=(c,l,v)=>v>0?`<span><i class="${c}" style="${c==='sv'?'background:repeating-linear-gradient(135deg,rgba(74,222,128,0.6) 0 3px,rgba(74,222,128,0.2) 3px 6px)':`background:${c==='sp'?'#cbd5e1':c==='ov'?'var(--red)':'var(--green)'}`}"></i>${l} <b>${fmtW(v)}</b></span>`:'';
-  // everyday spending by day (rent, insurance, bills and debt payments are left out, they would flatten the rest)
   const ym=y+'-'+String(m+1).padStart(2,'0'), byDay=Array(dim+1).fill(0); let undated=0;
-  (state.expenses||[]).forEach(e=>{ if(BM_FIXED.test(e.cat)) return; if(e.d && e.d.slice(0,7)===ym){ const d=+e.d.slice(8,10); if(d>=1&&d<=dim) byDay[d]+=e.actual; } else undated++; });
+  (state.expenses||[]).forEach(e=>{ if(BM_FIXED.test(e.cat)||e.billId) return; if(e.d && e.d.slice(0,7)===ym){ const d=+e.d.slice(8,10); if(d>=1&&d<=dim) byDay[d]+=(+e.actual||0); } else undated++; });
   let evGoal=0; (state.budgets||[]).forEach(b=>{ if(b.goal>0 && !BM_FIXED.test(b.cat)) evGoal+=b.goal; });
   const per=evGoal>0?evGoal/dim:0, maxv=Math.max(per*1.7, ...byDay.slice(1), 1);
-  let cols='', nums='';
+  let cols='', nums='', nOver=0;
   for(let d=1; d<=dim; d++){
-    const v=byDay[d], fut=d>dom, cls=['bmd', fut?'future':'', d===dom?'today':'', !v?'empty':'', per>0&&v>per?'over':''].filter(Boolean).join(' ');
+    const v=byDay[d], fut=d>dom, ov=per>0&&v>per; if(ov) nOver++;
+    const cls=['bmd', fut?'future':'', d===dom?'today':'', !v?'empty':'', ov?'over':''].filter(Boolean).join(' ');
     const lbl=new Date(y,m,d).toLocaleDateString('en-CA',{month:'short',day:'numeric'});
-    cols+=`<div class="${cls}" style="--h:${(v/maxv*100).toFixed(1)}%" title="${lbl}: ${fut?'still to come':'$'+Math.round(v).toLocaleString('en-CA')}"><i></i></div>`;
+    cols+=`<div class="${cls}" style="--h:${(v/maxv*100).toFixed(1)}%" title="${lbl}: ${fut?'still to come':'$'+Math.round(v).toLocaleString('en-CA')+(ov?', over the daily plan':'')}">${ov?'<b aria-hidden="true">+</b>':''}<i></i></div>`;
     nums+=`<span class="${d===dom?'t':''}">${d===dom||(d%7===1&&Math.abs(d-dom)>2)?d:''}</span>`;
   }
-  const dated=byDay.some(v=>v>0);
+  const dated=byDay.some(v=>v>0), total=byDay.reduce((a,b)=>a+b,0);
   const paceLine = per>0 ? `<div class="bmh-pace" style="bottom:${(per/maxv*100).toFixed(1)}%"><span>Plan: ${fmtW(per)} a day</span></div>` : '';
-  const cap = !dated ? 'Each day fills in as you log everyday spending.' : undated ? 'Expenses logged before dates were added are not shown by day.' : 'Everyday spending per day. Rent, bills and debt payments are left out.';
-  const total=byDay.reduce((a,b)=>a+b,0);
-  const hist=bmHistHtml(te,tg);
-  return `
-    <div class="bmh-month">${month} so far</div>
-    <div class="bmh-line${over?' over':''}">${line}</div>
-    <div class="bmh-sub">${sub}</div>
-    <div class="bmh-bar" role="img" aria-label="Spent ${fmtW(te)}${ov?`, ${fmtW(ov)} over goals`:''}${lf?`, ${fmtW(lf)} left to spend`:''}${sv?`, ${fmtW(sv)} of income not in any goal`:''}">${seg('sp',inGoal)}${seg('ov',ov)}${seg('lf',lf)}${seg('sv',sv)}</div>
-    <div class="bmh-legend">${leg('sp','Spent',te)}${leg('ov','Over goals',ov)}${leg('lf','Left',lf)}${leg('sv','Not budgeted',sv)}</div>
-    <div class="bmh-days" role="img" aria-label="Everyday spending each day this ${month}: ${fmtW(total)} so far${per>0?`, about ${fmtW(per)} a day planned`:''}">${cols}${paceLine}</div>
+  const cap = !dated ? 'Each day fills in as you log everyday spending.' : `Everyday spending per day. Rent, bills and debt payments are left out.${nOver?' A + marks a day over the daily plan.':''}${undated?' Expenses with no date are not shown by day.':''}`;
+  return `<div class="bmh-days" role="img" aria-label="Everyday spending each day this ${month}: ${fmtW(total)} so far${per>0?`, about ${fmtW(per)} a day planned, ${nOver} day${nOver===1?'':'s'} over that`:''}">${cols}${paceLine}</div>
     <div class="bmh-dnums" aria-hidden="true">${nums}</div>
     <div class="bmh-cap">${cap}</div>
-    <div class="bmh-foot"><span>Income <b>${ti>0?fmtW(ti):'not added yet'}</b></span><span>${net>=0?'Not spent yet':'Spent more than you made'} <b class="${ti>0?(net>=0?'pos':'neg'):''}">${ti>0?fmtW(Math.abs(net)):'n/a'}</b></span></div>${hist}`;
+    <div class="bmh-foot"><span>Income <b>${ti>0?fmtW(ti):'not added yet'}</b></span><span>${ti<=0?'Not spent yet':te<=ti?'Income not spent yet':'Spent more than you earned'} <b>${ti>0?fmtW(Math.abs(ti-te)):'n/a'}</b></span></div>${bmHistHtml(te,tg)}`;
 }
+// A plain-text copy of the hero for the coach's context (read from #bm-pace). Hidden on screen.
 function bmPaceRender(ti,te,tg,fresh){
   const el=document.getElementById('bm-pace'); if(!el) return;
-  if(fresh || !(tg>0)){ el.innerHTML=''; return; }
-  const now=new Date(), dim=new Date(now.getFullYear(),now.getMonth()+1,0).getDate(), left=dim-now.getDate()+1;
-  let everyday=0, everydayGoal=0;
-  (state.budgets||[]).forEach(b=>{ if(!(b.goal>0) || BM_FIXED.test(b.cat)) return; const sp=(state.expenses||[]).filter(e=>e.cat===b.cat).reduce((t,e)=>t+e.actual,0); everydayGoal+=b.goal; everyday+=b.goal-sp; });
-  const due=(state.bills||[]).filter(b=>!bmBillPaid(b)).reduce((t,b)=>t+b.amt,0);
+  if(fresh){ el.textContent=''; return; }
+  const S=bdSafe(); if(!(S.plan>0)){ el.textContent=''; return; }
   const parts=[];
-  if(everydayGoal>0){
-    if(everyday>0) parts.push(`<span>About <b>${fmtW(everyday/left)} a day</b> left for everyday spending, ${left} day${left===1?'':'s'} to go</span>`);
-    else parts.push(`<span class="over">Everyday spending is <b class="over">${fmtW(-everyday)}</b> over your goals, ${left} day${left===1?'':'s'} to go</span>`);
-  }
-  if(due>0) parts.push(`<span>Bills still to pay: <b>${fmtW(due)}</b></span>`);
-  el.innerHTML=parts.join('');
+  if(S.avail<0) parts.push(`${fmtW(-S.avail)} over the plan for ${S.month}, counting bills still due`);
+  else parts.push(`Safe to spend ${S.mode==='payday'?'until payday':'until month end'}: ${fmtW(S.safe)}, about ${fmtW(S.perDay)} a day, ${S.left} day${S.left===1?'':'s'} left in ${S.month}`);
+  if(S.dueAmt>0) parts.push(`Bills still to pay: ${fmtW(S.dueAmt)}`);
+  if(S.overs.length) parts.push(`${S.overs.length} jar${S.overs.length===1?' is':'s are'} over: ${S.overs.map(o=>`${o.cat} by ${fmtW(o.by)}`).join(', ')}`);
+  el.textContent=parts.join('\n');
 }
 
 // ══ Quick log: type "coffee 4.50", it lands in the right jar ══
@@ -4598,7 +4690,7 @@ const QL_RULES=[
   ['rent',/\b(rent|mortgage|landlord|condo fee|property tax)\b/i],
   ['debt',/\b(credit card payment|loan payment|osap|line of credit|loc payment)\b/i],
   ['insurance',/\b(insurance|intact|aviva|desjardins ins|belair|td insurance|cooperators)\b/i],
-  ['utilities',/\b(hydro|electric|enbridge|gas bill|water bill|internet|wifi|rogers|bell|telus|fido|koodo|freedom|virgin|public mobile|phone bill|cell)\b/i],
+  ['utilities',/\b(hydro|electric|enbridge|gas bill|water bill|internet|wifi|rogers|bell|telus|fido|koodo|freedom|virgin|public mobile|phone bill|phone|mobile|cell|cellphone)\b/i],
   ['transport',/\b(gas|petro|esso|shell|ultramar|pioneer|husky|uber(?! ?eats)|lyft|presto|ttc|go transit|go train|oc transpo|stm|translink|transit|bus|parking|impark|green p|407|oil change|car wash|via rail|tire)\b/i],
   ['food',/\b(grocer\w*|groceries|loblaws?|no ?frills|metro|sobeys|food ?basics|freshco|costco|farm boy|longos?|t&t|superstore|fortinos|zehrs|iga|safeway|save ?on|walmart|food|coffee|tim ?hortons|tims|starbucks|second cup|lunch|dinner|breakfast|restaurant|pizza|sushi|mcdonald\w*|a&w|subway|wendy\w*|harvey\w*|uber ?eats|skip ?the ?dishes|skip|doordash|cafe|bakery|deli|takeout|snack)\b/i],
   ['fun',/\b(netflix|spotify|disney|crave|prime video|youtube|apple music|movie|cineplex|concert|show|game|steam|playstation|xbox|nintendo|bar|pub|beer|lcbo|saq|bc liquor|wine|club|tickets?|bowling|golf|gym|fitness|goodlife)\b/i],
@@ -4610,40 +4702,64 @@ function qlCats(){ return (state.budgets||[]).map(b=>b.cat); }
 function qlCanonCat(c){ const cats=qlCats(), re=QL_CANON[c]; return (re && cats.find(x=>re.test(x))) || null; }
 function qlKey(name){ return (String(name).toLowerCase().match(/[a-z&]+(?: ?[a-z&]+)?/)||[''])[0].split(' ')[0]; }
 function qlGuess(name){
-  const cats=qlCats(), k=qlKey(name), nm=String(name).toLowerCase().trim();
+  const cats=qlCats(), k=qlKey(name), nm=String(name).toLowerCase().trim(), nm2=nm.replace(/^\d+\s*x?\s+/,'').replace(/\b([a-z]{3,}?)(e?s)\b/g,(m,a,b)=>/(ss|us|is)$/.test(m)?m:a+(b==='es'&&!/(ch|sh|x)$/.test(a)?'e':''));
   if(state.catMap && state.catMap[k] && cats.includes(state.catMap[k])) return state.catMap[k];
   const h=(state.qlHist||[]).find(x=>x.name.toLowerCase()===nm && cats.includes(x.cat)); if(h) return h.cat;
-  for(const [c,re] of QL_RULES){ if(re.test(nm)){ const cat=qlCanonCat(c); if(cat) return cat; } }
+  const bill=(state.bills||[]).find(b=>subsKey(b.name)===subsKey(nm) && cats.includes(b.cat)); if(bill) return bill.cat;
+  for(const [c,re] of QL_RULES){ if(re.test(nm)||re.test(nm2)){ const cat=qlCanonCat(c); if(cat) return cat; } }
   return qlCanonCat('other') || cats[cats.length-1] || 'Other';
 }
+// One amount token: 4.50, $12, 12$, 1,650, 1,650.25, 4,50 (comma cents), .99
+function qlNum(tok){
+  let s=String(tok||'').trim().replace(/^(ca)?\$/i,'').replace(/\$$/,'').replace(/(cad|dollars?|bucks)$/i,'');
+  if(/^\d{1,3}(,\d{3})+(\.\d{1,2})?$/.test(s)) return parseFloat(s.replace(/,/g,''));
+  if(/^\d{1,6}([.,]\d{1,2})?$/.test(s)) return parseFloat(s.replace(',','.'));
+  if(/^\.\d{1,2}$/.test(s)) return parseFloat('0'+s);
+  return null;
+}
+// "coffee 4.50", "2 coffees 9" (9 is the amount), "9 for 2 coffees", "$12 lunch", "gas 60 ." and "rent 1,650"
 function qlParse(txt){
-  const t=String(txt||'').trim(); if(!t) return null;
-  const m=t.match(/\$?\s*(\d{1,6}(?:[.,]\d{1,2})?)\s*\$?/);
-  const amt=m ? parseFloat(m[1].replace(',','.')) : 0;
-  let name=m ? (t.slice(0,m.index)+' '+t.slice(m.index+m[0].length)) : t;
-  name=name.replace(/\s+/g,' ').replace(/^(for|on|at)\s+/i,'').trim();
+  const t=String(txt||'').replace(/\s+/g,' ').trim(); if(!t) return null;
+  const toks=t.split(' ').map(x=>x.replace(/[.!?;:,]+$/,'').replace(/^[.!?;:,]+$/,'')).filter((x,i,a)=>x!=='');
+  const nums=toks.map((x,i)=>({i, v:qlNum(x), money:/\$|\d[.,]\d{1,2}$|^\d{1,3}(,\d{3})+/.test(x)})).filter(x=>x.v!=null && x.v>0);
+  let pick=nums.find(x=>x.money) || (nums.length && nums[nums.length-1].i===toks.length-1 ? nums[nums.length-1] : nums[0]) || null;
+  let amt=0, rest=toks;
+  if(pick){ amt=pick.v; rest=toks.filter((x,i)=>i!==pick.i); }
+  else { const m=t.match(/(\$?\d{1,6}(?:[.,]\d{1,2})?)\$?\s*[.!]?$/); if(m){ amt=qlNum(m[1])||0; rest=[t.slice(0,m.index)]; } }
+  let name=rest.join(' ').replace(/\$/g,'').replace(/\s+/g,' ').replace(/^(for|on|at)\s+/i,'').replace(/^[\s\-.,:;]+|[\s\-.,:;]+$/g,'').trim();
   if(name) name=name.charAt(0).toUpperCase()+name.slice(1);
-  return {amt, name};
+  return {amt:Math.round(amt*100)/100, name:name.slice(0,60)};
+}
+// A typed name that matches a monthly bill not yet paid this month ("rent 1650" and a Rent bill) marks that bill paid instead of adding a second entry
+function qlBillMatch(name){
+  const k=subsKey(name), q=qlKey(name); if(!k) return null;
+  return (state.bills||[]).find(b=>!bmBillPaid(b) && (subsKey(b.name)===k || (q.length>2 && qlKey(b.name)===q))) || null;
 }
 const _ql={cat:null, picked:false, lastTxt:''};
 function qlPreview(){
   const el=document.getElementById('ql-prev'), inp=document.getElementById('ql-in'); if(!el||!inp) return;
   const P=qlParse(inp.value);
-  if(!P){ _ql.picked=false; el.innerHTML='Type what it was and how much, like <b>groceries 84</b> or <b>gas 60</b>.'; return; }
+  if(!P){ _ql.picked=false; el.innerHTML=(state.qlHist||[]).length>2?'':'<span>Type what it was and how much, like <b>groceries 84</b> or <b>gas 60</b>. Press Enter to log it.</span>'; return; }
+  const bill=!_ql.d && P.name ? qlBillMatch(P.name) : null;
+  if(bill){ el.innerHTML = P.amt>0 ? `<span>Marks your <b>${escHtml(bill.name)}</b>${/\bbill$/i.test(bill.name)?'':' bill'} paid for this month: <b>${fmtC(P.amt)}</b> in ${escHtml(bill.cat)}.</span>` : `<span>Add the amount, like <b>${escHtml(P.name)} ${escHtml(String(bill.amt))}</b>.</span>`; return; }
   if(!_ql.picked) _ql.cat=qlGuess(P.name||'');
   const opts=qlCats().map(c=>`<option${c===_ql.cat?' selected':''}>${escHtml(c)}</option>`).join('');
+  const paidAlready=P.name && (state.bills||[]).find(b=>bmBillPaid(b) && subsKey(b.name)===subsKey(P.name));
   el.innerHTML = P.amt>0
-    ? `Logs <b>${fmtC(P.amt)}</b>${_ql.d?` for <b>${bmDayLabel(_ql.d).toLowerCase()}</b>`:''}${P.name?` for <b>${escHtml(P.name)}</b>`:''} in <select id="ql-cat" aria-label="Category" onchange="_ql.cat=this.value;_ql.picked=true">${opts}</select>`
+    ? `<span>Logs <b>${fmtC(P.amt)}</b>${_ql.d?` for <b>${bmDayLabel(_ql.d).toLowerCase()}</b>`:''}${P.name?` for <b>${escHtml(P.name)}</b>`:''} in</span> <select id="ql-cat" aria-label="Category for this purchase" onchange="_ql.cat=this.value;_ql.picked=true">${opts}</select>${paidAlready?`<span class="ql-warn">${escHtml(paidAlready.name)} is already marked paid this month, so this adds another ${fmtC(P.amt)}.</span>`:''}`
     : `<span>Add the amount, like <b>${escHtml(P.name||'coffee')} 4.50</b>.</span>`;
 }
 function qlSubmit(){
   const inp=document.getElementById('ql-in'), P=qlParse(inp&&inp.value);
   if(!P || !(P.amt>0)){ const el=document.getElementById('ql-prev'); if(el) el.innerHTML=`<span class="err">Add how much it was, for example <b>${escHtml((P&&P.name)||'coffee')} 4.50</b>.</span>`; inp&&inp.focus(); return; }
-  const cat=_ql.cat||qlGuess(P.name||''), name=P.name||cat;
+  if(P.amt>1000000){ const el=document.getElementById('ql-prev'); if(el) el.innerHTML='<span class="err">That amount looks too big. Check the number and try again.</span>'; inp&&inp.focus(); return; }
+  const day=_ql.d||null, bill=!day && P.name ? qlBillMatch(P.name) : null;
+  const guessed=!_ql.picked, cat=_ql.cat||qlGuess(P.name||''), name=P.name||cat;
   if(_ql.picked && P.name){ (state.catMap=state.catMap||{})[qlKey(P.name)]=cat; }
-  const day=_ql.d||null; inp.value=''; _ql.picked=false; _ql.cat=null; _ql.d=null; inp.placeholder='Coffee 4.50';
-  bmLog(cat,name,P.amt,day?'catchup':'quick',day);
-  inp.focus();
+  inp.value=''; _ql.picked=false; _ql.cat=null; _ql.d=null; inp.placeholder='Coffee 4.50';
+  if(bill) bdPayBillAs(bill, P.amt);
+  else bmLog(cat,name,P.amt,day?'catchup':'quick',day,{guessed});
+  try{ document.getElementById('ql-in')?.focus({preventScroll:true}); }catch(e){}
 }
 function qlRemember(name,cat,amt){
   if(!name || !(amt>0)) return;
@@ -4653,28 +4769,42 @@ function qlRemember(name,cat,amt){
   h.cat=cat; h.amt=Math.round(amt*100)/100; h.n++; h.last=Date.now();
   H.sort((a,b)=>(b.n-a.n)||(b.last-a.last)); if(H.length>40) H.length=40;
 }
+// Recent purchases as one-tap chips: the 6 used most, most recent first among ties
 function qlChipsRender(){
   const el=document.getElementById('ql-chips'), lab=document.getElementById('ql-lab'); if(!el) return;
   if(!state.qlHist){ state.qlHist=[]; (state.expenses||[]).forEach(e=>{ if(!e.billId && !BM_FIXED.test(e.cat)) qlRemember(e.name,e.cat,e.actual); }); }
   const billNames=new Set((state.bills||[]).map(b=>b.name.toLowerCase()));
   const top=(state.qlHist||[]).filter(h=>!billNames.has(h.name.toLowerCase()) && qlCats().includes(h.cat)).slice(0,6);
-  if(lab) lab.hidden=!top.length;
-  el.innerHTML=top.map((h,i)=>`<button type="button" class="ql-chip" onclick="qlRepeat(${(state.qlHist||[]).indexOf(h)})" aria-label="Log ${escHtml(h.name)} ${fmtC(h.amt)} again">${escHtml(h.name)} <b>${fmtC(h.amt)}</b></button>`).join('');
+  if(!top.length && bdFirstStarter()){
+    if(lab){ lab.hidden=false; lab.textContent='Or start with one of these, then add the amount'; }
+    el.innerHTML=['Coffee','Lunch','Groceries','Gas'].map(n=>`<button type="button" class="ql-chip" onclick="bdStarter('${n}')">${n}</button>`).join('');
+    return;
+  }
+  if(lab){ lab.hidden=!top.length; lab.textContent='Log again in one tap'; }
+  el.innerHTML=top.map(h=>`<button type="button" class="ql-chip" onclick="qlRepeat(${(state.qlHist||[]).indexOf(h)})" aria-label="Log ${escHtml(h.name)} ${fmtC(h.amt)} again, in ${escHtml(h.cat)}">${escHtml(h.name)} <b>${fmtC(h.amt)}</b></button>`).join('');
 }
 function qlRepeat(i){ const h=(state.qlHist||[])[i]; if(!h) return; bmLog(h.cat,h.name,h.amt,'chip'); }
+// After any spending is logged: the day counts, a no-spend mark on that day is cleared, and the first-minute flow moves on
+function bdAfterLog(e){
+  if(!e) return; const t=bmToday(), d=e.d||t;
+  if(d===t) recordActivity(); else bmCreditDay(d);
+  if(!e.billId) bdClearNoSpend(d);
+  const F=state.bdFirst; if(F && F.step==='log'){ F.step='remind'; try{ QA.log('bd_first_minute',{step:'logged'}); }catch(_){} }
+}
+function bdClearNoSpend(d){ const L=state.noSpendDays; if(!Array.isArray(L)) return; const i=L.indexOf(d); if(i>=0){ L.splice(i,1); try{ QA.log('bd_nospend_cleared',{}); }catch(e){} } }
 // one place every quick entry goes through: saves, remembers, celebrates, offers undo
-function bmLog(cat,name,amt,src,day){
+function bmLog(cat,name,amt,src,day,o){
   amt=Math.round((+amt||0)*100)/100; if(!(amt>0)) return null;
   const snap=bmSnap(), d=day||bmToday();
   const e={cat,name,actual:amt,d}; state.expenses.push(e); qlRemember(name,cat,amt);
-  window._bmFlash=cat; _bg.walkTo=cat; _bg.walkAmt=amt;
-  if(d===bmToday()) recordActivity(); else bmCreditDay(d);
+  window._bmFlash=cat; try{ _bg.walkTo=cat; _bg.walkAmt=amt; }catch(_){}
+  bdAfterLog(e);
   try{ checkJourneyMilestone(); }catch(_){}
   save(); renderMonthly(); try{ renderDashboard(); }catch(_){}
-  try{ QA.log('bm_log',{src}); }catch(_){}
-  const j=(bgMonthStats().jars||[]).find(x=>x.cat===cat);
-  const tail=j ? (j.over?` The ${escHtml(bgShort(cat))} jar is ${fmtW(j.spent-j.goal)} over.`:` ${fmtW(j.left)} left in ${escHtml(bgShort(cat))}.`) : '';
-  bmUndoOffer(`<strong>Logged ${fmt(amt)}</strong> ${escHtml(name)}.${tail}`, snap);
+  try{ QA.log('bm_log',{src}); QA.log('bd_log',{src:src==='chip'?'chip':src==='jar'?'jar':'box', guessed:!!(o&&o.guessed)}); }catch(_){}
+  let tail='';
+  try{ const j=(bgMonthStats().jars||[]).find(x=>x.cat===cat); if(j) tail=j.over?` The ${escHtml(bgShort(cat))} jar is ${fmtW(j.spent-j.goal)} over.`:` ${fmtW(j.left)} left in ${escHtml(bgShort(cat))}.`; }catch(_){}
+  bmUndoOffer(`<strong>Logged ${fmt(amt)}</strong> ${escHtml(name)}${d!==bmToday()?` for ${bmDayLabel(d).toLowerCase()}`:''}.${tail}`, snap);
   if(state.expenses.length===1) try{ nudgeCheckin('First expense logged.'); }catch(_){}
   return e;
 }
@@ -4814,10 +4944,27 @@ function bmGoalToolsRender(){
 }
 function bmLastMonth(){ const n=new Date(), m=(n.getMonth()+11)%12, y=n.getMonth()===0?n.getFullYear()-1:n.getFullYear(); const out={}; let any=false;
   (state.yearly||[]).forEach(r=>{ if(r.type==='Expense' && (r.year||y)===y){ const v=+(r.monthly||[])[m]||0; if(v>0){ out[r.cat]=(out[r.cat]||0)+v; any=true; } } }); return any?out:null; }
-const BM_SPLIT={rent:0.30, food:0.12, utilities:0.05, transport:0.10, fun:0.05, shopping:0.05, insurance:0.04, debt:0.10, other:0.04};
+// The one automatic split. Shares of take-home pay add up to 80%, so about 20% is left to keep.
+const BM_SPLIT={rent:0.30, food:0.12, utilities:0.05, transport:0.08, fun:0.05, shopping:0.05, insurance:0.04, debt:0.06, other:0.05};
+function bmCanonKey(cat){ return Object.keys(QL_CANON).find(k=>QL_CANON[k].test(String(cat||'')))||null; }
+// income: take-home a month. fixed: amounts the person typed, {rent, utilities}; rent is used as is, utilities is at least the typed bill.
+// Returns {category: monthly goal} for the categories in state.budgets. Categories with no share (custom ones) get nothing here.
+function bmSplit(income, fixed){
+  fixed=fixed||{}; const out={}, used=new Set(), jars=[];
+  (state.budgets||[]).forEach(b=>{ const k=bmCanonKey(b.cat); if(k && BM_SPLIT[k] && !used.has(k)){ used.add(k); jars.push({cat:b.cat,k}); } });
+  const pot=Math.max(0,(+income||0)*0.8), r10=v=>Math.max(0,Math.round(v/10)*10);
+  let fx=0; const isFixed=j=>j.k==='rent'&&fixed.rent>0;
+  jars.forEach(j=>{ if(isFixed(j)){ out[j.cat]=Math.round(fixed.rent); fx+=out[j.cat]; } });
+  let rest=jars.filter(j=>!isFixed(j)), share=rest.reduce((t,j)=>t+BM_SPLIT[j.k],0)||1, left=Math.max(0,pot-fx);
+  const u=rest.find(j=>j.k==='utilities');
+  if(u && fixed.utilities>0 && left*BM_SPLIT.utilities/share<fixed.utilities){ out[u.cat]=Math.round(fixed.utilities); left=Math.max(0,left-out[u.cat]); rest=rest.filter(j=>j!==u); share=rest.reduce((t,j)=>t+BM_SPLIT[j.k],0)||1; }
+  rest.forEach(j=>{ out[j.cat]=r10(left*BM_SPLIT[j.k]/share); });
+  return out;
+}
 function bmFillGoals(fn,msg){ (state.budgets||[]).forEach((b,i)=>{ const inp=document.getElementById('bg-'+i); if(!inp) return; const v=fn(b); if(v>0){ inp.value=Math.round(v/5)*5; inp.style.outline='2px solid rgba(74,222,128,0.6)'; setTimeout(()=>{ inp.style.outline=''; },1800); } }); showToast(msg); }
 function bmSuggestGoals(){ const ti=(state.income||[]).reduce((t,x)=>t+(+x.actual||0),0); try{ QA.log('bm_goal_suggest',{}); }catch(e){}
-  bmFillGoals(b=>{ const k=Object.keys(QL_CANON).find(c=>QL_CANON[c].test(b.cat)); return k?ti*(BM_SPLIT[k]||0):0; }, '<strong>Goals filled in.</strong> They leave about 15% of your income for saving. Change any that do not fit, then tap Save goals.'); }
+  const G=bmSplit(ti);
+  bmFillGoals(b=>G[b.cat]||0, '<strong>Goals filled in.</strong> They leave about 20% of your income to keep. Change any that do not fit, then tap Save goals.'); }
 function bmUseLastMonth(){ const L=bmLastMonth()||{}; try{ QA.log('bm_goal_lastmonth',{}); }catch(e){}
   bmFillGoals(b=>L[b.cat]||0, '<strong>Filled in from last month.</strong> Change any that do not fit, then tap Save goals.'); }
 // ══ Import from your bank: a CSV file, read on this device ══
@@ -4925,9 +5072,9 @@ function impGo(){
   bmUndoOffer(`<strong>Imported ${on.length} purchase${on.length===1?'':'s'}</strong> (${fmt(on.reduce((t,x)=>t+x.amt,0))}).`, snap);
 }
 
-// ══ Coming back: today, this week, last month ══
+// ══ Coming back: today, next up, this week, welcome back ══
 function bmYesterday(){ const y=new Date(); y.setDate(y.getDate()-1); return y.getFullYear()+'-'+String(y.getMonth()+1).padStart(2,'0')+'-'+String(y.getDate()).padStart(2,'0'); }
-function bmDayHasLog(d){ return (state.expenses||[]).some(e=>e.d===d) || (state.noSpendDays||[]).includes(d); }
+function bmDayHasLog(d){ return (state.expenses||[]).some(e=>e.d===d && !e.auto) || (state.noSpendDays||[]).includes(d); }
 // counting a day you fill in late (only ever yesterday) toward your streak
 function bmCreditDay(d){
   ensureEngagementFields(); const last=state.lastActivityDate, today=todayStr();
@@ -4936,57 +5083,138 @@ function bmCreditDay(d){
   state.lastActivityDate=d; if(state.streakCount>(state.longestStreak||0)) state.longestStreak=state.streakCount;
 }
 function bmNoSpend(which){
+  ensureEngagementFields();
   if(which==='yesterday'){ const y=bmYesterday(); if(!state.noSpendDays.includes(y)) state.noSpendDays.push(y); bmCreditDay(y);
     try{ QA.log('bm_catchup',{kind:'nospend'}); }catch(e){} save(); renderStreak(); renderMonthly(); showToast('<strong>Yesterday is filled in.</strong> A day with no spending counts too.'); return; }
   try{ QA.log('bm_nospend',{}); }catch(e){}
-  _bg.cheer=1; markNoSpendDay(); renderMonthly();
+  try{ _bg.cheer=1; }catch(e){} markNoSpendDay(); renderMonthly();
 }
 function bmLogFor(which){
   const inp=document.getElementById('ql-in'); if(!inp) return;
   _ql.d = which==='yesterday' ? bmYesterday() : null;
-  inp.placeholder = which==='yesterday' ? 'What did you spend yesterday? Coffee 4.50' : 'Coffee 4.50';
+  inp.placeholder = which==='yesterday' ? 'Yesterday: coffee 4.50' : 'Coffee 4.50';
   inp.scrollIntoView({block:'center',behavior:'smooth'}); setTimeout(()=>inp.focus(),250); qlPreview();
 }
+// A small row in the log box: a day with no spending, and an empty yesterday you can still fill in
 function bmTodayRender(){
   const el=document.getElementById('bm-today'); if(!el) return;
   ensureEngagementFields();
-  const s=currentStreak(), sh=state.shields||0, today=todayStr(), y=bmYesterday(), logged=loggedToday();
-  const shield=sh?`<span class="bmt-shield" title="Streak shields keep your streak alive if you miss a day"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z"/></svg>${sh} shield${sh===1?'':'s'}</span>`:'';
-  const flame=`<div class="bmt-flame${s?'':' off'}" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24"><path fill="currentColor" d="M12.6 2.2c.4 3-1 4.7-2.5 6.4C8.6 10.3 7 12 7 14.8 7 18 9.3 21 12.2 21c3.2 0 5.3-2.6 5.3-5.8 0-2.4-1.1-4-2.2-5.3-.2 1.2-.8 2.2-1.7 2.8.5-3.6-.3-7.3-1-9.5z"/></svg></div>`;
-  // yesterday can be filled in late, if the month has started and the account existed then
+  if(!currentUser || currentUser.isDemo || window._lpSandbox || bdFirstStep()){ el.innerHTML=''; return; }
+  const today=todayStr(), y=bmYesterday(), logged=bmDayHasLog(today);
   const startD=currentUser&&currentUser.createdAt?String(currentUser.createdAt).slice(0,10):'';
-  const canCatch = !currentUser?.isDemo && !bmDayHasLog(y) && y.slice(0,7)===today.slice(0,7) && (!startD || y>=startD) && (state.expenses||[]).length+(state.noSpendDays||[]).length>0;
-  if(logged && !canCatch){
-    el.innerHTML=`<div class="bm-today done">${flame}<div class="bmt-main"><b>${s} day streak</b>${shield}<div>Today is counted.${state.longestStreak>s?` Your best is ${state.longestStreak}.`:''}</div></div></div>`; return; }
-  el.innerHTML=`<div class="bm-today">${flame}
-    <div class="bmt-main"><b>${logged?`${s} day streak`:s?`Keep your ${s} day streak`:'Start a streak today'}</b>${shield}<div>${logged?'Today is counted.':'Nothing logged today yet. Even a day with no spending counts.'}</div></div>
-    ${logged?'':`<div class="bmt-acts"><button type="button" class="pri" onclick="bmNoSpend()">I spent nothing today</button><button type="button" class="sec" onclick="bmLogFor('today')">Log something</button></div>`}
-    ${canCatch?`<div class="bmt-catch"><span>Yesterday is empty.</span><button type="button" onclick="bmNoSpend('yesterday')">Nothing yesterday</button><button type="button" onclick="bmLogFor('yesterday')">Log for yesterday</button></div>`:''}
-  </div>`;
+  const canCatch = !(state.bdFirst && state.bdFirst.step==='remind') && !bmDayHasLog(y) && y.slice(0,7)===today.slice(0,7) && (!startD || y>=startD) && (state.expenses||[]).length+(state.noSpendDays||[]).length>0;
+  const rows=[];
+  if(!logged) rows.push(`<div class="bmt-row"><span>Nothing to log today?</span><button type="button" onclick="bmNoSpend()">I spent nothing today</button></div>`);
+  else if((state.noSpendDays||[]).includes(today)) rows.push(`<div class="bmt-row"><span><span aria-hidden="true">✓ </span>Today is a no-spend day. Log something and it comes off by itself.</span></div>`);
+  if(canCatch) rows.push(`<div class="bmt-row"><span>Yesterday is empty.</span><button type="button" onclick="bmNoSpend('yesterday')">Nothing yesterday</button><button type="button" onclick="bmLogFor('yesterday')">Log for yesterday</button></div>`);
+  el.innerHTML=rows.join('');
 }
-// last week in four lines, once a week
-function bmWeekRange(){ const n=new Date(); n.setHours(12,0,0,0); const mon=new Date(n); mon.setDate(n.getDate()-((n.getDay()+6)%7)); const a=new Date(mon); a.setDate(mon.getDate()-7); const b=new Date(mon); b.setDate(mon.getDate()-1);
-  const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); return {a:iso(a), b:iso(b), A:a, B:b}; }
+// ── Next up: the next bills and payday, with one-tap Paid ──
+function bdNextItems(){
+  const t=frToday(), y=t.getFullYear(), m=t.getMonth(), dim=pdLast(y,m), dom=t.getDate(), items=[];
+  (state.bills||[]).forEach(b=>{ if(bmBillPaid(b)) return; const day=Math.min(b.day||1,dim); items.push({kind:'bill', b, date:new Date(y,m,day,12), late:day<dom}); });
+  let pd=null; try{ if(state.fr && pdKind(state.fr)) pd=frPayNext(state.fr); }catch(e){ pd=null; }
+  if(pd && !isNaN(pd)) items.push({kind:'pay', date:pd});
+  items.sort((a,b)=>a.date-b.date);
+  return items;
+}
+function bdNextRender(){
+  const el=document.getElementById('bd-next'); if(!el) return;
+  if(bdFirstStep()){ el.innerHTML=''; return; }
+  const all=bdNextItems(), items=all.slice(0,3), bills=state.bills||[];
+  const rem=window._bdPdCan ? `<div class="bd-ni bd-rem"><span class="bd-nn">Get a reminder on payday<small>Two minutes each payday, in your own calendar. No email.</small></span><button type="button" class="bd-paid" onclick="bdPdOpen()">Set it up</button></div>` : '';
+  if(!items.length && rem){ el.innerHTML=`<div class="bd-next"><h3 class="bd-h3">Next up</h3>${rem}</div>`; return; }
+  if(!items.length){ el.innerHTML = bills.length ? `<div class="bd-next"><h3 class="bd-h3">Next up</h3><p class="bd-next-done"><span aria-hidden="true">✓ </span>All ${bills.length} monthly bill${bills.length===1?' is':'s are'} paid for ${new Date().toLocaleDateString('en-CA',{month:'long'})}.</p></div>` : ''; return; }
+  const dl=d=>d.toLocaleDateString('en-CA',{month:'short',day:'numeric'}), wd=d=>d.toLocaleDateString('en-CA',{weekday:'short'});
+  el.innerHTML=`<div class="bd-next" role="region" aria-labelledby="bd-next-t"><h3 class="bd-h3" id="bd-next-t">Next up</h3><ul class="bd-next-l">${items.map(it=>{
+    if(it.kind==='pay'){ const n=frDaysTo(it.date); return `<li class="bd-ni pay"><span class="bd-nd"><b>${dl(it.date)}</b><small>${wd(it.date)}</small></span><span class="bd-nn">Payday<small>${n<=0?'Today':n===1?'Tomorrow':`In ${n} days`}</small></span><span class="bd-ntag">Payday</span></li>`; }
+    const b=it.b; return `<li class="bd-ni"><span class="bd-nd"><b>${dl(it.date)}</b><small>${wd(it.date)}</small></span><span class="bd-nn">${escHtml(b.name)}<small>${fmt(b.amt)}${it.late?`, was due ${dl(it.date)}, not marked paid`:`, ${escHtml(b.cat)}`}</small></span><button type="button" class="bd-paid" onclick="bmPayBill('${b.id}')" aria-label="Mark ${escHtml(b.name)} paid, ${fmtPlain(b.amt)}">Paid</button></li>`; }).join('')}</ul>
+    ${rem}${all.length>3?`<button type="button" class="bd-link" onclick="bdSec('bills',true);document.getElementById('bd-sec-bills').scrollIntoView({behavior:'smooth',block:'start'})">See all ${bills.length} bills</button>`:''}</div>`;
+}
+// ── This week: one optional goal, and a streak counted in weeks with one free miss a month ──
+function bdPdOpen(){ window._bdPdOpen=1; try{ QA.log('bd_payday_open',{}); }catch(e){} renderMonthly(); setTimeout(()=>{ const c=document.getElementById('pay-cal-bm'); if(c){ try{ c.scrollIntoView({behavior:'smooth',block:'nearest'}); c.querySelector('.pd-chips button[aria-pressed="true"]')?.focus({preventScroll:true}); }catch(e){} } },60); }
+function bdWeekStart(d){ const n=new Date(d||new Date()); n.setHours(12,0,0,0); n.setDate(n.getDate()-((n.getDay()+6)%7)); return n; }
+function bdWeekStats(ws){
+  const a=frIso(ws), e=new Date(ws); e.setDate(e.getDate()+6); const b=frIso(e), inW=d=>d&&d>=a&&d<=b;
+  const ex=(state.expenses||[]).filter(x=>inW(x.d) && !x.auto);
+  const days=new Set([...ex.map(x=>x.d), ...(state.noSpendDays||[]).filter(inW)]).size;
+  const byCat={}; ex.forEach(x=>{ if(x.billId||BM_FIXED.test(x.cat)) return; byCat[x.cat]=(byCat[x.cat]||0)+(+x.actual||0); });
+  return {a, b, A:ws, B:e, days, byCat, every:Object.values(byCat).reduce((t,v)=>t+v,0)};
+}
+function bdWeekOk(st,g){ if(g && g.k==='days') return st.days>=g.target; if(g && g.k==='cut') return st.days>=1 && (st.byCat[g.cat]||0)<=g.target; return st.days>=3; }
+function bdFirstWeek(){ let f=''; (state.expenses||[]).forEach(e=>{ if(e.d && (!f||e.d<f)) f=e.d; }); (state.noSpendDays||[]).forEach(d=>{ if(!f||d<f) f=d; });
+  const c=currentUser&&currentUser.createdAt?String(currentUser.createdAt).slice(0,10):''; if(c && (!f||c<f)) f=c; if(state.lastActivityDate && (!f||state.lastActivityDate<f)) f=state.lastActivityDate;
+  return f?frIso(bdWeekStart(new Date(f+'T12:00:00'))):null; }
+// Week results are kept as they happen, so a week still counts after its month is archived
+function bdWeekRecord(){
+  if(window._lpSandbox) return;
+  const W=state.bdWeeks&&typeof state.bdWeeks==='object'?state.bdWeeks:(state.bdWeeks={}), cur=bdWeekStart(), G=state.bdWeek;
+  for(let i=0;i<=1;i++){ const ws=new Date(cur); ws.setDate(ws.getDate()-7*i); const k=frIso(ws), st=bdWeekStats(ws), g=G&&G.wk===k?G:(W[k]&&W[k].g)||null;
+    if(i===0 || st.days>0 || !W[k]) W[k]={ok:bdWeekOk(st,g), g}; }
+  const keys=Object.keys(W).sort(); while(keys.length>60) delete W[keys.shift()];
+}
+function bdWeekStreak(){
+  const W=state.bdWeeks||{}, cur=bdWeekStart(), first=bdFirstWeek(), used={}; let n=0;
+  if(W[frIso(cur)] && W[frIso(cur)].ok) n++;
+  for(let i=1;i<=104;i++){ const d=new Date(cur); d.setDate(d.getDate()-7*i); const k=frIso(d); if(!first || k<first) break;
+    if(W[k] && W[k].ok){ n++; continue; }
+    const mk=k.slice(0,7); if(!used[mk]){ used[mk]=1; continue; } break; }
+  return {n, freeLeft:!used[frIso(cur).slice(0,7)]};
+}
+function bdWeekSugs(){
+  const last=new Date(bdWeekStart()); last.setDate(last.getDate()-7); const L=bdWeekStats(last), out=[];
+  const top=Object.entries(L.byCat).filter(([c,v])=>v>=30 && qlCats().includes(c)).sort((a,b)=>b[1]-a[1])[0];
+  if(top) out.push({k:'cut', cat:top[0], base:Math.round(top[1]), target:Math.max(5,Math.round(top[1]*0.8/5)*5), t:`Spend 20% less on ${bgShort(top[0])} than last week`});
+  out.push({k:'days', target:5, t:'Log on 5 of 7 days'});
+  return out;
+}
+function bdWeekGoal(i){
+  const wk=frIso(bdWeekStart());
+  if(i==null){ state.bdWeek=null; try{ QA.log('bd_week_goal',{act:'clear'}); }catch(e){} }
+  else { const s=(window._bdWkSug||[])[i]; if(!s) return; state.bdWeek={wk, k:s.k, cat:s.cat||null, target:s.target, base:s.base||0}; try{ QA.log('bd_week_goal',{act:'pick', k:s.k}); }catch(e){} }
+  save(); bmWeekRender();
+  try{ document.querySelector('#bm-week button')?.focus({preventScroll:true}); }catch(e){}
+}
+function bmWeekRange(){ const mon=bdWeekStart(); const a=new Date(mon); a.setDate(mon.getDate()-7); const b=new Date(mon); b.setDate(mon.getDate()-1);
+  return {a:frIso(a), b:frIso(b), A:a, B:b}; }
 function bmWeekRender(){
   const el=document.getElementById('bm-week'); if(!el) return;
-  const W=bmWeekRange(); if(state.weekSeen===W.a){ el.innerHTML=''; return; }
-  const inW=d=>d && d>=W.a && d<=W.b, ev=(state.expenses||[]).filter(e=>inW(e.d) && !BM_FIXED.test(e.cat));
-  const days=new Set([...(state.expenses||[]).filter(e=>inW(e.d)).map(e=>e.d), ...(state.noSpendDays||[]).filter(inW)]).size;
-  if(!days){ el.innerHTML=''; return; }
-  const tot=ev.reduce((t,e)=>t+e.actual,0), byCat={}; ev.forEach(e=>{ byCat[e.cat]=(byCat[e.cat]||0)+e.actual; });
-  const big=Object.entries(byCat).sort((a,b)=>b[1]-a[1])[0];
-  const n=new Date(), dim=new Date(n.getFullYear(),n.getMonth()+1,0).getDate(); let evGoal=0; (state.budgets||[]).forEach(b=>{ if(b.goal>0 && !BM_FIXED.test(b.cat)) evGoal+=b.goal; });
-  const plan=evGoal/dim*7, diff=tot-plan;
-  const fmtD=d=>d.toLocaleDateString('en-CA',{month:'short',day:'numeric'});
-  el.innerHTML=`<div class="bm-week" role="region" aria-label="Last week">
-    <h4>Your week, ${fmtD(W.A)} to ${fmtD(W.B)}</h4>
-    <p><b>${fmtW(tot)}</b> on everyday spending, about ${fmtC(tot/7)} a day.${evGoal>0?` ${Math.abs(diff)<5?'Right on your plan.':diff>0?`That is <b>${fmtW(diff)} over</b> your plan of ${fmtW(plan)}.`:`That is <b>${fmtW(-diff)} under</b> your plan of ${fmtW(plan)}.`}`:''}</p>
-    <p>You checked in on <b>${days} of 7</b> days.${big?` Most went to ${escHtml(big[0])} (${fmtW(big[1])}).`:''}</p>
-    <div class="r"><button type="button" class="pri" onclick="bmWeekDone()">Got it</button>${typeof coachAllowed==='function'&&coachAllowed()?`<button type="button" onclick="bmWeekDone(true)">Ask the coach about my week</button>`:''}</div></div>`;
+  const ti=(state.income||[]).length, tg=(state.budgets||[]).some(b=>b.goal>0);
+  if(bdFirstStep() || (!(state.expenses||[]).length && !tg && !ti)){ el.innerHTML=''; return; }
+  bdWeekRecord();
+  const ws=bdWeekStart(), wk=frIso(ws), st=bdWeekStats(ws), G=state.bdWeek&&state.bdWeek.wk===wk?state.bdWeek:null, S=bdWeekStreak();
+  const now=new Date(), dim=new Date(now.getFullYear(),now.getMonth()+1,0).getDate(); let evGoal=0; (state.budgets||[]).forEach(b=>{ if(b.goal>0 && !BM_FIXED.test(b.cat)) evGoal+=b.goal; });
+  const plan=evGoal/dim*7, dayN=((now.getDay()+6)%7)+1;
+  let goal='';
+  if(G){
+    if(G.k==='cut'){ const sp=st.byCat[G.cat]||0, ok=sp<=G.target, pct=Math.min(100,sp/Math.max(1,G.target)*100);
+      if(ok && dayN===7 && st.days>=1 && !window._bdMetLogged){ window._bdMetLogged=1; try{ QA.log('bd_week_goal',{act:'met',k:'cut'}); }catch(e){} }
+      goal=`<div class="bd-goal"><div class="bd-goal-t">Your goal: under <b>${fmtW(G.target)}</b> on ${escHtml(bgShort(G.cat))} this week <small>(last week ${fmtW(G.base)})</small></div>
+        <div class="bd-goal-bar" role="img" aria-label="${fmtW(sp)} of ${fmtW(G.target)} spent"><i style="width:${pct.toFixed(1)}%"></i></div>
+        <div class="bd-goal-s">${fmtW(sp)} so far. ${ok?`${fmtW(G.target-sp)} to go, <b>on track</b>.`:`<b>${fmtW(sp-G.target)} past it.</b> Next week is a fresh one.`}</div></div>`; }
+    else { const ok=st.days>=G.target, pct=Math.min(100,st.days/G.target*100);
+      if(ok && !window._bdMetLogged){ window._bdMetLogged=1; try{ QA.log('bd_week_goal',{act:'met',k:'days'}); }catch(e){} }
+      goal=`<div class="bd-goal"><div class="bd-goal-t">Your goal: log on <b>${G.target} of 7 days</b> this week</div>
+        <div class="bd-goal-bar" role="img" aria-label="${st.days} of ${G.target} days"><i style="width:${pct.toFixed(1)}%"></i></div>
+        <div class="bd-goal-s">${st.days} of ${G.target} days so far.${ok?' <b><span aria-hidden="true">✓ </span>Goal met.</b>':''}</div></div>`; }
+    goal+=`<button type="button" class="bd-link" onclick="bdWeekGoal(null)">Change goal</button>`;
+  } else {
+    const sug=window._bdWkSug=bdWeekSugs();
+    goal=`<div class="bd-goal-pick"><div class="bd-goal-t">Pick one goal for this week <small>(optional)</small></div>${sug.map((s,i)=>`<button type="button" onclick="bdWeekGoal(${i})">${escHtml(s.t)}</button>`).join('')}</div>`;
+  }
+  const L=bmWeekRange(), LS=bdWeekStats(bdWeekStart(L.A)), seen=state.weekSeen===L.a, fmtD=d=>d.toLocaleDateString('en-CA',{month:'short',day:'numeric'});
+  const lastLine = !seen && LS.days>0 ? `<div class="bd-wk-last"><p>Last week (${fmtD(L.A)} to ${fmtD(L.B)}): <b>${fmtW(LS.every)}</b> on everyday spending${evGoal>0?`, ${Math.abs(LS.every-plan)<5?'right on your plan':LS.every>plan?`<b>${fmtW(LS.every-plan)} over</b> your plan of ${fmtW(plan)}`:`<b>${fmtW(plan-LS.every)} under</b> your plan of ${fmtW(plan)}`}`:''}. You logged on ${LS.days} of 7 days.</p>
+      <div class="bd-wk-acts"><button type="button" onclick="bmWeekDone()">Got it</button>${typeof coachAllowed==='function'&&coachAllowed()?`<button type="button" onclick="bmWeekDone(true)">Ask the coach about my week</button>`:''}</div></div>` : '';
+  const streak = S.n>0 ? `<b>${S.n} week streak</b>${S.freeLeft?', 1 free miss left this month':''}` : `Weekly streak: log on 3 days this week to start one`;
+  el.innerHTML=`<div class="bd-week" role="region" aria-labelledby="bd-week-t">
+    <div class="bd-week-top"><h3 class="bd-h3" id="bd-week-t">This week</h3><span class="bd-wk-streak">${streak}</span></div>
+    <p class="bd-wk-p">Everyday spending: <b>${fmtW(st.every)}</b>${evGoal>0?` of about ${fmtW(plan)} planned`:''}. Logged on <b>${st.days} of 7</b> days.</p>
+    ${goal}${lastLine}
+    ${S.n>0&&S.n<3||S.n===0?'<p class="bd-wk-rule">A week counts with 3 logged days or a met goal. One missed week a month is free.</p>':''}</div>`;
 }
 function bmWeekDone(ask){ state.weekSeen=bmWeekRange().a; try{ QA.log('bm_week',{ask:!!ask}); }catch(e){} save(); bmWeekRender();
   if(ask) askCoach('Look at what I spent last week compared with my plan. In plain words, what went well and what is one thing to change this week?','week'); }
-// a few months side by side, so this month has a story
+// a few months side by side, so this month has a story. A word or mark goes with each colour.
 function bmHistHtml(te,tg){
   const n=new Date(), cols=[];
   for(let i=5;i>=1;i--){ const d=new Date(n.getFullYear(),n.getMonth()-i,1), y=d.getFullYear(), m=d.getMonth();
@@ -4994,9 +5222,151 @@ function bmHistHtml(te,tg){
     if(v>0) cols.push({l:d.toLocaleDateString('en-CA',{month:'short'}), v}); }
   if(!cols.length) return '';
   cols.push({l:'Now', v:te, now:true});
-  const max=Math.max(tg, ...cols.map(c=>c.v), 1);
-  return `<div class="bmh-hist"><div class="bmh-hist-l">Your months${tg>0?`, against goals of ${fmtW(tg)}`:''}</div>
-    <div class="bmh-hist-bars" role="img" aria-label="${cols.map(c=>`${c.l}: ${fmtW(c.v)}`).join(', ')}">${cols.map(c=>`<div title="${c.l}: ${fmtW(c.v)}"><i class="${c.now?'now':tg>0?(c.v<=tg?'ok':'ov'):''}" style="height:${Math.max(4,c.v/max*40).toFixed(1)}px"></i>${c.l}</div>`).join('')}</div></div>`;
+  const max=Math.max(tg, ...cols.map(c=>c.v), 1), mk=c=>c.now||!(tg>0)?'':c.v<=tg?'✓':'+';
+  return `<div class="bmh-hist"><div class="bmh-hist-l">Your months${tg>0?`, against goals of ${fmtW(tg)}. ✓ means under, + means over`:''}</div>
+    <div class="bmh-hist-bars" role="img" aria-label="${cols.map(c=>`${c.l}: ${fmtW(c.v)}${tg>0&&!c.now?(c.v<=tg?', under goals':', over goals'):''}`).join('; ')}">${cols.map(c=>`<div title="${c.l}: ${fmtW(c.v)}"><i class="${c.now?'now':tg>0?(c.v<=tg?'ok':'ov'):''}" style="height:${Math.max(4,c.v/max*40).toFixed(1)}px"></i>${c.l}${mk(c)?` <span aria-hidden="true">${mk(c)}</span>`:''}</div>`).join('')}</div></div>`;
+}
+// ── Welcome back: after 3 or more days with nothing logged. No guilt, two ways forward. ──
+function bdLastLogDay(){ let L=state.lastActivityDate||''; (state.expenses||[]).forEach(e=>{ if(e.d && !e.auto && e.d>L) L=e.d; }); (state.noSpendDays||[]).forEach(d=>{ if(d>L) L=d; }); return L||null; }
+function bdWelcomeRender(){
+  const el=document.getElementById('bd-welcome'); if(!el) return;
+  if(window._lpSandbox || !currentUser || currentUser.isDemo || bdFirstStep()){ el.innerHTML=''; return; }
+  const L=bdLastLogDay(), t=bmToday(); if(!L || L>t){ el.innerHTML=''; return; }
+  const gap=dayDiff(L,t); if(gap<3 || state.bdWb===L){ el.innerHTML=''; return; }
+  if(!window._bdWbLogged){ window._bdWbLogged=1; try{ QA.log('bd_welcome_back',{choice:'shown', d:Math.min(gap,99)}); }catch(e){} }
+  const form=window._bdWbRough ? `<div class="bd-wb-form"><label for="bd-wb-amt">About how much did you spend while you were away? One rough number is fine.</label>
+      <div class="bd-wb-row"><span class="sn-in"><em>$</em><input id="bd-wb-amt" inputmode="decimal" autocomplete="off" placeholder="e.g. 120" onkeydown="if(event.key==='Enter')bdWb('add')"></span><button type="button" class="pri" onclick="bdWb('add')">Add it</button><button type="button" onclick="bdWb('back')">Back</button></div>
+      <div class="sn-err" id="bd-wb-err" role="alert"></div></div>`
+    : `<div class="bd-wb-acts"><button type="button" class="pri" onclick="bdWb('fresh')">Start fresh from today</button><button type="button" onclick="bdWb('rough')">Add a rough total for the days I missed</button></div>`;
+  el.innerHTML=`<div class="bd-wb" role="region" aria-labelledby="bd-wb-t"><button type="button" class="bd-x" aria-label="Close welcome back" onclick="bdWb('close')">✕</button>
+    <h3 class="bd-h3" id="bd-wb-t">Welcome back. Start fresh from today?</h3>
+    <p>Your last log was ${gap} days ago. Your setup and history stay just as they are.</p>${form}</div>`;
+}
+function bdWb(choice){
+  const L=bdLastLogDay(), t=bmToday();
+  if(choice==='rough'){ window._bdWbRough=1; bdWelcomeRender(); setTimeout(()=>{ try{ document.getElementById('bd-wb-amt')?.focus(); }catch(e){} },30); return; }
+  if(choice==='back'){ window._bdWbRough=0; bdWelcomeRender(); return; }
+  if(choice==='add'){
+    const a=bdNum(document.getElementById('bd-wb-amt')?.value), er=document.getElementById('bd-wb-err');
+    if(!(a>0) || a>100000){ if(er) er.textContent='Type a rough amount, like 120.'; document.getElementById('bd-wb-amt')?.focus(); return; }
+    window._bdWbRough=0; state.bdWb=L;
+    const y=bmYesterday(), day=y.slice(0,7)===t.slice(0,7)?y:t, cat=qlCanonCat('other')||qlCats()[qlCats().length-1]||'Other';
+    try{ QA.log('bd_welcome_back',{choice:'rough'}); }catch(e){}
+    bmLog(cat,'Days I missed (rough total)',a,'catchup',day); return;
+  }
+  state.bdWb=L; window._bdWbRough=0;
+  if(choice==='fresh'){ state.bdFreshFrom=t; }
+  try{ QA.log('bd_welcome_back',{choice}); }catch(e){}
+  save(); bdWelcomeRender();
+  if(choice==='fresh'){ showToast('<strong>Fresh start.</strong> Your safe-to-spend number counts from today. Log the next thing you buy.'); setTimeout(()=>{ try{ document.getElementById('ql-in')?.focus(); }catch(e){} },60); }
+}
+// ── First minute on an empty budget: payday and pay, then rent and phone (optional), then the number, then log one thing ──
+const BD_FREQ=[['w','Every week',52/12],['2w','Every 2 weeks',26/12],['sm','Twice a month',2],['m','Once a month',1],['irr','It changes',1]];
+function bdNum(v){ const n=parseFloat(String(v==null?'':v).replace(/[^0-9.]/g,'')); return isFinite(n)?n:0; }
+function bdFirstStep(){
+  if(window._lpSandbox || typeof currentUser==='undefined' || !currentUser || currentUser.isDemo) return null;
+  const F=state.bdFirst||{};
+  if(F.step==='pay'||F.step==='fixed') return F.step;
+  const ti=(state.income||[]).length, tg=(state.budgets||[]).some(b=>b&&b.goal>0);
+  if(!F.step && !ti && !tg && !(state.expenses||[]).length) return 'pay';
+  return null;
+}
+function bdFirstStarter(){ const F=state.bdFirst; return !!(F && (F.step==='log' || F.step==='skip') && !(state.expenses||[]).length); }
+function bdFirstSet(step){ state.bdFirst=Object.assign({}, state.bdFirst||{}, {step}); }
+function bdF(){ return window._bdf||(window._bdf={f:'2w', d:payNextFriday(), a:''}); }
+function bdFirstHtml(){ return bdFirstStep()==='fixed'?bdFixedHtml():bdPayHtml(); }
+function bdPayHtml(){
+  const P=bdF(), irr=P.f==='irr', F=BD_FREQ.find(x=>x[0]===P.f)||BD_FREQ[1];
+  if(!window._bdfShown){ window._bdfShown=1; try{ QA.log('bd_first_minute',{step:'shown'}); }catch(e){} }
+  const chips=[2500,3500,4500,6000].map(v=>irr?v:Math.round(v/F[2]/50)*50);
+  return `<div class="bdf" role="group" aria-labelledby="bdf-t">
+    <div class="bdf-step">Step 1 of 3</div>
+    <h2 class="bdf-h" id="bdf-t">When do you get paid next, and about how much?</h2>
+    <div class="bdf-l" id="bdf-fl">How often</div>
+    <div class="bdf-chips" role="group" aria-labelledby="bdf-fl">${BD_FREQ.map(([v,l])=>`<button type="button" aria-pressed="${P.f===v}" onclick="bdPayFreq('${v}')">${l}</button>`).join('')}</div>
+    <div class="bdf-row">
+      ${irr||P.f==='sm'?'':`<label class="bdf-f"><span>Next payday</span><input type="date" id="bdf-date" value="${P.d}" min="${frIso(frToday())}" onchange="bdF().d=this.value"></label>`}
+      ${P.f==='sm'?'<p class="bdf-note">We use the 15th and the last day of each month.</p>':''}
+      ${irr?'<p class="bdf-note">No set payday? We plan by the month.</p>':''}
+      <label class="bdf-f"><span>${irr?'About how much comes in a normal month, after tax':'About how much lands each payday, after tax'}</span><span class="bdf-in"><em>$</em><input id="bm-qs-pay" type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. ${chips[1].toLocaleString('en-CA')}" value="${escHtml(String(P.a||''))}" oninput="bdF().a=this.value;document.getElementById('bdf-err').textContent=''" onkeydown="if(event.key==='Enter')bdFirstPay()"></span></label>
+    </div>
+    <div class="bdf-chips amt" role="group" aria-label="Pick an amount">${chips.map(v=>`<button type="button" onclick="bdPayAmt(${v})">${obMoney(v)}</button>`).join('')}</div>
+    <div class="bdf-err" id="bdf-err" role="alert"></div>
+    <div class="bdf-acts"><button type="button" class="bdf-go" onclick="bdFirstPay()">Show what is safe to spend</button><button type="button" class="bdf-skip" onclick="bdFirstSkip()">Skip, just log spending</button></div>
+    <small class="bdf-small">A rough guess is fine. No bank login.</small></div>`;
+}
+function bdPayFreq(f){ if(!BD_FREQ.some(x=>x[0]===f)) return; const P=bdF(); const i=document.getElementById('bm-qs-pay'); if(i) P.a=i.value; P.f=f; if(f==='m' && P.d===payNextFriday()) P.d=pdMonthEnd(); if(f!=='m' && P.d===pdMonthEnd()) P.d=payNextFriday();
+  const st=document.getElementById('bm-status'); if(st) st.innerHTML=bdPayHtml(); try{ document.querySelector(`#bm-status .bdf-chips button[onclick="bdPayFreq('${f}')"]`)?.focus(); }catch(e){} }
+function bdPayAmt(v){ const P=bdF(); P.a=Number(v).toLocaleString('en-CA'); const i=document.getElementById('bm-qs-pay'); if(i){ i.value=P.a; i.focus(); } const e=document.getElementById('bdf-err'); if(e) e.textContent=''; }
+function bdFirstPay(){
+  const P=bdF(), i=document.getElementById('bm-qs-pay'), a=bdNum(i&&i.value), err=document.getElementById('bdf-err');
+  if(!(a>0) || a>200000){ if(err) err.textContent=P.f==='irr'?'Type roughly what comes in a normal month, for example 3,000.':'Type roughly what lands each payday, for example 1,600.'; try{ i&&i.focus(); }catch(e){} return; }
+  const F=BD_FREQ.find(x=>x[0]===P.f)||BD_FREQ[1], monthly=Math.round(a*F[2]*100)/100;
+  if(P.f!=='irr'){
+    const S=frS(), f=P.f; S.f=f; if(f==='sm') S.smLast=true; else delete S.smLast;
+    let nd=null; try{ if(f==='sm') nd=frNextSemi(); else if(/^\d{4}-\d{2}-\d{2}$/.test(P.d||'')) nd=frRoll(P.d,f,f==='m'?pdMdayFor(new Date(P.d+'T12:00:00')):0); }catch(e){ nd=null; }
+    if(nd && !isNaN(nd)){ S.next=frIso(nd); S.setOn=frIso(frToday()); if(f==='m') S.mday=pdMdayFor(nd); else delete S.mday; }
+  }
+  obFillJars(monthly);
+  state.bdFirst=Object.assign({}, state.bdFirst||{}, {step:'fixed', pay:{per:a, f:P.f, monthly}});
+  try{ QA.log('bd_first_minute',{step:'pay', f:P.f}); QA.log('bm_quickstart',{}); }catch(e){}
+  save(); renderMonthly(); try{ renderDashboard(); }catch(e){}
+  setTimeout(()=>{ try{ document.getElementById('bdf-t')?.focus({preventScroll:true}); window.scrollTo({top:0,behavior:'smooth'}); }catch(e){} },40);
+}
+function bdFixedHtml(){
+  const P=(state.bdFirst&&state.bdFirst.pay)||{};
+  return `<div class="bdf" role="group" aria-labelledby="bdf-t">
+    <div class="bdf-step">Step 2 of 3</div>
+    <h2 class="bdf-h" id="bdf-t" tabindex="-1">Any rent or phone bill? <span class="bdf-opt">Optional</span></h2>
+    <p class="bdf-p">We set these aside first, so the number you see next is really free to spend.${P.monthly?` Your pay comes to about ${fmtW(P.monthly)} a month.`:''}</p>
+    <label class="bdf-f"><span>Rent each month</span><span class="bdf-in"><em>$</em><input id="bdf-rent" type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. 1,650" onkeydown="if(event.key==='Enter')bdFirstFixed()"></span></label>
+    <div class="bdf-chips amt" role="group" aria-label="Pick a rent amount">${[1200,1650,2100].map(v=>`<button type="button" onclick="bdFixAmt('bdf-rent',${v})">${obMoney(v)}</button>`).join('')}</div>
+    <label class="bdf-f"><span>Phone bill each month</span><span class="bdf-in"><em>$</em><input id="bdf-phone" type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. 55" onkeydown="if(event.key==='Enter')bdFirstFixed()"></span></label>
+    <div class="bdf-chips amt" role="group" aria-label="Pick a phone bill amount">${[35,55,85].map(v=>`<button type="button" onclick="bdFixAmt('bdf-phone',${v})">${obMoney(v)}</button>`).join('')}</div>
+    <div class="bdf-err" id="bdf-err" role="alert"></div>
+    <div class="bdf-acts"><button type="button" class="bdf-go" onclick="bdFirstFixed()">Show my number</button><button type="button" class="bdf-skip" onclick="bdFirstFixed(true)">Skip this step</button></div></div>`;
+}
+function bdFixAmt(id,v){ const i=document.getElementById(id); if(i){ i.value=Number(v).toLocaleString('en-CA'); i.focus(); } }
+function bdFirstFixed(skip){
+  const rent=skip?0:bdNum(document.getElementById('bdf-rent')?.value), phone=skip?0:bdNum(document.getElementById('bdf-phone')?.value), err=document.getElementById('bdf-err');
+  if(rent>50000 || phone>5000){ if(err) err.textContent='That looks too big. Type the amount for one month.'; return; }
+  const P=(state.bdFirst&&state.bdFirst.pay)||{}, inc=P.monthly||(state.income||[]).reduce((t,x)=>t+(+x.actual||0),0);
+  const rc=qlCanonCat('rent'), uc=qlCanonCat('utilities');
+  if(rent>0 && rc){ const b=bmAddBill(rc,'Rent',Math.round(rent*100)/100); if(b) b.day=1; }
+  if(phone>0 && uc){ bmAddBill(uc,'Phone bill',Math.round(phone*100)/100); }
+  if((rent>0&&rc) || (phone>0&&uc)){ const G=bmSplit(inc,{rent:rc?rent:0, utilities:uc?phone:0}); state.budgets.forEach(b=>{ if(G[b.cat]!=null) b.goal=G[b.cat]; }); }   // these goals were set by step 1 a moment ago
+  bdFirstSet('log');
+  try{ QA.log('bd_first_minute',{step:skip?'fixed_skip':'fixed', rent:rent>0, phone:phone>0}); QA.log('bd_first_minute',{step:'number'}); }catch(e){}
+  save(); renderMonthly(); try{ renderDashboard(); }catch(e){}
+  setTimeout(()=>{ try{ window.scrollTo({top:0,behavior:'smooth'}); document.getElementById('ql-in')?.focus({preventScroll:true}); }catch(e){} },40);
+}
+function bdFirstSkip(){ bdFirstSet('skip'); try{ QA.log('bd_first_minute',{step:'skip'}); }catch(e){} save(); renderMonthly(); setTimeout(()=>{ try{ document.getElementById('ql-in')?.focus(); }catch(e){} },40); }
+function bdFirstRestart(){ state.bdFirst={step:'pay'}; try{ QA.log('bd_first_minute',{step:'restart'}); }catch(e){} save(); renderMonthly(); setTimeout(()=>{ try{ document.getElementById('bm-qs-pay')?.focus(); }catch(e){} },40); }
+function bdStarter(n){ const i=document.getElementById('ql-in'); if(!i) return; i.value=n+' '; i.focus(); try{ i.setSelectionRange(i.value.length,i.value.length); }catch(e){} qlPreview(); }
+function bdLogHeadRender(){
+  const t=document.getElementById('bd-log-t'); if(!t) return;
+  const F=state.bdFirst, step3=F && F.step==='log' && !(state.expenses||[]).length;
+  t.innerHTML=step3?'<span class="bdf-step">Step 3 of 3</span><label for="ql-in">Log one thing you bought today</label>':'<label for="ql-in">What did you spend?</label>';
+}
+// ── Collapsed sections: each opens with a real button (aria-expanded) ──
+const BD_SECS={bills:'bd-sec-bills', safety:'bd-sec-safety', goals:'bm-setup', year:'bm-year', import:'bd-sec-import'};
+function bdSec(k,force){
+  const s=document.getElementById(BD_SECS[k]); if(!s) return;
+  const open=force==null?!s.classList.contains('open'):!!force;
+  s.classList.toggle('open',open); bdSecSync();
+  if(open && k==='year'){ try{ renderYearly(); }catch(e){} }
+  if(force==null){ try{ QA.log('bd_section',{k, open}); }catch(e){} }
+}
+function bdSecSync(){ Object.values(BD_SECS).forEach(id=>{ const s=document.getElementById(id), b=s&&s.querySelector('.bd-sec-btn'); if(b) b.setAttribute('aria-expanded', s.classList.contains('open')?'true':'false'); }); }
+function bdSecSubs(ti,tg){
+  const set=(id,t)=>{ const e=document.getElementById(id); if(e) e.textContent=t; };
+  const bills=state.bills||[], due=bills.filter(b=>!bmBillPaid(b)), dueAmt=due.reduce((t,b)=>t+(+b.amt||0),0); let subsN=0; try{ subsN=subsList().length; }catch(e){}
+  set('bd-sub-bills', bills.length ? `${due.length?`${fmtC(dueAmt)} still due`:'All paid this month'}${subsN?`, ${subsN} subscription${subsN===1?'':'s'}`:''}` : subsN?`${subsN} subscription${subsN===1?'':'s'} spotted`:'Rent, phone and anything that repeats');
+  const cash=(()=>{ try{ return snCashTotal(); }catch(e){ return 0; } })(), sg=((state.safety||{}).goals||[]).length;
+  set('bd-sub-safety', cash>0||sg ? `${cash>0?`${fmtW(cash)} in cash`:''}${cash>0&&sg?', ':''}${sg?`${sg} savings goal${sg===1?'':'s'}`:''}` : 'Emergency fund and savings goals');
+  let overN=0; (state.budgets||[]).forEach(b=>{ if(b.goal>0 && (state.expenses||[]).filter(e=>e.cat===b.cat).reduce((t,e)=>t+(+e.actual||0),0)>b.goal+0.5) overN++; });
+  const gs=(state.budgets||[]).filter(b=>b.goal>0).length;
+  set('bm-setup-sub', `${gs?`${gs} goal${gs===1?'':'s'} set`:'No goals yet'}${overN?`, ${overN} jar${overN===1?' is':'s are'} over`:''}, income ${ti>0?fmtW(ti):'not added'}`);
 }
 // month wrap-up
 function bmWrapMaybe(){ const w=state.wrap; if(!w || w.seen || window._lpSandbox || !currentUser || currentUser.isDemo || document.getElementById('wrap-ov') || window._wrapShown) return; window._wrapShown=true; setTimeout(bmWrapShow, 900); }
@@ -5025,13 +5395,14 @@ function bmWrapClose(adjust){ if(state.wrap) state.wrap.seen=true; save(); docum
   if(adjust){ const st=document.getElementById('bm-setup'); if(st){ st.classList.add('open'); st.scrollIntoView({behavior:'smooth',block:'start'}); } } }
 
 function toggleBudgetCat(el){
-  const card=el.closest('.bm-cat');
-  const cat=card.getAttribute('data-cat');
-  card.classList.toggle('open');
-  window._bmOpenCats[cat]=card.classList.contains('open');
+  const card=el.closest('.bm-cat'); if(!card) return;
+  const cat=card.getAttribute('data-cat'), open=!card.classList.contains('open');
+  card.classList.toggle('open',open); el.setAttribute('aria-expanded', open?'true':'false');
+  const d=card.querySelector('.bm-cat-detail'); if(d) d.hidden=!open;
+  window._bmOpenCats[cat]=open;
 }
-function toggleBudgetSetup(){ document.getElementById('bm-setup').classList.toggle('open'); }
-function toggleYearGlance(){ document.getElementById('bm-year').classList.toggle('open'); }
+function toggleBudgetSetup(){ bdSec('goals'); }
+function toggleYearGlance(){ bdSec('year'); }
 
 function addMonthlyEntry(){}
 
@@ -5085,7 +5456,7 @@ function renderYearly(){
       const total=r.monthly.reduce((s,x)=>s+x,0);
       const ri=state.yearly.indexOf(r);
       html+=`<tr>
-        <td>${escHtml(r.cat)} <button class="bm-yeardelete" onclick="removeYearly(${ri})" title="Remove row">✕</button></td>
+        <td>${escHtml(r.cat)} <button type="button" class="bm-yeardelete" onclick="removeYearly(${ri})" title="Remove row" aria-label="Remove the ${escHtml(r.cat)} row">✕</button></td>
         ${r.monthly.map((v,mi)=>`<td contenteditable="true" onblur="updateYearly(${ri},${mi},this.textContent)">${cell(v)}</td>`).join('')}
         <td class="total">${fmtW(total)}</td>
       </tr>`;
