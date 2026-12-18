@@ -47,18 +47,10 @@ function ivTodayRender(){
   }
   el.innerHTML=(T?`<b class="${T.chg>=0?'up':'down'}">${T.chg>=0?'+':'-'}${fmt(Math.abs(T.chg))} (${T.chg>=0?'+':''}${T.pct.toFixed(2)}%) today</b>`:'')+live;
 }
-// trees answer a price move: a little gold when an account rose, a few leaves when it dipped
+// Price moves no longer touch the scenes: no sparks when prices rise and no falling leaves when they drop.
+// The grove only answers to money put in and months of saving. Kept so older callers still work.
 function ivGroveMoveFx(tot){
-  const last=_grove.lastV, now={};
-  Object.keys(_grove.plots||{}).forEach(id=>{ now[id]=(tot[id]||{}).value||0; });
-  _grove.lastV=now;
-  if(!last || typeof groveReduce!=='undefined' && groveReduce) return;
-  Object.values(_grove.plots||{}).forEach(P=>{
-    const id=P.def.id, a=last[id], b=now[id]; if(!(a>0) || !P.w || P.visible===false) return;
-    const d=b-a; if(Math.abs(d) < Math.max(1, a*0.0004)) return;
-    if(d>0){ for(let i=0;i<4;i++) groveSpawn(P,{type:'spark',x:P.w*(0.3+Math.random()*0.4),y:P.h*(0.25+Math.random()*0.3),vx:(Math.random()-0.5)*1.4,vy:-0.6-Math.random(),r:3,col:'#fde68a'}); }
-    else { for(let i=0;i<3;i++) groveSpawn(P,{type:'leaf',x:P.w*(0.35+Math.random()*0.3),y:P.h*(0.3+Math.random()*0.2),vx:(Math.random()-0.5)*0.8,vy:0.2,seed:Math.random()*6,col:'#b45309'}); }
-  });
+  const now={}; Object.keys(_grove.plots||{}).forEach(id=>{ now[id]=((tot||{})[id]||{}).value||0; }); _grove.lastV=now;
 }
 // while the investing page is open, pick up new prices as the server stores them
 setInterval(()=>{
@@ -84,15 +76,15 @@ function ivAfterAdd(before){
   if(!groveReduce && document.getElementById('page-investments')?.offsetParent!==null && (_grove.plots||{})[best.id]) setTimeout(groveCelebrateBig, 450);
   else setTimeout(groveCelebrate, 500);
 }
+// A calm growth moment: the new leaves grow in over about 400 ms and one soft ring of light. No confetti, no coins.
 function groveCelebrate(){
   const c=_grove.celebrate; _grove.celebrate=null; if(!c) return;
   const P=(_grove.plots||{})[c.id]; if(!P || !P.cv) return;
-  P.disp=c.from; P.pulse=1; P.flash=1; P.visible=true;
   const reduce=typeof groveReduce!=='undefined' && groveReduce;
-  if(!reduce && P.w){
-    for(let i=0;i<22;i++) groveSpawn(P,{type:'coin',x:P.w*(0.22+Math.random()*0.56),y:-8-Math.random()*50,vx:(Math.random()-0.5)*1.1,vy:Math.random()*1.4,floor:P.h-24-Math.random()*10,life:1.7});
-    for(let i=0;i<3;i++) setTimeout(()=>groveSpawn(P,{type:'ring',x:P.w/2,y:P.h*0.62,r:6+i*2,col:'rgba(74,222,128,0.75)'}), i*180);
-  }
+  P.visible=true; P.flash=reduce?0:0.6;
+  if(!reduce){ P.growFrom=c.from; P.disp=c.from; P.growAt=performance.now()+120; }
+  if(!reduce && P.w) groveSpawn(P,{type:'ring',x:P.w/2,y:P.h*0.62,r:6,col:'rgba(74,222,128,0.55)'});
+  try{ groveWake(); }catch(e){}
   const host=P.cv.parentElement;
   if(host){
     if(getComputedStyle(host).position==='static') host.style.position='relative';
@@ -113,19 +105,16 @@ function groveCelebrateBig(){
   const c=_grove.celebrate; _grove.celebrate=null; if(!c) return;
   groveFocus(c.id); const F=_grove.focusP; if(!F) return;
   const def=F.def, to=c.from+c.amt, l0=groveLvlOf(def,c.from), l1=groveLvlOf(def,to);
-  F.disp=c.from; F.slow=true; F.pulse=1; F.flash=1;
-  setTimeout(()=>{ if(_grove.focusP!==F || !F.w) return;
-    for(let i=0;i<28;i++) groveSpawn(F,{type:'coin',x:F.w*(0.25+Math.random()*0.5),y:-8-Math.random()*60,vx:(Math.random()-0.5)*1.2,vy:Math.random()*1.4,floor:F.h-24-Math.random()*10,life:1.9});
-    for(let i=0;i<3;i++) setTimeout(()=>groveSpawn(F,{type:'ring',x:F.w/2,y:F.h*0.62,r:6+i*2,col:'rgba(74,222,128,0.75)'}), i*200);
-  },120);
+  F.disp=c.from; F.growFrom=c.from; F.growAt=performance.now()+500; F.flash=0.5;   // the leaves grow in over about 400 ms
+  setTimeout(()=>{ if(_grove.focusP!==F || !F.w) return; groveSpawn(F,{type:'ring',x:F.w/2,y:F.h*0.62,r:6,col:'rgba(74,222,128,0.55)'}); },500);
   const amt='+$'+Math.round(c.amt).toLocaleString('en-CA')+' planted';
   let line;
   if(def.kind==='house'){ const nx=def.stages[l1+1]; line=nx?`${groveFmt(Math.max(0,nx[0]*GROVE_FHSA_GOAL-to))} to "${nx[1].toLowerCase()}"`:'Down payment ready'; }
   else { const hi=GROVE_MILESTONES[l1], lo=l1?GROVE_MILESTONES[l1-1]:0; line=hi?`${Math.round((to-lo)/(hi-lo)*100)}% of the way to ${def.levels[l1+1].toLowerCase()}`:'Fully grown'; }
   groveBanner(`<b>${amt}</b><span>${escHtml(line)}</span>`,'',3200);
-  if(l1>l0) setTimeout(()=>{ if(_grove.focusP!==F) return; F.pulse=1; F.flash=1;
-    for(let i=0;i<5;i++) setTimeout(()=>groveSpawn(F,{type:'ring',x:F.w/2,y:F.h*0.5,r:8+i*3,col:'rgba(251,191,36,0.8)'}), i*140);
-    groveBanner(`<b>Level up!</b><span>${escHtml(groveLvlName(def,c.from))} grew into ${escHtml(groveLvlName(def,to).toLowerCase())}</span>`,'lvl',4200);
+  if(l1>l0) setTimeout(()=>{ if(_grove.focusP!==F) return; F.flash=0.6;
+    groveSpawn(F,{type:'ring',x:F.w/2,y:F.h*0.5,r:8,col:'rgba(251,191,36,0.6)'});
+    groveBanner(`<b>It grew</b><span>${escHtml(groveLvlName(def,c.from))} grew into ${escHtml(groveLvlName(def,to).toLowerCase())}</span>`,'lvl',4200);
     try{ QA.log('grove_levelup',{plot:def.id, lvl:l1}); }catch(e){} }, 3400);
 }
 
@@ -143,7 +132,7 @@ function groveTLFrame(F,t){
   _grove.tlMonth=(new Date().getMonth()+Math.floor(y*12))%12;
   if(!T.done && (t-(T.drawn||0)>0.08 || y>=GROVE_TL_YEARS)){ T.drawn=t;
     const el=document.getElementById('gf-tl-now');
-    if(el) el.innerHTML=`<span class="tl-yr">${new Date().getFullYear()+Math.floor(y)}</span><span>Put in <b>${groveFmt(d.contrib)}</b></span><span>Worth about <b>${groveFmt(d.value)}</b></span><span>${escHtml(groveLvlName(F.def,d.contrib))}</span>`;
+    if(el) el.innerHTML=`<span class="tl-yr">${new Date().getFullYear()+Math.floor(y)}</span><span>Put in <b>${groveFmt(d.contrib)}</b></span><span>Example worth <b>${groveFmt(d.value)}</b></span><span>${escHtml(groveLvlName(F.def,d.contrib))}</span>`;
     const lv=groveLvlOf(F.def,d.contrib); if(T.lvl!=null && lv>T.lvl){ F.pulse=1; F.flash=0.6; groveBanner(`<b>${escHtml(groveLvlName(F.def,d.contrib))}</b><span>${new Date().getFullYear()+Math.floor(y)}</span>`,'lvl',1300); } T.lvl=lv;
   }
   if(!T.done && y>=GROVE_TL_YEARS){ T.done=true; T.end=d; groveTLPanel(); try{ QA.log('grove_tl_done',{plot:F.def.id, plan:T.plan>0}); }catch(e){} }
@@ -162,12 +151,12 @@ function groveTLPanel(){
   const el=document.getElementById('gf-tl'), F=_grove.focusP; if(!el) return;
   if(!F || !GROVE_TL_PLOTS.includes(F.def.id)){ el.innerHTML=''; return; }
   const g=state.grove||{}, plan=(g.plan&&g.plan[F.def.id]!=null)?g.plan[F.def.id]:F.def.defPlan, T=F.tl;
-  const note=`<small>An example only: a steady 5% a year, before fees and inflation. Real returns go up and down, and some years lose money. This is not a prediction, a promise or advice.${F.def.id==='tfsa'?' Stay within your own TFSA room.':''}${F.def.id==='fhsa'?' Capped at the $8,000 yearly and $40,000 lifetime FHSA limits.':''}</small>`;
-  if(!T){ el.innerHTML=`<button type="button" class="tl-go" onclick="groveTLStart()">Fast-forward 10 years</button><small>An example: ${groveFmt(plan)} a month for ten years at a steady 5% a year. Not a prediction.</small>`; return; }
+  const note=`<small><b>Example at 5% a year, not a prediction.</b> A steady 5% a year, before fees and inflation. Real returns go up and down, and some years lose money. This is not a promise or advice.${F.def.id==='tfsa'?' Stay within your own TFSA room.':''}${F.def.id==='fhsa'?' Capped at the $8,000 yearly and $40,000 lifetime FHSA limits.':''}</small>`;
+  if(!T){ el.innerHTML=`<button type="button" class="tl-go" onclick="groveTLStart()">Fast-forward 10 years</button><small><b>Example at 5% a year, not a prediction.</b> ${groveFmt(plan)} a month for ten years.</small>`; return; }
   if(!T.done){ el.innerHTML=`<div class="tl-now" id="gf-tl-now"></div>${note}`; return; }
   const e=T.end, growth=Math.max(0,e.value-e.contrib);
   const chips=[100,300,500].map(a=>`<button type="button" class="${Math.abs(T.plan-a)<1?'on':''}" onclick="groveTLStart(${a})">${groveFmt(a)} a month</button>`).join('');
-  el.innerHTML=`<p class="tl-sum">In this example, ${GROVE_TL_YEARS} years at ${groveFmt(T.plan)} a month: put in <b>${groveFmt(e.contrib)}</b>, worth about <b>${groveFmt(e.value)}</b> at 5% a year. About <b>${groveFmt(growth)}</b> of that is growth, not money you put in. That is why growth looks slow at first and fast later.</p>
+  el.innerHTML=`<p class="tl-sum">Example at 5% a year, not a prediction. ${GROVE_TL_YEARS} years at ${groveFmt(T.plan)} a month: put in <b>${groveFmt(e.contrib)}</b>, worth about <b>${groveFmt(e.value)}</b> in this example. About <b>${groveFmt(growth)}</b> of that is growth, not money you put in. That is why growth looks slow at first and fast later.</p>
     <div class="tl-acts">${chips}<button type="button" onclick="groveTLStop()">Back to today</button></div>${note}`;
 }
 

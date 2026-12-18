@@ -9867,24 +9867,37 @@ const GROVE_PLOTS = [
   { id:'metals', accTypes:['Gold'], desc:'Gold, silver and platinum bars and coins you hold', tag:'Metals', name:'Precious metals', color:'#fbbf24', kind:'vault', max:1000, defPlan:0, optional:true,
     levels:['Empty vault','First coin','Small stack','Stack','Tall stack','Wall of gold','Vault room','Treasury','Fort Knox'] },
 ];
-const GROVE_BADGES = [
-  {id:'first',  name:'First contribution', desc:'Put money into any account',          ic:'<path d="M12 5v14M5 12h14"/>'},
-  {id:'k1',     name:'$1,000 club',         desc:'An account reaches $1,000 put in',    ic:'<circle cx="12" cy="12" r="8"/><path d="M12 8v8"/>'},
-  {id:'steady', name:'Steady hands',        desc:'Contribute in a month the market fell', ic:'<path d="M3 17l5-5 4 4 8-8"/><path d="M3 21h18"/>'},
-  {id:'s6',     name:'Half-year habit',     desc:'Contribute 6 months in a row',        ic:'<path d="M12 3c1 3-1 4.5-2.5 6S7 12 7 14.5A5 5 0 0 0 17 15c0-2-1-3.5-2-4.5-.2 1.2-.8 2-1.6 2.5.4-3.4-.4-7-1.4-10z"/>'},
-  {id:'s12',    name:'Year of habits',      desc:'Contribute 12 months in a row',       ic:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>'},
-  {id:'three',  name:'Three plots',         desc:'TFSA, RRSP and FHSA each past $2,500', ic:'<path d="M5 20V10M12 20V4M19 20v-7"/>'},
-  {id:'k10',    name:'Five figures',        desc:'$10,000 put in across your grove',    ic:'<path d="M4 20h16M6 20V9l6-5 6 5v11"/>'},
-  {id:'keys',   name:'Keys in hand',        desc:'Fill your FHSA to $40,000',           ic:'<circle cx="8" cy="12" r="4"/><path d="M12 12h9M18 12v3"/>'},
+// Keepsakes: small things you find in your grove for steady habits. Never for returns or trades.
+// Ids first, k1, s6, s12, three, k10 and keys match the old badges, so anything already earned stays earned.
+const GROVE_KEEPSAKES = [
+  {id:'first',  name:'First holding',        desc:'Add your first holding',                        mark:'sign',     ic:'<path d="M12 21V8"/><path d="M12 8c0-3 2-5 5-5 0 3-2 5-5 5zM12 11c0-2.5-2-4.5-4.5-4.5 0 2.5 2 4.5 4.5 4.5z"/>'},
+  {id:'k1',     name:'First $1,000 put in',  desc:'Put $1,000 in across your grove',               mark:'lantern',  ic:'<path d="M9 4h6M10 4v2M14 4v2"/><rect x="7" y="6" width="10" height="12" rx="3"/><path d="M12 10v4"/><path d="M9 21h6"/>'},
+  {id:'m3',     name:'Three months',         desc:'Put money in during 3 different months',        mark:'stones',   ic:'<ellipse cx="6" cy="17" rx="3.5" ry="1.8"/><ellipse cx="13" cy="14" rx="3.5" ry="1.8"/><ellipse cx="19" cy="10" rx="3" ry="1.6"/>'},
+  {id:'s6',     name:'Six months',           desc:'Put money in during 6 different months',        mark:'mushrooms',ic:'<path d="M5 12a7 7 0 0 1 14 0z"/><path d="M10 12v6a2 2 0 0 0 4 0v-6"/>'},
+  {id:'s12',    name:'A year of saving',     desc:'Put money in during 12 different months',       mark:'birdbath', ic:'<path d="M4 9h16a8 4 0 0 1-16 0z"/><path d="M12 13v6M8 21h8"/>'},
+  {id:'dip',    name:'Weathered a dip',      desc:'Your holdings fell over 10% from their high and you kept going', mark:'umbrella', ic:'<path d="M3 12a9 9 0 0 1 18 0z"/><path d="M12 12v6a2 2 0 0 1-4 0"/>'},
+  {id:'three',  name:'Three plots',          desc:'TFSA, RRSP and FHSA each past $2,500 put in',   mark:'flags',    ic:'<path d="M5 20V10M12 20V4M19 20v-7"/>'},
+  {id:'k10',    name:'Five figures',         desc:'$10,000 put in across your grove',              mark:'well',     ic:'<path d="M4 20h16M6 20V9l6-5 6 5v11"/>'},
+  {id:'keys',   name:'Keys in hand',         desc:'Fill your FHSA to $40,000',                     mark:'key',      ic:'<circle cx="8" cy="12" r="4"/><path d="M12 12h9M18 12v3"/>'},
 ];
+const GROVE_BADGES = GROVE_KEEPSAKES; // older code reads this name
 const groveFmt = n => (n<0?'-$':'$') + Math.abs(Math.round(n)).toLocaleString('en-CA');
 const GROVE_MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
-const groveReduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const groveReduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 let _grove = { plots:{}, raf:null, saveT:null, offset:0, autoT:null, past:[] };
 function groveSceneMonth(){ return _grove.tlMonth!=null ? _grove.tlMonth : groveNow().getMonth(); }
-function groveNow(){ const d=new Date(); d.setDate(1); d.setMonth(d.getMonth()+_grove.offset); return d; }
+// The grove's calendar follows Toronto time, so seasons and months turn over on the same day for everyone.
+function groveTorontoYM(){
+  const now=Date.now(); if(_grove.tzYM && now-_grove.tzYM.at<60000) return _grove.tzYM.v;
+  let v; try{ const p=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Toronto',year:'numeric',month:'numeric'}).formatToParts(new Date(now)); const g=k=>+p.find(x=>x.type===k).value; v=[g('year'),g('month')-1]; if(!(v[0]>2000)||!(v[1]>=0)) throw 0; }
+  catch(e){ const d=new Date(now); v=[d.getFullYear(),d.getMonth()]; }
+  _grove.tzYM={at:now,v}; return v;
+}
+function groveNow(){ const [y,m]=groveTorontoYM(); return new Date(y, m+_grove.offset, 1); }
 
+// Snow December to February, fresh green in March, blossoms in April and May, full green summer, orange fall.
 function groveSeason(m){ return [11,0,1].includes(m)?'winter':[2,3,4].includes(m)?'spring':[5,6,7].includes(m)?'summer':'autumn'; }
+function groveBlossom(){ const m=groveSceneMonth(); return m===3 || m===4; }
 function groveGrowth(c){ return Math.min(1, Math.log10(1+Math.max(0,c)/100)/Math.log10(1+100000/100)); }
 function groveRand(n){ let t=(n*2654435761)>>>0; t^=t>>>15; t=Math.imul(t,2246822519)>>>0; t^=t>>>13; return (t>>>0)/4294967296; }
 function groveHexA(hex,a){ const n=parseInt(hex.slice(1),16); return `rgba(${n>>16},${(n>>8)&255},${n&255},${a})`; }
@@ -9899,6 +9912,36 @@ function groveIsCrypto(h){
   const t=String(h.ticker||'').toUpperCase().replace(/\.(TO|NE|V|CN|B|U)$/,'').replace(/-?(USD|CAD)$/,'');
   return h.type==='Crypto' || GROVE_CRYPTO_TICKERS.includes(t);
 }
+// ── Species: one kind of tree for each type of asset you hold ──
+const GROVE_SPECIES = {
+  ca:{name:'Maple',       what:'Canadian stocks and ETFs'},
+  us:{name:'Oak',         what:'U.S. stocks and ETFs'},
+  gl:{name:'Pine',        what:'Global and all-in-one ETFs'},
+  bd:{name:'Birch',       what:'Bonds'},
+  cr:{name:'Fern',        what:'Crypto'},
+  mt:{name:'Stone cairn', what:'Precious metals'},
+};
+const GROVE_SPECIES_ORDER = ['gl','ca','us','bd','cr','mt'];
+const GROVE_ALLIN = ['XEQT','VEQT','XGRO','VGRO','XBAL','VBAL','XCNS','VCNS','XINC','VRIF','ZEQT','ZGRO','ZBAL','ZCON','ZESG','HEQT','HGRO','HBAL','GEQT','GGRO','GBAL','TGED','XAW','VXC','ZGQ','XWD','VT','ACWI','URTH','VXUS','IXUS','XEF','VIU','ZEA','IEFA','VEA','EFA','XEC','VEE','ZEM','EEM','VWO','IEMG'];
+const GROVE_BONDS = ['ZAG','XBB','VAB','ZFL','XSB','ZSB','VSB','ZDB','XSH','ZCS','XQB','HBB','ZST','CASH','PSA','HSAV','CBIL','ZMMK','XHY','ZHY','ZPR','CPD','XGB','VLB','ZDV-B','BND','AGG','TLT','IEF','SHY','BNDX','GOVT','VGIT','VGSH','SGOV','BIL'];
+const GROVE_CA_ETF = ['XIC','VCN','ZCN','XIU','ZIU','XEI','VDY','ZDV','XEN','XFN','ZEB','HXT','XRE','ZRE','CDZ','XDV','FIE','ZWC','HCAL','ZLB','XMD','XCS','QCN','TTP','ZWB','XEG','XIT'];
+const GROVE_US_ETF = ['VFV','ZSP','XUS','XSP','VSP','HXS','ZQQ','XQQ','QQC','XUU','VUN','ZNQ','VUS','HULC','ZUE','XUH','TEC','ZWA','SPY','VOO','IVV','QQQ','VTI','SCHD','VUG','VGT','XLK','QQQM','SPLG','DIA','IWM','VYM','VIG','SCHB','ITOT','RSP'];
+function groveSpeciesOf(h, accType){
+  try{
+    if(accType==='Gold' || h.type==='Gold') return 'mt';
+    if(groveIsCrypto(h)) return 'cr';
+    const raw=String(h.ticker||'').toUpperCase().trim().replace(/^[A-Z]+:/,''), sym=String(h.priceSymbol||'').toUpperCase();
+    const base=raw.replace(/\.(TO|NE|V|CN|U|B|UN)$/,'').replace(/\.(TO|NE|V|CN)$/,'');
+    if(h.type==='Bond' || GROVE_BONDS.includes(base)) return 'bd';
+    if(GROVE_ALLIN.includes(base)) return 'gl';
+    if(GROVE_US_ETF.includes(base)) return 'us';
+    if(GROVE_CA_ETF.includes(base)) return 'ca';
+    if(/\.(TO|V|NE|CN)$/.test(raw) || /\.(TO|V|NE|CN)$/.test(sym)) return 'ca';
+    if(h.priceCurrency==='CAD' || (!h.priceCurrency && h.costCur==='CAD')) return 'ca';
+    return 'us';
+  }catch(e){ return 'us'; }
+}
+
 // ── Physical gold (bars, coins) ──
 const GROVE_G_PER_OZ = 31.1035;
 const GROVE_GOLD_UNITS = { oz:'oz', g:'grams', kg:'kg' };
@@ -9924,14 +9967,17 @@ function groveTotals(){
   const byId = Object.fromEntries(accounts.map(a=>[a.id,a]));
   const out = {};
   GROVE_PLOTS.forEach(p=>{ out[p.id]={ has:false, firstId:null, contrib:0, value:0 }; });
-  out.crypto.coins={}; out.metals.byMetal=Object.fromEntries(Object.keys(GROVE_METALS).map(m=>[m,{oz:0,value:0}]));
+  out.crypto.coins={}; out.crypto.coinsC={}; out.metals.byMetal=Object.fromEntries(Object.keys(GROVE_METALS).map(m=>[m,{oz:0,value:0,contrib:0}]));
+  GROVE_PLOTS.forEach(p=>{ out[p.id].species={}; out[p.id].n=0; });
   accounts.forEach(a=>{ const p=groveAccountPlot(a); out[p.id].has=true; if(!out[p.id].firstId) out[p.id].firstId=a.id; });
   (state.portfolio||[]).forEach(h=>{
     const id=groveHoldingPlot(h,byId); if(!id) return;
     const val=hGainShow(h) ? hMV(h) : hBV(h);   // no answer yet, or nothing to compare: no gain shown for it in the grove
-    out[id].contrib+=hBV(h); out[id].value+=val;
-    if(id==='crypto'){ out.crypto.has=true; out.crypto.firstId=h.accountId; const k=groveCoinKey(h.ticker); out.crypto.coins[k]=(out.crypto.coins[k]||0)+val; }
-    if(id==='metals'){ const m=groveMetalOf(h); out.metals.byMetal[m].oz+=(+h.shares||0); out.metals.byMetal[m].value+=val; }
+    const bv=hBV(h);
+    out[id].contrib+=bv; out[id].value+=val;
+    if(+h.shares>0){ out[id].n++; const sp=groveSpeciesOf(h,(byId[h.accountId]||{}).type); out[id].species[sp]=(out[id].species[sp]||0)+Math.max(1,bv); }
+    if(id==='crypto'){ out.crypto.has=true; out.crypto.firstId=h.accountId; const k=groveCoinKey(h.ticker); out.crypto.coins[k]=(out.crypto.coins[k]||0)+val; out.crypto.coinsC[k]=(out.crypto.coinsC[k]||0)+Math.max(0,bv); }
+    if(id==='metals'){ const m=groveMetalOf(h); out.metals.byMetal[m].oz+=(+h.shares||0); out.metals.byMetal[m].value+=val; out.metals.byMetal[m].contrib+=Math.max(0,bv); }
   });
   return out;
 }
@@ -9966,20 +10012,68 @@ function groveTrack(tot){
   } else if(g.history[key].c!==c || g.history[key].v!==v){
     g.history[key].c=c; g.history[key].v=v; changed=true;
   }
+  // rings: one for every calendar month money went in. Kept apart from the two-year history so they never fall off.
+  if(!Array.isArray(g.rings)){ g.rings=keys.filter(k=>{ const r=g.history[k]; return r && r.c>r.base+0.5; }); changed=true; }
+  const rec=g.history[key];
+  if(rec && rec.c>rec.base+0.5 && !g.rings.includes(key)){ g.rings.push(key); g.rings.sort(); if(g.rings.length>600) g.rings=g.rings.slice(-600); changed=true; }
+  if(!g.since && c>0.5){ const first=Object.keys(g.history).sort().find(k=>(g.history[k].c||0)>0.5); g.since=first||key; changed=true; }
+  if(groveDipTrack(g,key,c,v)) changed=true;
   // keep two years of history
   const all = Object.keys(g.history).sort();
   while(all.length>24){ delete g.history[all.shift()]; changed=true; }
   return { c, v, changed };
 }
+function groveRings(){ const g=state.grove||{}; return Array.isArray(g.rings)?g.rings:[]; }
+function groveMonthsBetween(a,b){ const [ya,ma]=String(a).split('-').map(Number), [yb,mb]=String(b).split('-').map(Number); return (yb-ya)*12+(mb-ma); }
+// months since the first money went in (this month counts as one)
+function groveMonthsHeld(){ const g=state.grove||{}; if(!g.since) return 0; return Math.max(1, groveMonthsBetween(g.since, groveMonthKey())+1); }
+// 0 to 1: how settled the habit is. A year of saving months fills it. Prices never move it.
+function groveHabitK(){ return Math.min(1, groveRings().length/12); }
+function groveHabitGain(c){ return groveHabitK()*Math.max(500,(+c||0)*0.25); }
+function groveCheckedIn(){
+  try{ const g=state.grove||{}, k=groveMonthKey(); if(Array.isArray(g.checkins) && g.checkins.includes(k)) return true;
+    const rec=(g.history||{})[k]; return !!(rec && rec.c>rec.base+0.5); }catch(e){ return false; }
+}
+// Weathered a dip: the value per dollar put in fell more than 10% below its saved high, and you held or added afterwards.
+// Uses the monthly records and the daily price marks already saved. Money you add never counts as a rise or a fall.
+function groveDipTrack(g,key,c,v){
+  if(window._lpSandbox || !(c>0.5) || !(v>0)) return false;
+  let changed=false; const r=v/c;
+  if(!g.dip){ g.dip={}; // first time: look back through the saved monthly records
+    let hi=0; Object.keys(g.history||{}).sort().forEach(k=>{ const x=g.history[k]; if(!(x && x.c>0.5 && x.v>0)) return; const rr=x.v/x.c;
+      if(rr>hi) hi=rr; else if(!g.dip.at && rr<hi*0.9){ g.dip.at=k; g.dip.c=x.c; } else if(g.dip.at && k!==g.dip.at) g.dip.ok=true; });
+    if(hi>0) g.dip.hi=Math.round(hi*10000)/10000; changed=true; }
+  const D=g.dip;
+  if(!(D.hi>0) || r>D.hi){ D.hi=Math.round(r*10000)/10000; changed=true; }
+  if(!D.at && r<D.hi*0.9){ D.at=key; D.c=Math.round(c*100)/100; changed=true; }
+  if(D.at && !D.ok && (key!==D.at || c>(+D.c||0)+0.5)){ D.ok=true; changed=true; }
+  return changed;
+}
+function groveDipFromMarks(){
+  try{
+    const H=(state.portfolio||[]).filter(h=>+h.shares>0 && (h.marks||[]).length>1); if(!H.length) return false;
+    const days=[...new Set(H.flatMap(h=>h.marks.map(m=>m[0])))].sort((a,b)=>a-b); if(days.length<3) return false;
+    const ptr=H.map(()=>0), last=H.map(h=>h.marks[0][1]); let hi=0, dipDay=null;
+    for(const d of days){
+      let v=0; H.forEach((h,i)=>{ const m=h.marks; while(ptr[i]<m.length && m[ptr[i]][0]<=d){ last[i]=m[ptr[i]][1]; ptr[i]++; } v+=h.shares*last[i]*(typeof hFx==='function'?hFx(h):1); });
+      if(v>hi) hi=v;
+      if(dipDay==null && hi>0 && v<hi*0.9) dipDay=d;
+      else if(dipDay!=null && d>dipDay) return true;   // still held on a later day
+    }
+    return false;
+  }catch(e){ return false; }
+}
+// Months in a row with money put in. Life happens: two rest months each calendar year don't break it.
+// This month only counts once money goes in, and an empty month so far never breaks it.
 function groveStreak(){
-  const h = state.grove.history; let streak=0;
-  const d = groveNow(); let first=true;
-  for(let i=0;i<24;i++){
-    const rec = h[groveMonthKey(d)];
-    const did = rec && rec.c > rec.base + 0.5;
-    if(did) streak++;
-    else if(!first) break;
-    first=false;
+  const g=state.grove||{}, h=g.history||{}, set=new Set(groveRings());
+  Object.keys(h).forEach(k=>{ const r=h[k]; if(r && r.c>r.base+0.5) set.add(k); });
+  if(!set.size) return 0;
+  const first=[...set].sort()[0], d=groveNow(), rests={}; let streak=0;
+  for(let i=0;i<600;i++){
+    const k=groveMonthKey(d); if(k<first) break;
+    if(set.has(k)) streak++;
+    else if(i>0){ const y=d.getFullYear(); rests[y]=(rests[y]||0)+1; if(rests[y]>2) break; }
     d.setMonth(d.getMonth()-1);
   }
   return streak;
@@ -9988,9 +10082,34 @@ function groveStreak(){
 function groveEarn(id, quiet){
   const g=state.grove; if(g.badges.includes(id)) return false;
   g.badges.push(id);
-  const b=GROVE_BADGES.find(x=>x.id===id);
-  if(!quiet && typeof showToast==='function') showToast(`<strong>Badge earned: ${b.name}.</strong> ${b.desc}.`);
+  const b=GROVE_KEEPSAKES.find(x=>x.id===id); if(!b) return true;
+  if(!window._lpSandbox){ try{ QA.log('grove_keepsake',{k:id}); }catch(e){} }
+  if(!quiet && typeof showToast==='function') showToast(`<strong>Keepsake found: ${escHtml(b.name)}.</strong> It now sits in your grove.`);
   return true;
+}
+function groveKeepsakes(){ const got=(state.grove&&state.grove.badges)||[]; return GROVE_KEEPSAKES.filter(k=>got.includes(k.id)); }
+// what the whole grove adds up to, in words that never mention money
+function groveSummary(tot){
+  tot=tot||_grove.tot||groveTotals();
+  const sp=new Set(); GROVE_PLOTS.forEach(p=>Object.keys((tot[p.id]||{}).species||{}).forEach(k=>sp.add(k)));
+  const plots=GROVE_PLOTS.filter(p=>(tot[p.id]||{}).contrib>0.5).length;
+  return { rings:groveRings().length, months:groveMonthsHeld(), species:[...sp], plots, keep:groveKeepsakes(), streak:(()=>{ try{ return groveStreak(); }catch(e){ return 0; } })() };
+}
+// the plot that carries the grove's shared things (keepsakes, the check-in bird): the one with the most put in
+function groveHomePlot(tot){
+  tot=tot||_grove.tot||{}; let best='tfsa', bc=-1;
+  GROVE_PLOTS.forEach(p=>{ const c=(tot[p.id]||{}).contrib||0; if(c>bc+0.5){ bc=c; best=p.id; } });
+  return best;
+}
+const GROVE_KIND_NOUN={tree:'tree', tower:'tower', house:'house', field:'field', coin:'night sky', vault:'vault'};
+function groveAria(p,t,S){
+  S=S||groveSummary(); t=t||{contrib:0};
+  const lvl=groveLevelText(p,t.contrib||0), spN=Object.keys(t.species||{}).length;
+  const bits=[`Your ${p.tag} ${GROVE_KIND_NOUN[p.kind]||'plot'}: ${lvl.replace(': ',', ')}`];
+  if(spN) bits.push(spN===1?'1 kind of tree':`${spN} kinds of trees`);
+  bits.push(`${S.rings} month${S.rings===1?'':'s'} of saving`);
+  bits.push(`${S.keep.length} keepsake${S.keep.length===1?'':'s'}`);
+  return bits.join(', ')+'.';
 }
 
 function groveCardHtml(p){ return `
@@ -10000,7 +10119,7 @@ function groveCardHtml(p){ return `
             <div class="grove-lvl" id="gp-${p.id}-lvl"></div>
           </div>
           <div class="grove-desc" id="gp-${p.id}-desc">${p.desc}</div>
-          <div class="grove-stage" id="gp-${p.id}-stage" role="img" title="Tap to interact"><canvas></canvas><span class="grove-mood" id="gp-${p.id}-mood" hidden></span><button type="button" class="grove-expand" onclick="groveFocus('${p.id}')" aria-label="Open ${p.name} full screen"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button></div>
+          <div class="grove-stage" id="gp-${p.id}-stage" title="Tap to interact"><canvas role="img" aria-label="Your ${p.tag} ${GROVE_KIND_NOUN[p.kind]||'plot'}"></canvas><span class="grove-mood" id="gp-${p.id}-mood" hidden></span><button type="button" class="grove-expand" onclick="groveFocus('${p.id}')" aria-label="Open ${p.name} full screen"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button></div>
           <div class="grove-body">
             <div class="grove-nums">
               <div><div class="grove-k">Put in</div><div class="grove-v" id="gp-${p.id}-c"></div></div>
@@ -10061,6 +10180,10 @@ function renderGrove(){
   else { _grove.sim=null; _grove.simState=null; clearInterval(_grove.liveT); _grove.liveT=null; }
   groveMarkPrices();
   const tot = groveTotals();
+  if(currentUser?.isDemo && !state.grove) state.grove={ history:{}, badges:[], levels:{}, plan:{} };
+  if(currentUser?.isDemo && !Array.isArray(state.grove.rings)){ // demo only: nine months of saving with one rest month
+    const d=groveNow(), r=[]; for(let i=9;i>=0;i--){ if(i===4) continue; const x=new Date(d.getFullYear(), d.getMonth()-i, 1); r.push(groveMonthKey(x)); }
+    state.grove.rings=r; state.grove.since=r[0]; }
   const track = groveTrack(tot);
   const g = state.grove;
   const firstRender = !wrap.dataset.ready;
@@ -10077,10 +10200,11 @@ function renderGrove(){
       <div class="grove-head">
         <div>
           <div class="grove-title">Your money grove</div>
-          <div class="grove-sub">Grows with what you put in. Market gains show as gold, and a down month never takes anything away.</div>
+          <div class="grove-sub">Grows with the money you put in and every month you keep at it. A drop in prices never shrinks anything here.</div>
         </div>
         <div class="grove-meta">
           <span class="grove-pill" id="grove-season"></span>
+          <span class="grove-pill grove-rings" id="grove-rings"></span>
           <span class="grove-pill grove-streak" id="grove-streak"></span>
           <button type="button" class="grove-share-btn" onclick="groveShare()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><path d="M16 6l-4-4-4 4"/><path d="M12 2v13"/></svg>Share my grove</button>
         </div>
@@ -10098,9 +10222,10 @@ function renderGrove(){
       ${visiblePlots.some(p=>p.optional) ? groveSectionHtml('Taxable, crypto and precious metals', visiblePlots.filter(p=>p.optional))
         : `<div class="grove-more">Have a taxable account, crypto, or gold and silver? Each gets its own spot here.
              <span><button type="button" class="grove-mini" onclick="groveAddAccount('Cash')">Add taxable account</button><button type="button" class="grove-mini" onclick="groveAddCrypto()">Add crypto wallet</button><button type="button" class="grove-mini" onclick="groveAddMetal()">Add precious metals</button></span></div>`}
-      <div class="grove-badges-title">Badges <span>Earned for habits, not for what the market does.</span></div>
-      <div class="grove-badges">${GROVE_BADGES.map(b=>`
-        <div class="grove-badge" id="gb-${b.id}">
+      <div class="grove-badges-title">Keepsakes <span id="grove-keep-n">Found by saving steadily. Never by what prices do.</span></div>
+      <div class="grove-species" id="grove-species"></div>
+      <div class="grove-badges grove-keeps" role="list">${GROVE_KEEPSAKES.map(b=>`
+        <div class="grove-badge" id="gb-${b.id}" role="listitem">
           <div class="grove-badge-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${b.ic}</svg></div>
           <div style="min-width:0"><b>${b.name}</b><span>${b.desc}</span></div>
         </div>`).join('')}
@@ -10109,8 +10234,8 @@ function renderGrove(){
     _grove.plots = {};
     visiblePlots.forEach(p=>{
       const P = _grove.plots[p.id] = { def:p, parts:[], pulse:0, flash:0 };
-      P.cv = document.querySelector(`#gp-${p.id}-stage canvas`); P.ctx = P.cv.getContext('2d');
-      P.disp = tot[p.id].contrib; P.dispGain = Math.max(0, tot[p.id].value - tot[p.id].contrib);
+      P.cv = document.querySelector(`#gp-${p.id}-stage canvas`); P.ctx = P.cv.getContext('2d',{alpha:false});
+      P.disp = tot[p.id].contrib; P.dispGain = groveHabitGain(tot[p.id].contrib);
       const stage = document.getElementById(`gp-${p.id}-stage`);
       stage.addEventListener('click', e=>{ if(e.target.closest('.grove-expand')) return; const r=stage.getBoundingClientRect(); groveTap(P, e.clientX-r.left, e.clientY-r.top); });
       stage.addEventListener('pointermove', e=>{ if(e.pointerType!=='mouse') return; const r=stage.getBoundingClientRect(); P.camT=Math.max(-1,Math.min(1,((e.clientX-r.left)/r.width-0.5)*2.2)); P.mx=e.clientX-r.left; P.my=e.clientY-r.top; P.hover=true; });
@@ -10122,9 +10247,9 @@ function renderGrove(){
     groveSize();
     if('IntersectionObserver' in window){
       _grove.io && _grove.io.disconnect();
-      _grove.io = new IntersectionObserver(entries=>entries.forEach(en=>{
-        const P=Object.values(_grove.plots).find(q=>q.cv.parentElement===en.target); if(P) P.visible=en.isIntersecting;
-      }));
+      _grove.io = new IntersectionObserver(entries=>{ let woke=false; entries.forEach(en=>{
+        const P=Object.values(_grove.plots).find(q=>q.cv.parentElement===en.target); if(P){ P.visible=en.isIntersecting; if(en.isIntersecting) woke=true; }
+      }); if(woke) groveWake(); });
       Object.values(_grove.plots).forEach(P=>_grove.io.observe(P.cv.parentElement));
     }
   }
@@ -10143,40 +10268,51 @@ function renderGrove(){
   });
 
   // Gold pig upgrades
-  const pigLvl = grovePigLevel(tot.metals.byMetal.gold.value);
+  const pigLvl = grovePigLevel(tot.metals.byMetal.gold.contrib);
   if(g.levels.pig!==undefined && pigLvl>g.levels.pig && pigLvl>=0) toastMsg = `<strong>Your gold pig upgraded:</strong> ${GROVE_PIG_LEVELS[pigLvl][1]}.`;
   if(g.levels.pig!==pigLvl){ g.levels.pig=pigLvl; track.changed=true; }
 
-  // Badges
+  // Keepsakes: habits only (first holding, money put in, months of saving, holding on through a dip)
   const quiet = firstRender && !g.badges.length; // don't flood a returning user on first load
-  const earned = [];
-  const rec = g.history[groveMonthKey()];
-  if(track.c>0) earned.push('first');
-  if(GROVE_PLOTS.some(p=>tot[p.id].contrib>=1000)) earned.push('k1');
-  if(rec && rec.c>rec.base+0.5 && (rec.v-rec.c) < (rec.vBase-rec.base) - 0.5) earned.push('steady');
-  if(streak>=6) earned.push('s6');
-  if(streak>=12) earned.push('s12');
+  const earned = [], rings=groveRings().length;
+  if(track.c>0 && (state.portfolio||[]).some(h=>+h.shares>0)) earned.push('first');
+  if(track.c>=1000) earned.push('k1');
+  if(rings>=3) earned.push('m3');
+  if(rings>=6) earned.push('s6');
+  if(rings>=12) earned.push('s12');
+  if(track.c>0.5 && ((g.dip && g.dip.ok) || (!g.badges.includes('dip') && groveDipFromMarks()))) earned.push('dip');
   if(['tfsa','rrsp','fhsa'].every(id=>tot[id].contrib>=2500)) earned.push('three');
   if(track.c>=10000) earned.push('k10');
   if(tot.fhsa.contrib>=GROVE_FHSA_GOAL) earned.push('keys');
-  earned.forEach(id=>{ if(groveEarn(id, quiet || !!toastMsg)) track.changed=true; });
+  if(!window._lpSandbox) earned.forEach(id=>{ if(groveEarn(id, quiet || !!toastMsg)) track.changed=true; });
   if(toastMsg && typeof showToast==='function') showToast(toastMsg);
-  GROVE_BADGES.forEach(b=>document.getElementById('gb-'+b.id)?.classList.toggle('got', g.badges.includes(b.id)));
+  GROVE_KEEPSAKES.forEach(b=>{ const el=document.getElementById('gb-'+b.id); if(!el) return; const got=g.badges.includes(b.id); el.classList.toggle('got', got); el.setAttribute('aria-label', `${b.name}: ${got?'found':'not found yet'}. ${b.desc}.`); });
 
   const now=groveNow(), season=groveSeason(now.getMonth());
   const sn = {winter:'Winter',spring:'Spring',summer:'Summer',autumn:'Autumn'}[season];
   document.getElementById('grove-season').textContent = `${GROVE_MONTHS[now.getMonth()]}, ${sn.toLowerCase()}`;
-  document.getElementById('grove-streak').textContent = streak ? `${streak}-month contribution streak` : 'Add money this month to start a streak';
+  document.getElementById('grove-streak').textContent = streak ? `${streak}-month saving streak` : 'Add money this month to start a streak';
+  { const el=document.getElementById('grove-rings'); if(el){ el.textContent = rings ? `${rings} ring${rings===1?'':'s'}` : 'No rings yet'; el.title='One ring for every month you put money in'; el.hidden=!rings && !track.c; } }
 
   try{ ivGroveMoveFx(tot); }catch(e){}
   _grove.tot = tot;
+  groveSpeciesRender(tot);
   groveLifeRender(tot);
   groveUpdateText(tot);
   groveRefMaybeSync(); groveRefRender(); groveMaybeSyncPrices(); groveMaybeShowUpgrade(); qsMaybeBillingToast(); qsSimplifyInvestUI();
   if(_grove.focusP) groveFocusStats();
   groveTimeButtons();
-  if(track.changed && !currentUser?.isDemo){ clearTimeout(_grove.saveT); _grove.saveT=setTimeout(save, 800); }
-  groveStart();
+  if(track.changed && !currentUser?.isDemo && !window._lpSandbox){ clearTimeout(_grove.saveT); _grove.saveT=setTimeout(save, 800); }
+  groveWake();
+}
+// the species and keepsake summary under the scenes
+function groveSpeciesRender(tot){
+  const el=document.getElementById('grove-species'); if(!el) return;
+  const S=groveSummary(tot), n=document.getElementById('grove-keep-n');
+  if(n) n.textContent = `${S.keep.length} of ${GROVE_KEEPSAKES.length} found. Only steady saving finds them, never what prices do.`;
+  const html = S.species.length ? `<span class="gsp-k">Kinds of trees</span>${GROVE_SPECIES_ORDER.filter(k=>S.species.includes(k)).map(k=>`<span class="gsp"><i class="gsp-${k}" aria-hidden="true"></i><b>${GROVE_SPECIES[k].name}</b> ${GROVE_SPECIES[k].what}</span>`).join('')}`
+    : `<span class="gsp-k">Kinds of trees</span><span class="gsp">Each type of thing you hold grows its own kind of tree.</span>`;
+  if(el.dataset.html!==html){ el.innerHTML=html; el.dataset.html=html; }
 }
 
 // ── TFSA room: official CRA figures, checked Dec 2026 ──
@@ -10247,6 +10383,7 @@ function groveTfsaRender(t){
       ? `<div class="gtf-line"><span>Tax-free growth so far</span><b class="up">+${groveFmt(gain)}</b></div><div class="gtf-note">What it's worth minus what you put in. No tax on this growth while it stays in your TFSA.</div>`
       : `<div class="gtf-line"><span>Change so far</span><b class="down">${groveFmt(gain)}</b></div><div class="gtf-note">What it's worth minus what you put in. Prices go up and down.</div>`) : '';
   const html = `<div class="gtf-head"><span class="gtf-title">TFSA room</span><span class="gtf-chip">${chip}</span></div>
+    <p class="gtf-cra">Your CRA account is the official source for your room. CRA records can be months behind, so check your own records too. Extra money over your limit is taxed at 1% a month.</p>
     ${top}
     ${growth}
     <div class="gtf-line gtf-jan"><span>Took money out this year? It comes back as new room on January 1, ${y+1}.</span></div>
@@ -10306,11 +10443,12 @@ function groveTfsaRoomClear(){
 }
 function groveUpdateText(tot){
   const g=state.grove;
+  _grove.sumCache=null;
   groveRefreshMoods();
   Object.values(_grove.plots).forEach(P=>{
     const p=P.def, t=tot[p.id], gain=t.value-t.contrib, plan=g.plan[p.id] ?? p.defPlan;
     document.getElementById(`gp-${p.id}-c`).textContent = groveFmt(t.contrib);
-    document.getElementById(`gp-${p.id}-v`).innerHTML = groveFmt(t.value) + (gain>0.5?`<small>+${groveFmt(gain)}</small>`:'');
+    document.getElementById(`gp-${p.id}-v`).innerHTML = groveFmt(t.value) + (gain>0.5?`<small class="gv-up">▲ +${groveFmt(gain)}</small>`:gain<-0.5?`<small class="gv-dn">▼ −${groveFmt(-gain).replace('-','')}</small>`:'');
     document.getElementById(`gp-${p.id}-mo`).textContent = groveFmt(plan);
     const left = (target)=> Math.max(0,target-t.contrib);
     const months = (target)=> left(target)<=0 ? 0 : plan>0 ? Math.ceil(left(target)/plan) : Infinity;
@@ -10343,11 +10481,11 @@ function groveUpdateText(tot){
       const what=i=>{ const u=p.unlocks&&p.unlocks[i]; const x=u||names[i]; return x.charAt(0).toUpperCase()+x.slice(1); };
       if(st) st.innerHTML=names.map((nm,i)=>`<i class="${i<li?'done':i===li?'now':''}" title="${house?'':'Level '+(i+1)+': '}${escHtml(nm)}${i?' at '+groveFmt(at[i]):''}"></i>`).join('');
       if(un) un.innerHTML = nx>0 ? `<span>Next unlock</span><b>${escHtml(what(nx))}</b><em>at ${groveFmt(at[nx])} put in</em>`
-        : `<span>All unlocked</span><b>${house?'Your down payment is ready':p.kind==='field'?'Your homestead is complete':'Fully grown'}</b><em>${p.kind==='field'?'Gains keep turning the wheat gold':house?'You reached $40,000':'Keep adding to grow your gains'}</em>`; }
+        : `<span>All unlocked</span><b>${house?'Your down payment is ready':p.kind==='field'?'Your homestead is complete':'Fully grown'}</b><em>${p.kind==='field'?'Each month you add turns more wheat gold':house?'You reached $40,000':'Each month you add brings more gold'}</em>`; }
     if(p.id==='metals'){
-      const gv=t.byMetal.gold.value, li=grovePigLevel(gv), nxt=GROVE_PIG_LEVELS[li+1];
+      const gv=t.byMetal.gold.contrib, li=grovePigLevel(gv), nxt=GROVE_PIG_LEVELS[li+1];
       const ozs=Object.entries(t.byMetal).filter(([,x])=>x.oz>0).map(([m,x])=>`${x.oz.toFixed(x.oz<10?2:1)} oz ${m}`).join(' · ');
-      document.getElementById('gp-metals-desc').innerHTML = `${ozs||'No metals yet'} · Gold pig: <b class="grove-pig-name">${li<0?'needs gold':GROVE_PIG_LEVELS[li][1]}</b>${li>=0&&nxt?` · ${groveFmt(nxt[0]-gv)} more gold to ${nxt[1].toLowerCase()}`:''}`;
+      document.getElementById('gp-metals-desc').innerHTML = `${ozs||'No metals yet'} · Gold pig: <b class="grove-pig-name">${li<0?'needs gold':GROVE_PIG_LEVELS[li][1]}</b>${li>=0&&nxt?` · ${groveFmt(nxt[0]-gv)} more put into gold to ${nxt[1].toLowerCase()}`:''}`;
     }
     if(p.id==='crypto'){
       const list=Object.entries(t.coins).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`${k} ${groveFmt(v)}`).join(' · ');
@@ -10357,7 +10495,7 @@ function groveUpdateText(tot){
     document.getElementById(`gp-${p.id}-next`).textContent=next;
     document.getElementById(`gp-${p.id}-bar`).style.width=Math.max(0,Math.min(100,pct)).toFixed(1)+'%';
     document.getElementById(`gp-${p.id}-proj`).innerHTML=proj;
-    document.getElementById(`gp-${p.id}-stage`).setAttribute('aria-label', `${p.tag}: ${lvlHtml.replace(/<[^>]+>/g,'')}, ${groveFmt(t.contrib)} put in`);
+    { const cv=P.cv; if(cv){ const lab=groveAria(p,t,_grove.sumCache||(_grove.sumCache=groveSummary(tot))); if(cv.getAttribute('aria-label')!==lab) cv.setAttribute('aria-label',lab); } }
     const cta=document.getElementById(`gp-${p.id}-cta`);
     const html = p.id==='crypto' ? `<button class="grove-btn" onclick="groveAddCrypto()">+ Add crypto</button>`
       : p.id==='metals' ? `<button class="grove-btn" onclick="groveAddMetal()">+ Add gold, silver or platinum</button>`
@@ -10393,10 +10531,11 @@ function groveDemoAdvance(months){
   const msg=document.getElementById('grove-time-msg');
   if(msg){
     const pct=(lastR*100).toFixed(1);
+    const ap=Math.abs(lastR*100).toFixed(1);
     msg.innerHTML = months>1
-      ? `<b>One year later.</b> You added ${groveFmt(added)}. Your holdings had ${downs} down month${downs===1?'':'s'} out of 12, and your grove kept growing through every one.`
-      : lastR>=0 ? `<span class="grove-chip up">Holdings +${pct}%</span> Good month. You added <b>${groveFmt(added)}</b> and the gold grew on top.`
-                 : `<span class="grove-chip down">Holdings ${pct}%</span> Down month. The gold faded a little, but everything you built is still standing${added?` and your ${groveFmt(added)} still went in`:''}.`;
+      ? `<b>One year later.</b> You added ${groveFmt(added)}. Prices fell in ${downs} of the 12 months, and your grove kept growing through every one, because it grows from what you put in.`
+      : lastR>=0 ? `<span class="grove-chip up">Holdings ▲ up ${ap}%</span> You added <b>${groveFmt(added)}</b>, so your grove grew a little.`
+                 : `<span class="grove-chip down">Holdings ▼ down ${ap}%</span> Nothing in your grove shrank${added?`, and your ${groveFmt(added)} still went in`:''}.`;
   }
   renderPortfolio(); renderAllocator();
 }
@@ -10470,8 +10609,9 @@ function groveGoldFormMode(on){
 }
 function groveAddAccount(type){ addAccount(); const s=document.getElementById('ac-type'); if(s) s.value=type; }
 
+function groveDpr(){ return Math.min(3, Math.max(1, window.devicePixelRatio||1)); }
 function groveSize(){
-  const dpr=Math.min(1.5,window.devicePixelRatio||1);
+  const dpr=groveDpr(); _grove.dirty=true;
   Object.values(_grove.plots).forEach(P=>{ const r=P.cv.getBoundingClientRect(); if(!r.width) return; P.w=r.width; P.h=r.height; P.cv.width=Math.round(r.width*dpr); P.cv.height=Math.round(r.height*dpr); P.ctx.setTransform(dpr,0,0,dpr,0,0); });
 }
 // Phones fire resize while scrolling (the address bar hides and shows). Only resize canvases when the width really changes.
@@ -10480,45 +10620,68 @@ document.addEventListener('scroll', ()=>{ _grove.scrollHold = performance.now()+
 window.addEventListener('resize', ()=>{ if(Math.abs(window.innerWidth-_groveW)<2) return; _groveW=window.innerWidth; groveSize(); });
 
 
+// The frame loop runs only while a grove is on screen: it stops when the page, tab or every scene is out of view,
+// slows to about 20 frames a second when nothing is happening, and with reduced motion draws one still frame per change.
 function groveStart(){ if(!_grove.raf) _grove.raf=requestAnimationFrame(groveFrame); }
+function groveWake(){ _grove.dirty=true; _grove.wakeAt=performance.now(); groveStart(); }
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden) groveWake(); });
+function groveBusy(ms){
+  if(ms-Math.max(_grove.lastInput||0,_grove.wakeAt||0) < 4000) return true;
+  const P=_grove.focusP; if(P && (P.tl || P.growAt!=null || P.parts.length)) return true;
+  return Object.values(_grove.plots||{}).some(q=>q.visible!==false && (q.growAt!=null || q.parts.length || q.pulse>0.05));
+}
 function groveFrame(ms){
   _grove.raf=null;
   const page=document.getElementById('page-investments');
-  if(!page || page.offsetParent===null){ _grove.prevCrypto=null; return; } // stop while the page is hidden; renderGrove restarts it (and a new visit gets a new mecha roll)
-  _grove.raf=requestAnimationFrame(groveFrame);
+  if(!page || page.offsetParent===null){ return; } // stop while the page is hidden; renderGrove restarts it
+  if(document.hidden) return;                      // the visibilitychange listener restarts it
+  const plots=Object.values(_grove.plots||{});
+  const anyOn=!!_grove.focusP || plots.some(P=>P.cv && P.cv.clientWidth>0 && (P.visible!==false || !P.back));
+  if(!anyOn) return;                               // every scene scrolled away: the IntersectionObserver restarts it
+  const FT=_grove.focusP, anim=!groveReduce || !!(FT && FT.tl && !FT.tl.done);
+  if(!anim && !_grove.dirty) return;                // reduced motion: still frames only
+  if(anim) _grove.raf=requestAnimationFrame(groveFrame);
   const scrolling = _grove.scrollHold && ms < _grove.scrollHold;
-  if(document.hidden || ms-(_grove.last||0) < (scrolling ? 66 : 33)) return; // 30fps normally, a lighter 15fps while scrolling
-  if(page.classList.contains('page-locked') && _grove.drawnOnce) return; // locked behind the paywall: one still frame
-  _grove.last=ms;
+  const gap = scrolling ? 66 : groveBusy(ms) ? 33 : 50;
+  if(anim && !_grove.dirty && ms-(_grove.last||0) < gap) return;
+  if(page.classList.contains('page-locked') && _grove.drawnOnce && !_grove.dirty) return; // locked behind the paywall: one still frame
+  _grove.last=ms; _grove.dirty=false;
+  const t0=performance.now();
   const t=ms/1000, tot=_grove.tot||{};
   _grove.ph = grovePhase(); _grove.composed = false; _grove.warmed = false;
+  const ease=(P,target)=>{
+    if(P.growAt!=null){ const q=(performance.now()-P.growAt)/400;          // new money: the leaves grow in over about 400 ms
+      if(q<0) P.disp=P.growFrom; else if(q>=1){ P.growAt=null; P.disp=target; } else P.disp=P.growFrom+(target-P.growFrom)*groveEaseOut(q); }
+    else P.disp += (target-P.disp)*(groveReduce?1:0.2);
+    if(Math.abs(target-P.disp)<0.01) P.disp=target;
+  };
   if(_grove.focusP){ // focus mode: only the big scene draws
     const F=_grove.focusP; let d=tot[F.def.id]||{contrib:0,value:0};
     if(F.tl) d=groveTLFrame(F,t);
-    const kk=groveReduce?1:F.tl?0.25:F.slow?0.028:0.07; if(F.slow && Math.abs(d.contrib-F.disp)<1) F.slow=false;
-    if(F.w){ F.disp+=(d.contrib-F.disp)*kk; F.dispGain+=(Math.max(0,d.value-d.contrib)-F.dispGain)*kk;
+    if(F.w){ if(F.tl){ F.disp+=(d.contrib-F.disp)*(groveReduce?1:0.25); } else ease(F,d.contrib);
+      F.dispGain+=(groveHabitGain(d.contrib)-F.dispGain)*(groveReduce?1:0.1);
       F.pulse*=0.94; F.flash*=0.96; F.cam=(F.cam||0)+(((F.camT||0)+(groveReduce?0:Math.sin(t*0.12)*0.35))-(F.cam||0))*0.06;
       groveDrawPlot(F,t); }
-    _grove.drawnOnce=true; return;
+    _grove.drawnOnce=true; _grove.ft=performance.now()-t0; return;
   }
-  Object.values(_grove.plots).forEach(P=>{
+  plots.forEach(P=>{
     if(P.visible===false){ if(P.back || _grove.warmed) return; _grove.warmed=true; } // skip plots scrolled off screen (but build each one's scenery once, one per frame)
     if(!P.w){ groveSize(); if(!P.w) return; }
     const d=tot[P.def.id]||{contrib:0,value:0};
-    P.disp += (d.contrib-P.disp)*(groveReduce?1:0.07);
-    P.dispGain += (Math.max(0,d.value-d.contrib)-P.dispGain)*(groveReduce?1:0.07);
+    ease(P,d.contrib);
+    P.dispGain += (groveHabitGain(d.contrib)-P.dispGain)*(groveReduce?1:0.1);
     P.pulse*=0.94; P.flash*=0.96;
     P.cam = (P.cam||0) + (((P.camT||0) + (groveReduce?0:Math.sin(t*0.12+P.def.id.length)*0.35)) - (P.cam||0))*0.06;
     groveDrawPlot(P,t);
   });
-  _grove.drawnOnce = true;
+  _grove.drawnOnce = true; _grove.ft=performance.now()-t0;
 }
 
 // ── drawing ──
 function groveSnow(P,t){
   if(groveSeason(groveSceneMonth())!=='winter'||groveReduce) return;
-  const {ctx,w,h}=P; ctx.fillStyle='rgba(232,237,248,0.7)'; ctx.beginPath();
-  for(let i=0;i<30;i++){ const sp=18+groveRand(i)*22, x=(groveRand(i+3)*w+Math.sin(t*0.8+i)*10+w)%w, y=(t*sp+groveRand(i+7)*h)%h, r=1+groveRand(i+9)*1.4; ctx.moveTo(x+r,y); ctx.arc(x,y,r,0,Math.PI*2); }
+  const {ctx,w,h}=P; ctx.fillStyle='rgba(232,237,248,0.5)'; ctx.beginPath();   // a light, slow snowfall
+  for(let i=0;i<16;i++){ const sp=9+groveRand(i)*12, x=(groveRand(i+3)*w+Math.sin(t*0.5+i)*8+w)%w, y=(t*sp+groveRand(i+7)*h)%h, r=0.7+groveRand(i+9)*1.1; ctx.moveTo(x+r,y); ctx.arc(x,y,r,0,Math.PI*2); }
   ctx.fill();
 }
 function groveEmpty(P,label){
@@ -10641,7 +10804,7 @@ function groveTree(P,t){
 
   // foliage: a full crown body first, then clumps with shade, edges and light from the upper left
   const snow = season==='winter';
-  const pal = snow ? ['#26323f','#3f5064','#eef4fb']
+  const pal = snow ? ['#16302a','#25483d','#eef4fb']
     : isOther
     ? {summer:['#b45309','#d97706','#f59e0b'], spring:['#d97706','#f59e0b','#fcd34d'], autumn:['#9a3412','#c2410c','#ea580c']}[season]
     : {summer:['#14532d','#1f7a45','#3cc472'], spring:['#1f7a45','#2fa760','#6ee7a0'], autumn:['#9a3412','#d9480f','#f59e0b']}[season];
@@ -10681,15 +10844,15 @@ function groveTree(P,t){
   layer(lp[0],([x,y,id,k])=>[x-L*leafR*0.25,y+leafR*0.3+bob(id),leafR*(0.95+groveRand(id)*0.4)*(k??1)]);
   layer(lp[1],([x,y,id,k])=>[x,y+bob(id),leafR*(0.8+groveRand(id+1)*0.35)*(k??1)]);
   if(!snow) groveLeafEdges(ctx,clumps,lp,leafR,t);
-  if(snow){ ctx.fillStyle=lp[2]; ctx.beginPath(); clumps.forEach(([x,y,id,k])=>{ if(groveRand(id+2)<0.9){ const r=leafR*(0.72+groveRand(id+3)*0.25)*(k??1), cy=y-r*0.38+bob(id);
+  if(snow){ ctx.fillStyle=lp[2]; ctx.beginPath(); clumps.forEach(([x,y,id,k])=>{ if(groveRand(id+2)<0.62){ const r=leafR*(0.6+groveRand(id+3)*0.22)*(k??1), cy=y-r*0.5+bob(id);
       ctx.moveTo(x+r,cy); ctx.ellipse(x+L*r*0.1,cy,r,r*0.55,0,Math.PI,0); ctx.closePath(); } }); ctx.fill();
-    ctx.fillStyle='rgba(255,255,255,0.9)'; ctx.beginPath(); clumps.forEach(([x,y,id,k])=>{ if(groveRand(id+4)<0.5){ const r=leafR*0.3*(k??1), cy=y-leafR*0.62*(k??1)+bob(id); ctx.moveTo(x+L*r+r,cy); ctx.arc(x+L*r,cy,r,0,Math.PI*2); } }); ctx.fill(); }
+    ctx.fillStyle='rgba(255,255,255,0.9)'; ctx.beginPath(); clumps.forEach(([x,y,id,k])=>{ if(groveRand(id+4)<0.18){ const r=leafR*0.3*(k??1), cy=y-leafR*0.62*(k??1)+bob(id); ctx.moveTo(x+L*r+r,cy); ctx.arc(x+L*r,cy,r,0,Math.PI*2); } }); ctx.fill(); }
   else { ctx.globalAlpha=0.85; layer(lp[2],([x,y,id,k])=>groveRand(id+2)<0.7?[x+L*leafR*0.3,y-leafR*0.3+bob(id),leafR*(0.38+groveRand(id+3)*0.2)*(k??1)]:null); ctx.globalAlpha=1; }
   // sun wash: one soft gradient over the crown, warm on the side facing the sun (cool moonlight at night)
   if(crown){ const C=crown, ph=_grove.ph||'day', wa=(ph==='night'?0.12:ph==='day'?0.2:0.26)*(snow?0.5:1);
     const sg=ctx.createLinearGradient(C.ax+L*C.r,C.ay-C.r,C.ax-L*C.r*0.6,C.ay+C.r*0.5);
     sg.addColorStop(0,`rgba(${lit.warm},${wa})`); sg.addColorStop(0.55,`rgba(${lit.warm},0)`); ctx.fillStyle=sg; C.outline(0,0,0.92); ctx.fill(); }
-  if(season==='spring'){ tips.forEach(([x,y,id])=>{ if(groveRand(id+40)<0.6){ ctx.fillStyle=groveRand(id+41)<0.5?'#f9a8d4':'#fce7f3'; ctx.beginPath(); ctx.arc(x+(groveRand(id+42)-0.5)*leafR*1.4,y+(groveRand(id+43)-0.5)*leafR*1.2,1.8+s*1.2,0,Math.PI*2); ctx.fill(); } }); }
+  if(season==='spring' && groveBlossom()){ tips.forEach(([x,y,id])=>{ if(groveRand(id+40)<0.6){ ctx.fillStyle=groveRand(id+41)<0.5?'#f9a8d4':'#fce7f3'; ctx.beginPath(); ctx.arc(x+(groveRand(id+42)-0.5)*leafR*1.4,y+(groveRand(id+43)-0.5)*leafR*1.2,1.8+s*1.2,0,Math.PI*2); ctx.fill(); } }); }
   if(snow && !groveReduce){ ctx.fillStyle='rgba(232,240,250,0.85)'; // a little snow sifting off the crown
     for(let i=0;i<6;i++){ const k=(t*0.12+groveRand(i+60))%1, tp=tips[Math.floor(groveRand(i+61)*tips.length)]; if(!tp) break;
       ctx.globalAlpha=1-k; ctx.beginPath(); ctx.arc(tp[0]+Math.sin(t+i)*6,tp[1]+leafR*0.6+k*(base-tp[1])*0.6,1.3,0,Math.PI*2); ctx.fill(); } ctx.globalAlpha=1; }
@@ -10698,12 +10861,12 @@ function groveTree(P,t){
       ctx.fillStyle=lp[1+(i%2)]; ctx.globalAlpha=1-k; ctx.beginPath(); ctx.ellipse(tp[0]+Math.sin(t*1.3+i)*16,tp[1]+k*(base-tp[1]),3.2,1.8,t*2+i,0,Math.PI*2); ctx.fill(); ctx.globalAlpha=1; }
   }
 
-  // gold fruit for market gains (in winter, warm gold lights): enough to see the gain, never so many they hide the tree
-  const fruit=Math.min(tips.length,Math.round(gainRatio*tips.length*0.3),18);
+  // golden fruit for months of saving (in winter, warm gold lights). It comes from your habit, never from prices, so it never falls off.
+  const fruit=Math.min(tips.length,Math.round(gainRatio*tips.length*0.22),12);
   P.geo={tips:tips.map(q=>[q[0],q[1]]), leaf:snow?'#cbd5e1':pal[1], leaf2:snow?'#e2e8f0':pal[2], fruit:fruit>0};
   if(fruit>0){ const fr=2.6+s*1.8, fp=(i,fn)=>{ const tp=tips[Math.floor(groveRand(i*13+5)*tips.length)]; fn(tp[0]+(groveRand(i)-0.5)*leafR, tp[1]+leafR*0.6+(groveReduce?0:Math.sin(t*2+i)*1.4)); };
     ctx.strokeStyle='#5d4430'; ctx.lineWidth=1; ctx.beginPath(); for(let i=0;i<fruit;i++) fp(i,(fx,fy)=>{ ctx.moveTo(fx,fy-fr); ctx.lineTo(fx+1,fy-fr-3); }); ctx.stroke();
-    ctx.fillStyle='rgba(251,191,36,0.22)'; ctx.beginPath(); for(let i=0;i<fruit;i++) fp(i,(fx,fy)=>{ ctx.moveTo(fx+fr*2,fy); ctx.arc(fx,fy,fr*2,0,Math.PI*2); }); ctx.fill();
+    ctx.fillStyle='rgba(251,191,36,0.12)'; ctx.beginPath(); for(let i=0;i<fruit;i++) fp(i,(fx,fy)=>{ ctx.moveTo(fx+fr*1.6,fy); ctx.arc(fx,fy,fr*1.6,0,Math.PI*2); }); ctx.fill();
     ctx.fillStyle=groveMix('#fbbf24','#05070b',nn*0.25); ctx.beginPath(); for(let i=0;i<fruit;i++) fp(i,(fx,fy)=>{ ctx.moveTo(fx+fr,fy); ctx.arc(fx,fy,fr,0,Math.PI*2); }); ctx.fill();
     ctx.fillStyle='rgba(180,83,9,0.35)'; ctx.beginPath(); for(let i=0;i<fruit;i++) fp(i,(fx,fy)=>{ ctx.moveTo(fx+fr,fy); ctx.arc(fx,fy,fr,0.15,Math.PI-0.15); }); ctx.fill();
     ctx.fillStyle='rgba(255,255,255,0.7)'; ctx.beginPath(); for(let i=0;i<fruit;i++) fp(i,(fx,fy)=>{ ctx.moveTo(fx-fr*0.05,fy-fr*0.35); ctx.arc(fx-fr*0.35,fy-fr*0.35,fr*0.3,0,Math.PI*2); }); ctx.fill();
@@ -10733,6 +10896,8 @@ function groveTree(P,t){
           ctx.fillStyle=`rgba(${col},${lit?0.95*tw:0.7})`; ctx.beginPath(); ctx.arc(bxp,byp+2,1.6,0,Math.PI*2); ctx.fill(); } });
     } }
   groveTreeExtras(P,t,{segs,nodes,depth,base,cx,li,season,c,L,leafR,s});
+  { let best=null; tips.forEach(q=>{ if(q[1]<base-30 && (!best || q[0]*0.6-q[1]*0.4 > best[0]*0.6-best[1]*0.4)) best=q; }); P.perch=best?[best[0],best[1]-leafR*0.55]:null; }
+  if(c>=1) groveRingStump(P,w*0.14,base+6);
   // seedling
   if(c<120){ ctx.strokeStyle='#3cc472'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(cx,base); ctx.lineTo(cx,base-12); ctx.stroke(); ctx.fillStyle='#4ade80'; ctx.beginPath(); ctx.ellipse(cx-5,base-13,5,2.6,-0.5,0,Math.PI*2); ctx.ellipse(cx+5,base-15,5,2.6,0.5,0,Math.PI*2); ctx.fill(); }
 
@@ -10757,7 +10922,7 @@ function groveTree(P,t){
     for(let i=0;i<8;i++){ const fx=cx+Math.sin(t*0.6+i*1.7)*spread*0.9, fy=base-trunk-Math.cos(t*0.5+i)*trunk*0.6, a=0.4+0.6*Math.max(0,Math.sin(t*3+i*2));
       ctx.fillStyle=`rgba(253,230,138,${a})`; ctx.beginPath(); ctx.arc(fx,fy,1.6,0,Math.PI*2); ctx.fill(); }
   }
-  if(!isOther && !groveReduce && tips.length && (c>=500 || grow>0)) groveTreeMotes(ctx,t,tips,leafR,gainRatio,nn,snow,grow,cx,cyT);
+  if(!isOther && !groveReduce && tips.length && grow>0) groveTreeMotes(ctx,t,tips,leafR,0,nn,snow,grow,cx,cyT);
   groveSnow(P,t);
 }
 
@@ -10772,7 +10937,7 @@ function groveLimb(ctx,q,h0,h1){
 }
 // TFSA sparkle: tax-free growth drifting up as a few small leaves (fireflies after dark); never more than seven
 function groveTreeMotes(ctx,t,tips,leafR,gain,nn,snow,grow,cx,cy){
-  const n=Math.round(1+gain*6), night=nn>0.5;
+  const n=gain>0?Math.round(1+gain*6):0, night=nn>0.5;
   for(let i=0;i<n;i++){
     const k=(t*0.085+groveRand(i+1900))%1, tp=tips[Math.floor(groveRand(i+1901)*tips.length)], a=Math.sin(k*Math.PI);
     const x=tp[0]+Math.sin(t*0.8+i*2.1)*9*k, y=tp[1]-leafR*0.6-k*leafR*4;
@@ -10827,11 +10992,12 @@ function groveDrawPig(ctx,x,y,sc,flap,lvl){
 // Each plot is a little world: a sky that follows your real time of day, far and mid layers that drift with parallax,
 // the plot itself, then a foreground, ambient life, light and a vignette. Static layers are drawn once to offscreen
 // canvases and blitted each frame, so the extra depth costs almost nothing.
+// Skies sit close to the brand: near black at the top, easing into a deep green, with a soft warm or cool horizon.
 const GROVE_PHASE = {
-  night:{sky:['#04060c','#0a1020','#16203a'], far:'#141c30', haze:'40,60,110',  ground:['#121826','#090c13'], stars:1,    body:'moon', tint:'rgba(25,45,110,0.13)', warm:'150,175,230', dark:0.72},
-  dawn: {sky:['#0b1124','#2d2547','#8a5060'], far:'#2c2742', haze:'255,170,150', ground:['#1b1d29','#0e1017'], stars:0.35, body:'sun',  tint:'rgba(255,150,130,0.05)', warm:'255,190,170', dark:0.45},
-  day:  {sky:['#0d2236','#173a52','#33656f'], far:'#21414f', haze:'170,215,230', ground:['#18262a','#0d1417'], stars:0,    body:'sun',  tint:'rgba(0,0,0,0)', warm:'255,240,205', dark:0.14},
-  dusk: {sky:['#0c1026','#3d2443','#bb5c3c'], far:'#35233b', haze:'255,140,90',  ground:['#1d1a22','#0f0d13'], stars:0.25, body:'sun',  tint:'rgba(255,115,60,0.07)', warm:'255,170,120', dark:0.48},
+  night:{sky:['#030605','#07110d','#10241c'], far:'#10201a', haze:'70,130,110',  ground:['#0e1713','#070b09'], stars:1,    body:'moon', tint:'rgba(20,60,50,0.10)', warm:'160,200,190', dark:0.72},
+  dawn: {sky:['#050b09','#15291f','#6f6a52'], far:'#1f3329', haze:'255,200,160', ground:['#141c17','#0a0f0c'], stars:0.3,  body:'sun',  tint:'rgba(255,170,130,0.04)', warm:'255,205,170', dark:0.42},
+  day:  {sky:['#06110d','#103224','#3e7a5e'], far:'#1d4434', haze:'200,236,210', ground:['#13231b','#0a130f'], stars:0,    body:'sun',  tint:'rgba(0,0,0,0)', warm:'255,244,214', dark:0.14},
+  dusk: {sky:['#05090a','#132b25','#a0644c'], far:'#243630', haze:'250,160,120', ground:['#151a19','#0b0e0d'], stars:0.22, body:'sun',  tint:'rgba(255,140,90,0.035)', warm:'255,196,150', dark:0.46},
 };
 const GROVE_SEASON_MID = {summer:'#173c27', spring:'#1e432b', autumn:'#3d2b14', winter:'#3a4560'};
 const GROVE_GRASS = {summer:'#3cc472', spring:'#86efac', autumn:'#c9a25e', winter:'#e8edf8'};
@@ -10848,7 +11014,7 @@ function grovePhase(){
 }
 function groveNight(){ return {night:1, dusk:0.65, dawn:0.45, day:0.1}[_grove.ph||'day']; }
 function groveCanvas(w,h,scale){
-  const dpr=scale||Math.min(1.5,window.devicePixelRatio||1), c=document.createElement('canvas');
+  const dpr=scale||groveDpr(), c=document.createElement('canvas');
   c.width=Math.ceil(w*dpr); c.height=Math.ceil(h*dpr); const x=c.getContext('2d'); x.setTransform(dpr,0,0,dpr,0,0); return [c,x];
 }
 // smooth deterministic ridge line
@@ -10910,10 +11076,44 @@ function groveBuildFar(P,ph,season,kind){
     mg.addColorStop(0,peak); mg.addColorStop(1,groveMix(far,ri?'#000000':'#000000',ri?0.12:0));
     x.fillStyle=mg; groveRidgePath(x,W,h,base-(ri?0:8),amp,seed,jag*(kind==='coin'?2.2:1)); x.fill();
   });
+  // far hills: low, soft and hazy, so the eye reads three depths (mountains, hills, the plot's own ground)
+  if(kind!=='coin' && kind!=='vault'){
+    const fh=groveMix(far, season==='winter'?'#c9d6e6':'#9cc7b0', ph==='night'?0.08:0.18), fg2=x.createLinearGradient(0,base-34,0,base);
+    fg2.addColorStop(0,groveMix(fh,'#ffffff',0.04)); fg2.addColorStop(1,groveMix(fh,'#000000',0.18)); x.fillStyle=fg2; groveRidgePath(x,W,h,base+2,30,11.7,0.15); x.fill();
+  }
   // mist band at the horizon
   const mist=x.createLinearGradient(0,base-40,0,base); mist.addColorStop(0,`rgba(${pal.haze},0)`); mist.addColorStop(1,`rgba(${pal.haze},${kind==='coin'?0.05:ph==='night'?0.06:0.12})`);
   x.fillStyle=mist; x.fillRect(0,base-40,W,40);
+  // sun or moon, with soft light rays: baked in, so the sky costs nothing per frame
+  if(kind!=='coin'){ const ctx=x, t=0;
+    let [sx,sy]=groveSunPos(P,ph); sx+=m;
+    const rgb=pal.warm, R=ph==='night'?70:120, gr=ctx.createRadialGradient(sx,sy,0,sx,sy,R);
+    gr.addColorStop(0,`rgba(${rgb},${ph==='night'?0.2:0.3})`); gr.addColorStop(0.4,`rgba(${rgb},${ph==='night'?0.07:0.1})`); gr.addColorStop(1,`rgba(${rgb},0)`); ctx.fillStyle=gr; ctx.fillRect(sx-R,sy-R,R*2,R*2);
+    if(pal.body==='moon'){
+      ctx.fillStyle='#e6ebf5'; ctx.beginPath(); ctx.arc(sx,sy,10,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle='rgba(120,135,165,0.35)'; [[-3,-2,2.4],[3,3,1.8],[2,-4,1.2],[-2,4,1.1]].forEach(([dx,dy,r])=>{ ctx.beginPath(); ctx.arc(sx+dx,sy+dy,r,0,Math.PI*2); ctx.fill(); });
+    } else {
+      ctx.fillStyle = ph==='day' ? 'rgba(255,230,160,0.35)' : 'rgba(255,170,110,0.3)'; ctx.beginPath(); ctx.arc(sx,sy,ph==='day'?20:21,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle = ph==='day' ? '#ffe9a8' : '#ffb27a'; ctx.beginPath(); ctx.arc(sx,sy,ph==='day'?12:13,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle = ph==='day' ? '#fffaf0' : '#ffd2a8'; ctx.beginPath(); ctx.arc(sx,sy,ph==='day'?7:8,0,Math.PI*2); ctx.fill();
+      if(kind==='tree'||kind==='field'||kind==='house'){
+        const len=h*1.5, rg=ctx.createRadialGradient(sx,sy,0,sx,sy,len); rg.addColorStop(0,`rgba(${rgb},${ph==='day'?0.05:0.07})`); rg.addColorStop(1,`rgba(${rgb},0)`);
+        ctx.fillStyle=rg; const toward=Math.atan2(base-sy, m+w/2-sx);
+        for(let i=0;i<4;i++){ const a=toward+(i-1.5)*0.24+Math.sin(t*0.15+i*1.7)*0.04, sp=0.07+0.025*Math.sin(t*0.3+i);
+          ctx.beginPath(); ctx.moveTo(sx,sy); ctx.lineTo(sx+Math.cos(a-sp)*len,sy+Math.sin(a-sp)*len); ctx.lineTo(sx+Math.cos(a+sp)*len,sy+Math.sin(a+sp)*len); ctx.closePath(); ctx.fill(); }
+      }
+    }
+  }
+  groveBakeLight(P,x,W,h,pal,kind,'source-over');
   return c;
+}
+// the plot's own soft glow and the time-of-day tint, baked into the far and mid layers
+function groveBakeLight(P,x,W,h,pal,kind,op){
+  const w=P.w; x.save(); x.globalCompositeOperation=op;
+  const rg=x.createRadialGradient(W/2,h*0.7,10,W/2,h*0.7,w*0.6);
+  rg.addColorStop(0,groveHexA(P.def.color,0.04+(P.glowBase||0)*0.06)); rg.addColorStop(1,groveHexA(P.def.color,0)); x.fillStyle=rg; x.fillRect(0,0,W,h);
+  if(kind!=='coin' && pal.tint!=='rgba(0,0,0,0)'){ x.fillStyle=pal.tint; x.fillRect(0,0,W,h); }
+  x.restore();
 }
 
 // ── mid layer: the place each plot lives in, plus the ground ──
@@ -10991,10 +11191,11 @@ function groveBuildMid(P,ph,season,kind){
   if(kind==='tower'){ x.fillStyle='rgba(232,237,248,0.12)'; for(let px=6;px<W;px+=22) x.fillRect(px,base+12,11,1.5); x.fillStyle='#2a3142'; x.fillRect(0,base,W,3); }
   else {
     const edge = kind==='coin' ? 'rgba(167,139,250,0.35)' : kind==='vault' ? 'rgba(251,191,36,0.22)' : groveMix(GROVE_GRASS[season],'#0a0d16',pal.dark*0.7);
-    x.fillStyle=edge; x.fillRect(0,base,W,season==='winter'&&kind!=='coin'?4:2);
+    x.globalAlpha=season==='winter'&&kind!=='coin'?0.55:1; x.fillStyle=edge; x.fillRect(0,base,W,2); x.globalAlpha=1;
     x.fillStyle='rgba(255,255,255,0.025)'; for(let i=0;i<70;i++) x.fillRect(groveRand(i+400)*W, base+4+groveRand(i+401)*(h-base-6), 2, 1);
   }
   if(kind==='tree' && typeof groveHasReward==='function' && groveHasReward('pond')) groveDrawPond(x, m+w*0.8, base+6, pal, season);
+  groveBakeLight(P,x,W,h,pal,kind,'source-atop');
   return c;
 }
 
@@ -11020,7 +11221,7 @@ function groveBuildFore(P,ph,season,kind){
     if(kind!=='vault'){ [[m+w*0.02,15],[m+w*0.98,13]].forEach(([bx,r])=>{ x.beginPath(); x.arc(bx,h-2,r,Math.PI,0); x.arc(bx+r*0.8,h-2,r*0.7,Math.PI,0); x.arc(bx-r*0.8,h-2,r*0.6,Math.PI,0); x.fill(); }); }
     if(season!=='winter' && kind!=='vault'){ const fl=season==='autumn'?['#c2410c','#d97706']:['#f9a8d4','#fde68a','#c4b5fd'];
       for(let i=0;i<9;i++){ const px=groveRand(i+50)<0.5 ? m+groveRand(i+51)*w*0.16 : m+w*0.84+groveRand(i+51)*w*0.16; x.fillStyle=groveMix(fl[i%fl.length],'#0a0d16',pal.dark*0.6); x.beginPath(); x.arc(px,h-10-groveRand(i+52)*12,1.8,0,Math.PI*2); x.fill(); } }
-    if(season==='winter'){ x.fillStyle='rgba(232,237,248,0.6)'; x.fillRect(0,h-4,W,2); }
+    if(season==='winter'){ x.fillStyle='rgba(232,237,248,0.14)'; x.fillRect(0,h-4,W,2); }
     if(kind==='vault'){ // rocks and a lantern post
       [[m+w*0.03,13],[m+w*0.1,8],[m+w*0.97,11]].forEach(([rx,r])=>{ x.fillStyle=ink; x.beginPath(); x.ellipse(rx,h-2,r*1.3,r,0,Math.PI,0); x.fill(); });
       const lx=m+w*0.93; x.fillStyle=ink; x.fillRect(lx-1.2,h-48,2.4,46); x.fillRect(lx-5,h-54,10,8); P.lamps.push({x:lx-m, y:h-50});
@@ -11037,7 +11238,7 @@ function groveVignette(w,h,rs){
   const k=w+'x'+h+'x'+(rs||0); if(_grove.vig && _grove.vig.k===k) return _grove.vig.c;
   const [c,x]=groveCanvas(w,h,rs);
   const vg=x.createRadialGradient(w/2,h*0.52,Math.min(w,h)*0.32,w/2,h*0.52,Math.max(w,h)*0.78);
-  vg.addColorStop(0,'rgba(0,0,0,0)'); vg.addColorStop(1,'rgba(0,0,0,0.5)'); x.fillStyle=vg; x.fillRect(0,0,w,h);
+  vg.addColorStop(0,'rgba(0,0,0,0)'); vg.addColorStop(1,'rgba(0,0,0,0.38)'); x.fillStyle=vg; x.fillRect(0,0,w,h);
   const bg=x.createLinearGradient(0,h-36,0,h); bg.addColorStop(0,'rgba(0,0,0,0)'); bg.addColorStop(1,'rgba(0,0,0,0.3)'); x.fillStyle=bg; x.fillRect(0,h-36,w,36);
   _grove.vig={k,c}; return c;
 }
@@ -11051,22 +11252,25 @@ function groveCloudSprite(rgb){
 
 function groveScene(P,glow,t){
   const {ctx,w,h}=P, season=groveSeason(groveSceneMonth()), ph=_grove.ph||grovePhase(), kind=P.def.kind, pal=GROVE_PHASE[ph];
-  const dpr=Math.min(1.5,window.devicePixelRatio||1), key=[w,h,ph,season,kind,P.rs||dpr,(typeof groveRewardKey==='function'?groveRewardKey():'')].join('|');
+  P.glowBase=Math.round((glow||0)*5)/5;
+  const dpr=groveDpr(), key=[w,h,ph,season,kind,P.rs||dpr,P.glowBase,(typeof groveRewardKey==='function'?groveRewardKey():'')].join('|');
   if(P.sceneKey!==key){ P.sceneKey=key; P.far=groveBuildFar(P,ph,season,kind); P.mid=groveBuildMid(P,ph,season,kind); P.fore=groveBuildFore(P,ph,season,kind); }
   const cam=P.cam||0, base=h-24;
   P.off={far:-cam*GROVE_PAR.far, mid:-cam*GROVE_PAR.mid, content:-cam*GROVE_PAR.content, fore:-cam*GROVE_PAR.fore};
   const fm=GROVE_PAR.far+2, mm=GROVE_PAR.mid+2;
   const now=performance.now(), scrolling=_grove.scrollHold && now<_grove.scrollHold;
-  if(!P.back || P.backKey!==key || (!scrolling && !_grove.composed && (now-(P.backT||0)>120 || Math.abs(cam-(P.backCam||0))>0.03))){
+  const every = (P.hover || P.focus || (P.camT||0)!==0) ? 120 : 420;   // the sky drifts slowly, so idle scenes rebuild it about twice a second
+  if(!P.back || P.backKey!==key || (!scrolling && !_grove.composed && (now-(P.backT||0)>every || Math.abs(cam-(P.backCam||0))>0.06))){
     if(!P.back || P.backKey!==key){ [P.back,P.backCtx]=groveCanvas(w,h,P.rs); [P.front,P.frontCtx]=groveCanvas(w,h,P.rs); P.backKey=key; }
     P.backT=now; P.backCam=cam; _grove.composed=true;
     P.backCtx.clearRect(0,0,w,h); groveComposeBack(P,P.backCtx,t,ph,pal,kind,base,fm,mm);
     P.frontCtx.clearRect(0,0,w,h); groveComposeFront(P,P.frontCtx,t);
   }
   ctx.drawImage(P.back,0,0,w,h);
-  // the plot's own glow: brighter with gains and when you tap
-  const rg=ctx.createRadialGradient(w/2,h*0.7,10,w/2,h*0.7,w*0.6);
-  rg.addColorStop(0,groveHexA(P.def.color,0.05+glow*0.1+P.flash*0.25+P.pulse*0.06)); rg.addColorStop(1,'rgba(0,0,0,0)'); ctx.fillStyle=rg; ctx.fillRect(0,0,w,h);
+  // the plot's own soft glow is baked into the backdrop; only a tap or new money adds a brief live glow on top
+  const live=P.flash*0.25+P.pulse*0.06;
+  if(live>0.012){ const rg=ctx.createRadialGradient(w/2,h*0.7,10,w/2,h*0.7,w*0.6);
+    rg.addColorStop(0,groveHexA(P.def.color,live)); rg.addColorStop(1,'rgba(0,0,0,0)'); ctx.fillStyle=rg; ctx.fillRect(0,0,w,h); }
 
   ctx.save(); ctx.translate(P.off.content,0);
   return season;
@@ -11103,9 +11307,9 @@ function groveFore(P,t){
   const ph=_grove.ph||'day', pal=GROVE_PHASE[ph], fm=GROVE_PAR.fore+2, n=groveNight();
   groveAmbient(P,t);
   if(typeof groveVisitFlowers==='function'){ groveVisitFlowers(P,t); groveVisitor(P,t); }
-  groveHerd(P,t);
-  if(typeof groveWeather==='function') groveWeather(P,t);
-  if(P.front) ctx.drawImage(P.front,0,0,w,h);
+  P.hits=[];
+  groveHabitLayer(P,t);
+  if(P.front){ const top=P.foreTop||0, k=P.front.width/w; ctx.drawImage(P.front,0,top*k,P.front.width,(h-top)*k,0,top,w,h-top); }
   if(typeof groveCursorLight==='function') groveCursorLight(P);
   if(typeof groveTapHint==='function') groveTapHint(P,t);
 }
@@ -11113,27 +11317,8 @@ function groveFore(P,t){
 function groveComposeBack(P,ctx,t,ph,pal,kind,base,fm,mm){
   const {w,h}=P;
   ctx.drawImage(P.far, P.off.far-fm, 0, w+fm*2, h);
-  if(typeof groveOvercast==='function') groveOvercast(P,ctx,ph,kind);
 
-  // sun or moon, with light rays
   if(kind!=='coin'){
-    let [sx,sy]=groveSunPos(P,ph); sx+=P.off.far; sy+=groveReduce?0:Math.sin(t*0.05)*2;
-    const rgb=pal.warm, gr=ctx.createRadialGradient(sx,sy,0,sx,sy,ph==='night'?60:90);
-    gr.addColorStop(0,`rgba(${rgb},${ph==='night'?0.22:0.38})`); gr.addColorStop(1,`rgba(${rgb},0)`); ctx.fillStyle=gr; ctx.fillRect(sx-90,sy-90,180,180);
-    if(pal.body==='moon'){
-      ctx.fillStyle='#e6ebf5'; ctx.beginPath(); ctx.arc(sx,sy,10,0,Math.PI*2); ctx.fill();
-      ctx.fillStyle='rgba(120,135,165,0.35)'; [[-3,-2,2.4],[3,3,1.8],[2,-4,1.2],[-2,4,1.1]].forEach(([dx,dy,r])=>{ ctx.beginPath(); ctx.arc(sx+dx,sy+dy,r,0,Math.PI*2); ctx.fill(); });
-    } else {
-      ctx.fillStyle = ph==='day' ? 'rgba(255,230,160,0.35)' : 'rgba(255,170,110,0.3)'; ctx.beginPath(); ctx.arc(sx,sy,ph==='day'?20:21,0,Math.PI*2); ctx.fill();
-      ctx.fillStyle = ph==='day' ? '#ffe9a8' : '#ffb27a'; ctx.beginPath(); ctx.arc(sx,sy,ph==='day'?12:13,0,Math.PI*2); ctx.fill();
-      ctx.fillStyle = ph==='day' ? '#fffaf0' : '#ffd2a8'; ctx.beginPath(); ctx.arc(sx,sy,ph==='day'?7:8,0,Math.PI*2); ctx.fill();
-      if(!groveReduce && (kind==='tree'||kind==='field'||kind==='house') && !(typeof groveIsBear==='function' && groveIsBear(P))){
-        const len=h*1.5, rg=ctx.createRadialGradient(sx,sy,0,sx,sy,len); rg.addColorStop(0,`rgba(${rgb},${ph==='day'?0.05:0.07})`); rg.addColorStop(1,`rgba(${rgb},0)`);
-        ctx.fillStyle=rg; const toward=Math.atan2(base-sy, w/2-sx);
-        for(let i=0;i<4;i++){ const a=toward+(i-1.5)*0.24+Math.sin(t*0.15+i*1.7)*0.04, sp=0.07+0.025*Math.sin(t*0.3+i);
-          ctx.beginPath(); ctx.moveTo(sx,sy); ctx.lineTo(sx+Math.cos(a-sp)*len,sy+Math.sin(a-sp)*len); ctx.lineTo(sx+Math.cos(a+sp)*len,sy+Math.sin(a+sp)*len); ctx.closePath(); ctx.fill(); }
-      }
-    }
     // drifting clouds
     const spr=groveCloudSprite(pal.warm), nC=2+Math.floor(groveGrowth(P.disp)*2);
     for(let i=0;i<nC;i++){ const sc=0.55+groveRand(i+40)*0.5, cw=240*sc*0.75, sp=3+groveRand(i+41)*5;
@@ -11153,177 +11338,132 @@ function groveComposeBack(P,ctx,t,ph,pal,kind,base,fm,mm){
 
 }
 
+// The front layer holds only the near ground (bottom strip) and lamp light, so each frame copies a small strip, not the
+// whole scene. The vignette is a CSS overlay on live cards, and baked in only for still images.
 function groveComposeFront(P,ctx,t){
   const {w,h}=P, ph=_grove.ph||'day', pal=GROVE_PHASE[ph], fm=GROVE_PAR.fore+2, n=groveNight();
   ctx.drawImage(P.fore, (P.off?P.off.fore:0)-fm, 0, w+fm*2, h);
+  P.foreTop = Math.max(0, h-((n>0.3 && P.lamps && P.lamps.length) ? 104 : 66));
+  if(P.still){ P.foreTop=0; if(P.def.kind!=='coin' && pal.tint!=='rgba(0,0,0,0)'){ ctx.fillStyle=pal.tint; ctx.fillRect(0,0,w,h); } ctx.drawImage(groveVignette(w,h,P.rs),0,0,w,h); }
   if(n>0.3 && P.lamps) P.lamps.forEach((L,i)=>{ const x=L.x+(P.off?P.off.fore:0), y=L.y, fl=groveReduce?1:0.9+0.1*Math.sin(t*7+i*3);
     const R=L.small?22:40, g=ctx.createRadialGradient(x,y,0,x,y,R); g.addColorStop(0,`rgba(253,224,150,${(L.small?0.3:0.4)*n*fl})`); g.addColorStop(1,'rgba(253,224,150,0)'); ctx.fillStyle=g; ctx.fillRect(x-R,y-R,R*2,R*2);
     if(!L.small){ ctx.fillStyle=`rgba(254,243,199,${0.6+0.4*n})`; ctx.beginPath(); ctx.arc(x,y,2.2,0,Math.PI*2); ctx.fill(); } });
-  if(P.def.kind!=='coin' && pal.tint!=='rgba(0,0,0,0)'){ ctx.fillStyle=pal.tint; ctx.fillRect(0,0,w,h); }
-  ctx.drawImage(groveVignette(w,h,P.rs),0,0,w,h);
 }
 
-// ── Bulls and bears ──
-// An account worth more than you put in gets bulls roaming its ground; one worth less gets bears.
-// Flat accounts get neither. A bigger gain or loss brings a bigger herd (up to 3).
-function groveDrawBull(ctx,x,y,s,dir,step,t,i){
-  ctx.save(); ctx.translate(x,y); ctx.scale(dir*s,s);
-  const leg=(lx,ph)=>{ const a=Math.sin(step+ph)*0.45; ctx.save(); ctx.translate(lx,-9); ctx.rotate(a); ctx.fillStyle='#4a2a17'; ctx.fillRect(-1.6,0,3.2,9); ctx.fillStyle='#1c120b'; ctx.fillRect(-1.8,8,3.6,1.6); ctx.restore(); };
-  leg(-9,Math.PI); leg(7,0);                                              // far legs
-  ctx.fillStyle='rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(0,0.5,16,2.6,0,0,Math.PI*2); ctx.fill();
-  ctx.strokeStyle='#4a2a17'; ctx.lineWidth=1.4; ctx.beginPath(); ctx.moveTo(-14,-14); ctx.quadraticCurveTo(-19,-10+Math.sin(t*4+i)*2,-18,-5); ctx.stroke();
-  ctx.fillStyle='#1c120b'; ctx.beginPath(); ctx.arc(-18,-5,1.6,0,Math.PI*2); ctx.fill();
-  const g=ctx.createLinearGradient(0,-20,0,-6); g.addColorStop(0,'#9a5a32'); g.addColorStop(1,'#5e341c');
-  ctx.fillStyle=g; ctx.beginPath(); ctx.ellipse(-1,-13,15,7.5,0,0,Math.PI*2); ctx.fill();          // body
-  ctx.beginPath(); ctx.ellipse(8,-15,8,8.5,0,0,Math.PI*2); ctx.fill();                              // shoulders
-  leg(-6,0); leg(10,Math.PI);                                             // near legs
-  ctx.save(); ctx.translate(16,-15+Math.sin(step*2)*0.6);                 // head
-  ctx.fillStyle='#7a4526'; ctx.beginPath(); ctx.ellipse(0,0,6,5.2,0.35,0,Math.PI*2); ctx.fill();
-  ctx.fillStyle='#c98f6b'; ctx.beginPath(); ctx.ellipse(4.2,2.6,3.4,2.6,0.3,0,Math.PI*2); ctx.fill();
-  ctx.fillStyle='#3b2112'; ctx.beginPath(); ctx.arc(5.4,2.4,0.6,0,Math.PI*2); ctx.arc(3.6,3.2,0.6,0,Math.PI*2); ctx.fill();
-  ctx.strokeStyle='#fbbf24'; ctx.lineWidth=1; ctx.beginPath(); ctx.arc(4.6,4.6,1.5,0,Math.PI); ctx.stroke();   // nose ring
-  ctx.strokeStyle='#f5ead7'; ctx.lineWidth=2; ctx.lineCap='round';
-  ctx.beginPath(); ctx.moveTo(-2,-3.5); ctx.quadraticCurveTo(-4,-9,1,-10.5); ctx.stroke();           // horns
-  ctx.beginPath(); ctx.moveTo(2,-4); ctx.quadraticCurveTo(3,-9,7,-9.5); ctx.stroke();
-  ctx.fillStyle='#120a05'; ctx.beginPath(); ctx.arc(1.6,-1.4,1,0,Math.PI*2); ctx.fill();
-  ctx.restore();
+// ── Habits you can see: a kind of tree for each type of asset, keepsakes, and the check-in bird ──
+// The bulls and bears that used to roam here followed market moods. They are retired: the grove only answers to habits.
+const GROVE_SPECIES_SLOTS = [0.27,0.73,0.08,0.92,0.18,0.82];
+function groveHabitLayer(P,t){
+  const {ctx,w,h}=P, base=h-24, o=P.off?P.off.content:0, tot=(_grove.tot||{})[P.def.id]||{};
+  ctx.save(); ctx.translate(o,0);
+  try{
+    const sp=tot.species||{}, keys=GROVE_SPECIES_ORDER.filter(k=>sp[k]>0);
+    const season=groveSeason(groveSceneMonth()), n=groveNight();
+    keys.forEach((k,i)=>{ const fx=GROVE_SPECIES_SLOTS[i]; if(fx==null) return;
+      const g=Math.min(1,0.55+0.45*groveGrowth(sp[k])*1.6), x=w*fx+(groveRand(i+7300)-0.5)*8, y=base+4+(i%2)*3;
+      groveDrawSpecies(ctx,k,x,y,g*1.35*Math.max(0.9,Math.min(1.4,h/260)),season,n,t,i); });
+    if(groveHomePlot()===P.def.id){ groveDrawKeepsakes(P,t,base); groveCheckinBird(P,t,base); }
+  }catch(e){ if(!_grove.habitErr){ _grove.habitErr=true; console.warn('grove habits', e); } }
   ctx.restore();
 }
-function groveDrawBear(ctx,x,y,s,dir,step,t,i){
-  ctx.save(); ctx.translate(x,y); ctx.scale(dir*s,s);
-  const leg=(lx,ph)=>{ const a=Math.sin(step+ph)*0.35; ctx.save(); ctx.translate(lx,-8); ctx.rotate(a); ctx.fillStyle='#3d2c21'; ctx.beginPath(); ctx.roundRect(-2.6,0,5.2,8.5,2); ctx.fill(); ctx.restore(); };
-  leg(-8,Math.PI); leg(8,0);
-  ctx.fillStyle='rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(0,0.5,17,2.8,0,0,Math.PI*2); ctx.fill();
-  const g=ctx.createLinearGradient(0,-24,0,-6); g.addColorStop(0,'#8a6247'); g.addColorStop(1,'#4a3324');
-  ctx.fillStyle=g; ctx.beginPath(); ctx.ellipse(-1,-14,16,9,0,0,Math.PI*2); ctx.fill();              // body
-  ctx.beginPath(); ctx.ellipse(4,-17,8,7,0,0,Math.PI*2); ctx.fill();                                 // shoulder hump
-  ctx.beginPath(); ctx.arc(-16,-15,2.2,0,Math.PI*2); ctx.fill();                                     // tail
-  leg(-5,0); leg(11,Math.PI);
-  ctx.save(); ctx.translate(17,-13+Math.sin(step)*0.8);                    // head hangs low
-  ctx.fillStyle='#74503a'; ctx.beginPath(); ctx.arc(0,0,6.2,0,Math.PI*2); ctx.fill();
-  ctx.beginPath(); ctx.arc(-3.4,-5,2.4,0,Math.PI*2); ctx.arc(2.4,-5.4,2.4,0,Math.PI*2); ctx.fill();  // ears
-  ctx.fillStyle='#8a6a52'; ctx.beginPath(); ctx.arc(-3.4,-5,1.1,0,Math.PI*2); ctx.arc(2.4,-5.4,1.1,0,Math.PI*2); ctx.fill();
-  ctx.fillStyle='#b08a6c'; ctx.beginPath(); ctx.ellipse(5,1.8,3.6,2.8,0,0,Math.PI*2); ctx.fill();    // snout
-  ctx.fillStyle='#120a05'; ctx.beginPath(); ctx.arc(7.6,1,1.2,0,Math.PI*2); ctx.fill(); ctx.beginPath(); ctx.arc(1.8,-1.6,0.95,0,Math.PI*2); ctx.fill();
+// one small tree per kind. s is about 1 for a full-size sapling (about 34px tall). Light comes from the sun's side.
+function groveDrawSpecies(ctx,k,x,y,s,season,n,t,i){
+  const sway=groveReduce?0:Math.sin(t*0.9+i*1.7)*0.035, dk=c=>groveMix(c,'#05070b',0.12+n*0.42), snow=season==='winter';
+  ctx.save(); ctx.translate(x,y); ctx.scale(s,s);
+  ctx.fillStyle='rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(0,0.5,11,2.2,0,0,Math.PI*2); ctx.fill();
+  const top=(dx,dy)=>[dx+sway*(-dy), dy];           // bend the upper part with the wind
+  if(k==='gl'){ // pine: three tiers, evergreen all year
+    ctx.fillStyle=dk('#5b4330'); ctx.fillRect(-1.4,-6,2.8,6);
+    const col=[dk('#14532d'),dk('#1d6b3d'),dk('#2a8a52')];
+    [[-30,7,-14],[-22,9,-10],[-14,11.5,-5]].forEach(([ty,hw,by],j)=>{ const [tx]=top(0,ty);
+      ctx.fillStyle=col[j===2?0:j===1?1:2]; ctx.beginPath(); ctx.moveTo(tx,ty-8); ctx.lineTo(top(-hw,by)[0],by); ctx.lineTo(top(hw,by)[0],by); ctx.closePath(); ctx.fill();
+      if(snow){ ctx.fillStyle='rgba(238,244,251,0.9)'; ctx.beginPath(); ctx.moveTo(tx,ty-8); ctx.lineTo(top(-hw*0.55,ty+(by-ty)*0.45)[0],ty+(by-ty)*0.45-2); ctx.lineTo(top(hw*0.55,ty+(by-ty)*0.45)[0],ty+(by-ty)*0.45-2); ctx.closePath(); ctx.fill(); } });
+  } else if(k==='ca'){ // maple: a round, lobed crown that turns red in the fall
+    ctx.strokeStyle=dk('#5b4330'); ctx.lineWidth=2.2; ctx.lineCap='round'; ctx.beginPath(); ctx.moveTo(0,0); ctx.quadraticCurveTo(0.5,-10,top(0,-17)[0],-17); ctx.stroke();
+    const leaf={summer:'#2f8f4e',spring:'#4fb36a',autumn:'#d9480f',winter:null}[season];
+    if(leaf){ const [cx]=top(0,-24); ctx.fillStyle=dk(leaf); ctx.beginPath();
+      [[0,-6,8],[-7,-1,6],[7,-1,6],[-4,4,6],[4,4,6]].forEach(([dx,dy,r])=>{ ctx.moveTo(cx+dx+r,-24+dy); ctx.arc(cx+dx,-24+dy,r,0,Math.PI*2); }); ctx.fill();
+      ctx.fillStyle=dk(season==='autumn'?'#f97316':groveMix(leaf,'#ffffff',0.18)); ctx.beginPath(); [[-2,-8,3.5],[5,-3,3]].forEach(([dx,dy,r])=>{ ctx.moveTo(cx+dx+r,-24+dy); ctx.arc(cx+dx,-24+dy,r,0,Math.PI*2); }); ctx.fill(); }
+    else { ctx.lineWidth=1.1; ctx.beginPath(); [[-8,-28],[7,-29],[-5,-33],[3,-34],[0,-36]].forEach(([dx,dy])=>{ ctx.moveTo(top(0,-17)[0],-17); ctx.lineTo(top(dx,dy)[0],dy); }); ctx.stroke();
+      ctx.strokeStyle='rgba(238,244,251,0.8)'; ctx.lineWidth=1; ctx.beginPath(); [[-8,-28],[7,-29],[0,-36]].forEach(([dx,dy])=>{ const X=top(dx,dy)[0]; ctx.moveTo(X-2,dy-0.5); ctx.lineTo(X+1.5,dy-0.5); }); ctx.stroke(); }
+  } else if(k==='us'){ // oak: a short thick trunk and a broad, low crown
+    ctx.fillStyle=dk('#4a3626'); ctx.beginPath(); ctx.moveTo(-3,0); ctx.lineTo(-1.8,-13); ctx.lineTo(1.8,-13); ctx.lineTo(3,0); ctx.closePath(); ctx.fill();
+    const leaf={summer:'#2c6e3f',spring:'#3f8f55',autumn:'#b7791f',winter:null}[season];
+    if(leaf){ const [cx]=top(0,-21); ctx.fillStyle=dk(groveMix(leaf,'#000000',0.15)); ctx.beginPath();
+      [[-9,0,7],[9,0,7],[0,-4,9],[-4,2,7],[5,2,7]].forEach(([dx,dy,r])=>{ ctx.moveTo(cx+dx+r,-21+dy); ctx.ellipse(cx+dx,-21+dy,r,r*0.82,0,0,Math.PI*2); }); ctx.fill();
+      ctx.fillStyle=dk(leaf); ctx.beginPath(); [[-6,-4,5],[4,-6,5.5]].forEach(([dx,dy,r])=>{ ctx.moveTo(cx+dx+r,-21+dy); ctx.ellipse(cx+dx,-21+dy,r,r*0.8,0,0,Math.PI*2); }); ctx.fill(); }
+    else { ctx.strokeStyle=dk('#4a3626'); ctx.lineWidth=1.4; ctx.lineCap='round'; ctx.beginPath(); [[-12,-22],[12,-21],[-5,-27],[6,-28]].forEach(([dx,dy])=>{ ctx.moveTo(0,-13); ctx.quadraticCurveTo(dx*0.4,dy+4,top(dx,dy)[0],dy); }); ctx.stroke();
+      ctx.strokeStyle='rgba(238,244,251,0.8)'; ctx.lineWidth=1.2; ctx.beginPath(); [[-12,-22],[12,-21]].forEach(([dx,dy])=>{ const X=top(dx,dy)[0]; ctx.moveTo(X-3,dy-0.6); ctx.lineTo(X+1,dy-0.6); }); ctx.stroke(); }
+  } else if(k==='bd'){ // birch: a slim white trunk with dark marks and a light, airy crown
+    const [tx]=top(0,-30); ctx.fillStyle=dk('#e7e2d6'); ctx.beginPath(); ctx.moveTo(-1.6,0); ctx.lineTo(tx-1,-30); ctx.lineTo(tx+1,-30); ctx.lineTo(1.6,0); ctx.closePath(); ctx.fill();
+    ctx.fillStyle='#1f2228'; [-5,-11,-17,-23].forEach((yy,j)=>{ ctx.fillRect(-1.6+top(0,yy)[0]*0.9+(j%2?0.4:-0.4),yy,2.2,0.9); });
+    const leaf={summer:'#6dbf5b',spring:'#a3e07a',autumn:'#eab308',winter:null}[season];
+    if(leaf){ ctx.fillStyle=dk(leaf); ctx.globalAlpha=0.92; ctx.beginPath(); [[0,-30,5.5],[-4,-24,4.5],[4,-25,4.5],[-1,-19,4]].forEach(([dx,dy,r])=>{ const X=top(dx,dy)[0]; ctx.moveTo(X+r,dy); ctx.ellipse(X,dy,r*0.8,r,0,0,Math.PI*2); }); ctx.fill(); ctx.globalAlpha=1; }
+    else { ctx.fillStyle='rgba(238,244,251,0.85)'; ctx.fillRect(tx-2.5,-31,5,1.4); }
+  } else if(k==='cr'){ // fern: arching fronds close to the ground
+    const col=dk(snow?'#6b8f7a':season==='autumn'?'#a3732f':'#3fa45e');
+    ctx.strokeStyle=col; ctx.fillStyle=col; ctx.lineWidth=1.3; ctx.lineCap='round';
+    [-1.15,-0.62,-0.2,0.25,0.7,1.2].forEach((a,j)=>{ const L=12+(j%2)*4, bend=sway*40+a*0.35, ex=Math.sin(a)*L, ey=-Math.cos(a)*L*0.9;
+      ctx.beginPath(); ctx.moveTo(0,0); ctx.quadraticCurveTo(ex*0.35,ey*0.9,ex+bend,ey*0.55); ctx.stroke();
+      for(let q=0.3;q<0.95;q+=0.16){ const px=ex*0.35*2*q*(1-q)+(ex+bend)*q*q, py=ey*0.9*2*q*(1-q)+ey*0.55*q*q; ctx.beginPath(); ctx.ellipse(px,py,2.3*(1-q*0.6),0.9,a+0.9,0,Math.PI*2); ctx.fill(); } });
+    if(snow){ ctx.fillStyle='rgba(238,244,251,0.7)'; ctx.beginPath(); ctx.ellipse(0,-1,6,1.4,0,0,Math.PI*2); ctx.fill(); }
+  } else if(k==='mt'){ // stone cairn: a small stack of flat stones
+    [[0,-2.6,8,3],[0.6,-7.4,6.4,2.6],[-0.4,-11.6,5,2.3],[0.4,-15.2,3.4,1.9]].forEach(([dx,dy,rx,ry],j)=>{
+      ctx.fillStyle=dk(['#6b7280','#7c8594','#8b93a3','#a3abb9'][j]); ctx.beginPath(); ctx.ellipse(dx,dy,rx,ry,0,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle='rgba(255,255,255,0.12)'; ctx.beginPath(); ctx.ellipse(dx-rx*0.25,dy-ry*0.45,rx*0.5,ry*0.35,0,0,Math.PI*2); ctx.fill(); });
+    if(snow){ ctx.fillStyle='rgba(238,244,251,0.9)'; ctx.beginPath(); ctx.ellipse(0.4,-16.4,3,1,0,0,Math.PI*2); ctx.fill(); }
+  }
   ctx.restore();
-  ctx.restore();
 }
-// Herds visit instead of living there: every minute or so they wander in one by one, roam for a while, then head off.
-// Each card keeps its own timing so they don't all arrive together.
-const GROVE_VISIT = {len:26, walk:6, stagger:1.8};
-function groveVisitClock(P,t){
-  const id=P.def.id, seed=[...id].reduce((s,c)=>s+c.charCodeAt(0),0);
-  const cycle=70+groveRand(seed+3)*50, first=2+groveRand(seed+4)*10;     // 70 to 120 s apart, first visit within 12 s
-  if(t<first) return null;
-  const k=Math.floor((t-first)/cycle);
-  return {phase:(t-first)-k*cycle, visit:k, seed};
+// a tree-ring slice: one ring for every month you put money in (drawn up to twelve, the count is in the card)
+function groveRingStump(P,x,y){
+  const {ctx}=P, n=groveRings().length, nn=groveNight(); if(!n) return;
+  const R=5+Math.min(12,n)*0.55;
+  ctx.fillStyle=groveMix('#4a3626','#05070b',0.2+nn*0.4); ctx.beginPath(); ctx.ellipse(x,y+1.6,R+0.8,R*0.42+1.6,0,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle=groveMix('#d6b98c','#05070b',0.12+nn*0.45); ctx.beginPath(); ctx.ellipse(x,y,R,R*0.42,0,0,Math.PI*2); ctx.fill();
+  ctx.strokeStyle=groveMix('#9a7448','#05070b',0.1+nn*0.45); ctx.lineWidth=0.7;
+  for(let i=1;i<=Math.min(12,n);i++){ const r=R*i/(Math.min(12,n)+0.6); ctx.beginPath(); ctx.ellipse(x,y,r,r*0.42,0,0,Math.PI*2); ctx.stroke(); }
 }
-// where animal i is during a visit: walks in from an edge, roams, walks out the far side
-function groveVisitPos(P,t,clk,i,sp,range,cx){
-  const {w}=P, V=GROVE_VISIT, p=clk.phase-i*V.stagger;
-  if(p<0 || p>V.len) return null;
-  const roam=tt=>cx+Math.sin(tt*sp+groveRand(i+2101+clk.seed)*6.28)*range;
-  const side=groveRand(clk.visit*7+clk.seed)<0.5?-1:1, inX=side<0?-60:w+60, outX=-inX+w;
-  const ease=q=>q*q*(3-2*q);
-  if(p<V.walk){ const tgt=roam(t-p+V.walk), x=inX+(tgt-inX)*ease(p/V.walk); return {x, dir:tgt>=inX?1:-1, v:1}; }
-  if(p>V.len-V.walk){ const t0=t-(p-(V.len-V.walk)), st=roam(t0), q=(p-(V.len-V.walk))/V.walk, x=st+(outX-st)*ease(q); return {x, dir:outX>=st?1:-1, v:1}; }
-  const ph=t*sp+groveRand(i+2101+clk.seed)*6.28, v=Math.cos(ph);
-  return {x:roam(t), dir:v>=0?1:-1, v:Math.abs(v)};
-}
-function groveHerd(P,t){
-  P.hits=[];
-  const mood=groveMarketMood(P); if(!mood) return;
-  const {ctx,w,h}=P, base=h-24, bull=mood.kind==='bull';
-  const clk = groveReduce ? {phase:GROVE_VISIT.walk+1, visit:0, seed:1} : groveVisitClock(P,t); if(!clk) return;
-  for(let i=0;i<mood.n;i++){
-    const sp=(bull?0.16:0.09)*(0.8+groveRand(i+2100)*0.4), range=w*0.36, cx=w*(0.5+(groveRand(i+2102)-0.5)*0.2);
-    const pos=groveVisitPos(P,t,clk,i,sp,range,cx); if(!pos) continue;
-    const {x,dir,v}=pos, s=(bull?1.12:1.18)*(0.88+i*0.07), y=base+8+i*4.5;
-    const step=groveReduce?0:t*(bull?9:6)*Math.min(1,v*2.5)+i;
-    if(bull && !groveReduce && v>0.5){                                       // dust kicked up behind a bull at full trot
-      for(let k=0;k<3;k++){ const q=((t*1.6+k/3+i)%1); ctx.fillStyle=`rgba(200,170,130,${0.22*(1-q)})`; ctx.beginPath(); ctx.arc(x-dir*(16+q*14)*s,y-2-q*5,1.5+q*3,0,Math.PI*2); ctx.fill(); }
+// keepsakes sit along the ground of your main plot
+const GROVE_KEEP_X = [0.36,0.6,0.42,0.66,0.31,0.54,0.7,0.47,0.58];
+function groveDrawKeepsakes(P,t,base){
+  const {ctx,w}=P, got=groveKeepsakes(), nn=groveNight(); if(!got.length) return;
+  const dk=c=>groveMix(c,'#05070b',0.1+nn*0.42);
+  got.forEach((k,i)=>{ const x=GROVE_KEEP_X[i%GROVE_KEEP_X.length]*w, y=base+7+(i%3)*2.5;
+    ctx.save(); ctx.translate(x,y);
+    switch(k.mark){
+      case 'sign': ctx.fillStyle=dk('#8a6a48'); ctx.fillRect(-0.8,-11,1.6,11); ctx.fillStyle=dk('#4ade80'); ctx.beginPath(); ctx.moveTo(0.8,-11); ctx.lineTo(7,-9); ctx.lineTo(0.8,-7); ctx.closePath(); ctx.fill(); break;
+      case 'lantern': { ctx.fillStyle=dk('#2a2f3b'); ctx.fillRect(-0.6,-13,1.2,13); ctx.fillRect(-3,-15,6,1.4); const lit=nn>0.3;
+        ctx.fillStyle=lit?'rgba(253,224,140,0.95)':dk('#e9c46a'); ctx.fillRect(-2.2,-13.6,4.4,4.4);
+        if(lit){ const g=ctx.createRadialGradient(0,-11.5,0,0,-11.5,16); g.addColorStop(0,'rgba(253,224,140,0.3)'); g.addColorStop(1,'rgba(253,224,140,0)'); ctx.fillStyle=g; ctx.fillRect(-16,-28,32,32); } break; }
+      case 'stones': ctx.fillStyle=dk('#9ca3af'); [[-7,0,3.6],[0,-1.2,3.2],[6.5,0.4,2.8]].forEach(([dx,dy,r])=>{ ctx.beginPath(); ctx.ellipse(dx,dy,r,r*0.42,0,0,Math.PI*2); ctx.fill(); }); break;
+      case 'mushrooms': [[-3,0,1],[2.5,0.5,0.75]].forEach(([dx,dy,k2])=>{ ctx.fillStyle=dk('#efe6d8'); ctx.fillRect(dx-0.9*k2,dy-5*k2,1.8*k2,5*k2); ctx.fillStyle=dk('#dc2626'); ctx.beginPath(); ctx.arc(dx,dy-5*k2,3.6*k2,Math.PI,0); ctx.fill(); ctx.fillStyle='rgba(255,255,255,0.85)'; ctx.fillRect(dx-1.6*k2,dy-7*k2,1*k2,1*k2); ctx.fillRect(dx+0.8*k2,dy-6.4*k2,0.9*k2,0.9*k2); }); break;
+      case 'birdbath': ctx.fillStyle=dk('#a8a29e'); ctx.fillRect(-1.2,-8,2.4,8); ctx.fillRect(-3.5,-1,7,1.4); ctx.beginPath(); ctx.ellipse(0,-8.6,6,1.8,0,0,Math.PI); ctx.fill(); ctx.fillStyle=dk('#7dd3fc'); ctx.beginPath(); ctx.ellipse(0,-9,5,1.1,0,0,Math.PI*2); ctx.fill(); break;
+      case 'umbrella': ctx.strokeStyle=dk('#4b5563'); ctx.lineWidth=0.9; ctx.beginPath(); ctx.moveTo(0,-12); ctx.lineTo(0,-1); ctx.quadraticCurveTo(0,1,-1.8,0.4); ctx.stroke();
+        ctx.fillStyle=dk('#60a5fa'); ctx.beginPath(); ctx.moveTo(-7,-11); ctx.quadraticCurveTo(0,-19,7,-11); ctx.quadraticCurveTo(3.5,-12.4,0,-11); ctx.quadraticCurveTo(-3.5,-12.4,-7,-11); ctx.fill(); break;
+      case 'flags': ['#4ade80','#60a5fa','#a78bfa'].forEach((c,j)=>{ const dx=(j-1)*4.5; ctx.fillStyle=dk('#8a6a48'); ctx.fillRect(dx-0.5,-9,1,9); ctx.fillStyle=dk(c); ctx.fillRect(dx+0.5,-9,3.2,2.4); }); break;
+      case 'well': ctx.fillStyle=dk('#78716c'); ctx.fillRect(-5,-5,10,5); ctx.fillStyle=dk('#8a6a48'); ctx.fillRect(-5,-12,1,7); ctx.fillRect(4,-12,1,7); ctx.fillStyle=dk('#9a3412'); ctx.beginPath(); ctx.moveTo(-6.5,-12); ctx.lineTo(0,-15.5); ctx.lineTo(6.5,-12); ctx.closePath(); ctx.fill(); break;
+      case 'key': ctx.strokeStyle=dk('#fbbf24'); ctx.lineWidth=1.2; ctx.beginPath(); ctx.arc(-3,-2.2,1.9,0,Math.PI*2); ctx.moveTo(-1.1,-2.2); ctx.lineTo(4.5,-2.2); ctx.moveTo(3.2,-2.2); ctx.lineTo(3.2,-0.6); ctx.stroke(); break;
     }
-    P.hits.push({x,y:y-12*s,r:18*s,i,kind:mood.kind});
-    const at=P.animalTap, ak=(at&&at.i===i&&at.kind===mood.kind)?(t-at.t):9;
-    if(ak<1.3){ ctx.save();
-      if(bull){ const hop=Math.abs(Math.sin(Math.min(1,ak/1.2)*Math.PI*2))*13*(1-ak/1.3); ctx.translate(0,-hop); }
-      else { const up=Math.sin(Math.min(1,ak/1.3)*Math.PI)*0.5, px=x-dir*14*s; ctx.translate(px,y); ctx.rotate(-dir*up); ctx.translate(-px,-y); }
-      (bull?groveDrawBull:groveDrawBear)(ctx,x,y,s,dir,step,t,i); ctx.restore(); }
-    else (bull?groveDrawBull:groveDrawBear)(ctx,x,y,s,dir,step,t,i);
-  }
-  if(bull && P.def.id==='crypto' && _grove.mecha) groveMechaHerd(P,t,clk,mood.n);
+    ctx.restore(); });
+}
+// the check-in bird: once you've put money in (or checked in) this month, a robin flies in and stays for the month
+function groveCheckinBird(P,t,base){
+  if(!groveCheckedIn()) { P.birdAt=null; return; }
+  const {ctx,w}=P, spot=P.perch || [w*0.64, base+2];
+  if(P.birdAt==null) P.birdAt = (groveReduce || P.still) ? -99 : t;
+  const k=groveReduce?1:Math.min(1,(t-P.birdAt)/1.6), e=groveEaseOut(k);
+  const fromX=w+20, fromY=spot[1]-50, x=fromX+(spot[0]-fromX)*e, y=fromY+(spot[1]-fromY)*e-Math.sin(e*Math.PI)*14;
+  const hop=(!groveReduce && k>=1 && Math.sin(t*0.7)>0.96) ? 1 : 0;
+  groveDrawRobin(ctx,x,y-hop*1.5,-1,t,hop>0,{flying:k<1,seed:3,n:groveNight()});
+  groveTapZone(P,x,y-4,12,tt=>{ P.birdAt=tt-1.2; },false);
 }
 
-// ── Mecha bull: a 1 in 1,000 visitor in a crypto bull market ──
-function groveDrawMecha(ctx,x,y,s,dir,step,t){
-  ctx.save(); ctx.translate(x,y); ctx.scale(dir*s,s);
-  const steel=(y0,y1)=>{ const g=ctx.createLinearGradient(0,y0,0,y1); g.addColorStop(0,'#e2e8f0'); g.addColorStop(0.45,'#94a3b8'); g.addColorStop(1,'#475569'); return g; };
-  // hover glow on the ground
-  const hg=ctx.createRadialGradient(0,0,2,0,0,26); hg.addColorStop(0,'rgba(34,211,238,0.35)'); hg.addColorStop(1,'rgba(34,211,238,0)'); ctx.fillStyle=hg; ctx.fillRect(-28,-8,56,14);
-  // piston legs: thigh, knee joint, shin, hoof
-  const leg=(lx,ph,far)=>{ const a=Math.sin(step+ph)*0.4, lift=Math.max(0,Math.sin(step+ph))*2.5;
-    ctx.save(); ctx.translate(lx,-12); ctx.rotate(a*0.6);
-    ctx.fillStyle=far?'#475569':'#64748b'; ctx.fillRect(-2.2,0,4.4,6);
-    ctx.fillStyle='#22d3ee'; ctx.beginPath(); ctx.arc(0,6,1.6,0,Math.PI*2); ctx.fill();
-    ctx.translate(0,6); ctx.rotate(-a*0.9);
-    ctx.fillStyle=far?'#334155':'#94a3b8'; ctx.fillRect(-1.5,0,3,6-lift*0.3);
-    ctx.fillStyle='#1e293b'; ctx.fillRect(-2.6,5.4-lift*0.3,5.2,2.2);
-    ctx.restore(); };
-  leg(-10,Math.PI,true); leg(8,0,true);
-  // thruster on the rump
-  const fl=0.6+0.4*Math.sin(t*30);
-  ctx.fillStyle=`rgba(251,146,60,${0.7*fl})`; ctx.beginPath(); ctx.moveTo(-18,-17); ctx.lineTo(-27-fl*6,-15); ctx.lineTo(-18,-13); ctx.closePath(); ctx.fill();
-  ctx.fillStyle=`rgba(103,232,249,${0.9*fl})`; ctx.beginPath(); ctx.moveTo(-18,-16.2); ctx.lineTo(-23-fl*3,-15); ctx.lineTo(-18,-13.8); ctx.closePath(); ctx.fill();
-  ctx.fillStyle='#334155'; ctx.fillRect(-19,-18,3,6);
-  // armoured body
-  ctx.fillStyle=steel(-24,-7); ctx.beginPath();
-  ctx.moveTo(-17,-10); ctx.lineTo(-18,-19); ctx.lineTo(-10,-24); ctx.lineTo(6,-25); ctx.lineTo(15,-22); ctx.lineTo(17,-12); ctx.lineTo(10,-8); ctx.lineTo(-12,-8); ctx.closePath(); ctx.fill();
-  ctx.strokeStyle='rgba(15,23,42,0.55)'; ctx.lineWidth=0.8;
-  ctx.beginPath(); ctx.moveTo(-6,-24); ctx.lineTo(-7,-8); ctx.moveTo(6,-25); ctx.lineTo(5,-8); ctx.moveTo(-17,-15); ctx.lineTo(16,-16); ctx.stroke();
-  for(const rx of [-12,-1,10]){ ctx.fillStyle='#1e293b'; ctx.beginPath(); ctx.arc(rx,-11,0.8,0,Math.PI*2); ctx.fill(); }
-  // glowing coin emblem on the flank
-  ctx.fillStyle='#f7931a'; ctx.beginPath(); ctx.arc(-1,-19,3.6,0,Math.PI*2); ctx.fill();
-  ctx.fillStyle='#fff7ed'; ctx.font='800 5px Geist, Inter, sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText('₿',-1,-18.7); ctx.textBaseline='alphabetic';
-  // light strip along the spine
-  ctx.strokeStyle=`rgba(34,211,238,${0.55+0.45*Math.sin(t*4)})`; ctx.lineWidth=1.2; ctx.beginPath(); ctx.moveTo(-10,-23.3); ctx.lineTo(6,-24.2); ctx.stroke();
-  leg(-7,0,false); leg(11,Math.PI,false);
-  // head
-  ctx.save(); ctx.translate(19,-19+Math.sin(step*2)*0.5);
-  ctx.fillStyle=steel(-6,6); ctx.beginPath(); ctx.moveTo(-5,-5); ctx.lineTo(4,-5); ctx.lineTo(9,0); ctx.lineTo(8,5); ctx.lineTo(-3,5); ctx.lineTo(-6,1); ctx.closePath(); ctx.fill();
-  ctx.fillStyle='#1e293b'; ctx.fillRect(4,2.2,4.5,2.4);                                  // grille
-  ctx.fillStyle='rgba(34,211,238,0.35)'; ctx.beginPath(); ctx.arc(2.2,-1.5,4,0,Math.PI*2); ctx.fill();
-  ctx.fillStyle='#67e8f9'; ctx.fillRect(0.6,-2.6,3.4,1.8);                               // visor eye
-  ctx.strokeStyle='#e2e8f0'; ctx.lineWidth=2; ctx.lineCap='round';                       // chrome horns
-  ctx.beginPath(); ctx.moveTo(-3,-5); ctx.lineTo(-6,-10); ctx.lineTo(-2,-12.5); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(1.5,-5); ctx.lineTo(1,-10); ctx.lineTo(5.5,-11.5); ctx.stroke();
-  ctx.strokeStyle='#94a3b8'; ctx.lineWidth=0.8; ctx.beginPath(); ctx.moveTo(-4,-5); ctx.lineTo(-5,-8.5); ctx.stroke();
-  ctx.restore();
-  ctx.restore();
-}
-function groveMechaHerd(P,t,clk,n){
-  const {ctx,w,h}=P, base=h-24, s=1.75, y=base+15;
-  const pos=groveVisitPos(P,t,clk,n,0.17,w*0.3,w*0.5); if(!pos) return;   // arrives last, behind its herd
-  const x=pos.x, dir=pos.dir, v=pos.dir*pos.v;
-  const step=groveReduce?0:t*6*Math.min(1,Math.abs(v)*2.5);
-  if(!groveReduce && Math.abs(v)>0.3){ // stomp dust and sparks
-    for(let k=0;k<4;k++){ const q=((t*1.3+k/4)%1); ctx.fillStyle=`rgba(148,163,184,${0.3*(1-q)})`; ctx.beginPath(); ctx.arc(x-dir*(22+q*18),y-2-q*7,2+q*4,0,Math.PI*2); ctx.fill(); }
-    if(Math.sin(step)>0.95){ ctx.fillStyle='rgba(103,232,249,0.9)'; for(let k=0;k<3;k++) ctx.fillRect(x+(groveRand(k+Math.floor(t*4))-0.5)*30,y-1-groveRand(k+7)*4,1.4,1.4); }
-  }
-  P.hits.push({x,y:y-20*s,r:28*s,i:'m',kind:'mecha'});
-  const at=P.animalTap, ak=(at&&at.kind==='mecha')?(t-at.t):9;
-  if(ak<1.4){ const jump=Math.sin(Math.min(1,ak/1.4)*Math.PI)*26; ctx.save(); ctx.translate(0,-jump);
-    if(jump>3){ ctx.fillStyle='rgba(103,232,249,0.5)'; ctx.beginPath(); ctx.moveTo(x-10,y); ctx.lineTo(x,y+jump*0.8); ctx.lineTo(x+10,y); ctx.closePath(); ctx.fill(); }
-    groveDrawMecha(ctx,x,y,s,dir,step,t); ctx.restore(); }
-  else groveDrawMecha(ctx,x,y,s,dir,step,t);
-}
-
-// ── Bull and bear markets ──
-// Every holding keeps a short price history (one mark per day). An account's market mood is the price-only return of
-// what it holds now over the last 30 days, so new contributions never count as gains.
-// Real accounts use the prices you refresh or enter. Without 30 days of history yet, it falls back to how the
-// account is doing since you bought. The demo runs a market simulation with realistic volatility for each asset.
+// ── Price change line ──
+// Every holding keeps a short price history (one mark per day). Each card can show one plain fact: how the price of
+// what it holds now changed over the last 30 days. Money you add never counts. Nothing in the scene reacts to it.
 const GROVE_WINDOW = 30;
-const GROVE_ASSET = { // annual drift, annual volatility, how hard bull/bear regimes push it
+const GROVE_ASSET = { // annual drift, annual volatility, how hard the demo's up and down stretches push it
   equity:   {mu:0.08, vol:0.16, amp:0.18},
   bond:     {mu:0.03, vol:0.05, amp:0.04},
   crypto:   {mu:0.15, vol:0.65, amp:0.70},
@@ -11343,6 +11483,7 @@ function groveMarketDay(){ return currentUser?.isDemo ? (_grove.simDay||0) : Mat
 
 // record today's price for every holding (one mark per day, about four months kept)
 function groveMarkPrices(){
+  if(window._lpSandbox) return;
   const day=groveMarketDay(); let changed=false;
   (state.portfolio||[]).forEach(h=>{
     const p=+h.price; if(!(p>0)) return;
@@ -11370,53 +11511,42 @@ function groveMoodFor(pid){
     if(ref==null) return;
     const fx=hFx(h); now+=h.shares*h.price*fx; then+=h.shares*ref*fx; covered++; start=Math.min(start,from); });
   let r, basis;
-  if(covered && then>0){ r=now/then-1; basis = start<=day-GROVE_WINDOW ? (currentUser?.isDemo?'over the past month':'in the last 30 days') : `in the last ${day-start} days`; }
+  if(covered && then>0){ r=now/then-1; basis = start<=day-GROVE_WINDOW ? 'over 30 days' : `over ${day-start} days`; }
   else { const hk=hs.filter(hGainShow), c=hk.reduce((s,h)=>s+hBV(h),0), v=hk.reduce((s,h)=>s+hMV(h),0); if(!(c>0)) return null; r=v/c-1; basis='since you bought'; }
-  const a=Math.abs(r);
-  const kind = a<0.01 ? 'calm' : r>0 ? 'bull' : 'bear';
-  return {r, kind, basis, n: kind==='calm' ? 0 : a>=0.10 ? 3 : a>=0.04 ? 2 : 1};
+  const kind = Math.abs(r)<0.0005 ? 'flat' : r>0 ? 'up' : 'down';
+  return {r, kind, basis, n:0};
+}
+function groveMoodText(m){
+  const pct=Math.abs(Math.round(m.r*1000)/10).toFixed(1);
+  return m.kind==='flat' ? `No change ${m.basis}` : `${m.kind==='up'?'Up':'Down'} ${pct}% ${m.basis}`;
 }
 function groveRefreshMoods(){
   _grove.moods={};
   GROVE_PLOTS.forEach(p=>{ _grove.moods[p.id]=groveMoodFor(p.id); });
-  // Mecha bull: each time crypto turns bull (or you open the page during one) there's a 1 in 1,000 roll.
-  // If it hits, the mecha bull stays for the rest of that bull market.
-  const ck=(_grove.moods.crypto||{}).kind||null;
-  const pg=document.getElementById('page-investments'), seen=!!(pg && pg.offsetParent!==null);
-  if(seen){
-    if(ck==='bull' && _grove.prevCrypto!=='bull' && !_grove.mecha){
-      if(_grove.mechaForce || Math.random()<1/1000){ _grove.mecha=true; clearTimeout(_grove.mechaT); _grove.mechaT=setTimeout(()=>{ if(typeof groveShare==='function' && !document.getElementById('inv-overlay')?.classList.contains('open')) groveShare('mecha'); },1500); }
-    }
-    _grove.prevCrypto=ck;
-  }
-  if(ck!=='bull') _grove.mecha=false;
   Object.values(_grove.plots||{}).forEach(P=>{
     const el=document.getElementById(`gp-${P.def.id}-mood`); if(!el) return;
     const m=_grove.moods[P.def.id];
     if(!m){ el.hidden=true; return; }
     el.hidden=false; el.className='grove-mood '+m.kind;
-    const rr=Math.round(m.r*1000)/10, pct=(rr>0?'+':rr<0?'':'')+(rr===0?'0.0':rr.toFixed(1))+'%';
-    el.innerHTML = `<i></i>${m.kind==='bull'?'Bull market':m.kind==='bear'?'Bear market':'Steady'} <b>${pct}</b> <span>${m.basis}</span>`;
-    if(P.def.id==='crypto' && _grove.mecha && m.kind==='bull'){ el.innerHTML=`<i></i>Bull market <b>${pct}</b> <em>Mecha bull spotted</em>`; el.classList.add('mecha'); }
-    el.title = m.kind==='calm' ? 'Less than 1% either way, so no bulls or bears are out.' : `Price moves only. Money you add doesn't count.`;
+    const sign=m.kind==='up'?'+':m.kind==='down'?'−':'', arrow=m.kind==='up'?'▲':m.kind==='down'?'▼':'•';
+    const pct=Math.abs(Math.round(m.r*1000)/10).toFixed(1);
+    const html = m.kind==='flat' ? `<i aria-hidden="true">${arrow}</i>No change <span>${m.basis}</span>` : `<i aria-hidden="true">${arrow}</i>${m.kind==='up'?'Up':'Down'} <b>${sign}${pct}%</b> <span>${m.basis}</span>`;
+    if(el.dataset.html!==html){ el.innerHTML=html; el.dataset.html=html; }
+    el.setAttribute('aria-label', `Price of what this account holds: ${groveMoodText(m)}`);
+    el.title='Price moves only. Money you add does not count, and nothing in your grove changes with prices.';
   });
 }
-// The herd reads the mood (scene code calls this)
-function groveMarketMood(P){
-  if(_grove.moodOverride) return _grove.moodOverride;
-  const m=(_grove.moods||{})[P.def.id]; if(!m || !m.n) return null;
-  return {kind:m.kind, n:m.n};
-}
+// kept for older callers: the scenes no longer react to price moods
+function groveMarketMood(){ return null; }
 
 // ── demo market simulation ──
 function groveGauss(){ let u=0,v=0; while(!u)u=Math.random(); while(!v)v=Math.random(); return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v); }
 function groveSimInit(){
   if(_grove.sim) return;
   _grove.simDay=0;
-  // Backfill 60 days of history that ends exactly at today's demo prices. Retry until the opening view
-  // shows both a bull and a bear market somewhere, so the demo starts mixed.
+  // Backfill 60 days of history that ends exactly at today's demo prices. Up and down stretches come and go at random.
   const port=state.portfolio||[], N=60;
-  for(let tries=0; tries<15; tries++){
+  for(let tries=0; tries<1; tries++){
     _grove.sim={ reg:{eq:'bull', cr:'bear', mt:Math.random()<0.5?'bull':'bear'}, lock:false };
     const paths=port.map(()=>[1]);
     for(let d=1; d<=N; d++){
@@ -11427,8 +11557,6 @@ function groveSimInit(){
     }
     _grove.sim.lock=false;
     port.forEach((h,i)=>{ const p=paths[i], end=p[N]; h.marks=[]; for(let d=0; d<=N; d++) h.marks.push([d-N, +(h.price*p[d]/end).toFixed(6)]); });
-    const kinds=GROVE_PLOTS.map(p=>(groveMoodFor(p.id)||{}).kind);
-    if(kinds.includes('bull') && kinds.includes('bear')) break;
   }
 }
 function groveSimFactors(){
@@ -11458,7 +11586,8 @@ function groveSimDay(){
   });
   groveMarkPrices();
 }
-// live ticker: while you watch the demo, a trading day passes every 3 seconds
+// live ticker: while you watch the demo, a pretend trading day passes every GROVE_SIM_TICK_MS (calm, not a flicker)
+const GROVE_SIM_TICK_MS = 15000;
 function groveSimLive(){
   clearInterval(_grove.liveT);
   if(!currentUser?.isDemo) return;
@@ -11473,35 +11602,32 @@ function groveSimLive(){
     // redraws once you've paused for a moment, so a tick never causes a hitch under your finger.
     if(performance.now()-(_grove.lastInput||0) < 1800){ renderGrove(); _grove.listStale=true; }
     else { renderPortfolio(); renderAllocator(); _grove.listStale=false; }
-  },3000);
+  },GROVE_SIM_TICK_MS);
 }
 
 ['wheel','touchstart','touchmove','pointerdown','keydown'].forEach(ev=>document.addEventListener(ev,()=>{ _grove.lastInput=performance.now(); },{passive:true,capture:true}));
 document.addEventListener('scroll',()=>{ _grove.lastInput=performance.now(); },{passive:true,capture:true});
 
 // ── Share my grove ──
-// Builds a 1080 x 1350 image (the 4:5 size Instagram, TikTok and X all show well) of your grove: each scene,
-// its level, your streak, badges and rare finds. Dollar amounts are never on it.
+// Builds a 1080 x 1350 image (the 4:5 size Instagram, TikTok and X all show well): your main scene, months of saving,
+// kinds of trees and keepsakes. No dollar amounts unless you switch them on.
 const GROVE_SHARE_W = 1080;
 
 function groveShareTile(def, w, h, opts){
-  // render a fresh copy of the scene at a moment when its herd is out, without touching the live canvases
-  const cv=document.createElement('canvas'), sc=(opts&&opts.scale)||2; cv.width=w*sc; cv.height=h*sc;
+  // render a fresh, still copy of the scene without touching the live canvases
+  const cv=document.createElement('canvas'), sc=(opts&&opts.scale)||2; cv.width=Math.round(w*sc); cv.height=Math.round(h*sc);
   const ctx=cv.getContext('2d'); ctx.setTransform(sc,0,0,sc,0,0);
   const tot=(_grove.tot||{})[def.id]||{contrib:0,value:0};
-  const live=(_grove.plots||{})[def.id];
-  const P={def, cv, ctx, w, h, parts:[], pulse:0, flash:0, cam:0, visible:true,
-    disp:tot.contrib, dispGain:Math.max(0,tot.value-tot.contrib)};
-  const seed=[...def.id].reduce((s,c)=>s+c.charCodeAt(0),0), first=2+groveRand(seed+4)*10;
-  const t=first+GROVE_VISIT.walk+(opts&&opts.mecha?9:4);                       // mid-visit, everyone on screen
-  const prev={mood:_grove.moodOverride, mecha:_grove.mecha};
-  if(opts && opts.mecha){ _grove.moodOverride={kind:'bull',n:2}; _grove.mecha=true; }
+  const P={def, cv, ctx, w, h, parts:[], pulse:0, flash:0, cam:0, visible:true, still:true, rs:sc,
+    disp:tot.contrib, dispGain:groveHabitGain(tot.contrib)};
+  const t=12;
   try{
     const k=def.kind;
     if(k==='tree') groveTree(P,t); else if(k==='tower') groveTower(P,t); else if(k==='field') groveField(P,t);
     else if(k==='coin') groveCoin(P,t); else if(k==='vault') groveVault(P,t); else groveHouse(P,t);
     groveFore(P,t);
-  } finally { _grove.moodOverride=prev.mood; _grove.mecha=prev.mecha; }
+  }catch(e){ console.warn('grove tile', def.id, e); }
+  try{ cv.setAttribute('role','img'); cv.setAttribute('aria-label', groveAria(def,tot)); }catch(e){}
   return cv;
 }
 function groveRoundRect(ctx,x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
@@ -11513,69 +11639,60 @@ function groveShareStats(){
   const tot=_grove.tot||groveTotals();
   const plots=GROVE_PLOTS.filter(p=>!p.optional || tot[p.id].has);
   const levels=plots.reduce((s,p)=>s+(p.kind==='house'?Math.round(Math.min(1,tot[p.id].contrib/GROVE_FHSA_GOAL)*10):groveLevel(tot[p.id].contrib)+1),0);
-  return { plots, tot, streak:groveStreak(), badges:(state.grove&&state.grove.badges||[]).length, levels };
+  const S=groveSummary(tot);
+  return { plots, tot, streak:S.streak, badges:S.keep.length, levels, months:S.months, rings:S.rings, species:S.species, keep:S.keep };
 }
 
 async function groveShareImage(variant){
   try{ await document.fonts.ready; }catch(e){}
-  const S=groveShareStats(), mecha=variant==='mecha';
-  const W=GROVE_SHARE_W, H=1350, pad=48;
+  const S=groveShareStats(), amounts=!!_grove.shareAmounts;
+  const W=GROVE_SHARE_W, H=1350, pad=56;
   const cv=document.createElement('canvas'); cv.width=W; cv.height=H; const x=cv.getContext('2d');
   const disp="'Bricolage Grotesque', 'Syne', sans-serif", body="Geist, Inter, sans-serif";
-  // background
-  const bg=x.createLinearGradient(0,0,0,H); bg.addColorStop(0,'#0f131b'); bg.addColorStop(1,'#090b10'); x.fillStyle=bg; x.fillRect(0,0,W,H);
-  const gl=x.createRadialGradient(W*0.85,0,0,W*0.85,0,W*0.9); gl.addColorStop(0,mecha?'rgba(34,211,238,0.16)':'rgba(74,222,128,0.14)'); gl.addColorStop(1,'rgba(0,0,0,0)'); x.fillStyle=gl; x.fillRect(0,0,W,H);
+  // background: near black with a soft green light from the top
+  const bg=x.createLinearGradient(0,0,0,H); bg.addColorStop(0,'#0b120f'); bg.addColorStop(1,'#060908'); x.fillStyle=bg; x.fillRect(0,0,W,H);
+  const gl=x.createRadialGradient(W*0.5,-120,0,W*0.5,-120,W*1.05); gl.addColorStop(0,'rgba(74,222,128,0.16)'); gl.addColorStop(1,'rgba(74,222,128,0)'); x.fillStyle=gl; x.fillRect(0,0,W,H);
   // brand
   x.fillStyle='#4ade80'; groveRoundRect(x,pad,pad,52,52,13); x.fill();
   x.fillStyle='#08140c'; x.font=`800 34px ${disp}`; x.textAlign='center'; x.textBaseline='middle'; x.fillText('Q',pad+26,pad+28);
   x.textAlign='left'; x.fillStyle='#4ade80'; x.font=`700 30px ${disp}`; x.fillText('Qualisight',pad+68,pad+27);
   x.textBaseline='alphabetic';
   // title
-  x.fillStyle='#e8edf8'; x.font=`800 ${mecha?66:72}px ${disp}`;
-  x.fillText(mecha?'I found the mecha bull':'My money grove', pad, 210);
+  x.fillStyle='#e8edf8'; x.font=`800 68px ${disp}`; x.fillText('My money grove', pad, 196);
   x.fillStyle='#97a2b8'; x.font=`400 30px ${body}`;
-  x.fillText(mecha?'It shows up in about 1 in 1,000 crypto bull markets.':'Growing a little every month.', pad, 258);
-  // stat chips
-  const chips=[];
-  if(S.streak>0) chips.push([`${S.streak}-month streak`,'#4ade80']);
-  chips.push([`${S.plots.length} account${S.plots.length===1?'':'s'} growing`,'#e8edf8']);
-  if(S.badges) chips.push([`${S.badges} badge${S.badges===1?'':'s'}`,'#fbbf24']);
-  if(_grove.mecha || mecha) chips.push(['Rare find: mecha bull','#67e8f9']);
-  const jn=currentUser?.isDemo?0:groveRefJoined(); if(jn>0) chips.push([`${jn} friend${jn===1?'':'s'} invited`,'#a78bfa']);
-  if(groveHasReward('aurora')) chips.push(['Founding grower','#fbbf24']);
-  let cx=pad, cy=296; x.font=`600 26px ${body}`;
-  chips.forEach(([txt,col])=>{ const tw=x.measureText(txt).width+44; if(cx+tw>W-pad){ cx=pad; cy+=62; }
-    x.fillStyle='rgba(255,255,255,0.05)'; groveRoundRect(x,cx,cy,tw,50,25); x.fill(); x.strokeStyle='rgba(255,255,255,0.12)'; x.lineWidth=1.5; x.stroke();
-    x.fillStyle=col; x.beginPath(); x.arc(cx+22,cy+25,6,0,Math.PI*2); x.fill();
-    x.fillStyle='#e8edf8'; x.fillText(txt,cx+36,cy+34); cx+=tw+12; });
-  // tiles
-  const top=cy+86, footer=120, availH=H-top-footer;
-  const list = mecha ? S.plots.filter(p=>p.id==='crypto') : S.plots;
-  const cols = list.length<=2 ? 1 : 2, rows=Math.ceil(list.length/cols), gap=22, labelH=72;
-  const tw=(W-pad*2-gap*(cols-1))/cols, th=Math.min((availH-gap*(rows-1))/rows-labelH, tw*(list.length===1?0.8:0.62));
-  list.forEach((p,i)=>{
-    const c=i%cols, r=Math.floor(i/cols), tx=pad+c*(tw+gap), ty=top+r*(th+labelH+gap);
-    // draw each scene at its real height (280) and widen it to fit, so tall trees and towers never get clipped
-    const sceneH=280, sceneW=Math.round(sceneH*tw/th), scale=Math.max(2,Math.ceil(tw/sceneW));
-    const img=groveShareTile(p, sceneW, sceneH, {mecha: mecha && p.id==='crypto', scale});
-    x.save(); groveRoundRect(x,tx,ty,tw,th+labelH,22); x.clip();
-    x.fillStyle='#141821'; x.fillRect(tx,ty,tw,th+labelH);
-    x.drawImage(img,tx,ty,tw,th);
-    x.restore();
-    x.strokeStyle='rgba(255,255,255,0.1)'; x.lineWidth=2; groveRoundRect(x,tx,ty,tw,th+labelH,22); x.stroke();
-    // label: tag, name, level (never an amount)
-    const ly=ty+th+labelH/2+2; x.font=`700 ${cols===1?24:20}px ${body}`;
-    const tagW=x.measureText(p.tag).width+20; x.fillStyle=p.color; groveRoundRect(x,tx+18,ly-17,tagW,32,8); x.fill();
-    x.fillStyle='#08140c'; x.textBaseline='middle'; x.fillText(p.tag,tx+28,ly);
-    const tot=S.tot[p.id], lvl=groveLevelText(p,tot.contrib);
-    x.fillStyle='#e8edf8'; x.font=`600 ${cols===1?28:22}px ${body}`; x.textAlign='right';
-    let lt=lvl; while(x.measureText(lt).width>tw-tagW-60 && lt.length>4) lt=lt.slice(0,-2);
-    x.fillText(lt===lvl?lvl:lt+'…',tx+tw-18,ly); x.textAlign='left'; x.textBaseline='alphabetic';
-  });
+  x.fillText(S.rings>1 ? 'Growing a little every month.' : 'Just planted. Growing every month.', pad, 244);
+  // hero: the plot with the most put in
+  const home=GROVE_PLOTS.find(p=>p.id===groveHomePlot(S.tot)) || S.plots[0];
+  const hx=pad, hy=284, hw=W-pad*2, hh=560;
+  if(home){
+    const sceneH=300, sceneW=Math.round(sceneH*hw/hh);
+    const img=groveShareTile(home, sceneW, sceneH, {scale:Math.ceil(hh/sceneH)+1});
+    x.save(); groveRoundRect(x,hx,hy,hw,hh,30); x.clip(); x.fillStyle='#0f1512'; x.fillRect(hx,hy,hw,hh); x.drawImage(img,hx,hy,hw,hh); x.restore();
+    x.strokeStyle='rgba(255,255,255,0.1)'; x.lineWidth=2; groveRoundRect(x,hx,hy,hw,hh,30); x.stroke();
+    // a small tag on the scene
+    x.font=`700 24px ${body}`; const tg=home.tag, tgw=x.measureText(tg).width+28; x.fillStyle=home.color; groveRoundRect(x,hx+24,hy+24,tgw,42,12); x.fill();
+    x.fillStyle='#08140c'; x.textBaseline='middle'; x.fillText(tg,hx+38,hy+46); x.textBaseline='alphabetic';
+  }
+  // three big numbers: months of saving, kinds of trees, keepsakes
+  const stats=[[S.rings, S.rings===1?'month of saving':'months of saving'], [S.species.length, S.species.length===1?'kind of tree':'kinds of trees'], [S.keep.length, S.keep.length===1?'keepsake':'keepsakes']];
+  const sy=hy+hh+40, cw=(W-pad*2)/3;
+  stats.forEach(([n,l],i)=>{ const cx=pad+i*cw;
+    x.fillStyle='rgba(255,255,255,0.04)'; groveRoundRect(x,cx+(i?8:0),sy,cw-(i?8:0)-(i<2?8:0),150,22); x.fill();
+    x.fillStyle='#4ade80'; x.font=`800 76px ${disp}`; x.fillText(String(n), cx+(i?8:0)+26, sy+86);
+    x.fillStyle='#c5cdda'; x.font=`500 26px ${body}`; x.fillText(l, cx+(i?8:0)+26, sy+126); });
+  // keepsake chips
+  let cx=pad, cy=sy+182; x.font=`600 25px ${body}`;
+  const chips=S.keep.slice(0,6).map(k=>k.name);
+  if(S.streak>1) chips.unshift(`${S.streak}-month streak`);
+  if(amounts){ const put=S.plots.reduce((s,p)=>s+(S.tot[p.id].contrib||0),0); chips.push(`${groveFmt(put)} put in so far`); }
+  chips.forEach(txt=>{ const tw=x.measureText(txt).width+48; if(cx+tw>W-pad){ cx=pad; cy+=60; } if(cy>H-190) return;
+    x.fillStyle='rgba(255,255,255,0.05)'; groveRoundRect(x,cx,cy,tw,48,24); x.fill(); x.strokeStyle='rgba(255,255,255,0.12)'; x.lineWidth=1.5; x.stroke();
+    x.fillStyle='#fbbf24'; x.beginPath(); x.arc(cx+22,cy+24,5,0,Math.PI*2); x.fill();
+    x.fillStyle='#e8edf8'; x.fillText(txt,cx+36,cy+33); cx+=tw+12; });
   // footer
-  x.fillStyle='rgba(255,255,255,0.08)'; x.fillRect(pad,H-footer+10,W-pad*2,1.5);
-  x.fillStyle='#e8edf8'; x.font=`700 34px ${disp}`; x.fillText('Grow yours at qualisight.ca',pad,H-46);
-  x.fillStyle='#6b7488'; x.font=`400 22px ${body}`; x.textAlign='right'; x.fillText('No dollar amounts shown',W-pad,H-50); x.textAlign='left';
+  x.fillStyle='rgba(255,255,255,0.08)'; x.fillRect(pad,H-112,W-pad*2,1.5);
+  x.fillStyle='#e8edf8'; x.font=`700 38px ${disp}`; x.fillText('qualisight.ca',pad,H-50);
+  x.fillStyle='#6b7488'; x.font=`400 22px ${body}`; x.textAlign='right'; x.fillText(amounts?'Grows from habits, not from prices':'No dollar amounts shown',W-pad,H-56); x.textAlign='left';
   return cv;
 }
 
@@ -11583,12 +11700,10 @@ function groveShareCaption(variant){
   if(variant==='pit') return pitShareCaption();
   if(variant==='cert') return dpCertCaption();
   if(variant==='wrapped') return wrCaption();
-  const S=groveShareStats();
-  if(variant==='mecha') return `I just found the 1 in 1,000 mecha bull in my money grove  Grow yours at qualisight.ca`;
-  const best=S.plots.map(p=>({p,l:p.kind==='house'?-1:groveLevel(S.tot[p.id].contrib)})).sort((a,b)=>b.l-a.l)[0];
-  const bits=[];
-  if(best && best.l>=0) bits.push(`my ${best.p.tag} just reached Level ${best.l+1} (${best.p.levels[best.l]})`);
-  if(S.streak>1) bits.push(`${S.streak} months in a row of adding money`);
+  const S=groveShareStats(), bits=[];
+  if(S.rings) bits.push(`${S.rings} month${S.rings===1?'':'s'} of saving`);
+  if(S.species.length) bits.push(`${S.species.length} kind${S.species.length===1?'':'s'} of tree`);
+  if(S.keep.length) bits.push(`${S.keep.length} keepsake${S.keep.length===1?'':'s'}`);
   return `My money grove on Qualisight: ${bits.join(', ')||'just planted my first dollar'}. Grow yours at qualisight.ca`;
 }
 
@@ -11596,9 +11711,10 @@ function groveShareEnsureModal(){
   if(document.getElementById('gs-overlay')) return;
   const el=document.createElement('div'); el.id='gs-overlay'; el.className='gs-overlay';
   el.innerHTML=`<div class="gs-sheet" role="dialog" aria-modal="true" aria-labelledby="gs-title">
-    <div class="gs-head"><div><div class="gs-title" id="gs-title">Share your grove</div><div class="gs-sub" id="gs-sub">Levels, streak and badges only. No dollar amounts.</div></div>
+    <div class="gs-head"><div><div class="gs-title" id="gs-title">Share your grove</div><div class="gs-sub" id="gs-sub">Months of saving, kinds of trees and keepsakes. No dollar amounts.</div></div>
       <button type="button" class="gs-x" onclick="groveShareClose()" aria-label="Close">×</button></div>
     <div class="gs-preview"><img id="gs-img" alt="Your money grove share image"><div class="gs-loading" id="gs-loading">Drawing your grove…</div></div>
+    <label class="gs-amt" id="gs-amt-row" hidden><input type="checkbox" id="gs-amt" onchange="groveShareAmounts(this.checked)"> Show how much I put in</label>
     <div class="gs-caption"><span id="gs-cap"></span></div>
     <div class="gs-actions">
       <button type="button" class="gs-btn primary" id="gs-share" onclick="groveShareNative()">Share</button>
@@ -11612,11 +11728,15 @@ function groveShareEnsureModal(){
 }
 async function groveShare(variant){
   groveShareEnsureModal();
+  if(variant==='mecha') variant='grove';   // the mecha bull is retired
   const ov=document.getElementById('gs-overlay'), img=document.getElementById('gs-img');
   _grove.shareVariant=variant||'grove';
-  document.getElementById('gs-title').textContent = variant==='mecha' ? 'You found the mecha bull' : 'Share your grove';
-  document.getElementById('gs-sub').textContent = variant==='mecha' ? 'About 1 in 1,000 crypto bull markets. Worth bragging about.' : 'Levels, streak and badges only. No dollar amounts.';
+  const amt=document.getElementById('gs-amt'), row=document.getElementById('gs-amt-row');
+  if(amt){ amt.checked=!!_grove.shareAmounts; } if(row) row.hidden=false;
+  document.getElementById('gs-title').textContent = 'Share your grove';
+  document.getElementById('gs-sub').textContent = _grove.shareAmounts ? 'Months of saving, kinds of trees, keepsakes and what you put in.' : 'Months of saving, kinds of trees and keepsakes. No dollar amounts.';
   document.getElementById('gs-cap').textContent = groveShareCaption(variant);
+  if(!window._lpSandbox){ try{ QA.log('grove_share',{act:_grove.shareToggle?'amounts':'open', amt:!!_grove.shareAmounts, demo:!!currentUser?.isDemo}); }catch(e){} }
   chalButton(false);
   document.getElementById('gs-loading').textContent='Drawing your grove…'; img.alt='Your money grove share image';
   img.removeAttribute('src'); document.getElementById('gs-loading').hidden=false;
@@ -11630,14 +11750,17 @@ async function groveShare(variant){
   const can = navigator.canShare && navigator.canShare({files:[file]});
   document.getElementById('gs-share').hidden = !can;
 }
-function groveShareClose(){ document.getElementById('gs-overlay')?.classList.remove('open'); }
+function groveShareClose(){ document.getElementById('gs-overlay')?.classList.remove('open'); const r=document.getElementById('gs-amt-row'); if(r) r.hidden=true; }
+function groveShareAmounts(on){ _grove.shareAmounts=!!on; if(['grove',undefined,null].includes(_grove.shareVariant)){ _grove.shareToggle=true; try{ groveShare('grove'); } finally { _grove.shareToggle=false; } } }
 async function groveShareNative(){
   if(!_grove.shareBlob) return;
   const file=new File([_grove.shareBlob],shareFileName(),{type:'image/png'});
+  if((_grove.shareVariant||'grove')==='grove'){ try{ QA.log('grove_share',{act:'native', amt:!!_grove.shareAmounts}); }catch(e){} }
   try{ await navigator.share({files:[file], text:groveShareCaption(_grove.shareVariant)}); }catch(e){ /* closed the share sheet */ }
 }
 function groveShareDownload(){
   if(!_grove.shareUrl) return;
+  if((_grove.shareVariant||'grove')==='grove'){ try{ QA.log('grove_share',{act:'save', amt:!!_grove.shareAmounts}); }catch(e){} }
   const a=document.createElement('a'); a.href=_grove.shareUrl; a.download=shareFileName();
   document.body.appendChild(a); a.click(); a.remove();
 }
@@ -12211,7 +12334,7 @@ function groveCoin(P,t){
   groveScene(P,gainRatio,t);
   const base=h-24;
   if(c<1){ groveEmpty(P,'Add crypto to light it up'); return; }
-  const coins=Object.entries(((_grove.tot||{}).crypto||{}).coins||{}).sort((a,b)=>b[1]-a[1]);
+  const cr=(_grove.tot||{}).crypto||{}, coins=Object.entries(cr.coinsC||cr.coins||{}).sort((a,b)=>b[1]-a[1]);
   const li=groveLevel(c), r=14+s*44, cx=w/2, cy=base-30-s*(h*0.3)+(groveReduce?0:Math.sin(t*0.9)*3);
   const total=coins.reduce((x,[,v])=>x+v,0)||1, others=coins.slice(1,6);
   const sk=groveSince(P,t,'spinT'), spin=sk<1.8 ? groveEaseOut(sk/1.8)*Math.PI*4 : (groveReduce?0:Math.sin(t*0.6)*0.22);
@@ -12276,7 +12399,7 @@ function groveVault(P,t){
   if(li>=6 && n>0.4 && !groveReduce){ ctx.strokeStyle=`rgba(248,113,113,${0.25+0.15*Math.sin(t*6)})`; ctx.lineWidth=0.8; ctx.beginPath(); ctx.moveTo(rx+4,base-30); ctx.lineTo(rx+roomW-4,base-12); ctx.moveTo(rx+4,base-12); ctx.lineTo(rx+roomW-4,base-34); ctx.stroke(); }
   // bars in 3D, coloured by metal. Tap sends a glint across them.
   const bars=Math.max(1,Math.round(1+s*34)), bw=24, bh=8, td=3.5, perRow=Math.max(3,Math.floor((roomW*0.62)/(bw+3)));
-  const bm=((_grove.tot||{}).metals||{}).byMetal||{gold:{value:1}}, mixTotal=Object.values(bm).reduce((x,m)=>x+m.value,0)||1;
+  const bm0=((_grove.tot||{}).metals||{}).byMetal||{gold:{value:1}}, bm=Object.fromEntries(Object.entries(bm0).map(([k,m])=>[k,{value:m.contrib!=null?m.contrib:m.value}])), mixTotal=Object.values(bm).reduce((x,m)=>x+m.value,0)||1;
   const METAL_RGB={gold:[232,170,30], silver:[205,210,218], platinum:[170,190,222], palladium:[214,196,170]};
   const order=['gold','platinum','palladium','silver'], barMetal=[]; order.forEach(m=>{ const k=Math.round(bars*((bm[m]||{}).value||0)/mixTotal); for(let i=0;i<k;i++) barMetal.push(m); });
   while(barMetal.length<bars) barMetal.push(order.find(m=>(bm[m]||{}).value>0)||'gold');
@@ -12309,7 +12432,7 @@ function groveVault(P,t){
   ctx.lineWidth=3; for(let i=0;i<3;i++){ const a=P.wheelA+i*Math.PI*2/3; ctx.beginPath(); ctx.moveTo(dx,dyy); ctx.lineTo(dx+Math.cos(a)*dr*0.48,dyy+Math.sin(a)*dr*0.48); ctx.stroke(); ctx.fillStyle='#cbd5e1'; ctx.beginPath(); ctx.arc(dx+Math.cos(a)*dr*0.48,dyy+Math.sin(a)*dr*0.48,2.6,0,Math.PI*2); ctx.fill(); }
   ctx.fillStyle='#e2e8f0'; ctx.beginPath(); ctx.arc(dx,dyy,5,0,Math.PI*2); ctx.fill();
   P.geo={bars:[rx+16,base-30,roomW*0.6,30], door:[dx,dyy,dr]};
-  const gold=(((_grove.tot||{}).metals||{}).byMetal||{}).gold?.value||0;
+  const gm=(((_grove.tot||{}).metals||{}).byMetal||{}).gold||{}, gold=gm.contrib!=null?gm.contrib:(gm.value||0);
   groveGoldPig(P,t,gold);
 }
 
@@ -12372,7 +12495,7 @@ function groveParticles(P){
 // What a tap does, scene by scene
 function groveTap(P,x,y){
   const t=performance.now()/1000, off=(P.off&&P.off.content)||0, base=P.h-24, geo=P.geo||{};
-  P.pulse=1; groveMarkTapped();
+  P.pulse=1; groveMarkTapped(); groveWake();
   // small things you can poke (the swing, the owl, today's visitor...) answer first
   const z=(P.taps||[]).slice().reverse().find(q=>Math.hypot(q.x-x,q.y-y)<q.r);
   if(z){ z.on(t); return; }
@@ -12390,7 +12513,6 @@ function groveTap(P,x,y){
   if(k==='tree'){
     const tips=(geo.tips||[]).slice(0,40), col=geo.leaf||'#3cc472';
     for(let i=0;i<14 && tips.length;i++){ const tp=tips[Math.floor(Math.random()*tips.length)]; groveSpawn(P,{type:'leaf',x:tp[0]+off,y:tp[1],vx:(Math.random()-0.5)*1.4,vy:Math.random()*0.5,col:Math.random()<0.5?col:(geo.leaf2||col),seed:Math.random()*6}); }
-    if(geo.fruit) for(let i=0;i<2;i++){ const tp=tips[Math.floor(Math.random()*tips.length)]; if(tp) groveSpawn(P,{type:'coin',x:tp[0]+off,y:tp[1]+6,vx:(Math.random()-0.5)*1.6,vy:0,floor:base+4}); }
   } else if(k==='tower'){
     P.waveT=t;
   } else if(k==='house'){
@@ -12435,7 +12557,7 @@ function groveCursorLight(P){
 
 // ── Focus mode: open any scene big ──
 const GROVE_FOCUS_HINT = {
-  tree:'Tap the tree to shake loose some leaves. Gold fruit drops as coins. Give the swing a push once you have one.',
+  tree:'Tap the tree to shake loose some leaves. Golden fruit comes with months of saving. Give the swing a push once you have one.',
   tower:'Tap the tower to send a wave of light up every floor.',
   house:'Tap the house to switch the lights on or off.',
   field:'Tap the field to send a gust through the crops and startle the birds.',
@@ -12447,7 +12569,7 @@ function groveFocusEnsure(){
   const el=document.createElement('div'); el.id='gf-overlay'; el.className='gf-overlay';
   el.innerHTML=`<div class="gf-sheet" role="dialog" aria-modal="true" aria-labelledby="gf-title">
     <div class="gf-head"><div class="gf-name" id="gf-title"></div><button type="button" class="gs-x" onclick="groveFocusClose()" aria-label="Close">×</button></div>
-    <div class="gf-stage" id="gf-stage"><canvas></canvas><div class="gf-banner" id="gf-banner" aria-live="polite"></div></div>
+    <div class="gf-stage" id="gf-stage"><canvas role="img" aria-label="Your grove, full screen"></canvas><div class="gf-banner" id="gf-banner" aria-live="polite"></div></div>
     <div class="gf-info"><div class="gf-tl" id="gf-tl"></div><div class="gf-stats" id="gf-stats"></div><div class="gf-hint" id="gf-hint"></div></div></div>`;
   el.addEventListener('click',e=>{ if(e.target===el) groveFocusClose(); });
   document.body.appendChild(el);
@@ -12464,8 +12586,9 @@ function groveFocusSize(F){
   // keep the scene's own proportions (about 280 tall) and render it sharper rather than bigger
   F.h=300; F.w=Math.round(300*r.width/r.height);
   if(F.w<340){ F.w=340; F.h=Math.round(340*r.height/r.width); }  // tall phone screens: keep the full width of the scene and show more sky
-  F.rs=Math.min(2.6, r.width/F.w*dpr);
-  if(F.w*F.rs*F.h*F.rs>3.2e6) F.rs=Math.sqrt(3.2e6/(F.w*F.h));
+  F.rs=Math.min(3, r.width/F.w*dpr);
+  if(F.w*F.rs*F.h*F.rs>4.2e6) F.rs=Math.sqrt(4.2e6/(F.w*F.h));
+  _grove.dirty=true;
   F.cv.width=Math.round(F.w*F.rs); F.cv.height=Math.round(F.h*F.rs); F.ctx.setTransform(F.rs,0,0,F.rs,0,0);
   F.sceneKey=null; F.back=null;
 }
@@ -12477,15 +12600,18 @@ function groveFocus(id){
   document.getElementById('gf-title').innerHTML=`<span class="grove-tag" style="background:${def.color}">${def.tag}</span>${def.name}`;
   const vk=live.visitorKind, vis=vk ? ` ${GROVE_VISITOR_NAME[vk]} is visiting today. Something different stops by every day.` : '';
   const fl=['tree','house','field'].includes(def.kind) ? ' A wildflower blooms for each day you check in.' : '';
-  document.getElementById('gf-hint').textContent=(GROVE_FOCUS_HINT[def.kind]||'')+' Tap a bull or bear to say hi.'+vis+fl;
+  const bird=groveHomePlot()===def.id ? (groveCheckedIn()?' A robin visits once you put money in this month.':' Put money in this month and a robin comes to visit.') : '';
+  document.getElementById('gf-hint').textContent=(GROVE_FOCUS_HINT[def.kind]||'')+bird+vis+fl;
+  try{ cv.setAttribute('aria-label', groveAria(def,(_grove.tot||{})[def.id])); }catch(e){}
   el.classList.add('open'); document.body.style.overflow='hidden';
   _grove.focusP=F; groveFocusStats(); groveTLPanel();
-  requestAnimationFrame(()=>{ groveFocusSize(F); groveStart(); });
+  requestAnimationFrame(()=>{ groveFocusSize(F); groveWake(); });
 }
 function groveFocusStats(){
   const F=_grove.focusP; if(!F) return; const t=(_grove.tot||{})[F.def.id]||{contrib:0,value:0}, m=(_grove.moods||{})[F.def.id];
-  const lvl=document.getElementById(`gp-${F.def.id}-lvl`)?.innerHTML||'';
-  document.getElementById('gf-stats').innerHTML=`<span>${lvl}</span><span>Put in <b>${groveFmt(t.contrib)}</b></span><span>Worth <b>${groveFmt(t.value)}</b></span>${m?`<span class="gf-mood ${m.kind}">${m.kind==='bull'?'Bull market':m.kind==='bear'?'Bear market':'Steady'} ${(m.r>=0?'+':'')+(m.r*100).toFixed(1)}%</span>`:''}`;
+  const lvl=document.getElementById(`gp-${F.def.id}-lvl`)?.innerHTML||'', S=groveSummary();
+  const mv = m ? `<span class="gf-mood ${m.kind}">${m.kind==='up'?'▲':m.kind==='down'?'▼':'•'} ${escHtml(groveMoodText(m))}</span>` : '';
+  document.getElementById('gf-stats').innerHTML=`<span>${lvl}</span><span>Put in <b>${groveFmt(t.contrib)}</b></span><span>Worth <b>${groveFmt(t.value)}</b></span><span><b>${S.rings}</b> month${S.rings===1?'':'s'} of saving</span>${mv}`;
 }
 function groveFocusClose(){
   const el=document.getElementById('gf-overlay'); if(el) el.classList.remove('open');
@@ -12585,7 +12711,7 @@ function groveSinceRender(){
     const d=(x.value-x.contrib)-old;
     if(Math.abs(d)<1){ el.textContent=''; el.className='grove-since'; return; }
     el.className='grove-since '+(d>0?'up':'down');
-    el.textContent=(d>0?'+':'-')+'$'+Math.abs(Math.round(d)).toLocaleString('en-CA')+' '+groveSinceLabel(prev.day);
+    el.textContent=(d>0?'▲ +':'▼ −')+'$'+Math.abs(Math.round(d)).toLocaleString('en-CA')+' '+groveSinceLabel(prev.day);
     el.title='How much the market moved this account since your last visit. Money you added is not counted.';
   });
 }
