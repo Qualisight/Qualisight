@@ -442,6 +442,7 @@ function qsOffersSchedule(){
 function fbFirstSchedule(){
   try{ if(!fbReal()) return; const A=fbAskS();
     if(!A.fbDue || A.fb1 || window._fbFirstT || fbObOpen()) return;
+    { const st=(state.bdFirst||{}).step; if(st==='fixed' || st==='log') return; }   // never in the middle of the budget's one-minute setup
     if(Date.now()-(+A.fbArm||0)>3*864e5) return;
     const uid=currentUser.id;
     window._fbFirstT=setTimeout(()=>{ window._fbFirstT=null;
@@ -1738,7 +1739,26 @@ function frRender(){
   if(!(G.id==='payday'&&_fr.step===2)) setTimeout(()=>{ try{ document.getElementById(_fr.step===2||G.id==='payday'?'ob-a':'ob-b').focus(); }catch(e){} }, 250);
 }
 function frTypicalPay(bal,rate){ const a=+bal||0, interest=a*(+rate||0)/1200; let p=Math.max(25,Math.round(a*0.03)); if(p<=interest+1) p=Math.ceil(interest)+Math.max(25,Math.round(a*0.01)); return p; }
-function frPick(id){ _fr.goal=id; _fr.step=2; _fr.v={}; _fr.noGoal=false; frLog('fr_goal',{g:id}); frLog('onb_pick',{q:(frGoal()||{}).quest}); frRender(); }
+// "Stop running out before payday" on an empty budget goes straight to the Budget page's one-minute setup, so there is one path, not two.
+function frToBudgetOk(){
+  try{
+    if(window._lpSandbox || typeof currentUser==='undefined' || !currentUser || currentUser.isDemo) return false;
+    if(typeof bdFirstStep!=='function' || typeof showPage!=='function') return false;
+    return bdFirstStep()==='pay';
+  }catch(e){ return false; }
+}
+function frToBudget(){
+  frLog('fr_goal',{g:'payday'}); frLog('onb_pick',{q:'budget'}); frLog('fr_to_budget',{});
+  if(!state.onb) state.onb={};
+  state.onb.quest='budget'; state.onb.at=new Date().toISOString(); state.onb.via='budget_first';
+  const F=frS(); F.goal='payday'; F.at=F.at||new Date().toISOString(); delete F.skipped;
+  state.bdFirst=Object.assign({}, state.bdFirst||{}, {step:'pay', from:'onboarding'});
+  dismissOnboarding(true);
+  try{ renderAll(); }catch(e){}
+  showPage('monthly'); window.scrollTo(0,0);
+  setTimeout(()=>{ try{ const i=document.getElementById('bm-qs-pay'); if(i) i.focus({preventScroll:true}); }catch(e){} },120);
+}
+function frPick(id){ if(id==='payday' && frToBudgetOk()) return frToBudget(); _fr.goal=id; _fr.step=2; _fr.v={}; _fr.noGoal=false; frLog('fr_goal',{g:id}); frLog('onb_pick',{q:(frGoal()||{}).quest}); frRender(); }
 function frGrow(){ frLog('fr_goal',{g:'grow'}); obPick('grow'); }
 function frBack(){ if(_fr.ex){ _fr.ex=false; _fr.step=1; _fr.goal=null; } else _fr.step=Math.max(1,_fr.step-1); frRender(); }
 function frFreq(v){ _fr.v.f=v; frLog('fr_number',{g:'payday',step:2}); _fr.step=3; frRender(); }
@@ -5499,6 +5519,13 @@ function bdWb(choice){
   save(); bdWelcomeRender();
   if(choice==='fresh'){ showToast('<strong>Fresh start.</strong> Your daily number spreads what is left over the days still to come, and the day chart starts from today. Log the next thing you buy.'); setTimeout(()=>{ try{ document.getElementById('ql-in')?.focus(); }catch(e){} },60); }
 }
+// A person sent here from onboarding finishes (or skips) setup here: log it the way the old onboarding did, once.
+function bdFromOnbDone(done){
+  const F=state.bdFirst; if(!F || F.from!=='onboarding') return;
+  F.from='onboarding_done';
+  try{ if(done){ QA.log('onb_number',{q:'budget'}); QA.log('onb_done',{q:'budget'}); QA.log('fr_done',{g:'payday',real:true}); }
+       else { QA.log('fr_skip',{g:'payday',step:'bd'}); QA.log('onb_skip',{step:'bd'}); } }catch(e){}
+}
 // ── First minute on an empty budget: payday and pay, then rent and phone (optional), then the number, then log one thing ──
 const BD_FREQ=[['w','Every week',52/12],['2w','Every 2 weeks',26/12],['sm','Twice a month',2],['m','Once a month',1],['irr','It changes',1]];
 function bdNum(v){ const n=parseFloat(String(v==null?'':v).replace(/[^0-9.]/g,'')); return isFinite(n)?n:0; }
@@ -5576,10 +5603,11 @@ function bdFirstFixed(skip){
   if((rent>0&&rc) || (phone>0&&uc)){ const G=bmSplit(inc,{rent:rc?rent:0, utilities:uc?phone:0}); state.budgets.forEach(b=>{ if(G[b.cat]!=null) b.goal=G[b.cat]; }); }   // these goals were set by step 1 a moment ago
   bdFirstSet('log');
   try{ QA.log('bd_first_minute',{step:skip?'fixed_skip':'fixed', rent:rent>0, phone:phone>0}); QA.log('bd_first_minute',{step:'number'}); }catch(e){}
+  bdFromOnbDone(true);
   save(); renderMonthly(); try{ renderDashboard(); }catch(e){}
   setTimeout(()=>{ try{ window.scrollTo({top:0,behavior:'smooth'}); document.getElementById('ql-in')?.focus({preventScroll:true}); }catch(e){} },40);
 }
-function bdFirstSkip(){ bdFirstSet('skip'); try{ QA.log('bd_first_minute',{step:'skip'}); }catch(e){} save(); renderMonthly(); setTimeout(()=>{ try{ document.getElementById('ql-in')?.focus(); }catch(e){} },40); }
+function bdFirstSkip(){ bdFromOnbDone(false); bdFirstSet('skip'); try{ QA.log('bd_first_minute',{step:'skip'}); }catch(e){} save(); renderMonthly(); setTimeout(()=>{ try{ document.getElementById('ql-in')?.focus(); }catch(e){} },40); }
 function bdFirstRestart(){ state.bdFirst={step:'pay'}; try{ QA.log('bd_first_minute',{step:'restart'}); }catch(e){} save(); renderMonthly(); setTimeout(()=>{ try{ document.getElementById('bm-qs-pay')?.focus(); }catch(e){} },40); }
 function bdStarter(n){ const i=document.getElementById('ql-in'); if(!i) return; i.value=n+' '; i.focus(); try{ i.setSelectionRange(i.value.length,i.value.length); }catch(e){} qlPreview(); }
 function bdLogHeadRender(){

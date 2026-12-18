@@ -5789,6 +5789,8 @@ button.bm-cat-summary{width:100%;background:none;border:0;color:inherit;font:inh
 }
 @media (prefers-reduced-motion:reduce){ .bdh-more::after,.bd-sec-btn::after{transition:none} }
 .bdh-honest .bd-link{display:block;margin-top:.35rem}
+#page-monthly .bdf-in input:focus-visible{outline:none}
+.bdf-in:focus-within{box-shadow:0 0 0 2px rgba(74,222,128,.35)}
 /* ==BD-CORE-END== */
 
 
