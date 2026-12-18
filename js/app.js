@@ -337,7 +337,7 @@ function siWrong(){
 // so opening the link lands there. It only applies if the account that signs in has that email.
 function qsEmailHash(e){ let h=2166136261; const s=String(e||'').trim().toLowerCase(); for(let i=0;i<s.length;i++){ h^=s.charCodeAt(i); h=Math.imul(h,16777619); } return (h>>>0).toString(36); }
 function siNextPageKeep(email){
-  try{ const p=(new URLSearchParams(location.search).get('page')||'').toLowerCase(); if(/^(budget|monthly|debt|dashboard|investments|home|housing|rental)$/.test(p)) localStorage.setItem('qs_next_page', JSON.stringify({p, at:Date.now(), h:qsEmailHash(email)})); }catch(e){}
+  try{ const p=(new URLSearchParams(location.search).get('page')||'').toLowerCase(); if(SI_PAGE_OK.includes(p)) localStorage.setItem('qs_next_page', JSON.stringify({p, at:Date.now(), h:qsEmailHash(email)})); }catch(e){}
 }
 // A new email in the sign-in box starts the wrong-password count again, and puts the buttons back
 function siFailReset(){
@@ -345,6 +345,17 @@ function siFailReset(){
   try{ const box=document.getElementById('auth-signin'), mg=document.getElementById('si-magic'), ok=document.getElementById('si-magic-ok'), sb2=box&&box.querySelector('.auth-btn');
     if(box && mg && ok && sb2 && !box.classList.contains('si-wb')){ sb2.after(mg); mg.after(ok); mg.classList.remove('si-magic-first'); }
     if(sb2) sb2.classList.remove('si-demoted'); }catch(e){}
+}
+// Where the emailed sign-in link lands: a pending ?next= screen (kept by the email deep links, 6 hours) or a ?page= link rides along
+// in the address, so it also works when the link is opened on another device. Only known values are ever put in the address.
+const SI_NEXT_OK=['debt-add','budget-setup','home','nospend','checkin'];
+const SI_PAGE_OK=['budget','monthly','debt','dashboard','investments','home','housing','rental'];
+function siLinkTarget(){
+  const base='https://qualisight.ca/';
+  try{ const o=JSON.parse(localStorage.getItem('qs_next')||'null');
+    if(o && SI_NEXT_OK.includes(o.n) && Date.now()-(+o.at||0)<6*36e5) return base+'?next='+encodeURIComponent(o.n); }catch(e){}
+  try{ const p=(new URLSearchParams(location.search).get('page')||'').toLowerCase(); if(SI_PAGE_OK.includes(p)) return base+'?page='+encodeURIComponent(p); }catch(e){}
+  return base;
 }
 function siEmailInput(){ if(_siFails>0){ siFailReset(); const er=document.getElementById('si-error'); if(er) er.textContent=''; } siMagicLabel(); }
 // ── Welcome back: someone who has signed in on this device before gets sign-in, not the sales page ──
@@ -625,7 +636,7 @@ async function submitMagicLink(){
   btn.disabled=true; btn.textContent='Sending...';
   let limited=false, failed=false;
   try{
-    const { error } = await sb.auth.signInWithOtp({ email, options:{ shouldCreateUser:false, emailRedirectTo:'https://qualisight.ca/' } });
+    const { error } = await sb.auth.signInWithOtp({ email, options:{ shouldCreateUser:false, emailRedirectTo:siLinkTarget() } });
     if(error){ const m=String(error.message||'').toLowerCase(); const st=error.status||0;
       if(st===429 || m.includes('rate') || m.includes('seconds')) limited=true;
       else if(st>=500 || m.includes('fetch') || m.includes('network')) failed=true; /* any other error (such as no account with this email) gets the same neutral message */ }
