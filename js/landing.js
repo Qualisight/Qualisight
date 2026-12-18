@@ -1692,11 +1692,11 @@ function swData(){
   const wk=ex.filter(e=>e.d && e.d>=wsIso && e.d<=today), wkSpent=wk.reduce((t,e)=>t+(+e.actual||0),0);
   const byCat={}; wk.forEach(e=>{ byCat[e.cat]=(byCat[e.cat]||0)+(+e.actual||0); });
   const top=Object.entries(byCat).sort((a,b)=>b[1]-a[1]).slice(0,4);
-  let remain=goal-monthSpent, perDay=remain>0?remain/left:0;
+  let remain=goal-monthSpent, perDay=remain>0?remain/left:0; const spentOver=goal>0 && monthSpent>=goal;
   // the same number the Budget page hero shows: plan minus spending, bills still due and fixed costs still to come
   try{ if(typeof bdSafe==='function'){ const S=bdSafe(); if(S.plan>0){ goal=Math.max(goal,S.plan); remain=S.avail; perDay=Math.max(0,S.perDay); } } }catch(e){}
   const safe=perDay*wkLeft;
-  return {goal, remain, safe, wkLeft, wkSpent, top, perDay, dated:ex.some(e=>e.d), income:(state.income||[]).reduce((t,x)=>t+(+x.actual||0),0)};
+  return {goal, remain, safe, wkLeft, wkSpent, top, perDay, dated:ex.some(e=>e.d), spentOver, income:(state.income||[]).reduce((t,x)=>t+(+x.actual||0),0)};
 }
 function swRender(fresh){
   const el=document.getElementById('sw-card'); if(!el) return;
@@ -1713,7 +1713,7 @@ function swRender(fresh){
   const bars=W.top.length?`<div class="sw-where"><div class="sw-wh">Where it went this week</div>${W.top.map(([c,v])=>`<div class="sw-row"><span>${escHtml(bgShort(c))}</span><i><b style="width:${Math.max(4,v/Math.max(...W.top.map(t=>t[1]))*100).toFixed(0)}%"></b></i><em>${fmtW(v)}</em></div>`).join('')}</div>`
     :`<p class="sw-p">${W.dated?'Nothing logged yet this week.':'Bring in your bank list to see where this week went.'}</p>`;
   el.innerHTML=`<div class="sw-card${over?' over':''}"><div class="sw-k">This week</div>
-    ${over?`<div class="sw-big neg">${fmtW(-W.remain)} over</div><p class="sw-p">Everyday spending is past this month's plan. Keep the rest of the week quiet, or move money between jars on the Budget page.</p>`
+    ${over?`<div class="sw-big neg">${fmtW(-W.remain)} over</div><p class="sw-p">${W.spentOver?`Everyday spending is past this month's plan. Keep the rest of the week quiet, or move money between jars on the Budget page.`:`Bills and fixed costs still to come use up this month's plan. Check your goals on the Budget page.`}</p>`
       :`<div class="sw-big">${fmtW(W.safe)}</div><p class="sw-p">safe to spend ${endTxt}${W.wkLeft>1?`, about <b>${fmtW(W.perDay)} a day</b>`:''}. That keeps your everyday jars on track. Bills and rent are planned for separately.</p>`}
     <div class="sw-bar" aria-hidden="true"><i style="width:${Math.min(100,W.wkSpent/max*100).toFixed(1)}%"></i></div>
     <div class="sw-sub"><span>Spent this week <b>${fmtW(W.wkSpent)}</b></span><button type="button" class="sw-link" onclick="showPage('monthly')">Budget</button></div>

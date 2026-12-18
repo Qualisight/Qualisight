@@ -5323,12 +5323,12 @@ try{ window.addEventListener('bd:catrename', ev=>{ try{ const d=ev&&ev.detail||{
   if(_ql.cat===from) _ql.cat=to;
   (window._bdWkSug||[]).forEach(x=>{ if(x.cat===from) x.cat=to; });
 }catch(e){ console.warn('cat rename',e); } }); }catch(e){}
-// No-Spend January (Dec 26 to Jan 31): the jars code draws its card into #bd-top inside the jars area. When that area is hidden, the card moves under the log box.
+// No-Spend January (Dec 26 to Jan 31): the jars code draws its card into #bdj-top inside the jars area. When that area is hidden, the card moves under the log box.
 function bdTopPlace(){
   const slot=document.getElementById('bd-top-slot'), mount=document.getElementById('bg-game-mount'); if(!slot||!mount) return;
-  [...document.querySelectorAll('#bd-top')].slice(1).forEach(t=>{ if(slot.contains(t)) t.remove(); });
-  const top=document.getElementById('bd-top'); if(!top) return;
-  const d=new Date(), inWin=(d.getMonth()===11&&d.getDate()>=26)||d.getMonth()===0, hidden=getComputedStyle(mount).display==='none';
+  [...document.querySelectorAll('#bdj-top')].slice(1).forEach(t=>{ if(slot.contains(t)) t.remove(); });
+  const top=document.getElementById('bdj-top'); if(!top) return;
+  const d=new Date(), inWin=(d.getMonth()===11&&d.getDate()>=26)||d.getMonth()===0||(d.getMonth()===1&&d.getDate()<=7), hidden=getComputedStyle(mount).display==='none';
   if(inWin && hidden && typeof bdTopRender==='function'){ if(!slot.contains(top)) slot.appendChild(top); try{ bdTopRender(); }catch(e){} }
   else if(slot.contains(top)){ mount.insertBefore(top, mount.firstChild); try{ if(typeof bdTopRender==='function') bdTopRender(); }catch(e){} }
 }
