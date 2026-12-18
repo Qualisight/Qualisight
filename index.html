@@ -1840,5 +1840,7 @@ window.addEventListener('resize', ()=>{
 </div>
 
 <div class="inv-overlay" id="inv-overlay" onclick="if(event.target===this)closeInvest()"><div class="inv-sheet" id="inv-sheet" role="dialog" aria-modal="true" aria-label="Add an investment"></div></div>
+<!-- Budget jars: one sheet for the month recap, your jars, and the No-Spend January settings (filled by js/app.js) -->
+<div class="bd-ov" id="bd-ov" hidden onclick="if(event.target===this)bdSheetClose()"><div class="bd-box" id="bd-box" role="dialog" aria-modal="true" tabindex="-1"></div></div>
 </body>
 </html>

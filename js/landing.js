@@ -1976,7 +1976,7 @@ function dqPool(){
   if(dqHasDebt()){ P.push({id:'storm', w:1, name:'Check the storm', desc:'Open your debt storm and see your debt-free month.', go:'debt', done:()=>D.seen.debt===t});
                    P.push({id:'pay', w:1, name:'Strike the storm', desc:'Log a payment on any debt today. Even a small one counts.', go:'debt', done:()=>dqPaidToday()}); }
   if((state.accounts||[]).length) P.push({id:'grove', w:1, name:'Water the grove', desc:'Visit your money grove and see how your trees are doing.', go:'investments', done:()=>D.seen.investments===t});
-  if(!loggedToday()) P.push({id:'quiet', w:1, name:'A quiet day', desc:'Try to spend nothing today, then mark it a no-spend day.', go:'quiet', done:()=>(state.noSpendDays||[]).includes(t)});
+  if(!loggedToday()) P.push({id:'quiet', w:1, name:'A quiet day', desc:'Try to spend nothing today, then mark it a no-spend day.', go:'quiet', done:()=>(typeof bdNsDays==='function'?bdNsDays(t.slice(0,7)):(state.noSpendDays||[])).includes(t)});
   return P;
 }
 function dqToday(){
@@ -2023,8 +2023,8 @@ function dqReveal(R){
   const lab={common:'Common',rare:'Rare',epic:'Epic',event:'Event'}[R.c.r];
   sh.innerHTML=`<div class="dq-chest" aria-hidden="true">🎁</div>
     <div class="dq-reveal"><div class="dq-big dq-${R.c.r}">${R.c.e}</div><div class="dq-rar dq-${R.c.r}">${lab} charm</div><div class="dq-name">${R.c.n}</div>
-    <p class="dq-p">Plus <b>+${R.xp} XP</b> for your budget game${R.day%7===0?'. Day 7 of your chest streak doubles it':''}.</p>
-    <p class="dq-p dq-dim">${dqStreakText(R.day)}</p>
+    <p class="dq-p">Plus <b>+${R.xp} XP</b> for your budget game${R.ev?'. You earned it by checking in on '+(R.c.id==='aurora'?25:15)+' days in December':R.day%7===0?'. Day 7 of your chest streak doubles it':''}.</p>
+    ${R.ev?'':`<p class="dq-p dq-dim">${dqStreakText(R.day)}</p>`}
     <div class="dq-acts"><button type="button" class="dq-btn primary" onclick="dqClose()">Nice</button><button type="button" class="dq-btn" onclick="dqBook()">See my charms</button></div></div>`;
   sh.className='dq-sheet opening'; el.classList.add('open');
   const still=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -2045,13 +2045,19 @@ function dqSnow(){
   const live=m===11, soon=m===10&&now.getDate()>=20; if(!live&&!soon) return null;
   const pre=`${y}-12-`, days=new Set();
   (state.expenses||[]).forEach(e=>{ if(e&&e.d&&String(e.d).startsWith(pre)) days.add(e.d); });
-  (state.noSpendDays||[]).forEach(d=>{ if(String(d).startsWith(pre)) days.add(d); });
-  if(state.lastActivityDate&&String(state.lastActivityDate).startsWith(pre)) days.add(state.lastActivityDate);
+  (typeof bdNsDays==='function'?bdNsDays(`${y}-12`):(state.noSpendDays||[])).forEach(d=>{ if(String(d).startsWith(pre)) days.add(d); }); // only no-spend days that really had no spending
   return {live, n:days.size, days, y, today:live?now.getDate():0};
 }
 function dqSnowAwards(S){
   if(!S||!S.live) return; const D=dqState();
-  [[15,'s15','snow'],[25,'s25','aurora']].forEach(([need,k,id])=>{ if(S.n>=need && !D.ev[k+S.y]){ D.ev[k+S.y]=1; const c=DQ_CHARMS.find(x=>x.id===id); dqGrant(c); dqAddXp(100); try{ save(); QA.log('snow_award',{c:id}); }catch(e){} setTimeout(()=>dqReveal({c, xp:100, day:dqStreakNow()||1, rar:'event'}),400); } });
+  // earned quietly: the card shows a small "new charm" button, and the reveal opens only when tapped
+  [[15,'s15','snow'],[25,'s25','aurora']].forEach(([need,k,id])=>{ if(S.n>=need && !D.ev[k+S.y] && !window._lpSandbox){ D.ev[k+S.y]=1; const c=DQ_CHARMS.find(x=>x.id===id); dqGrant(c); dqAddXp(100); D.unseen=(D.unseen||[]).filter(x=>x!==id).concat(id); try{ save(); QA.log('snow_award',{c:id}); }catch(e){} } });
+}
+function dqCharmOpen(){
+  const D=dqState(), id=(D.unseen||[])[0], c=id&&DQ_CHARMS.find(x=>x.id===id); if(!c){ dqBook(); return; }
+  D.unseen=(D.unseen||[]).slice(1); try{ save(); }catch(e){}
+  try{ QA.log('bd_charm_open',{c:id}); }catch(e){}
+  dqReveal({c, xp:100, day:dqStreakNow()||1, rar:'event', ev:true}); dqRender();
 }
 function dqRender(fresh){
   const el=document.getElementById('dq-card'); if(!el) return;
@@ -2066,11 +2072,13 @@ function dqRender(fresh){
   else if(done) body=`<div class="dq-row"><span class="dq-ic done">✓</span><div class="dq-txt"><b>${q.name}: done</b><small>${q.desc}</small></div></div><button type="button" class="dq-open" onclick="dqOpen()"><span aria-hidden="true">🎁</span> Open today's chest</button>`;
   else body=`<div class="dq-row"><span class="dq-ic">!</span><div class="dq-txt"><b>${q.name}</b><small>${q.desc}</small></div><button type="button" class="dq-go" onclick="dqGo('${q.go}')">Go</button></div>`;
   const S=dqSnow(); let snow='';
-  if(S){ if(S.live){ const dim=31; snow=`<div class="dq-snow"><div class="dq-snowh"><b>❄️ December Snow Streak</b><span>${S.n}/25 days</span></div>
+  if(S){ if(S.live){ dqSnowAwards(S); const dim=31; snow=`<details class="dq-snow"><summary class="dq-snowh"><b>❄️ December Snow Streak</b><span>${S.n}/25 days</span></summary>
       <div class="dq-cal">${Array.from({length:dim},(_,i)=>{ const d=`${S.y}-12-${String(i+1).padStart(2,'0')}`; return `<i class="${S.days.has(d)?'lit':''}${i+1===S.today?' now':''}${i+1===15||i+1===25?' goal':''}" title="December ${i+1}"></i>`; }).join('')}</div>
-      <small>Log any 15 days for the ${'❄️'} Snowflake charm, 25 for ${'🌌'} Northern Lights. ${S.n>=25?'You got both!':S.n>=15?'Snowflake earned. Keep going.':''}</small></div>`; dqSnowAwards(S); }
+      <small>Check in on any 15 days for the ${'❄️'} Snowflake charm, 25 for ${'🌌'} Northern Lights. ${S.n>=25?'You got both!':S.n>=15?'Snowflake earned. Keep going.':''}</small></details>`; }
     else snow=`<div class="dq-snow soon"><b>❄️ December Snow Streak starts December 1</b><small>Log 15 days in December for a rare Snowflake charm, 25 for Northern Lights.</small></div>`; }
-  el.innerHTML=`<div class="dq-card"><div class="dq-head"><span>Today's quest</span><span class="dq-right"><span class="dq-dots" role="img" title="Chest streak: ${cs} day${cs===1?'':'s'}" aria-label="Chest streak: ${cs} day${cs===1?'':'s'}">${dots}</span><button type="button" class="dq-bookbtn" onclick="dqBook()">Charms ${got}/${DQ_CHARMS.length}</button></span></div>${body}${snow}</div>`;
+  const un=(D.unseen||[]).map(id=>DQ_CHARMS.find(x=>x.id===id)).filter(Boolean)[0];
+  const newc=un?`<button type="button" class="dq-new" onclick="dqCharmOpen()"><span aria-hidden="true">${un.e}</span> New charm: ${un.n}. Tap to see it</button>`:'';
+  el.innerHTML=`<div class="dq-card">${newc}<div class="dq-head"><span>Today's quest</span><span class="dq-right"><span class="dq-dots" role="img" title="Chest streak: ${cs} day${cs===1?'':'s'}" aria-label="Chest streak: ${cs} day${cs===1?'':'s'}">${dots}</span><button type="button" class="dq-bookbtn" onclick="dqBook()">Charms ${got}/${DQ_CHARMS.length}</button></span></div>${body}${snow}</div>`;
 }
 
 // ══════════════════════════════════════════
