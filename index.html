@@ -698,26 +698,26 @@ window.QS_HERO_SPLIT=null;
       <div class="auth-logo">Qualisight</div>
       <div class="auth-tagline">Budget & Wealth Planner for Canadians</div>
       <div id="si-welcome" style="display:none;font-size:0.85rem;color:var(--muted);margin:0 0 0.8rem;line-height:1.5"><b class="si-wb-h">Welcome back. Sign in</b>Type your email and we will send you a link to sign in. No password needed.</div>
-      <label class="auth-label">Email</label>
+      <label class="auth-label" for="si-email">Email</label>
       <input class="auth-input" id="si-email" type="email" placeholder="you@example.com" autocomplete="email"
-        oninput="siMagicLabel()" onkeydown="if(event.key==='Enter')document.getElementById('si-pass').focus()">
+        oninput="siEmailInput()" onkeydown="if(event.key==='Enter')document.getElementById('si-pass').focus()">
       <div id="si-pw-or" class="si-pw-or" hidden>Or sign in with your password</div>
-      <label class="auth-label">Password</label>
+      <label class="auth-label" for="si-pass">Password</label>
       <input class="auth-input" id="si-pass" type="password" placeholder="••••••••" autocomplete="current-password"
         onkeydown="if(event.key==='Enter')submitSignIn()">
-      <div class="auth-error" id="si-error" role="alert"></div>
+      <div class="auth-error" id="si-error" role="alert" aria-live="assertive"></div>
       <div style="text-align:right;margin-top:-0.3rem;margin-bottom:0.8rem">
-        <span class="auth-link" style="font-size:0.75rem" onclick="showForgot()">Forgot password?</span>
+        <button type="button" class="auth-link auth-link-btn si-forgot" onclick="showForgot()">Forgot password?</button>
       </div>
-      <button class="auth-btn" onclick="submitSignIn()">Sign In</button>
+      <button type="button" class="auth-btn" onclick="submitSignIn()">Sign In</button>
       <button type="button" class="auth-btn-ghost" id="si-magic" onclick="submitMagicLink()" style="margin-top:0.6rem">Email me a sign-in link</button>
-      <div class="auth-error" id="si-magic-ok" role="status" style="color:var(--accent)"></div>
+      <div class="auth-error" id="si-magic-ok" role="status" aria-live="polite" style="color:var(--accent)"></div>
       <div class="auth-divider">or</div>
-      <button class="auth-btn-ghost" onclick="showCreate()">Create an account</button>
-      <button class="auth-btn-ghost" onclick="startDemo()">Try Demo (no account)</button>
+      <button type="button" class="auth-btn-ghost" onclick="showCreate()">Create an account</button>
+      <button type="button" class="auth-btn-ghost" onclick="startDemo()">Try Demo (no account)</button>
       <div style="text-align:center;margin-top:1rem;font-size:0.72rem;color:var(--muted)">
-        <span class="auth-link" onclick="showTerms()">Terms</span> &nbsp;·&nbsp;
-        <span class="auth-link" onclick="showPrivacy()">Privacy Policy</span>
+        <button type="button" class="auth-link auth-link-btn" onclick="showTerms()">Terms</button> &nbsp;·&nbsp;
+        <button type="button" class="auth-link auth-link-btn" onclick="showPrivacy()">Privacy Policy</button>
       </div>
     </div>
 
@@ -725,26 +725,26 @@ window.QS_HERO_SPLIT=null;
     <div id="auth-forgot" style="display:none">
       <div class="auth-logo">Qualisight</div>
       <div class="auth-tagline" style="margin-bottom:1.4rem">Type your email. We will send a link. Tap it on this device, choose a new password, and you are signed in.</div>
-      <label class="auth-label">Email</label>
+      <label class="auth-label" for="fp-email">Email</label>
       <input class="auth-input" id="fp-email" type="email" placeholder="you@example.com" autocomplete="email"
         onkeydown="if(event.key==='Enter')submitForgot()">
-      <div class="auth-error" id="fp-error" role="alert"></div>
-      <div class="auth-error" id="fp-success" role="status" style="color:var(--accent)"></div>
+      <div class="auth-error" id="fp-error" role="alert" aria-live="assertive"></div>
+      <div class="auth-error" id="fp-success" role="status" aria-live="polite" style="color:var(--accent)"></div>
       <button class="auth-btn" onclick="submitForgot()">Send Reset Link</button>
-      <div class="auth-footer"><span class="auth-link" onclick="showSignIn()">Back to sign in</span></div>
+      <div class="auth-footer"><button type="button" class="auth-link auth-link-btn" onclick="showSignIn()">Back to sign in</button></div>
     </div>
 
     <!-- RESET PASSWORD (after clicking email link) -->
     <div id="auth-reset" style="display:none">
       <div class="auth-logo">Qualisight</div>
       <div class="auth-tagline" style="margin-bottom:1.4rem">Choose a new password for your account.</div>
-      <label class="auth-label">New password</label>
+      <label class="auth-label" for="rp-pass">New password</label>
       <input class="auth-input" id="rp-pass" type="password" placeholder="At least 8 characters" autocomplete="new-password"
         onkeydown="if(event.key==='Enter')document.getElementById('rp-pass2').focus()">
-      <label class="auth-label">Confirm new password</label>
+      <label class="auth-label" for="rp-pass2">Confirm new password</label>
       <input class="auth-input" id="rp-pass2" type="password" placeholder="Re-enter new password" autocomplete="new-password"
         onkeydown="if(event.key==='Enter')submitResetPassword()">
-      <div class="auth-error" id="rp-error"></div>
+      <div class="auth-error" id="rp-error" role="alert" aria-live="assertive"></div>
       <button class="auth-btn" onclick="submitResetPassword()">Save New Password</button>
     </div>
 
@@ -763,24 +763,24 @@ window.QS_HERO_SPLIT=null;
           <li>After a trial, Premium is CA$12 a month or CA$99 a year, only if you choose it. You are never charged unless you subscribe, and a first payment is refunded if you email us within 7 days.</li>
         </ul>
       </details>
-      <label class="auth-label">First name</label>
+      <label class="auth-label" for="cr-name">First name</label>
       <input class="auth-input" id="cr-name" type="text" placeholder="e.g. Alex" maxlength="32" autocomplete="name"
         onkeydown="if(event.key==='Enter')document.getElementById('cr-email').focus()">
-      <label class="auth-label">Email</label>
+      <label class="auth-label" for="cr-email">Email</label>
       <input class="auth-input" id="cr-email" type="email" placeholder="you@example.com" autocomplete="email"
         onkeydown="if(event.key==='Enter')document.getElementById('cr-pass').focus()">
-      <label class="auth-label">Password</label>
+      <label class="auth-label" for="cr-pass">Password</label>
       <div class="auth-pass-wrap">
         <input class="auth-input" id="cr-pass" type="password" placeholder="Choose a password" autocomplete="new-password" aria-describedby="cr-pass-hint"
           oninput="crPassHint()" onkeydown="if(event.key==='Enter')validateAndShowTos()">
-        <button type="button" class="auth-eye" aria-label="Show password" onclick="const i=document.getElementById('cr-pass');const show=i.type==='password';i.type=show?'text':'password';this.setAttribute('aria-label',show?'Hide password':'Show password');this.textContent=show?'Hide':'Show'">Show</button>
+        <button type="button" class="auth-eye" id="cr-eye" aria-label="Show password" onclick="const i=document.getElementById('cr-pass');const show=i.type==='password';i.type=show?'text':'password';this.setAttribute('aria-label',show?'Hide password':'Show password');this.textContent=show?'Hide':'Show'">Show</button>
       </div>
       <div class="cr-hint" id="cr-pass-hint">At least 8 characters</div>
       <label class="auth-opt"><input type="checkbox" id="cr-mc"><span>Email me a short note every Monday about my week (streak, spending pace, dates) and a check-in on the 1st of each month, with a link back. No dollar amounts. I can stop any time.</span></label>
-      <div class="auth-error" id="cr-error" role="alert"></div>
+      <div class="auth-error" id="cr-error" role="alert" aria-live="assertive"></div>
       <button class="auth-btn" id="cr-btn" onclick="validateAndShowTos()">Create my free account</button>
-      <div class="auth-terms">By creating an account you agree to the <span class="auth-link" onclick="showTerms()">Terms of Service</span> and <span class="auth-link" onclick="showPrivacy()">Privacy Policy</span>. Qualisight is a tracking tool, not financial advice.</div>
-      <div class="auth-footer">Already have an account? <span class="auth-link" onclick="showSignIn()">Sign in</span></div>
+      <div class="auth-terms">By creating an account you agree to the <button type="button" class="auth-link auth-link-btn auth-inline" onclick="showTerms()">Terms of Service</button> and <button type="button" class="auth-link auth-link-btn auth-inline" onclick="showPrivacy()">Privacy Policy</button>. Qualisight is a tracking tool, not financial advice.</div>
+      <div class="auth-footer">Already have an account? <button type="button" class="auth-link auth-link-btn" onclick="showSignIn()">Sign in</button></div>
     </div>
 
     <!-- EMAIL VERIFICATION PENDING -->

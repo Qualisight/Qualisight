@@ -266,7 +266,20 @@ function showApp(){
   if(sug) sug.style.display='flex';
 }
 
+// Shared devices: what one person typed into the auth forms never shows for the next person
+function authClearForms(){
+  try{ ['cr-name','cr-email','cr-pass','si-email','si-pass','fp-email','rp-pass','rp-pass2'].forEach(id=>{ const el=document.getElementById(id); if(el){ el.value=''; el.removeAttribute('aria-invalid'); } });
+    const p=document.getElementById('cr-pass'); if(p) p.type='password';
+    const eye=document.getElementById('cr-eye'); if(eye){ eye.textContent='Show'; eye.setAttribute('aria-label','Show password'); }
+    const mc=document.getElementById('cr-mc'); if(mc) mc.checked=false;
+    ['cr-error','si-error','si-magic-ok','fp-error','fp-success'].forEach(id=>{ const el=document.getElementById(id); if(el) el.textContent=''; });
+    crPassHint(); }catch(e){}
+  _siFails=0;
+}
 async function logout(){
+  try{ authClearForms(); }catch(e){}
+  try{ localStorage.removeItem('qs_next_page'); }catch(e){}
+  try{ document.getElementById('onboarding-overlay').classList.remove('open'); }catch(e){}   // never left over the landing page for the next person
   try{ pdReset(); }catch(e){}
   try{ fbReset(); }catch(e){}
   currentUser=null; window._qsLoadedFor=null;
@@ -299,8 +312,8 @@ function showSignIn(wb){
   document.getElementById('si-pass').value='';
   document.getElementById('si-error').textContent='';
   try{ document.getElementById('si-magic-ok').textContent=''; const m=document.getElementById('si-magic'); m.style.display=''; m.disabled=false; m.textContent='Email me a sign-in link'; }catch(e){}
-  try{ document.getElementById('si-error').style.color=''; const sb2=document.querySelector('#auth-signin .auth-btn'); if(sb2) sb2.classList.remove('si-demoted'); }catch(e){}
-  try{ siNextPageKeep(); }catch(e){}
+  try{ document.getElementById('si-error').style.color=''; }catch(e){}
+  _siFails=0; try{ const sb2=document.querySelector('#auth-signin .auth-btn'); if(sb2) sb2.classList.remove('si-demoted'); }catch(e){}
   setTimeout(()=>document.getElementById('si-email').focus(),50);
 }
 // ── Wrong password: one plain line, and the email sign-in link offered with the typed email. After 2 misses the link becomes the main button. ──
@@ -320,10 +333,20 @@ function siWrong(){
   siMagicLabel();
   try{ QA.log('signin_fail',{n}); QA.log('signin_link_offer',{n, primary}); }catch(e){}
 }
-// The page a link asked for (?page=debt) is kept for an hour on this device, so a sign-in link opened from email still lands there
-function siNextPageKeep(){
-  try{ const p=(new URLSearchParams(location.search).get('page')||'').toLowerCase(); if(/^(budget|monthly|debt|dashboard|investments|home|housing|rental)$/.test(p)) localStorage.setItem('qs_next_page', JSON.stringify({p, at:Date.now()})); }catch(e){}
+// When a sign-in link is sent from a ?page=debt link, the page is kept for an hour on this device with a short hash of the email it went to,
+// so opening the link lands there. It only applies if the account that signs in has that email.
+function qsEmailHash(e){ let h=2166136261; const s=String(e||'').trim().toLowerCase(); for(let i=0;i<s.length;i++){ h^=s.charCodeAt(i); h=Math.imul(h,16777619); } return (h>>>0).toString(36); }
+function siNextPageKeep(email){
+  try{ const p=(new URLSearchParams(location.search).get('page')||'').toLowerCase(); if(/^(budget|monthly|debt|dashboard|investments|home|housing|rental)$/.test(p)) localStorage.setItem('qs_next_page', JSON.stringify({p, at:Date.now(), h:qsEmailHash(email)})); }catch(e){}
 }
+// A new email in the sign-in box starts the wrong-password count again, and puts the buttons back
+function siFailReset(){
+  _siFails=0;
+  try{ const box=document.getElementById('auth-signin'), mg=document.getElementById('si-magic'), ok=document.getElementById('si-magic-ok'), sb2=box&&box.querySelector('.auth-btn');
+    if(box && mg && ok && sb2 && !box.classList.contains('si-wb')){ sb2.after(mg); mg.after(ok); mg.classList.remove('si-magic-first'); }
+    if(sb2) sb2.classList.remove('si-demoted'); }catch(e){}
+}
+function siEmailInput(){ if(_siFails>0){ siFailReset(); const er=document.getElementById('si-error'); if(er) er.textContent=''; } siMagicLabel(); }
 // ── Welcome back: someone who has signed in on this device before gets sign-in, not the sales page ──
 // qs_was_in is a plain "1" set on sign-in. No email or name is stored. The email box is only filled if the browser fills it itself.
 function siMode(wb){
@@ -336,6 +359,14 @@ function siMode(wb){
   else { const sb2=box.querySelector('.auth-btn'); if(sb2 && sb2.nextElementSibling!==mg){ sb2.after(mg); mg.after(ok); } mg.classList.remove('si-magic-first'); if(w) w.style.display='none'; if(or) or.hidden=true; }
 }
 function qsWasIn(){ try{ return localStorage.getItem('qs_was_in')==='1'; }catch(e){ return false; } }
+// While the auth screen is open, the page behind it (landing, app shell, phone nav) is inert, so Tab stays in the form
+(function(){
+  try{ const sc=document.getElementById('auth-screen'); if(!sc || !('MutationObserver' in window)) return;
+    const sync=()=>{ const open=getComputedStyle(sc).display!=='none';
+      ['landing-page','app-header','demo-banner','trial-banner','app-main','mobile-nav'].forEach(id=>{ const el=document.getElementById(id); if(!el) return; if(open) el.setAttribute('inert',''); else el.removeAttribute('inert'); }); };
+    new MutationObserver(sync).observe(sc,{attributes:true, attributeFilter:['style','class']}); sync();
+  }catch(e){}
+})();
 // Signed out, but this device signed in before: the landing page keeps a "Welcome back. Sign in" bar at the top
 function lpWbShow(){
   try{ const b=document.getElementById('lp-wb'); if(!b) return; const on=!currentUser && !window._qsHeld && qsWasIn(); b.hidden=!on; }catch(e){}
@@ -407,7 +438,7 @@ function qsPageAfterLoad(uid, n){
 function qsPageParam(){
   try{ const u=new URL(location.href); let p=(u.searchParams.get('page')||'').toLowerCase();
     let kept=null; try{ kept=JSON.parse(localStorage.getItem('qs_next_page')||'null'); localStorage.removeItem('qs_next_page'); }catch(e){}
-    if(!p && kept && kept.p && Date.now()-(+kept.at||0)<36e5) p=String(kept.p);
+    if(!p && kept && kept.p && Date.now()-(+kept.at||0)<36e5 && currentUser && kept.h && kept.h===qsEmailHash(currentUser.email)) p=String(kept.p);
     if(!p) return;
     u.searchParams.delete('page'); history.replaceState(null,'',u.pathname+(u.searchParams.toString()?'?'+u.searchParams:'')+u.hash);
     const id=({budget:'monthly',monthly:'monthly',debt:'debt',dashboard:'dashboard',investments:'investments',home:'rental',housing:'rental',rental:'rental'})[p];
@@ -592,7 +623,6 @@ async function submitMagicLink(){
   if(!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){ err.textContent='Type your email above first, then tap this again.'; try{ document.getElementById('si-email').focus(); }catch(e){} return; }
   if(Date.now()-_magicAt<60000){ ok.textContent='A link was just sent. Check your inbox and spam folder. You can ask for another in a minute.'; return; }
   btn.disabled=true; btn.textContent='Sending...';
-  try{ siNextPageKeep(); }catch(e){}
   let limited=false, failed=false;
   try{
     const { error } = await sb.auth.signInWithOtp({ email, options:{ shouldCreateUser:false, emailRedirectTo:'https://qualisight.ca/' } });
@@ -605,6 +635,7 @@ async function submitMagicLink(){
   if(limited){ err.textContent='Too many tries. Wait a minute, then try again.'; return; }
   if(failed){ err.textContent='That did not send. Check your connection and try again.'; return; }
   _magicAt=Date.now();
+  try{ siNextPageKeep(email); }catch(e){}
   err.textContent='';
   ok.textContent='If that email has an account, a sign-in link is on its way. Open it on this device. It works once and expires soon. Check spam if it is not there in a few minutes.';
 }
@@ -669,7 +700,7 @@ function crShowErr(code){
     if(E[1]){ const f=document.getElementById(E[1]); if(f){ f.setAttribute('aria-invalid','true'); try{ f.focus({preventScroll:true}); }catch(e){} } }
   }
   try{ err.scrollIntoView({block:'nearest'}); }catch(e){}
-  try{ QA.log('signup_error',{code, m:String(err.textContent||'').trim().slice(0,90)}); }catch(e){}
+  try{ QA.log('signup_error_code',{code}); }catch(e){}
 }
 // "Sign in instead": the sign-in form, with the email they typed already in it
 function crToSignIn(){
@@ -810,6 +841,7 @@ async function acceptTermsAndCreate(){
   // With email confirmation on, an email that already has an account comes back as a user with no identities and no session
   if(!error && data && data.user && !data.session && Array.isArray(data.user.identities) && data.user.identities.length===0) error={code:'user_already_exists', message:'User already registered'};
   if(error || !data || !data.user){ crShowErr(error?crErrCode(error):'other'); return; }   // the form keeps what they typed
+  authClearForms();   // the account exists: nothing typed stays in the form for the next person on this device
 
   // Email confirmation is OFF - Supabase returns a session immediately
   if(data.session){
@@ -2418,6 +2450,7 @@ function wtAutoAdvance(completedStep){
 
 async function handleSignedInUser(user){
   if(currentUser && currentUser.id === user.id) return;
+  try{ authClearForms(); }catch(e){}
   try{ pdReset(); }catch(e){}
   try{ fbReset(); }catch(e){}   // a prompt or timer from another account or the demo never carries over
   window._qsLoadedFor=null;
@@ -2504,6 +2537,7 @@ async function handleSignedInUser(user){
 }
 
 function exitDemo(){
+  try{ authClearForms(); }catch(e){}
   try{ const a=document.querySelector('.page.active'), m=({'page-debt':'debt','page-monthly':'payday','page-rental':'home'})[a&&a.id]; if(currentUser && currentUser.isDemo && m) sessionStorage.setItem('qs_fr_hint',m); }catch(e){}
   try{ fbReset(); }catch(e){}
   currentUser = null; window._qsLoadedFor=null;
@@ -16393,7 +16427,6 @@ captureSignupSource();
         // A sign-in link that was already used or is too old comes back with an error in the address: say so and offer a fresh one
         try{ if(hashParams.get('error_code') || hashParams.get('error')){ history.replaceState(null,'',location.pathname+location.search); showSignIn(); document.getElementById('si-error').textContent='That sign-in link was already used or has expired. Type your email and tap "Email me a sign-in link" for a new one.'; iq='x'; } }catch(e){}
         if(iq==='1'){
-          try{ siNextPageKeep(); }catch(e){}
           try{ const u=new URL(location.href); u.searchParams.delete('signin'); history.replaceState(null,'',u.pathname+(u.searchParams.toString()?'?'+u.searchParams:'')+u.hash); }catch(e){}
           try{ qsWelcomeBack('link'); setTimeout(()=>{ try{ QA.log('signin_link',{}); }catch(e){} },1500); }catch(e){}
         } else if(iq!=='x' && !LQ.camp && !LQ.signup && qsWasIn()){
