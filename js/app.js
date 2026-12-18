@@ -2617,8 +2617,8 @@ function hBV(h){ if(!h) return 0; const cc=costCurOf(h), r=cc==='USD' ? (qsFxRat
 // unknown: waiting for the currency answer. skip: no market price, or no exchange rate to compare in one currency.
 function qsGainSums(list){ let mv=0, bv=0, known=0, unknown=0, skip=0; (list||[]).forEach(h=>{ if(!h || !(hNum(h.shares)>0)) return; if(!hGainOk(h)) unknown++; else if(hGainShow(h)){ mv+=hMV(h); bv+=hBV(h); known++; } else skip++; }); return {mv, bv, known, unknown, skip}; }
 function hPx(h,n){ const c=hCur(h); return (c==='USD'?'US':c==='CAD'?'':c+' ')+fmt(n); }
-function hCostPx(h,n){ return (costCurOf(h)==='USD'?'US':'')+fmt(n); }
-function hShares(n){ const v=+n; return isFinite(v) ? (+v.toFixed(6)).toLocaleString('en-CA',{maximumFractionDigits:6}) : '0'; }
+function hCostPx(h,n){ return (costCurOf(h)==='USD'?'US':'CA')+fmt(n); }
+function hShares(n){ const v=+n; if(!isFinite(v)) return '0'; const a=Math.abs(v); return a>=1 ? v.toLocaleString('en-CA',{maximumFractionDigits:a>=100?2:4}) : v.toLocaleString('en-CA',{maximumSignificantDigits:4}); }
 // Percent shares that add up to exactly 100.0 (largest remainder, one decimal)
 function qsPctSplit(vals){
   const tot=vals.reduce((s,v)=>s+Math.max(0,+v||0),0); if(!(tot>0)) return vals.map(()=>0);
@@ -8468,6 +8468,7 @@ function ivMoney(n, cur){
 function ivPxTxt(n, cur){ const v=+n; if(!isFinite(v)||!(v>0)) return 'n/a'; return ivCurTag(cur)+v.toLocaleString('en-CA',{minimumFractionDigits:2,maximumFractionDigits:v<1?4:2}); }
 // a gain or loss: sign, arrow, word for screen readers, and colour (green up, amber down)
 function ivChg(gl, pct, cur){
+  if(Math.abs(gl)<0.005) return `<span class="ivh-chg flat">No change</span>`;
   const up=gl>=0, p=pct==null||!isFinite(pct) ? '' : ` (${up?'+':'\u2212'}${Math.abs(pct).toFixed(1)}%)`;
   return `<span class="ivh-chg ${up?'up':'dn'}"><i aria-hidden="true">${up?'\u25B2':'\u25BC'}</i><span class="ivh-sr">${up?'Up':'Down'} </span>${up?'+':''}${ivMoney(gl,cur||'CAD')}${p}</span>`;
 }
@@ -8512,7 +8513,8 @@ function renderAllocator(){
       const pxTxt = hNoPrice(h) ? 'no price yet' : `${ivPxTxt(h.price,cur)} each`;
       const dot = (h.priceDay || h.priceSymbol) ? `<i class="iv-live-dot" aria-hidden="true"></i>` : '';
       let glHtml;
-      if(hGainShow(h)) glHtml=ivChg(gl, ret)+(odd?`<span class="ivh-warn">Price may not match this holding. Check the ticker.</span>`:'');
+      if(odd) glHtml=`<span class="ivh-warn">Price may not match this holding. Check the ticker.</span>`;
+      else if(hGainShow(h)) glHtml=ivChg(gl, ret);
       else if(odd) glHtml=`<span class="ivh-warn">Price may not match this holding. Check the ticker.</span>`;
       else glHtml=`<span class="ivh-muted">${hGainOk(h)?'Gain shows once there is a market price':'Gain after one answer below'}</span>`;
       const ckk = (h.type==='Stocks' && Number(h.shares)>0) ? ckKey(h.ticker) : null;

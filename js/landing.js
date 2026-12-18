@@ -50,7 +50,7 @@ function ivSM(n,o){ const v=+n||0; return (v<0?'−':'+')+ivM(Math.abs(v),o); }
 function ivSP(p){ return (p<0?'−':'+')+Math.abs(p).toFixed(1)+'%'; }
 function ivUD(v){ return v<0?'down':'up'; }
 function ivAr(v){ return v<0?'▼':'▲'; }
-function ivCompact(n){ const a=Math.abs(n); return a>=1e6?'$'+(n/1e6).toFixed(a>=1e7?0:1)+'M':a>=1e4?'$'+Math.round(n/1e3)+'k':a>=1e3?'$'+(n/1e3).toFixed(1)+'k':a>=10?'$'+Math.round(n):'$'+n.toFixed(2); }
+function ivCompact(n){ const a=Math.abs(n); return a>=1e6?'$'+(n/1e6).toFixed(a>=1e7?0:1)+'M':a>=1e4?'$'+(n/1e3).toFixed(Math.round(n/100)%10?1:0)+'k':a>=1e3?'$'+(n/1e3).toFixed(1)+'k':a>=10?'$'+Math.round(n):'$'+n.toFixed(2); }
 function ivWhen(t){ const d=new Date(t), o={month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}; if(d.getFullYear()!==new Date().getFullYear()) o.year='numeric'; return d.toLocaleString('en-CA',o); }
 function ivDayToDate(d){ const t=new Date(); t.setHours(12,0,0,0); return new Date(t.getTime()-(groveMarketDay()-d)*864e5); }
 function ivDateLbl(dt,yr){ return dt.toLocaleDateString('en-CA',yr?{month:'short',day:'numeric',year:'numeric'}:{month:'short',day:'numeric'}); }
@@ -114,7 +114,7 @@ function ivOnPage(){ const p=document.getElementById('page-investments'); return
 function ivSinceHtml(T){
   const demo=!!(currentUser && currentUser.isDemo);
   let R, when;
-  if(demo){ R={move:T.mv-T.mv/1.012, flow:0, pct:1.2}; when='a sample day'; }   // the demo has no last visit: a fixed sample, labelled
+  if(demo) return `<span class="ivhd-since-l">Sample prices for the demo. With your own holdings, this line shows how your total changed since your last visit.</span>`;
   else {
     const b=_ivh.base;
     if(!ivSeenOk(b)) return `<span class="ivhd-since-l">Next time you visit, you will see here how your total changed.</span>`;
