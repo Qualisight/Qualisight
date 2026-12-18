@@ -76,19 +76,19 @@ function ivStaleTag(day){ return `<span class="iv-stale" title="This price has n
 // Each holding is compared with itself, so a holding added, removed or bought more of since then counts as money in or out
 // at today's price, and an exchange-rate move is part of the market move. Answering the currency question changes neither.
 function ivHKey(h){ return String(h.accountId||'')+'|'+String(h.ticker||h.name||'').toUpperCase(); }
-function ivSnap(T){ const m={}; T.H.forEach(h=>{ const k=ivHKey(h), o=m[k]||(m[k]=[0,0]); o[0]+=hNum(h.shares); o[1]+=hMV(h); });
+function ivSeenSnap(T){ const m={}; T.H.forEach(h=>{ const k=ivHKey(h), o=m[k]||(m[k]=[0,0]); o[0]+=hNum(h.shares); o[1]+=hMV(h); });
   Object.keys(m).forEach(k=>{ m[k]=[+m[k][0].toFixed(8), Math.round(m[k][1]*100)/100]; }); return m; }
 function ivSeenOk(b){ return !!b && isFinite(b.t) && b.t>1.6e12 && b.t<=Date.now()+864e5 && isFinite(b.v) && b.v>0 && b.h && typeof b.h==='object'; }
 function ivVisitStart(){ _ivh.visitAt=Date.now(); _ivh.stored=false; _ivh.uid=currentUser&&currentUser.id; _ivh.base=ivSeenOk(state.ivSeen)?JSON.parse(JSON.stringify(state.ivSeen)):null; }
 function ivSeenStore(why){
   if(window._lpSandbox || typeof currentUser==='undefined' || !currentUser || currentUser.isDemo) return;
   const T=ivTotals(); if(!T.H.length || !(T.mv>0)) return;
-  state.ivSeen={t:Date.now(), v:Math.round(T.mv*100)/100, c:Math.round(T.gs.bv*100)/100, h:ivSnap(T)};
+  state.ivSeen={t:Date.now(), v:Math.round(T.mv*100)/100, c:Math.round(T.gs.bv*100)/100, h:ivSeenSnap(T)};
   _ivh.stored=true; try{ save(); }catch(e){}
   try{ QA.log('iv_seen_saved',{why}); }catch(e){}
 }
 function ivSinceCalc(b,T){
-  const now=ivSnap(T); let move=0, flow=0, base=0;
+  const now=ivSeenSnap(T); let move=0, flow=0, base=0;
   new Set([...Object.keys(now),...Object.keys(b.h)]).forEach(k=>{
     const a=b.h[k], n=now[k];
     if(!a || !(a[1]>0)){ if(n) flow+=n[1]; return; }            // new since then: money in

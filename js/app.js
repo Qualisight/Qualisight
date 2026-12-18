@@ -13716,7 +13716,7 @@ function ivCheckinRender(){
   const est=list.filter(h=>h.est);
   const firm = est.length ? `<span class="ivh-firm">${est.length===1?(est[0].est==='part'?`Part of your ${escHtml(String(est[0].ticker))} amount is an estimate.`:`Your ${escHtml(String(est[0].ticker))} amount is an estimate.`):`${est.length} holdings are estimates.`} <button type="button" class="ck-link" onclick="ivFirmUp()">Add exact shares</button></span>` : '';
   const html = (done
-    ? `<span class="iv-ci-ic done" aria-hidden="true">✓</span><div class="iv-ci-txt"><b>${mo} check-in done</b><span>You put money in this month${streak>1?`. That is ${streak} months in a row`:''}. Nice and steady.</span>FIRM</div><button type="button" class="iv-ci-btn ghost" onclick="ivQuickBuy()">Log another buy</button>`
+    ? `<span class="iv-ci-ic done" aria-hidden="true">✓</span><div class="iv-ci-txt"><b>${mo} check-in done</b><span>You put money in this month${streak>1?`. Your saving streak is ${streak} months`:''}. Nice and steady.</span>FIRM</div><button type="button" class="iv-ci-btn ghost" onclick="ivQuickBuy()">Log another buy</button>`
     : `<span class="iv-ci-ic" aria-hidden="true">${mo.slice(0,3)}</span><div class="iv-ci-txt"><b>${mo} check-in</b><span>${streak>0?`Bought more this month? Log it to keep your ${streak}-month streak going.`:'Bought more this month? Log it in a few taps and your grove grows.'}</span>FIRM</div><button type="button" class="iv-ci-btn" onclick="ivQuickBuy()">Log a buy</button>`).replace('FIRM', firm);
   if(el.dataset.html!==html){ el.innerHTML=html; el.dataset.html=html; }
   el.hidden=false; el.classList.toggle('done',done);
