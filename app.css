@@ -6034,6 +6034,80 @@ details.dq-snow[open]>summary::after{content:'Hide'}
 /* ==SU-WEEK1-END== */
 
 /* ==SM-APP-START== */
+/* Simple app (S1): one money number and one next step on the dashboard, one streak, one payday place, rooms that open in one tap */
+#sm-main:empty,#sm-next:empty,#sm-more:empty{display:none}
+.sm-main{margin:0 0 0.8rem;padding:1.15rem 1.2rem 1.1rem;border-radius:22px;background:radial-gradient(120% 90% at 100% 0%,rgba(74,222,128,0.13),transparent 60%),var(--card);border:1px solid var(--border2)}
+.sm-k{font-size:0.82rem;color:var(--muted);font-weight:600;line-height:1.35}
+.sm-big{font-family:var(--font-display);font-weight:800;font-size:2.9rem;line-height:1.04;letter-spacing:-0.04em;color:#4ade80;font-variant-numeric:tabular-nums;margin:0.15rem 0 0.3rem;overflow-wrap:anywhere}
+.sm-main.kind .sm-big{color:var(--text);font-size:2.1rem}
+.sm-good{margin:0 0 0.35rem;color:#86efac;font-weight:700;font-size:0.92rem;line-height:1.4}
+.sm-sub{margin:0;color:var(--muted);font-size:0.92rem;line-height:1.45}
+.sm-sub b{color:var(--text)}
+.sm-week{margin:0.35rem 0 0;color:var(--muted);font-size:0.86rem}.sm-week b{color:var(--text)}
+.sm-act{margin-top:0.8rem;min-height:44px;padding:0 1.1rem;border-radius:12px;border:0;background:var(--green);color:#06140b;font:inherit;font-weight:700;cursor:pointer}
+.sm-line{display:flex;width:100%;justify-content:space-between;align-items:center;gap:0.8rem;margin-top:0.85rem;padding:0.65rem 0.8rem;min-height:44px;border-radius:12px;border:1px solid var(--border2);background:rgba(255,255,255,0.03);color:var(--muted);font:inherit;font-size:0.86rem;text-align:left;cursor:pointer}
+.sm-line b{color:#4ade80;font-size:1.05rem;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sm-next{margin:0 0 1rem;padding:0.95rem 1.05rem;border-radius:18px;background:var(--card);border:1px solid rgba(74,222,128,0.4)}
+.sm-next-k{font-size:0.74rem;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#86efac}
+.sm-next-t{margin:0.25rem 0 0.75rem}.sm-next-t b{display:block;font-size:1.05rem;line-height:1.3}.sm-next-t span{display:block;color:var(--muted);font-size:0.88rem;line-height:1.4;margin-top:0.15rem}
+.sm-next-acts{display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center}
+.sm-next-go{min-height:44px;padding:0 1.1rem;border-radius:12px;border:0;background:var(--green);color:#06140b;font:inherit;font-weight:700;cursor:pointer}
+.sm-next-all{min-height:44px;padding:0 0.9rem;border-radius:12px;border:1px solid var(--border2);background:transparent;color:var(--text);font:inherit;font-weight:600;cursor:pointer}
+.sm-all{margin:-0.4rem 0 1rem}
+.sm-all-h{font-size:0.95rem;margin:0.2rem 0 0.5rem}
+.sm-more{list-style:none;margin:0 0 1rem;padding:0;display:grid;gap:0.5rem}
+.sm-more li{display:flex;gap:0.7rem;align-items:center;justify-content:space-between;padding:0.7rem 0.8rem;border-radius:14px;background:var(--card);border:1px solid var(--border2)}
+.sm-more li span{min-width:0}.sm-more b{display:block;font-size:0.92rem}.sm-more small{display:block;color:var(--muted);font-size:0.8rem;line-height:1.35}
+.sm-more button{flex:none;min-height:44px;min-width:56px;padding:0 0.9rem;border-radius:12px;border:1px solid rgba(74,222,128,0.5);background:transparent;color:#4ade80;font:inherit;font-weight:700;cursor:pointer}
+.db-score-d{background:var(--card);border:1px solid var(--border2);border-radius:22px;align-self:start}
+.db-score-d>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;padding:0.7rem 1.2rem;font-weight:700;font-size:0.95rem;list-style:none}
+.db-score-d>summary::-webkit-details-marker{display:none}
+.db-score-d>summary::after{content:'Show';margin-left:auto;color:#4ade80;font-size:0.85rem}
+.db-score-d[open]>summary::after{content:'Hide'}
+.db-score-d>summary span{font-size:0.8rem}
+.db-score-d .db-score{border:0;background:transparent;padding-top:0}
+#page-dashboard .wr-entry small{display:none}
+#page-dashboard .wr-entry{padding-top:0.6rem;padding-bottom:0.6rem}
+:focus-visible.sm-next-go,:focus-visible.sm-next-all,:focus-visible.sm-act,:focus-visible.sm-line,.sm-more button:focus-visible{outline:2px solid #4ade80;outline-offset:2px}
+@media(min-width:900px){.sm-main,.sm-next{max-width:none}.sm-big{font-size:3.2rem}}
+/* Budget: the coin-jar room starts closed under a one-line summary */
+.sm-jars{display:flex;width:100%;align-items:center;justify-content:space-between;gap:0.8rem;min-height:52px;margin:0 0 1rem;padding:0.7rem 1rem;border-radius:16px;border:1px solid var(--border2);background:var(--card);color:var(--text);font:inherit;font-size:0.95rem;text-align:left;cursor:pointer}
+.sm-jars b{color:#4ade80;white-space:nowrap;font-size:0.9rem}
+.sm-jars-over{color:#fbbf24;font-weight:700}
+.sm-jars:focus-visible{outline:2px solid #4ade80;outline-offset:2px}
+#bg-game-mount:not(.sm-open)>.bg{display:none}
+#bg-game-mount.sm-open>.sm-jars{margin-bottom:0.6rem}
+/* one payday place: other pages show the saved payday or link to it */
+.pd-line{display:flex;align-items:center;justify-content:space-between;gap:0.8rem;flex-wrap:wrap;padding:0.6rem 0.8rem;border-radius:12px;border:1px solid var(--border2);background:rgba(255,255,255,0.03);font-size:0.88rem;color:var(--muted);margin:0.4rem 0}
+.pd-line b{color:var(--text)}
+.pd-line button{min-height:44px;padding:0 0.9rem;border-radius:10px;border:1px solid rgba(74,222,128,0.5);background:transparent;color:#4ade80;font:inherit;font-weight:700;cursor:pointer}
+/* the one streak: December snow shows on it as an event */
+.streak-ev{flex-basis:100%;font-size:0.8rem;color:var(--muted);margin-top:0.4rem;line-height:1.4}.streak-ev b{color:var(--text)}
+/* Investments: search, picks and heatmap links one tap away */
+#as.sm-closed .as-bar,#as.sm-closed .as-chips,#as.sm-closed .as-maps{display:none}
+#as:not(.sm-closed) .sm-as-open{display:none}
+.sm-as-open{display:flex;align-items:center;gap:0.55rem;width:100%;min-height:48px;padding:0 1rem;border-radius:14px;border:1px solid var(--border2);background:var(--card);color:var(--muted);font:inherit;font-size:0.92rem;text-align:left;cursor:pointer}
+.sm-as-open:focus-visible{outline:2px solid #4ade80;outline-offset:2px}
+.grove-keep-wrap>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;list-style:none}
+.grove-keep-wrap>summary::-webkit-details-marker{display:none}
+.grove-keep-wrap>summary::after{content:'Show';margin-left:auto;color:#4ade80;font-size:0.85rem;padding-left:0.6rem}
+.grove-keep-wrap[open]>summary::after{content:'Hide'}
+.grove-keep-wrap>summary .grove-badges-title{margin:0}
+/* Debt: storm and achievements under the list, closed */
+.sm-storm{margin:1rem 0;border-radius:18px;border:1px solid var(--border2);background:var(--card)}
+.sm-storm>summary{cursor:pointer;min-height:52px;display:flex;align-items:center;gap:0.8rem;padding:0.7rem 1rem;list-style:none}
+.sm-storm>summary::-webkit-details-marker{display:none}
+.sm-storm>summary span{flex:1;min-width:0}.sm-storm>summary b{display:block;font-size:0.95rem}.sm-storm>summary small{display:block;color:var(--muted);font-size:0.82rem}
+.sm-storm>summary::after{content:'Show';color:#4ade80;font-size:0.85rem;font-weight:700}
+.sm-storm[open]>summary::after{content:'Hide'}
+.sm-storm>summary:focus-visible{outline:2px solid #4ade80;outline-offset:2px;border-radius:18px}
+.sm-storm .ds{margin:0;border:0;border-radius:0 0 18px 18px}
+.journey-head .streak-mount{border-radius:16px;flex-wrap:wrap;align-items:center;padding:0.7rem 0.9rem;max-width:520px}
+.streak-mount .streak-info{flex:1;min-width:0}
+.streak-mount .streak-best{order:2}
+.streak-mount .streak-nospend{order:3;min-height:44px}
+.streak-mount .streak-ev{order:4;margin-top:0.2rem}
+@media(max-width:600px){.journey-head .streak-mount{max-width:none}.streak-mount .streak-nospend{width:100%}}
 /* ==SM-APP-END== */
 
 

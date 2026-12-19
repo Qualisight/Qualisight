@@ -11,7 +11,7 @@ function lpShowSignup(){
 // ── Investments page: tabs ──
 function ivTab(t, quiet){
   const pg=document.getElementById('page-investments'); if(!pg) return;
-  if(!['grove','holdings','analysis','trades'].includes(t)) t='grove';
+  if(!['grove','holdings','analysis','trades'].includes(t)) t='holdings';   // Holdings first; the grove is one tap away
   pg.dataset.ivtab=t; try{ sessionStorage.setItem('qs_ivtab',t); }catch(e){}
   pg.querySelectorAll('.iv-tabs button').forEach(b=>{ const on=b.dataset.t===t; b.classList.toggle('on',on); b.setAttribute('aria-selected',on?'true':'false'); b.tabIndex=on?0:-1; });
   if(t==='trades') document.getElementById('iv-trades')?.classList.add('open');
@@ -2031,19 +2031,19 @@ function dqReveal(R){
   const lab={common:'Common',rare:'Rare',epic:'Epic',event:'Event'}[R.c.r];
   sh.innerHTML=`<div class="dq-chest" aria-hidden="true">🎁</div>
     <div class="dq-reveal"><div class="dq-big dq-${R.c.r}">${R.c.e}</div><div class="dq-rar dq-${R.c.r}">${lab} charm</div><div class="dq-name">${R.c.n}</div>
-    <p class="dq-p">Plus <b>+${R.xp} XP</b> for your budget game${R.ev?'. You earned it by checking in on '+(R.c.id==='aurora'?25:15)+' days in December':R.day%7===0?'. Day 7 of your chest streak doubles it':''}.</p>
+    <p class="dq-p">Plus <b>+${R.xp} XP</b> for your budget game${R.ev?'. You earned it by logging on '+(R.c.id==='aurora'?25:15)+' days in December':R.day%7===0?'. A full week of daily rewards doubles it':''}.</p>
     ${R.ev?'':`<p class="dq-p dq-dim">${dqStreakText(R.day)}</p>`}
     <div class="dq-acts"><button type="button" class="dq-btn primary" onclick="dqClose()">Nice</button><button type="button" class="dq-btn" onclick="dqBook()">See my charms</button></div></div>`;
   sh.className='dq-sheet opening'; el.classList.add('open');
   const still=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
   setTimeout(()=>{ sh.className='dq-sheet opened'; },still?0:900);
 }
-function dqStreakText(day){ const to7=7-(day%7||7); return day%7===0?'A full week of chests. Your next epic comes in 7 days.':`Chest streak: ${day} day${day===1?'':'s'}. ${to7?`${to7} more for a guaranteed epic charm.`:''}`; }
+function dqStreakText(day){ const to7=7-(day%7||7); return day%7===0?'A full week of daily rewards. Your next epic charm comes in 7 days.':(to7?`${to7} more day${to7===1?'':'s'} in a row for a guaranteed epic charm.`:''); }
 function dqBook(){
   const el=dqModal(), sh=document.getElementById('dq-sheet'), D=dqState(), got=DQ_CHARMS.filter(c=>D.charms[c.id]).length;
   try{ QA.log('dq_book',{got}); }catch(e){}
   sh.className='dq-sheet opened';
-  sh.innerHTML=`<div class="dq-bookh"><div><b>Your charms</b><small>${got} of ${DQ_CHARMS.length} found. Finish a daily quest to open a chest.</small></div><button type="button" class="dq-x" onclick="dqClose()" aria-label="Close">×</button></div>
+  sh.innerHTML=`<div class="dq-bookh"><div><b>Your charms</b><small>${got} of ${DQ_CHARMS.length} found. Finish today's quest to open a daily reward.</small></div><button type="button" class="dq-x" onclick="dqClose()" aria-label="Close">×</button></div>
     <div class="dq-grid">${DQ_CHARMS.map(c=>{ const n=D.charms[c.id]||0; return `<div class="dq-slot ${n?'got dq-'+c.r:''}" title="${n?c.n:'Not found yet'}"><span class="dq-e">${n?c.e:'?'}</span><b>${n?c.n:c.r==='event'?'Event':'???'}</b><small>${n?(n>1?'x'+n:{common:'Common',rare:'Rare',epic:'Epic',event:'Event'}[c.r]):c.how||{common:'Common',rare:'Rare',epic:'Epic'}[c.r]}</small></div>`; }).join('')}</div>`;
   el.classList.add('open');
 }
@@ -2076,17 +2076,19 @@ function dqRender(fresh){
   const dots=Array.from({length:7},(_,i)=>{ const day=(cs%7===0&&cs&&opened?7:cs%7); return `<i class="${i<day?'on':''}${i===6?' ep':''}"></i>`; }).join('');
   let body;
   if(opened){ const last=D.log[0], c=last&&DQ_CHARMS.find(x=>x.id===last.c);
-    body=`<div class="dq-row"><span class="dq-ic done">✓</span><div class="dq-txt"><b>Today's chest is open</b><small>${c?`You found ${c.e} ${c.n} and +${last.xp} XP. `:''}A new quest is waiting tomorrow.</small></div></div>`; }
-  else if(done) body=`<div class="dq-row"><span class="dq-ic done">✓</span><div class="dq-txt"><b>${q.name}: done</b><small>${q.desc}</small></div></div><button type="button" class="dq-open" onclick="dqOpen()"><span aria-hidden="true">🎁</span> Open today's chest</button>`;
+    body=`<div class="dq-row"><span class="dq-ic done">✓</span><div class="dq-txt"><b>Today's reward is open</b><small>${c?`You found ${c.e} ${c.n} and +${last.xp} XP. `:''}A new quest is waiting tomorrow.</small></div></div>`; }
+  else if(done) body=`<div class="dq-row"><span class="dq-ic done">✓</span><div class="dq-txt"><b>${q.name}: done</b><small>${q.desc}</small></div></div><button type="button" class="dq-open" onclick="dqOpen()"><span aria-hidden="true">🎁</span> Open today's reward</button>`;
   else body=`<div class="dq-row"><span class="dq-ic">!</span><div class="dq-txt"><b>${q.name}</b><small>${q.desc}</small></div><button type="button" class="dq-go" onclick="dqGo('${q.go}')">Go</button></div>`;
   const S=dqSnow(); let snow='';
-  if(S){ if(S.live){ dqSnowAwards(S); const dim=31; snow=`<details class="dq-snow"><summary class="dq-snowh"><b>❄️ December Snow Streak</b><span>${S.n}/25 days</span></summary>
+  if(S && document.querySelector('.streak-mount')){ if(S.live) dqSnowAwards(S); }
+  else if(S){ if(S.live){ dqSnowAwards(S); const dim=31; snow=`<details class="dq-snow"><summary class="dq-snowh"><b>❄️ December Snow Streak</b><span>${S.n}/25 days</span></summary>
       <div class="dq-cal">${Array.from({length:dim},(_,i)=>{ const d=`${S.y}-12-${String(i+1).padStart(2,'0')}`; return `<i class="${S.days.has(d)?'lit':''}${i+1===S.today?' now':''}${i+1===15||i+1===25?' goal':''}" title="December ${i+1}"></i>`; }).join('')}</div>
       <small>Check in on any 15 days for the ${'❄️'} Snowflake charm, 25 for ${'🌌'} Northern Lights. ${S.n>=25?'You got both!':S.n>=15?'Snowflake earned. Keep going.':''}</small></details>`; }
     else snow=`<div class="dq-snow soon"><b>❄️ December Snow Streak starts December 1</b><small>Log 15 days in December for a rare Snowflake charm, 25 for Northern Lights.</small></div>`; }
   const un=(D.unseen||[]).map(id=>DQ_CHARMS.find(x=>x.id===id)).filter(Boolean)[0];
   const newc=un?`<button type="button" class="dq-new" onclick="dqCharmOpen()"><span aria-hidden="true">${un.e}</span> New charm: ${un.n}. Tap to see it</button>`:'';
-  el.innerHTML=`<div class="dq-card">${newc}<div class="dq-head"><span>Today's quest</span><span class="dq-right"><span class="dq-dots" role="img" title="Chest streak: ${cs} day${cs===1?'':'s'}" aria-label="Chest streak: ${cs} day${cs===1?'':'s'}">${dots}</span><button type="button" class="dq-bookbtn" onclick="dqBook()">Charms ${got}/${DQ_CHARMS.length}</button></span></div>${body}${snow}</div>`;
+  const book=(typeof qsFirstWeek==='function'&&qsFirstWeek())?'':`<button type="button" class="dq-bookbtn" onclick="dqBook()">Charms ${got}/${DQ_CHARMS.length}</button>`;   // the charms book waits until after the first week
+  el.innerHTML=`<div class="dq-card">${newc}<div class="dq-head"><span>Today's quest</span><span class="dq-right">${book}</span></div>${body}${snow}</div>`;
 }
 
 // ══════════════════════════════════════════
@@ -2127,7 +2129,7 @@ function wrType(D){
 }
 function wrSlides(D){
   const t=WR_TYPES[wrType(D)], S=[];
-  S.push({k:'intro', h:`<div class="wr-kicker">Your money, wrapped</div><div class="wr-big wr-year">${D.Y}</div><p class="wr-p">A look back at your year. Tap to go on.</p>`});
+  S.push({k:'intro', h:`<div class="wr-kicker">Your year in money</div><div class="wr-big wr-year">${D.Y}</div><p class="wr-p">A look back at your year. Tap to go on.</p>`});
   if(D.hasDebt){
     const free=D.freeM!=null?`On track to be debt-free by <b>${obMonthOut(D.freeM)}</b>.`:(D.pct>=100?'Every debt is gone.':'');
     S.push({k:'debt', h:`<div class="wr-kicker">The debt storm</div><div class="wr-big"><span data-count="${D.pct||0}">0</span>%</div><div class="wr-mid">of your debt paid off</div><p class="wr-p">${D.payments?`${D.payments} payment${D.payments===1?'':'s'} logged in ${D.Y}. `:''}${D.cleared?`${D.cleared} debt${D.cleared===1?'':'s'} cleared for good. `:''}${free}</p>`});
