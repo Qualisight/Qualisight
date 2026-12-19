@@ -6089,6 +6089,8 @@ details.dq-snow[open]>summary::after{content:'Hide'}
   #landing-page .lpt-chips button{flex:1 1 auto;white-space:nowrap}
 }
 @media(max-width:360px){ #landing-page .lpt-row{grid-template-columns:1fr} }
+/* Debt page: the calculator's example debts, named until they are changed */
+.dt-ex-note{margin:0.55rem 0 0;padding:0.5rem 0.7rem;border-radius:10px;background:rgba(251,191,36,0.08);border:1px solid rgba(251,191,36,0.3);color:#f3d48a;font-size:0.86rem;line-height:1.4}
 /* ==SM-TRY-END== */
 
 

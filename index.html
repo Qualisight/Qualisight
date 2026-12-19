@@ -142,6 +142,9 @@ try{(function(){ var q=location.search, ls=localStorage, tok=ls.getItem('sb-bsjy
         <p class="lpt-sm" id="lpt-sm" hidden>We use the 15th and the last day of each month.</p>
         <label class="lpt-f"><span>Bills before payday</span><span class="lpt-in"><em>$</em><input id="lpt-bills" type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. 900"></span></label>
       </div>
+      <div class="lpt-bpw" id="lpt-bpw"><div class="lpt-l" id="lpt-bpl">These bills come</div>
+        <div class="lpt-chips" id="lpt-bp" role="group" aria-labelledby="lpt-bpl"><button type="button" data-b="pay" aria-pressed="true">Every payday</button><button type="button" data-b="month" aria-pressed="false">Once a month</button></div>
+      </div>
       <button type="button" class="lpt-rent" id="lpt-rent" aria-pressed="false">Rent is part of these bills</button>
       <div class="lpt-out" id="lpt-out" aria-live="polite"></div>
     </div>

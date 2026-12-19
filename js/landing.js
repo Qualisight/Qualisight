@@ -2350,15 +2350,18 @@ function lpMineUpdate(){
 
 // ── Try it, no account: what is safe to spend each day until payday. The math is qsTryCalc and qsTryNext in js/app.js,
 // the same functions the app uses for the first pay period after this plan is saved, so both show the same number. ──
-const _lpt={f:'2w', dSet:false, rent:false, edited:false, shown:false, n:0};
+const _lpt={f:'2w', dSet:false, rent:false, bp:'pay', edited:false, shown:false, n:0};
 const LPT_K={w:52/12,'2w':26/12,sm:2,m:1};
 function lpTryNum(id){ const el=document.getElementById(id); const v=parseFloat(String(el&&el.value||'').replace(/[^0-9.]/g,'')); return isFinite(v)?Math.max(0,Math.min(1000000,v)):0; }
-function lpTryDefDate(){ try{ return _lpt.f==='m'?pdMonthEnd():qsTryFri(); }catch(e){ return ''; } }
+function lpTryDefDate(){ try{ return _lpt.f==='m'?pdMonthEnd():payNextFriday(); }catch(e){ return ''; } }   // a holiday payday lands the business day before (qsTryNext)
+// How often the bills come: asked only when there is more than one cheque a month
+function lpTryBp(v){ if(v!=='pay' && v!=='month') return; _lpt.bp=v; document.querySelectorAll('#lpt-bp button').forEach(b=>b.setAttribute('aria-pressed', b.dataset.b===v?'true':'false')); lpTryEdit(); lpTryUpdate(); }
+function lpTryBpShow(){ const w=document.getElementById('lpt-bpw'); if(w) w.hidden=_lpt.f==='m'; }
 function lpTryFreq(f){
   if(!LPT_K[f]) return; _lpt.f=f;
   document.querySelectorAll('#lpt-freq button').forEach(b=>b.setAttribute('aria-pressed', b.dataset.f===f?'true':'false'));
   const dl=document.getElementById('lpt-dl'), sm=document.getElementById('lpt-sm'), di=document.getElementById('lpt-date');
-  if(dl) dl.hidden=f==='sm'; if(sm) sm.hidden=f!=='sm';
+  if(dl) dl.hidden=f==='sm'; if(sm) sm.hidden=f!=='sm'; lpTryBpShow();
   if(di && !_lpt.dSet) di.value=lpTryDefDate();
   lpTryEdit(); lpTryUpdate();
 }
@@ -2374,19 +2377,23 @@ function lpTryUpdate(){
   let X=null; try{ X=lpTryState(); }catch(e){ console.warn('try',e); }
   if(!X){ out.innerHTML=''; out.classList.remove('has'); return; }
   const {N,T}=X, day=`<span class="lpt-nw">${escHtml(qsShortDay(N.land))}</span>`, di=document.getElementById('lpt-date');
+  if(X.pay*LPT_K[_lpt.f]>200000){ out.innerHTML='<strong class="lpt-big">Check the amount</strong><span class="lpt-why">That is more than most people take home in a year. Type the take-home pay for one cheque, like 1,600.</span>'; out.classList.add('has'); return; }
   let notes='';
   try{ const typed=_lpt.f!=='sm' && di && /^\d{4}-\d{2}-\d{2}$/.test(di.value) ? new Date(di.value+'T12:00:00') : null;
-    if(typed && frIso(typed)!==frIso(N.real) && frDaysTo(typed)<=0) notes+=`<small class="lpt-note">${frDaysTo(typed)===0?'Your pay lands today':'That payday has passed'}, so this runs to the payday after.</small>`;
+    const nm=`<span class="lpt-nw">${escHtml(qsShortDay(N.real))}</span>`;
+    if(N.far) notes+=`<small class="lpt-note">That date is more than one pay period away, so this uses your next payday, ${nm}.</small>`;
+    else if(typed && frDaysTo(typed)<0) notes+=`<small class="lpt-note">That payday has passed, so this runs to the next one, ${nm}.</small>`;
+    else if(N.rolled) notes+=`<small class="lpt-note">${frDaysTo(N.firstLand)===0?'Your pay lands today':`Your pay for ${escHtml(qsShortDay(N.first))} likely landed ${escHtml(qsShortDay(N.firstLand))}`}, so this runs to the payday after.</small>`;
     const h=pdHolNote(N.real); if(h) notes+=`<small class="lpt-note">${escHtml(h)}</small>`; }catch(e){}
   const head = T.spend>0
     ? (T.daily>=1?`About <b>${obMoney(T.daily)}</b> a day until ${day}`:`Less than <b>$1</b> a day until ${day}`)
     : (T.bills>T.per?`Your bills are <b>${obMoney(T.bills-T.per)}</b> more than this cheque`:'Your bills use up this cheque');
   const why = T.spend>0
-    ? `That is ${obMoney(T.spend)} for the next ${T.days} day${T.days===1?'':'s'}, after ${obMoney(T.bills)} of bills${T.buf>0?` and a ${obMoney(T.buf)} buffer kept back`:''}.`
+    ? `That is ${obMoney(T.spend)} ${T.days===1?'for today':`for the next ${T.days} days`}, after ${obMoney(T.bills)} of bills${T.buf>0?` and a ${obMoney(T.buf)} buffer kept back`:''}.`
     : `Nothing is left to spend until ${day}. A plan shows where the money goes.`;
   const debt=(typeof _lpm!=='undefined' && _lpm.when) ? `Your debt-free date: <b>${escHtml(_lpm.when)}</b>. See it` : 'Paying off debt too? See your debt-free date';
   out.innerHTML=`<strong class="lpt-big">${head}</strong><span class="lpt-why">${why}</span>${T.spend>0?'<span class="lpt-carry">Anything you do not spend carries forward.</span>':''}${notes}
-    <button type="button" class="lpt-save" onclick="lpTrySave()">Save this and remind me on payday</button>
+    <button type="button" class="lpt-save" onclick="lpTrySave()">Save this and add payday to my calendar</button>
     <span class="lpt-safe">Free. No card. No bank login.</span>
     <a class="lpt-debt" href="#lp-mine" onclick="return lpTryDebt(event)">${debt}</a>`;
   if(!out.classList.contains('has')){ out.classList.add('has'); }
@@ -2403,10 +2410,10 @@ function lpTrySave(){
   const income=X?Math.round(X.pay*LPT_K[_lpt.f]):0;
   if(X && income>200000){ if(out) out.insertAdjacentHTML('afterbegin','<small class="lpt-err" role="alert">That looks too big. Type the take-home pay for one cheque.</small>'); return; }
   if(!X || income<100){ try{ document.getElementById('lpt-pay').focus(); }catch(e){} if(out) out.insertAdjacentHTML('afterbegin','<small class="lpt-err" role="alert">Type your take-home pay for one cheque, like 1,600.</small>'); return; }
-  const plan={v:2, at:Date.now(), edited:true, src:'lp_try', income, freq:_lpt.f, perPay:X.pay, next:frIso(X.N.real), bills:X.bills,
+  const plan={v:2, at:Date.now(), edited:true, src:'lp_try', income, freq:_lpt.f, perPay:X.pay, next:frIso(X.N.real), bills:X.bills, billsPer:_lpt.f==='m'?'month':_lpt.bp,
     lines:X.bills>0?[{name:_lpt.rent?'Rent and bills':'Utilities and bills', amt:X.bills, group:'needs'}]:[], left:Math.round(income-X.bills), saveRate:0};
   try{ localStorage.setItem('qs_budget_plan', JSON.stringify(plan)); }catch(e){}
-  try{ QA.log('lp_try_save',{f:_lpt.f, rent:_lpt.rent, bills:X.bills>0, short:!(X.T.spend>0)}); QA.log('cta',{where:'lp_try'}); }catch(e){}
+  try{ QA.log('lp_try_save',{f:_lpt.f, rent:_lpt.rent, bills:X.bills>0, bp:plan.billsPer, short:!(X.T.spend>0)}); QA.log('cta',{where:'lp_try'}); }catch(e){}
   lpShowSignup();
 }
 // Where the box sits: first for visitors from a budget or payday campaign or with no campaign; after the debt storm's buttons
@@ -2417,6 +2424,7 @@ function lpTryInit(){
   try{ if(di){ di.min=frIso(frToday()); if(!di.value) di.value=lpTryDefDate(); } }catch(e){}
   document.getElementById('lpt-freq')?.addEventListener('click',e=>{ const b=e.target.closest('button[data-f]'); if(b) lpTryFreq(b.dataset.f); });
   di?.addEventListener('change',()=>{ _lpt.dSet=true; lpTryEdit(); lpTryUpdate(); });
+  document.getElementById('lpt-bp')?.addEventListener('click',e=>{ const b=e.target.closest('button[data-b]'); if(b) lpTryBp(b.dataset.b); });
   const rent=document.getElementById('lpt-rent');
   rent?.addEventListener('click',()=>{ _lpt.rent=!_lpt.rent; rent.setAttribute('aria-pressed',_lpt.rent?'true':'false'); lpTryEdit(); lpTryUpdate(); });
   ['lpt-pay','lpt-bills'].forEach(id=>{ const i=document.getElementById(id); if(!i) return; let t;
@@ -2436,6 +2444,7 @@ function lpTryInit(){
     if(tp.next && di){ di.value=tp.next; _lpt.dSet=true; }
     _lpt.f=tp.freq; document.querySelectorAll('#lpt-freq button').forEach(b=>b.setAttribute('aria-pressed', b.dataset.f===tp.freq?'true':'false'));
     const dl=document.getElementById('lpt-dl'), sm=document.getElementById('lpt-sm'); if(dl) dl.hidden=tp.freq==='sm'; if(sm) sm.hidden=tp.freq!=='sm';
+    _lpt.bp=tp.chq.billsPer==='month'?'month':'pay'; document.querySelectorAll('#lpt-bp button').forEach(b=>b.setAttribute('aria-pressed', b.dataset.b===_lpt.bp?'true':'false')); lpTryBpShow();
     _lpt.shown=true; lpTryUpdate(); at='saved';
   }
   else if(plan || lookup){ card.hidden=true; at='hidden'; }
