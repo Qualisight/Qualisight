@@ -120,33 +120,125 @@ try{(function(){ var q=location.search, ls=localStorage, tok=ls.getItem('sb-bsjy
   </div>
 
   <!-- HERO -->
-  <section class="lp-hero">
+  <section class="lp-hero lp-hero--v4">
     <div class="lp-hero-glow"></div>
     <div class="lp-hero-grid"></div>
     <span class="lp-badge"><span class="lp-badge-dot"></span>Free budget and debt app for Canadians</span>
-    <!-- HERO: the headline, subheadline and button text come from QS_HERO below, so versions can be swapped or A/B tested -->
-    <h1><span class="lp-h1-kw">Free Canadian budget app</span> <span id="lp-h1">See the month you'll be <span class="grad"><span class="nw">debt-free.</span></span></span></h1>
-    <p class="lp-hero-sub" id="lp-sub">Free for Canadians. See your date, then watch it move when you pay a little more. No bank login.</p>
+<script>
+/* Hero versions. Add or edit one here; nothing else on the page needs to change.
+   Pick one with ?hero=b in the link (it sticks for that visitor), or set QS_HERO_SPLIT to an array like ['a','b'] to split new visitors at random. */
+window.QS_HERO={
+  a:{h:"See the month you'll be <span class=\"grad\"><span class=\"nw\">debt-free.</span></span>", s:"Free for Canadians. See your date, then watch it move when you pay a little more. No bank login.", visual:'storm', chip:'Pay $50 more a month', primary:'Start free', secondary:'Try the demo'},
+  b:{h:"What would $50 more a month do to <span class=\"grad\"><span class=\"nw\">your debt?</span></span>", s:"Free Canadian debt planner. Tap +$50 and see how much sooner you would be debt-free. No bank login, no card.", visual:'storm', chip:'Tap: +$50 a month', primary:'Start free', secondary:'Try the demo'},
+  c:{h:"Know where your money goes and when your debt is <span class=\"grad\"><span class=\"nw\">gone.</span></span>", s:"Free budgeting and debt payoff, built on Canadian rules. No bank login, no card.", visual:'storm', chip:'Pay $50 more a month', primary:'Start free', secondary:'Try the demo'}
+};
+window.QS_HERO_DEFAULT='a';
+window.QS_HERO_SPLIT=null;
+/* The first screen is chosen here, before the page first paints, so the headline and the order of the boxes never change once it shows.
+   pay (the HTML as written): the payday box with a worked example. debt: a debt campaign, a debt plan from the calculator, a chosen debt
+   headline (?hero=) or a friend's challenge (?beat=); the storm leads. other: any other campaign; the storm leads, without the live badge.
+   The class on <html> (qs-hv-pay, qs-hv-debt, qs-hv-other, qs-hv-grove) sets the order in CSS. js/landing.js reads it and does not move boxes. */
+window.QS_HP=(function(){
+  var H=window.QS_HERO, de=document.documentElement, P=null;
+  var ls=function(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }, ss=function(k){ try{ return sessionStorage.getItem(k); }catch(e){ return null; } };
+  var qg=function(k){ try{ if(!P) P=new URLSearchParams(location.search); return P.get(k)||''; }catch(e){ return ''; } };
+  var camp=(qg('utm_campaign')||ss('qs_camp')||'').toLowerCase(), v=null, pick=false;
+  var q=qg('hero').toLowerCase(); if(H[q]){ v=q; pick=true; try{ localStorage.setItem('qs_hero',q); }catch(e){} }
+  if(!v){ var st=ls('qs_hero'); if(H[st]){ v=st; pick=true; } }
+  if(!v && Array.isArray(window.QS_HERO_SPLIT) && window.QS_HERO_SPLIT.length){ v=window.QS_HERO_SPLIT[Math.floor(Math.random()*window.QS_HERO_SPLIT.length)]; if(!H[v]) v=null; else { pick=true; try{ localStorage.setItem('qs_hero',v); }catch(e){} } }
+  if(!v) v=window.QS_HERO_DEFAULT;
+  // a debt plan from the calculator (the same test as obCalcPlan), a friend's challenge, other plans waiting in this browser
+  var calc=0, calcEx=false; try{ var cp=JSON.parse(ls('qs_calc_plan')||'null'); if(cp && Array.isArray(cp.debts) && Date.now()-(cp.at||0)<=30*864e5){ calc=cp.debts.filter(function(x){ return x && +x.b>0 && +x.m>0; }).slice(0,8).length; calcEx=cp.ex===true; } }catch(e){}
+  var beat=null; try{ var bt=qg('beat'); if(/^\d{4}-\d{2}$/.test(bt)){ var y=+bt.slice(0,4), m=+bt.slice(5), now=new Date(), mo=(y-now.getFullYear())*12+(m-1-now.getMonth());
+    if(m>=1 && m<=12 && mo>=1 && mo<=600) beat=new Date(y,m-1,1).toLocaleDateString('en-CA',{month:'long',year:'numeric'}); } }catch(e){}
+  var lookup=!!ss('qs_lookup'), others=['qs_budget_plan','qs_page_plan','qs_renew_plan','qs_home_plan'].some(function(k){ return !!ls(k); });
+  var esc=function(t){ return String(t).replace(/[&<>"]/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); };
+  // campaign words: the headline answers the ad they tapped (was the message match in js/landing.js)
+  var V = !camp || /grove/.test(camp) ? null
+    : /invest/.test(camp) ? {h:'Track your TFSA and your stocks <span class="grad">in one place.</span>', s:'Add what you hold and watch each account grow in your money grove. Tap Check-up on a stock to see the company\'s sales, profit and earnings per share. Investment tracking is part of the 14-day Premium trial with no card, then $12 a month or $99 a year. Budgeting and debt payoff are free forever. No bank login.', t:'Clear debt, then grow'}
+    : /emergency|safety/.test(camp) ? {h:'Your safety net, <span class="grad">one month at a time.</span>', s:'Track your cash, your emergency fund and your savings goals next to your budget and debt plan, and see the month you reach each one. Budgeting and debt payoff are free forever. No bank login.', t:'Start my safety net'}
+    : /rrsp/.test(camp) ? {h:'You know your RRSP room. <span class="grad">Now watch it grow.</span>', s:'Your RRSP, TFSA and FHSA become trees that grow with every deposit. Budgeting and debt payoff are free forever. No bank login.', t:'Clear debt, then grow'}
+    : /tfsa/.test(camp) ? {h:'You know your TFSA room. <span class="grad">Now watch it grow.</span>', s:'Your TFSA, RRSP and FHSA become trees that grow with every deposit. Budgeting and debt payoff are free forever. No bank login.', t:'Clear debt, then grow'}
+    : /debt|credit|loan|payoff/.test(camp) ? {k:'debt', h:'See the exact month <span class="grad">you\'ll be <span class="nw">debt-free.</span></span>', s:'Add your debts and watch the storm clear, built on real interest math. Debt payoff is free forever.', t:'Your debt storm'}
+    : /nospend/.test(camp) ? {h:'No-Spend January. <span class="grad">Track it free.</span>', s:'Mark each day you spend nothing outside your rules, and watch the days add up. Budgeting is free forever. No bank login. No card.', t:'Carrying debt too? Sample plan'}
+    : /budget|spend|save|jar/.test(camp) ? {k:'pay', h:'Budget one paycheque <span class="grad">at a time.</span>', s:'Type your pay and bills. See a safe amount for each day.'}
+    : /home|house|fhsa|mortgage|condo/.test(camp) ? {h:'Your road to <span class="grad">your first home.</span>', s:'Your FHSA, minimum down payment, closing costs and the lender\'s stress test, all on one road. Built on Canadian rules.', t:'Clear debt, then buy sooner'}
+    : /payday|pay_|paycheque|paycheck/.test(camp) ? {k:'pay'}
+    : null;
+  var K='pay', R={camp:camp, v:v};
+  if(/grove/.test(camp)) K='grove';
+  else if(beat){ K='debt'; R.h='Your friend will be debt-free by <span class="grad">'+esc(beat)+'.</span> Can you beat it?'; R.s='Type what you owe and see your own month in 10 seconds. Free, no sign-up, and nothing you type leaves your device.'; R.btn='See my date'; }
+  else if(calc){ K='debt'; if(!others && !lookup){ R.h=calcEx?'Start from the example debt plan. <span class="grad">Make it yours, free.</span>':'Your debt plan is ready. <span class="grad">Save it free.</span>';
+    R.s=calcEx?'The calculator\'s example debts become your storm, and you change them to your own numbers. No bank login. No card.':'Save the '+(calc===1?'debt':calc+' debts')+' you typed in and watch the storm clear with every payment. No bank login. No card.'; R.btn=calcEx?'Start from the example':'Save my plan free'; } }
+  else if(pick) K='debt';
+  else if(V && V.k) K=V.k;
+  else if(camp || lookup) K='other';
+  if(V && K!=='grove' && !beat && !(calc && R.h)){ if(V.h){ R.h=V.h; R.s=V.s; } if(V.t) R.t=V.t; }
+  if((K==='debt' || K==='other') && !R.h){ R.h=H[v].h; R.s=H[v].s; }
+  if(K==='pay' && !V){ var A=null, u=qg('utm_source').toLowerCase(), r=''; try{ r=(document.referrer||'').toLowerCase().replace(/^https?:\/\/[^/]*qualisight\.ca.*/,''); }catch(e){}
+    if(/chatgpt|openai|perplexity|copilot|bing\.com\/chat|gemini|bard\.google|claude\.ai|anthropic/.test(u+' '+r)) R.kw='Free Canadian budget and debt app'; }
+  window.QS_HV = K==='pay' ? 'pay' : v; window.QS_HV_KIND=K;
+  de.classList.add('qs-hv-'+K);
+  if(/(^|_)nospend(_|$)/.test(camp) || lookup) de.classList.add('qs-hv-nocard');
+  if(R.h || R.kw) de.classList.add('qs-hv-pre');   // the static words are hidden until head() swaps them, so they never flash
+  var el=function(id){ return document.getElementById(id); };
+  return {
+    kind:K, R:R,
+    head:function(){ try{ var h=el('lp-h1'), sb=el('lp-sub'), kw=el('lp-kw'); if(R.h && h) h.innerHTML=R.h; if(R.s && sb) sb.textContent=R.s; if(R.kw && kw) kw.textContent=R.kw;
+      var hero=document.querySelector('.lp-hero'); if(hero) hero.dataset.hv=window.QS_HV; }catch(e){} de.classList.add('qs-hv-done'); },
+    // The example in the payday box: $1,600 every 2 weeks, $900 of bills, next payday by the same rules as qsTryNext and qsTryCalc in js/app.js
+    // (a payday on a holiday or weekend lands the business day before). js/landing.js redraws it with those functions; both give the same words.
+    ex:function(){ try{
+      var t=new Date(); t.setHours(12,0,0,0);
+      var gf=function(y){ var a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mo=Math.floor((h+l-7*m+114)/31),da=((h+l-7*m+114)%31)+1; var x=new Date(y,mo-1,da,12); x.setDate(x.getDate()-2); return x; };
+      var hol=function(d){ var m=d.getMonth()+1, dd=d.getDate(); if((m===1&&dd===1)||(m===7&&dd===1)||(m===12&&(dd===25||dd===26))) return true; var g=gf(d.getFullYear()); return g.getMonth()+1===m && g.getDate()===dd; };
+      var land=function(d){ var x=new Date(d.getFullYear(),d.getMonth(),d.getDate(),12); for(var i=0;i<7 && (hol(x)||x.getDay()===0||x.getDay()===6);i++) x.setDate(x.getDate()-1); return x; };
+      var to=function(d){ return Math.round((new Date(d.getFullYear(),d.getMonth(),d.getDate(),12)-t)/864e5); };
+      var d=new Date(t); d.setDate(d.getDate()+((5-d.getDay()+7)%7||7));
+      for(var i=0;i<4 && to(land(d))<1;i++) d=new Date(d.getFullYear(),d.getMonth(),d.getDate()+14,12);
+      var L=land(d), n=to(L), spend=630, day=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][L.getDay()]+', '+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][L.getMonth()]+' '+L.getDate();
+      var big = n>=1 && Math.floor(spend/n)>=1 ? 'About <b>$'+Math.floor(spend/n).toLocaleString('en-CA')+'</b> a day until <span class="lpt-nw">'+day+'</span>' : 'Less than <b>$1</b> a day until <span class="lpt-nw">'+day+'</span>';
+      var o=el('lpt-out'), sm=el('lpt-sum');
+      if(o) o.innerHTML='<span class="lpt-tag">Example</span><strong class="lpt-big">'+big+'</strong><span class="lpt-why">Paid $1,600 every 2 weeks, with $900 of bills to cover first.</span>';
+      if(sm) sm.textContent='Every 2 weeks. Next pay '+day+'.';
+    }catch(e){} },
+    acts:function(){ try{ var pb=el('lp-hero-primary'), sc=el('lp-hero-secondary'), tt=el('lpp-title');
+      if(K!=='pay' && K!=='grove'){ var c=H[v]; if(sc){ sc.textContent=c.secondary; sc.dataset.base=c.secondary; } if(pb && !R.btn){ pb.textContent=c.primary; pb.dataset.base=c.primary; } }
+      if(R.btn && pb){ pb.textContent=R.btn; if(!beat) pb.dataset.base='Start free'; else pb.dataset.base=R.btn; }
+      if(R.t && tt) tt.textContent=R.t; }catch(e){} de.classList.add('qs-hv-acts'); }
+  };
+})();
+</script>
+    <h1><span class="lp-h1-kw" id="lp-kw">Free Canadian budget app</span> <span id="lp-h1">What can you spend <span class="grad">each day until payday?</span></span></h1>
+    <p class="lp-hero-sub" id="lp-sub">Type two numbers. See what is safe to spend.</p>
+<script>QS_HP.head()</script>
 
-    <!-- Try it with no account: safe to spend each day until payday (lpTry* in js/landing.js, the math is qsTryCalc in js/app.js) -->
+    <!-- Try it with no account: safe to spend each day until payday (lpTry* in js/landing.js, the math is qsTryCalc in js/app.js).
+         It opens on a worked example; typing replaces it. How often, the date and when bills come sit behind "Change". -->
     <div class="lp-try" id="lp-try" role="group" aria-labelledby="lpt-h">
       <h2 class="lpt-h" id="lpt-h">What can I spend each day until payday?</h2>
       <p class="lpt-lead">No account needed. Your numbers stay on this device.</p>
-      <label class="lpt-f lpt-pay"><span>Take-home pay per cheque</span><span class="lpt-in"><em>$</em><input id="lpt-pay" type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. 1,600"></span></label>
-      <div class="lpt-l" id="lpt-fl">How often you get paid</div>
-      <div class="lpt-chips" id="lpt-freq" role="group" aria-labelledby="lpt-fl">
-        <button type="button" data-f="2w" aria-pressed="true">Every 2 weeks</button><button type="button" data-f="w" aria-pressed="false">Weekly</button><button type="button" data-f="sm" aria-pressed="false">Twice a month</button><button type="button" data-f="m" aria-pressed="false">Monthly</button>
-      </div>
-      <div class="lpt-row">
-        <label class="lpt-f" id="lpt-dl"><span>Next payday</span><input id="lpt-date" type="date"></label>
-        <p class="lpt-sm" id="lpt-sm" hidden>We use the 15th and the last day of each month.</p>
+      <div class="lpt-out has" id="lpt-out" aria-live="polite"><span class="lpt-tag">Example</span><strong class="lpt-big">A safe amount for each day until payday</strong><span class="lpt-why">Paid $1,600 every 2 weeks, with $900 of bills to cover first.</span></div>
+      <div class="lpt-row lpt-two">
+        <label class="lpt-f lpt-pay"><span>Take-home per cheque</span><span class="lpt-in"><em>$</em><input id="lpt-pay" type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. 1,600"></span></label>
         <label class="lpt-f"><span>Bills before payday</span><span class="lpt-in"><em>$</em><input id="lpt-bills" type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. 900"></span></label>
       </div>
-      <div class="lpt-bpw" id="lpt-bpw"><div class="lpt-l" id="lpt-bpl">These bills come</div>
-        <div class="lpt-chips" id="lpt-bp" role="group" aria-labelledby="lpt-bpl"><button type="button" data-b="pay" aria-pressed="true">Every payday</button><button type="button" data-b="month" aria-pressed="false">Once a month</button></div>
+      <button type="button" class="lpt-chg" id="lpt-chg" aria-expanded="false" aria-controls="lpt-more"><span id="lpt-sum">Every 2 weeks.</span><span class="lpt-chg-go">Change</span></button>
+<script>QS_HP.ex()</script>
+      <div class="lpt-more" id="lpt-more" hidden>
+        <div class="lpt-l" id="lpt-fl">How often you get paid</div>
+        <div class="lpt-chips" id="lpt-freq" role="group" aria-labelledby="lpt-fl">
+          <button type="button" data-f="2w" aria-pressed="true">Every 2 weeks</button><button type="button" data-f="w" aria-pressed="false">Weekly</button><button type="button" data-f="sm" aria-pressed="false">Twice a month</button><button type="button" data-f="m" aria-pressed="false">Monthly</button>
+        </div>
+        <div class="lpt-row lpt-drow">
+          <label class="lpt-f" id="lpt-dl"><span>Next payday</span><input id="lpt-date" type="date"></label>
+          <p class="lpt-sm" id="lpt-sm" hidden>We use the 15th and the last day of each month.</p>
+        </div>
+        <div class="lpt-bpw" id="lpt-bpw"><div class="lpt-l" id="lpt-bpl">These bills come</div>
+          <div class="lpt-chips" id="lpt-bp" role="group" aria-labelledby="lpt-bpl"><button type="button" data-b="pay" aria-pressed="true">Every payday</button><button type="button" data-b="month" aria-pressed="false">Once a month</button></div>
+        </div>
+        <button type="button" class="lpt-rent" id="lpt-rent" aria-pressed="false">Rent is part of these bills</button>
       </div>
-      <button type="button" class="lpt-rent" id="lpt-rent" aria-pressed="false">Rent is part of these bills</button>
-      <div class="lpt-out" id="lpt-out" aria-live="polite"></div>
     </div>
 
     <!-- Live demo: the real debt storm plays on its own in the first screen -->
@@ -174,37 +266,17 @@ try{(function(){ var q=location.search, ls=localStorage, tok=ls.getItem('sb-bsjy
     </div>
 
     <div class="lp-hero-actions">
-      <button class="lp-btn-primary" id="lp-hero-primary" onclick="heroPrimary(this)">Start free</button>
-      <button class="lp-btn-secondary" id="lp-hero-secondary" onclick="heroSecondary()">See a sample plan first</button>
+      <button class="lp-btn-primary" id="lp-hero-primary" data-base="Start free" onclick="heroPrimary(this)">Start free</button>
+      <span class="lp-hero-safe">No bank login. No card.</span>
+      <button class="lp-btn-secondary" id="lp-hero-secondary" data-base="Try the demo" onclick="heroSecondary()">Try the demo</button>
     </div>
-    <p class="lp-hero-note">Budget and debt tools are free forever. No card, no bank login.</p>
+<script>QS_HP.acts()</script>
+    <p class="lp-hero-note">Budgeting and debt payoff are free forever.</p>
+    <a class="lp-hero-debt" id="lp-hero-debt" href="#lp-mine" onclick="return lpTryDebt(event,'hero')">Paying off debt? See your debt-free month</a>
     <p class="lp-alt">No debt? Try the free <a href="/budget-calculator/">budget calculator</a>, the <a href="/emergency-fund-calculator/">emergency fund calculator</a> or your <a href="/tfsa-limit-2027/">TFSA room for 2027</a>.</p>
     <div id="lp-ph" style="display:none;margin:0.8rem 0 0"><a href="https://www.producthunt.com/posts/qualisight?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-qualisight" target="_blank" rel="noopener" aria-label="Qualisight on Product Hunt"><img src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1331447&amp;theme=dark" alt="Qualisight on Product Hunt" width="200" height="43" loading="lazy" style="display:block;width:200px;height:43px"></a></div>
     <script>try{ if(new Date().toLocaleDateString('en-CA',{timeZone:'America/Toronto'})<='2026-12-02') document.getElementById('lp-ph').style.display='block'; }catch(e){}</script>
     <button type="button" class="lp-scroll-hint" id="lp-scroll-hint" onclick="heroScrollHint()">See how it works<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
-<script>
-/* Hero versions. Add or edit one here; nothing else on the page needs to change.
-   Pick one with ?hero=b in the link (it sticks for that visitor), or set QS_HERO_SPLIT to an array like ['a','b'] to split new visitors at random. */
-window.QS_HERO={
-  a:{h:"See the month you'll be <span class=\"grad\"><span class=\"nw\">debt-free.</span></span>", s:"Free for Canadians. See your date, then watch it move when you pay a little more. No bank login.", visual:'storm', chip:'Pay $50 more a month', primary:'Start free', secondary:'See a sample plan first'},
-  b:{h:"What would $50 more a month do to <span class=\"grad\"><span class=\"nw\">your debt?</span></span>", s:"Free Canadian debt planner. Tap +$50 and see how much sooner you would be debt-free. No bank login, no card.", visual:'storm', chip:'Tap: +$50 a month', primary:'Start free', secondary:'See a sample plan first'},
-  c:{h:"Know where your money goes and when your debt is <span class=\"grad\"><span class=\"nw\">gone.</span></span>", s:"Free budgeting and debt payoff, built on Canadian rules. No bank login, no card.", visual:'storm', chip:'Pay $50 more a month', primary:'Start free', secondary:'See a sample plan first'}
-};
-window.QS_HERO_DEFAULT='a';
-window.QS_HERO_SPLIT=null;
-(function(){
-  var H=window.QS_HERO, v=null;
-  try{ var q=(new URLSearchParams(location.search).get('hero')||'').toLowerCase(); if(H[q]){ v=q; localStorage.setItem('qs_hero',q); } }catch(e){}
-  if(!v){ try{ var st=localStorage.getItem('qs_hero'); if(H[st]) v=st; }catch(e){} }
-  if(!v && Array.isArray(window.QS_HERO_SPLIT) && window.QS_HERO_SPLIT.length){ v=window.QS_HERO_SPLIT[Math.floor(Math.random()*window.QS_HERO_SPLIT.length)]; if(!H[v]) v=null; else { try{ localStorage.setItem('qs_hero',v); }catch(e){} } }
-  if(!v) v=window.QS_HERO_DEFAULT;
-  var c=H[v]; window.QS_HV=v;
-  var h=document.getElementById('lp-h1'), sb=document.getElementById('lp-sub'), pb=document.getElementById('lp-hero-primary'), sc=document.getElementById('lp-hero-secondary');
-  if(h) h.innerHTML=c.h; if(sb) sb.textContent=c.s; if(pb){ pb.textContent=c.primary; pb.dataset.base=c.primary; } if(sc) sc.textContent=c.secondary;
-  var hero=document.querySelector('.lp-hero'); if(hero){ hero.classList.add('lp-hero--v4'); hero.dataset.hv=v; }
-})();
-</script>
-
 
     <!-- PRODUCT PREVIEW -->
     <div class="lp-preview-wrap">
