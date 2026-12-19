@@ -1,5 +1,7 @@
 // Qualisight events.js: moved out of index.html on 2026-12-08 so the page HTML stays small for search crawlers.
-// Loaded with a normal (blocking) <script src> at the same spot, so it runs in exactly the same order as before.
+// [L2] Loads right after js/landing.js. For a signed-out visitor that is before js/app.js, so anything that wraps an app
+// function waits for it (qsAfterApp in js/core.js). The logger itself (QA) is in js/core.js.
+try{ if(typeof qsGuardLanding==='function') qsGuardLanding(); }catch(e){}   // landing taps that need the app wait for it (js/core.js)
 
 // ══════════════════════════════════════════
 // FIRST-PARTY USAGE EVENTS (no third parties, no dollar amounts, no names or emails)
@@ -7,7 +9,7 @@
 // which the public can only write to. Only the owner's account can read it (see analytics_setup.sql).
 // Open the report at qualisight.ca/?insights=1 while signed in as the owner.
 // ══════════════════════════════════════════
-function QA_user(){ try{ return (typeof currentUser!=='undefined' && currentUser) || null; }catch(e){ return null; } }
+// [L2] QA_user and the QA logger now live in js/core.js, which loads first, so the landing view is counted before the rest loads.
 // ── Activation: budget made + a debt added + the debt-free date seen with its assumptions ──
 // Stored on the account (state.act) so it holds across devices. Events carry flags and counts only.
 try{ if(/[?&]setup=1\b/.test(location.search)) localStorage.setItem('qs_assist','1'); }catch(e){}
@@ -34,52 +36,6 @@ function qaProjWatch(el, src){
     io.observe(el);
   }catch(e){}
 }
-const QA = (function(){
-  const q=[]; let sent=0, errs=0, flushT=null;
-  const store=(k,v)=>{ try{ if(v===undefined) return localStorage.getItem(k); localStorage.setItem(k,v); }catch(e){ return null; } };
-  const sstore=(k,v)=>{ try{ if(v===undefined) return sessionStorage.getItem(k); sessionStorage.setItem(k,v); }catch(e){ return null; } };
-  const rid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
-  try{ if(new URLSearchParams(location.search).get('notrack')==='1') store('qs_notrack','1'); }catch(e){}
-  const off = ()=> store('qs_notrack')==='1' || /HeadlessChrome|bot|crawl|spider/i.test(navigator.userAgent||'');
-  let vid=store('qs_vid'); if(!vid){ vid=rid(); store('qs_vid',vid); }
-  // One session id per browser tab, kept in sessionStorage. Where that is blocked, the tab's window.name keeps it, so a reload is not a new session.
-  const okSid=v=>typeof v==='string' && /^[a-z0-9]{6,20}$/.test(v);
-  let sid=sstore('qs_tab'); if(!okSid(sid)) sid=null;
-  if(!sid){ try{ const m=/(?:^|;)qs_sid=([a-z0-9]{6,20})(?:;|$)/.exec(window.name||''); if(m){ sid=m[1]; sstore('qs_tab',sid); } }catch(e){} }
-  const newSession=!sid;
-  if(!sid){ sid=rid(); sstore('qs_tab',sid); if(sstore('qs_tab')!==sid){ try{ if(!window.name || /^qs_sid=/.test(window.name)) window.name='qs_sid='+sid; }catch(e){} } }
-  const t0=Date.now();
-  let stage='landed';
-  const RANK={landed:0,scrolled:1,tapped:2,demo:3,signup_open:4,signed_up:5,activated:6};
-  function reach(s){ if((RANK[s]??-1)>(RANK[stage]??-1)) stage=s; }
-  // signed-in user id on every event, so a sign-up can be traced back to how they found the site
-  const uidNow=()=>{ try{ const u=QA_user(); return (u && !u.isDemo && u.id) ? String(u.id) : ''; }catch(e){ return ''; } };
-  let ownerMarked='';
-  function ownerMark(){ // owner devices (?notrack=1) send nothing, except this one row so their accounts drop out of reports
-    try{ const u=uidNow(); if(!u || store('qs_notrack')!=='1' || ownerMarked===u) return; ownerMarked=u;
-      if(typeof SUPABASE_URL==='undefined') return;
-      fetch(SUPABASE_URL+'/rest/v1/site_events',{method:'POST',keepalive:true,headers:{'apikey':SUPABASE_ANON,'Authorization':'Bearer '+SUPABASE_ANON,'Content-Type':'application/json','Prefer':'return=minimal'},
-        body:JSON.stringify([{vid, sid, name:'owner_mark', props:{u}}])}).catch(()=>{});
-    }catch(e){}
-  }
-  function log(name, props){
-    if(off() || sent>300) return;
-    sent++;
-    props=props||{}; const u=uidNow(); if(u && !props.u) props.u=u;
-    q.push({vid, sid, name:String(name).slice(0,40), props});
-    clearTimeout(flushT); flushT=setTimeout(flush, 4000);
-  }
-  function flush(){
-    if(!q.length || typeof SUPABASE_URL==='undefined') return;
-    const batch=q.splice(0,q.length);
-    try{
-      fetch(SUPABASE_URL+'/rest/v1/site_events',{method:'POST',keepalive:true,
-        headers:{'apikey':SUPABASE_ANON,'Authorization':'Bearer '+SUPABASE_ANON,'Content-Type':'application/json','Prefer':'return=minimal'},
-        body:JSON.stringify(batch)}).catch(()=>{});
-    }catch(e){}
-  }
-  return { log, flush, reach, ownerMark, get stage(){return stage;}, t0, newSession, vid, off };
-})();
 
 (function(){
   const $=id=>document.getElementById(id);
@@ -94,21 +50,13 @@ const QA = (function(){
   const sectionOf=el=>{ const s=el && el.closest && el.closest('section,.lp-sticky,.lp-nav,nav'); if(!s) return 'other';
     if(s.classList.contains('lp-hero')) return 'hero'; if(s.classList.contains('lp-sticky')) return 'sticky_bar';
     if(s.tagName==='NAV'||s.classList.contains('lp-nav')) return 'top_nav'; return (s.id||'how').replace('lp-',''); };
-  const clickWhere=()=>{ try{ const e=window.event; return sectionOf(e && e.target); }catch(_){ return 'other'; } };
+  const clickWhere=()=>{ try{ const e=window._qsReplayEv||window.event; return sectionOf(e && e.target); }catch(_){ return 'other'; } };
 
-  // ── Visit (once per tab session) ──
-  if(QA.newSession){
-    let src={}; try{ src=JSON.parse(localStorage.getItem('qs_source')||'{}'); }catch(e){}
-    const p=new URLSearchParams(location.search);
-    let ref=''; try{ const r=document.referrer?new URL(document.referrer).hostname:''; ref=r&&r!==location.hostname?r:''; }catch(e){}
-    QA.log('visit',{src:(p.get('utm_source')||ref||src.source||'direct').slice(0,60), med:(p.get('utm_medium')||'').slice(0,40), camp:(p.get('utm_campaign')||'').slice(0,60),
-      demo:p.get('demo')||'', dev:mobile()?'mobile':'desktop', back:!!localStorage.getItem('qs_seen')});
-    try{ localStorage.setItem('qs_seen','1'); }catch(e){}
-  }
+  // ── Visit (once per tab session): logged by js/core.js ──
 
   // ── Landing page: shown, how far they scroll ──
   let lpLogged=false;
-  const checkLanding=()=>{ const lp=$('landing-page'); if(!lp||lpLogged) return; if(!lp.classList.contains('hidden') && getComputedStyle(lp).display!=='none'){ lpLogged=true; QA.log('lp_view',{dev:mobile()?'mobile':'desktop', hv:window.QS_HV||''}); watchSections(); } };
+  const checkLanding=()=>{ const lp=$('landing-page'); if(!lp||lpLogged) return; if(window._qsLpView){ lpLogged=true; watchSections(); return; } if(!lp.classList.contains('hidden') && getComputedStyle(lp).display!=='none'){ lpLogged=true; QA.log('lp_view',{dev:mobile()?'mobile':'desktop', hv:window.QS_HV||''}); watchSections(); } };
   [0,300,1000,2500].forEach(ms=>setTimeout(checkLanding,ms));
   function watchSections(){
     if(!('IntersectionObserver' in window)) return;
@@ -118,7 +66,8 @@ const QA = (function(){
     document.querySelectorAll('#landing-page section').forEach(s=>io.observe(s));
   }
 
-  // ── Buttons and steps ──
+  // ── Buttons and steps ── [L2] these wrap app functions, so they run once js/app.js has run (at once when it already has)
+  (typeof qsAfterApp==='function'?qsAfterApp:f=>f())(function(){
   wrap('lpShowSignup', ()=>{ QA.reach('tapped'); QA.log('cta',{w:'signup',at:clickWhere()}); });
   wrap('showSignIn',   ()=>{ QA.log('cta',{w:'signin',at:clickWhere()}); });
   wrap('lpTryDemo',    ()=>{ QA.reach('tapped'); QA.log('cta',{w:'demo',at:clickWhere()}); });
@@ -177,6 +126,7 @@ const QA = (function(){
       if(c[k]>0 && !(window._qaBase[k]>0) && !localStorage.getItem(key)){ try{ localStorage.setItem(key,'1'); }catch(e){} window._qaBase[k]=c[k]; const r=qaRealData(k); if(r.real) QA.reach('activated'); QA.log('first_data',{k, real:r.real, est:r.est}); }
     });
   });
+  });   // [L2] end of the wraps that wait for js/app.js
 
   // ── Errors people see on forms ──
   const watchText=(id,name)=>{ const el=$(id); if(!el||!('MutationObserver' in window)) return; let last='';

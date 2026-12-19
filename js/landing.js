@@ -98,7 +98,7 @@ function ivSinceCalc(b,T){
   return {move, flow, pct:base>0?move/base*100:null};
 }
 function ivOnPage(){ const p=document.getElementById('page-investments'); return !!(p && p.classList.contains('active')); }
-(function(){
+qsAfterApp(function(){   // [L2] wraps an app function, so it waits for js/app.js
   const _sp=showPage;
   showPage=function(id){
     const was=ivOnPage();
@@ -110,7 +110,7 @@ function ivOnPage(){ const p=document.getElementById('page-investments'); return
   document.addEventListener('visibilitychange',()=>{ try{ if(document.hidden && ivOnPage()) ivSeenStore('hide'); else if(!document.hidden && ivOnPage()){ ivVisitStart(); ivHeaderRender(); } }catch(e){} });
   window.addEventListener('pagehide',()=>{ try{ if(ivOnPage()) ivSeenStore('leave'); }catch(e){} });
   setInterval(()=>{ try{ if(ivOnPage() && !document.hidden && !_ivh.stored && _ivh.visitAt && Date.now()-_ivh.visitAt>=10*60e3) ivSeenStore('10min'); }catch(e){} }, 60e3);
-})();
+});
 function ivSinceHtml(T){
   const demo=!!(currentUser && currentUser.isDemo);
   let R, when;
@@ -2592,7 +2592,7 @@ function lpAiSource(){
 })();
 
 // ── In the demo: after a little while, a friendly nudge to start your own ──
-(function(){
+qsAfterApp(function(){   // [L2] wraps app functions, so it waits for js/app.js
   const _start=startDemo;
   startDemo=function(){
     const r=_start.apply(this,arguments);
@@ -2602,7 +2602,7 @@ function lpAiSource(){
     return r;
   };
   const _exit=exitDemo; exitDemo=function(){ clearTimeout(window._qsNudgeT); const n=document.getElementById('demo-nudge'); if(n) n.classList.remove('show'); return _exit.apply(this,arguments); };
-})();
+});
 
 
 // ── Ad visitors: the page matches the ad they tapped, and we count (anonymously) what they do ──
@@ -2618,7 +2618,7 @@ function lpAiSource(){
   const sent={};
   window.qsEvent=function(ev){
     if(!camp || sent[ev]) return; sent[ev]=1;
-    try{ if(typeof sb!=='undefined') sb.from('lp_events').insert({campaign:camp, event:ev, sid}).then(()=>{},()=>{}); }catch(e){}
+    qsAfterApp(()=>{ try{ if(typeof sb!=='undefined') sb.from('lp_events').insert({campaign:camp, event:ev, sid}).then(()=>{},()=>{}); }catch(e){} });   // [L2] sb arrives with js/app.js
   };
   // count demo and signup opens
   const _demo=lpTryDemo, _signup=lpShowSignup;
