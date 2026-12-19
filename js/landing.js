@@ -2585,7 +2585,7 @@ function lpAiSource(){
 (function(){
   const lp=document.getElementById('landing-page'); if(!lp) return;
   const bar=document.createElement('div'); bar.className='lp-sticky'; bar.id='lp-sticky';
-  bar.innerHTML='<span>Free forever to start<br><small>No card. No bank login.</small></span><button class="lp-btn-primary" onclick="lpShowSignup()">Start free</button>';
+  bar.innerHTML='<span>Budgeting and debt payoff are free<br><small>No card. No bank login.</small></span><button class="lp-btn-primary" onclick="lpShowSignup()">Start free</button>';
   lp.appendChild(bar);
   const target=lp.querySelector('.lp-hero-actions'); if(!target || !('IntersectionObserver' in window)) return;
   new IntersectionObserver(es=>es.forEach(e=>{ bar.classList.toggle('show', !e.isIntersecting && e.boundingClientRect.top<0); })).observe(target);
@@ -2818,6 +2818,6 @@ function lpBill(b){
   const y=b==='y', n=document.getElementById('lp-pnum'), per=document.getElementById('lp-pper'), t=document.getElementById('lp-ptrial');
   document.querySelectorAll('.lp-bill button').forEach(x=>x.setAttribute('aria-checked',String(x.dataset.b===b)));
   if(n) n.textContent=y?'$99':'$12'; if(per) per.textContent=y?'/ year CAD':'/ month CAD';
-  if(t) t.textContent=y?'About $8.25 a month. Free trials first, no card':'Free trials first, no card';
+  if(t) t.textContent=y?'About $8.25 a month. Cancel anytime in the app.':'Cancel anytime in the app.';
   try{ QA.log('lp_bill',{b}); }catch(e){}
 }
