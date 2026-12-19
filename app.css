@@ -6108,6 +6108,10 @@ details.dq-snow[open]>summary::after{content:'Hide'}
 .streak-mount .streak-nospend{order:3;min-height:44px}
 .streak-mount .streak-ev{order:4;margin-top:0.2rem}
 @media(max-width:600px){.journey-head .streak-mount{max-width:none}.streak-mount .streak-nospend{width:100%}}
+/* the collapsed Money Score sits under net worth, not in an empty column beside it */
+#page-dashboard .db-hero{grid-template-columns:minmax(0,1fr)}
+/* Budget hero over plan: a kind step in plain colour, amounts in the sentence */
+.bdh-big.bdh-kind{color:var(--text);font-size:1.7rem;line-height:1.15;letter-spacing:-0.02em}
 /* ==SM-APP-END== */
 
 

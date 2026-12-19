@@ -1700,7 +1700,8 @@ function swData(){
   let remain=goal-monthSpent, perDay=remain>0?remain/left:0; const spentOver=goal>0 && monthSpent>=goal;
   // the same number the Budget page hero shows: plan minus spending, bills still due and fixed costs still to come
   try{ if(typeof bdSafe==='function'){ const S=bdSafe(); if(S.plan>0){ goal=Math.max(goal,S.plan); remain=S.avail; perDay=Math.max(0,S.perDay); } } }catch(e){}
-  const safe=perDay*wkLeft;
+  let cap=Infinity; try{ if(typeof bdSafe==='function'){ const S=bdSafe(); if(S.plan>0) cap=Math.max(0,+S.safe||0); } }catch(e){}
+  const safe=Math.min(perDay*wkLeft, cap);   // never more than what is safe until payday or month end
   return {goal, remain, safe, wkLeft, wkSpent, top, perDay, dated:ex.some(e=>e.d), spentOver, income:(state.income||[]).reduce((t,x)=>t+(+x.actual||0),0)};
 }
 function swRender(fresh){
