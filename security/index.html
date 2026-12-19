@@ -154,7 +154,7 @@ details{border-bottom:1px solid var(--border);padding:0.7rem 0}summary{cursor:po
   if(/[?&]embed=1/.test(location.search)) return;
   var ok=true, vid='anon', sid='anon', n=0;
   try{ if(localStorage.getItem('qs_notrack')==='1') ok=false; vid=localStorage.getItem('qs_vid'); if(!vid){ vid=Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4); localStorage.setItem('qs_vid',vid); }
-    sid=sessionStorage.getItem('qs_tab')||'anon'; }catch(e){}
+    sid=sessionStorage.getItem('qs_tab'); if(!sid){ sid=Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4); sessionStorage.setItem('qs_tab',sid); } }catch(e){}
   if(/HeadlessChrome|bot|crawl|spider/i.test(navigator.userAgent||'')) ok=false;
   function post(t,row){ if(!ok||n>12) return; n++; try{ fetch(U+t,{method:'POST',keepalive:true,headers:{'apikey':K,'Authorization':'Bearer '+K,'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify(row)}).catch(function(){}); }catch(e){} }
   function ev(name,props){ props=props||{}; props.p=P; post('site_events',{vid:vid,sid:sid,name:name,props:props}); }

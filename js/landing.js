@@ -592,12 +592,16 @@ function ivGlancePick(id){
 // came from, and the grove below shows each account. Kept so older callers still work.
 function ivGlance(){ const m=document.getElementById('iv-glance'); if(m){ if(m.innerHTML) m.innerHTML=''; m.hidden=true; m.dataset.sig=''; } }
 function lpBackHome(){
+  try{ localStorage.removeItem('qs_next_page'); localStorage.removeItem('qs_next'); }catch(e){}
   document.getElementById('auth-screen').style.display='none';
   const lp=document.getElementById('landing-page'); lp.classList.remove('hidden'); lp.scrollTop=0;
+  try{ lpWbShow(); }catch(e){}
 }
-function lpTryDemo(){
+// page: open the demo on that page (the hero's "See a sample plan first" opens the debt page, where the debt-free date is)
+function lpTryDemo(page){
   document.getElementById('landing-page').classList.add('hidden');
   startDemo();
+  if(typeof page==='string' && page){ try{ showPage(page); window.scrollTo(0,0); }catch(e){} }
   // came from a tool page link to a company: go straight to it
   try{ if(sessionStorage.getItem('qs_lookup')) setTimeout(()=>{ try{ showPage('investments'); }catch(e){} },350); }catch(e){}
 }
@@ -1327,6 +1331,7 @@ function lppUpdate(){
   const left=bals.reduce((s,b)=>s+b,0), months=P.length-1, sooner=(_lpp.base.length-1)-months;
   const set=(id,h)=>{ const e=document.getElementById(id); if(e) e.innerHTML=h; };
   set('lpp-val', m===0 ? 'Today' : pitShortDate(m));
+  { const tg=document.getElementById('lpp-tag'); if(tg){ const mine=!!_lpp.debts; tg.textContent=mine?'Your numbers':'Sample: $25,500 owed, not your numbers'; tg.classList.toggle('mine',mine); } }
   set('lpp-read', `<div class="lpp-date"><span>Debt-free by</span><b>${pitShortDate(months)}</b>${sooner>0?`<em>${sooner} month${sooner===1?'':'s'} sooner</em>`:''}</div>
     <div><span>Left to pay</span><b>${left<=0.5?'$0':lpFmt(left)}</b></div>
     <div><span>Storm</span><b>${left<=0.5?'Calm':dsLevel(_lpp.D?_lpp.D.chaos:1)}</b></div>`);
@@ -2267,18 +2272,24 @@ function lpChalLine(out, months, debts, capped){
 }
 if(typeof qsDomReady==='function') qsDomReady(()=>setTimeout(lpChallengeInit,30)); else if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',()=>setTimeout(lpChallengeInit,30)); else setTimeout(lpChallengeInit,30);
 
-// Hero buttons. The main button says what it does: 'Try it free' opens the demo; any 'Save' label
-// (set by a plan from a tool page or a number the visitor typed) opens sign-up instead.
-function heroSaveMode(b){ return !!b && /^(save|plan my|set my)\b/i.test((b.textContent||'').trim()); }
+// Hero buttons: one main action. The main button always opens sign-up ('Start free', or 'Save my ... plan' once there is a plan);
+// the second button is the sample: the demo, opened on the page that shows what the headline promises.
+function heroSaveMode(b){ return !!b && /^(save|plan my|set my|start free|start from|track my)\b/i.test((b.textContent||'').trim()); }
 function heroPrimary(b){
-  const save=heroSaveMode(b);
-  try{ QA.log('hero_primary_tap',{v:window.QS_HV||'', act:save?'signup':'demo'}); }catch(e){}
-  if(save) lpShowSignup(); else lpTryDemo();
+  try{ QA.log('hero_primary_tap',{v:window.QS_HV||'', act:'signup'}); }catch(e){}
+  lpShowSignup();
+}
+function heroDemoPage(){
+  try{ const h=document.querySelector('.lp-hero'), src=(h&&h.dataset.plan)||'';
+    if(src==='budget' || src==='pay' || src==='brk27') return 'monthly';
+    if(src==='home' || src==='renew') return 'rental';
+    if(src==='tfsa27' || src==='rrspdl') return 'investments'; }catch(e){}
+  return 'debt';
 }
 function heroSecondary(){
-  const save=heroSaveMode(document.getElementById('lp-hero-primary'));
-  try{ QA.log('hero_secondary_tap',{v:window.QS_HV||'', act:save?'demo':'signup'}); }catch(e){}
-  if(save) lpTryDemo(); else lpShowSignup();
+  const pg=heroDemoPage();
+  try{ QA.log('hero_secondary_tap',{v:window.QS_HV||'', act:'demo'}); QA.log('lp_demo_secondary',{page:pg}); }catch(e){}
+  lpTryDemo(pg);
 }
 function heroScrollHint(){
   try{ QA.log('hero_scroll_hint',{v:window.QS_HV||''}); }catch(e){}
@@ -2288,7 +2299,7 @@ function heroScrollHint(){
 // keep the second button sensible when the main one turns into a Save button
 (function(){
   const p=document.getElementById('lp-hero-primary'), sc=document.getElementById('lp-hero-secondary'); if(!p||!sc||!('MutationObserver' in window)) return;
-  const sync=()=>{ const base=(window.QS_HERO&&window.QS_HERO[window.QS_HV]||{}).secondary||'Create a free account'; const t=heroSaveMode(p)?'Try the demo first':base; if(sc.textContent!==t) sc.textContent=t; };
+  const sync=()=>{ const t=(window.QS_HERO&&window.QS_HERO[window.QS_HV]||{}).secondary||'See a sample plan first'; if(sc.textContent!==t) sc.textContent=t; };
   new MutationObserver(sync).observe(p,{childList:true,characterData:true,subtree:true}); sync();
 })();
 // Any "see my date" button below the fold brings the visitor back to the number box at the top
@@ -2310,7 +2321,7 @@ function lpMineUpdate(){
   const apply=(debts)=>{ _lpp.debts=debts; _lpp.extra=0; _lpp.base=lpPath(0,debts); _lpp.path=_lpp.base; _lpp.m=0; _lpp.prevBals=null; _lpp.tick=0;
     if(range){ range.max=_lpp.base.length-1; range.value=0; } if(!pitReduce) _lpp.auto=true; try{ lppUpdate(); if(pitReduce) lppStart(); }catch(e){} };
   const unstash=()=>{ try{ const p=JSON.parse(localStorage.getItem('qs_calc_plan')||'null'); if(p&&p.src==='hero') localStorage.removeItem('qs_calc_plan'); }catch(e){} };
-  if(!(owe>0)){ out.innerHTML=''; out.classList.remove('has'); document.querySelector('.lp-hero')?.classList.remove('mine-on'); if(_lpp.debts){ apply(null); if(title) title.textContent='Sample plan: $25,500 owed'; } unstash(); if(btn&&btn.dataset.mine){ btn.textContent=btn.dataset.base||'Try it free, no sign-up'; delete btn.dataset.mine; } return; }
+  if(!(owe>0)){ out.innerHTML=''; out.classList.remove('has'); document.querySelector('.lp-hero')?.classList.remove('mine-on'); if(_lpp.debts){ apply(null); if(title) title.textContent='Sample plan: $25,500 owed'; } unstash(); if(btn&&btn.dataset.mine){ btn.textContent=btn.dataset.base||'Start free'; delete btn.dataset.mine; } return; }
   const interest=owe*T[2]/1200, pay=payIn>0?payIn:Math.max(25,Math.round(owe*0.03));
   if(pay<=interest+1){ out.innerHTML=`At about ${T[2]}% interest, ${obMoney(owe)} grows by ${obMoney(interest)} a month. Type a payment above that and the plan can finish.`; out.classList.remove('has'); document.querySelector('.lp-hero')?.classList.remove('mine-on'); unstash(); return; }
   const debts=[{name:T[1], type:T[0]==='car_loan'?'auto':T[0], balance:owe, origBalance:owe, min:pay, rate:T[2], transactions:[]}];
@@ -2362,6 +2373,26 @@ function lpOpenWorld(id){
   const sec=document.getElementById('lp-features'); if(!sec) return;
   if('IntersectionObserver' in window){ const io=new IntersectionObserver(en=>{ if(en[0].isIntersecting){ io.disconnect(); go(); } },{rootMargin:'400px'}); io.observe(sec); } else go();
   let rw=window.innerWidth; window.addEventListener('resize',()=>{ if(Math.abs(window.innerWidth-rw)<60) return; rw=window.innerWidth; clearTimeout(window._lpwT); window._lpwT=setTimeout(go,250); });
+})();
+
+// ── Visitors from an AI assistant: one plain line at the top. A visit from its link means it linked to Qualisight, nothing more is claimed. ──
+const LP_AI=[[/chatgpt|openai/,'ChatGPT','chatgpt'],[/perplexity/,'Perplexity','perplexity'],[/copilot|bing\.com\/chat/,'Copilot','copilot'],[/gemini|bard\.google/,'Gemini','gemini'],[/claude\.ai|anthropic/,'Claude','claude']];
+function lpAiSource(){
+  let u='', r='';
+  try{ u=(new URLSearchParams(location.search).get('utm_source')||'').toLowerCase(); }catch(e){}
+  try{ r=(document.referrer||'').toLowerCase(); }catch(e){}
+  for(const [re,name,id] of LP_AI){ if(re.test(u)) return {name,id,how:'utm'}; }
+  for(const [re,name,id] of LP_AI){ if(re.test(r.replace(/^https?:\/\/[^/]*qualisight\.ca.*/,''))) return {name,id,how:'ref'}; }
+  return null;
+}
+(function(){
+  try{ const A=lpAiSource(); if(!A) return;
+    const hero=document.querySelector('.lp-hero'), h1=hero&&hero.querySelector('h1'); if(!h1 || document.getElementById('lp-ai')) return;
+    const el=document.createElement('p'); el.id='lp-ai'; el.className='lp-ai';
+    el.textContent=`From ${A.name}? Here is Qualisight in 30 seconds.`;
+    h1.before(el);
+    setTimeout(()=>{ try{ QA.log('lp_ai',{src:A.id, how:A.how}); }catch(e){} },1500);
+  }catch(e){}
 })();
 
 // ── Message match: the headline answers the ad they clicked ──

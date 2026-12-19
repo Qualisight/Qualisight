@@ -266,7 +266,20 @@ function showApp(){
   if(sug) sug.style.display='flex';
 }
 
+// Shared devices: what one person typed into the auth forms never shows for the next person
+function authClearForms(){
+  try{ ['cr-name','cr-email','cr-pass','si-email','si-pass','fp-email','rp-pass','rp-pass2'].forEach(id=>{ const el=document.getElementById(id); if(el){ el.value=''; el.removeAttribute('aria-invalid'); } });
+    const p=document.getElementById('cr-pass'); if(p) p.type='password';
+    const eye=document.getElementById('cr-eye'); if(eye){ eye.textContent='Show'; eye.setAttribute('aria-label','Show password'); }
+    const mc=document.getElementById('cr-mc'); if(mc) mc.checked=false;
+    ['cr-error','si-error','si-magic-ok','fp-error','fp-success'].forEach(id=>{ const el=document.getElementById(id); if(el) el.textContent=''; });
+    crPassHint(); }catch(e){}
+  _siFails=0;
+}
 async function logout(){
+  try{ authClearForms(); }catch(e){}
+  try{ localStorage.removeItem('qs_next_page'); localStorage.removeItem('qs_next'); }catch(e){}
+  try{ document.getElementById('onboarding-overlay').classList.remove('open'); }catch(e){}   // never left over the landing page for the next person
   try{ pdReset(); }catch(e){}
   try{ fbReset(); }catch(e){}
   currentUser=null; window._qsLoadedFor=null;
@@ -280,7 +293,8 @@ async function logout(){
   document.getElementById('auth-screen').style.display='none';
   document.getElementById('landing-page').classList.remove('hidden');
   document.getElementById('landing-page').scrollTop=0;
-  await sb.auth.signOut();
+  try{ await sb.auth.signOut(); }catch(e){}
+  try{ location.replace('/'); }catch(e){}   // a fresh page, so no headline, toast or number from the last person stays on a shared device
 }
 
 // ── Auth UI ───────────────────────────────
@@ -299,8 +313,53 @@ function showSignIn(wb){
   document.getElementById('si-pass').value='';
   document.getElementById('si-error').textContent='';
   try{ document.getElementById('si-magic-ok').textContent=''; const m=document.getElementById('si-magic'); m.style.display=''; m.disabled=false; m.textContent='Email me a sign-in link'; }catch(e){}
+  try{ document.getElementById('si-error').style.color=''; }catch(e){}
+  _siFails=0; try{ const sb2=document.querySelector('#auth-signin .auth-btn'); if(sb2) sb2.classList.remove('si-demoted'); }catch(e){}
   setTimeout(()=>document.getElementById('si-email').focus(),50);
 }
+// ── Wrong password: one plain line, and the email sign-in link offered with the typed email. After 2 misses the link becomes the main button. ──
+let _siFails=0;
+function siEmailOk(v){ return /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(String(v||'').trim()); }
+function siMagicLabel(){
+  try{ const mg=document.getElementById('si-magic'), em=(document.getElementById('si-email').value||'').trim().toLowerCase(); if(!mg || mg.disabled) return;
+    mg.textContent = (_siFails>0 && siEmailOk(em) && em.length<=34) ? 'Email a sign-in link to '+em : 'Email me a sign-in link'; }catch(e){}
+}
+function siWrong(){
+  const err=document.getElementById('si-error'), box=document.getElementById('auth-signin'), mg=document.getElementById('si-magic'), ok=document.getElementById('si-magic-ok'), sb2=box&&box.querySelector('.auth-btn');
+  if(!err||!box||!mg||!ok) return;
+  const n=_siFails, wb=box.classList.contains('si-wb'), primary=n>=2||wb;
+  err.style.color='';
+  err.textContent = n>=2 ? 'Still no match. Skip the password: we will email you a link that signs you in.' : 'That email and password do not match. Try again, or get a sign-in link by email.';
+  if(!wb && n>=2 && sb2){ err.after(mg); mg.after(ok); mg.classList.add('si-magic-first'); sb2.classList.add('si-demoted'); }
+  siMagicLabel();
+  try{ QA.log('signin_fail',{n}); QA.log('signin_link_offer',{n, primary}); }catch(e){}
+}
+// When a sign-in link is sent from a ?page=debt link, the page is kept for an hour on this device with a short hash of the email it went to,
+// so opening the link lands there. It only applies if the account that signs in has that email.
+function qsEmailHash(e){ let h=2166136261; const s=String(e||'').trim().toLowerCase(); for(let i=0;i<s.length;i++){ h^=s.charCodeAt(i); h=Math.imul(h,16777619); } return (h>>>0).toString(36); }
+function siNextPageKeep(email){
+  try{ const o=qsNextGet(); if(o){ o.h=qsEmailHash(email); localStorage.setItem('qs_next', JSON.stringify(o)); } }catch(e){}   // a pending email screen belongs to this address now
+  try{ const p=(new URLSearchParams(location.search).get('page')||'').toLowerCase(); if(SI_PAGE_OK.includes(p)) localStorage.setItem('qs_next_page', JSON.stringify({p, at:Date.now(), h:qsEmailHash(email)})); }catch(e){}
+}
+// A new email in the sign-in box starts the wrong-password count again, and puts the buttons back
+function siFailReset(){
+  _siFails=0;
+  try{ const box=document.getElementById('auth-signin'), mg=document.getElementById('si-magic'), ok=document.getElementById('si-magic-ok'), sb2=box&&box.querySelector('.auth-btn');
+    if(box && mg && ok && sb2 && !box.classList.contains('si-wb')){ sb2.after(mg); mg.after(ok); mg.classList.remove('si-magic-first'); }
+    if(sb2) sb2.classList.remove('si-demoted'); }catch(e){}
+}
+// Where the emailed sign-in link lands: a pending ?next= screen (kept by the email deep links, 6 hours) or a ?page= link rides along
+// in the address, so it also works when the link is opened on another device. Only known values are ever put in the address.
+const SI_NEXT_OK=['debt-add','budget-setup','home','nospend','checkin'];
+const SI_PAGE_OK=['budget','monthly','debt','dashboard','investments','home','housing','rental'];
+function siLinkTarget(){
+  const base='https://qualisight.ca/';
+  try{ const o=JSON.parse(localStorage.getItem('qs_next')||'null');
+    if(o && SI_NEXT_OK.includes(o.n) && Date.now()-(+o.at||0)<6*36e5) return base+'?next='+encodeURIComponent(o.n); }catch(e){}
+  try{ const p=(new URLSearchParams(location.search).get('page')||'').toLowerCase(); if(SI_PAGE_OK.includes(p)) return base+'?page='+encodeURIComponent(p); }catch(e){}
+  return base;
+}
+function siEmailInput(){ if(_siFails>0){ siFailReset(); const er=document.getElementById('si-error'); if(er) er.textContent=''; } siMagicLabel(); }
 // ── Welcome back: someone who has signed in on this device before gets sign-in, not the sales page ──
 // qs_was_in is a plain "1" set on sign-in. No email or name is stored. The email box is only filled if the browser fills it itself.
 function siMode(wb){
@@ -313,6 +372,19 @@ function siMode(wb){
   else { const sb2=box.querySelector('.auth-btn'); if(sb2 && sb2.nextElementSibling!==mg){ sb2.after(mg); mg.after(ok); } mg.classList.remove('si-magic-first'); if(w) w.style.display='none'; if(or) or.hidden=true; }
 }
 function qsWasIn(){ try{ return localStorage.getItem('qs_was_in')==='1'; }catch(e){ return false; } }
+// While the auth screen is open, the page behind it (landing, app shell, phone nav) is inert, so Tab stays in the form
+(function(){
+  try{ const sc=document.getElementById('auth-screen'); if(!sc || !('MutationObserver' in window)) return;
+    const sync=()=>{ const open=getComputedStyle(sc).display!=='none';
+      ['landing-page','app-header','demo-banner','trial-banner','app-main','mobile-nav'].forEach(id=>{ const el=document.getElementById(id); if(!el) return; if(open) el.setAttribute('inert',''); else el.removeAttribute('inert'); }); };
+    new MutationObserver(sync).observe(sc,{attributes:true, attributeFilter:['style','class']}); sync();
+  }catch(e){}
+})();
+// Signed out, but this device signed in before: the landing page keeps a "Welcome back. Sign in" bar at the top
+function lpWbShow(){
+  try{ const b=document.getElementById('lp-wb'); if(!b) return; const on=!currentUser && !window._qsHeld && qsWasIn(); b.hidden=!on; }catch(e){}
+}
+function lpWbSignIn(){ try{ QA.log('lp_wb_tap',{}); }catch(e){} showSignIn(true); }
 function qsWelcomeBack(from){
   showSignIn(true);
   setTimeout(()=>{ try{ QA.log('welcome_back',{from:from||'device'}); }catch(e){} },1500);   // events.js loads after this runs
@@ -322,6 +394,7 @@ function qsLandingQuery(){
   const o={camp:false, demo:false, signup:false};
   try{ const q=new URLSearchParams(location.search), src=q.get('src')||'';
     o.camp=!!(q.get('utm_campaign') || (src && src!=='payday_ics') || q.has('lookup') || q.has('hero') || q.has('embed'));
+    if(q.get('utm_source')==='email' || window._qsNextFresh) o.camp=false;   // an email link opens the app, not a campaign page
     o.demo=!!(q.get('demo') || q.get('wrapped')==='1'); o.signup=q.get('signup')==='1'; }catch(e){}
   return o;
 }
@@ -368,9 +441,68 @@ async function qsRetryLoad(b){
     if(b){ b.disabled=false; b.textContent='Try again'; }
   }catch(e){ const er=document.getElementById('si-retry-msg'); if(er) er.textContent='Still could not load it.'; if(b){ b.disabled=false; b.textContent='Try again'; } }
 }
+// The sign-in event can start loading the account first, so wait until this account's data is in before opening the asked-for page
+function qsPageAfterLoad(uid, n){
+  n=n||0;
+  try{ if(typeof currentUser==='undefined' || !currentUser || currentUser.id!==uid) return;
+    if(window._qsLoadedFor===uid){ qsPageParam(); return; } }catch(e){ return; }
+  if(n<130) setTimeout(()=>qsPageAfterLoad(uid,n+1),100);
+}
+// ── Email deep links: ?next=debt-add | budget-setup | home | nospend | checkin opens that screen after sign-in ──
+// Read once when the page loads and kept in this browser for 6 hours, so it also works after a fresh sign-in (password, or a
+// sign-in link opened on this device). Email links carry utm_source=email&utm_campaign=<kind>; those open the app, never a campaign page.
+const QS_NEXT=['debt-add','budget-setup','home','nospend','checkin'];
+function qsNextGet(){
+  try{ const o=JSON.parse(localStorage.getItem('qs_next')||'null'); if(o && QS_NEXT.includes(o.n) && Date.now()-(+o.at||0)<6*36e5) return o;
+    if(o) localStorage.removeItem('qs_next'); }catch(e){}
+  return null;
+}
+(function qsNextCapture(){
+  try{ const u=new URL(location.href), q=u.searchParams; if(!q.has('next') && q.get('utm_source')!=='email') return;
+    const n=String(q.get('next')||'').toLowerCase().trim(), kind=q.get('utm_source')==='email'?String(q.get('utm_campaign')||'').toLowerCase().replace(/[^a-z0-9_-]/g,'').slice(0,30):'';
+    if(QS_NEXT.includes(n)){ try{ localStorage.setItem('qs_next', JSON.stringify({n, kind, at:Date.now()})); }catch(e){} window._qsNextFresh=true; }
+    if(q.has('next')){ q.delete('next'); history.replaceState(null,'',u.pathname+(q.toString()?'?'+q:'')+u.hash); }
+    const nx=QS_NEXT.includes(n)?n:(n?'unknown':''), fromEmail=q.get('utm_source')==='email';
+    setTimeout(()=>{ try{ QA.log('email_land',{kind, next:nx}); }catch(e){}
+      // once the visit and this event have the campaign, the utm words leave the address (a reload or a shared link is not counted twice)
+      if(fromEmail) setTimeout(()=>{ try{ const v=new URL(location.href); const ks=[...v.searchParams.keys()].filter(k=>/^utm_/i.test(k)); if(!ks.length) return;
+        ks.forEach(k=>v.searchParams.delete(k)); history.replaceState(null,'',v.pathname+(v.searchParams.toString()?'?'+v.searchParams:'')+v.hash); }catch(e){} },400);
+    },1500);   // events.js loads after this file
+  }catch(e){}
+})();
+function qsNextRun(){
+  const o=qsNextGet(); if(!o || typeof currentUser==='undefined' || !currentUser || currentUser.isDemo || window._lpSandbox) return;
+  try{ localStorage.removeItem('qs_next'); }catch(e){}
+  // only for the account the link was for: the email a sign-in link went to, and for a brand-new account only its own welcome email
+  const drop=why=>{ try{ QA.log('email_next_drop',{next:o.n, kind:o.kind||'', why}); }catch(e){} };
+  if(o.h && o.h!==qsEmailHash(currentUser.email)) return drop('other_account');
+  if(!o.h && !window._qsNextFresh) return drop('stale');   // a plain email link only counts on the load that came from it
+  if(fbObOpen() && _fr.step===1){ const made=Date.parse(currentUser.createdAt)||0;
+    if(!/^welcome/.test(o.kind||'') || !(made && made<(+o.at||0))) return drop('new_account'); }
+  let how='open';
+  if(fbObOpen() && _fr.step===1){   // a brand-new account: the welcome screen stays, with the matching goal picked
+    const g=({'debt-add':'debt','budget-setup':'payday','home':'home'})[o.n];
+    if(g){ _fr.hint=g; try{ frRender(); }catch(e){} } how='onboarding';
+  } else setTimeout(()=>{ try{ qsNextOpen(o.n); }catch(e){ console.warn('next link',e); } },300);
+  try{ QA.log('email_next',{next:o.n, kind:o.kind||'', how}); }catch(e){}
+}
+function qsNextOpen(n){
+  if(typeof currentUser==='undefined' || !currentUser || currentUser.isDemo) return;
+  const focus=(id,d)=>setTimeout(()=>{ const i=document.getElementById(id); if(i){ try{ i.scrollIntoView({block:'center'}); i.focus({preventScroll:true}); }catch(e){} } },d||250);
+  if(n==='debt-add'){ showPage('debt'); window.scrollTo(0,0); setTimeout(()=>{ try{ addDebt(); }catch(e){} focus('d-name',100); },150); }
+  else if(n==='budget-setup'){ showPage('monthly'); window.scrollTo(0,0); if(bdFirstStep()==='pay') focus('bm-qs-pay'); else showQuickSetup(); }
+  else if(n==='home'){ showPage('rental'); window.scrollTo(0,0); }
+  else if(n==='nospend'){ showPage('monthly'); window.scrollTo(0,0);
+    // outside the No-Spend January window (or with no card yet) this opens the log box, where "I spent nothing today" also lives
+    setTimeout(()=>{ try{ const nsj=document.querySelector('#bdj-top .bd-nsj'); if(!nsj){ const i=document.getElementById(bdFirstStep()==='pay'?'bm-qs-pay':'ql-in'); if(i){ i.scrollIntoView({block:'center'}); i.focus({preventScroll:true}); } return; } const t=nsj; if(t){ t.scrollIntoView({behavior:'smooth',block:'center'}); const b=t.matches('button')?t:t.querySelector('button'); if(b) b.focus({preventScroll:true}); } }catch(e){} },350); }
+  else if(n==='checkin'){ if(typeof mcHasPlan==='function' && mcHasPlan()){ showPage('dashboard'); setTimeout(()=>{ try{ mcOpen('email'); }catch(e){} },200); } else { showPage('monthly'); window.scrollTo(0,0); focus('ql-in',350); } }
+}
 // ?page=debt (or budget, home, investments, dashboard) opens that page after sign-in
 function qsPageParam(){
-  try{ const u=new URL(location.href), p=(u.searchParams.get('page')||'').toLowerCase(); if(!p) return;
+  try{ const u=new URL(location.href); let p=(u.searchParams.get('page')||'').toLowerCase();
+    let kept=null; try{ kept=JSON.parse(localStorage.getItem('qs_next_page')||'null'); localStorage.removeItem('qs_next_page'); }catch(e){}
+    if(!p && kept && kept.p && Date.now()-(+kept.at||0)<36e5 && currentUser && kept.h && kept.h===qsEmailHash(currentUser.email)) p=String(kept.p);
+    if(!p) return;
     u.searchParams.delete('page'); history.replaceState(null,'',u.pathname+(u.searchParams.toString()?'?'+u.searchParams:'')+u.hash);
     const id=({budget:'monthly',monthly:'monthly',debt:'debt',dashboard:'dashboard',investments:'investments',home:'rental',housing:'rental',rental:'rental'})[p];
     if(id && id!=='dashboard' && currentUser && !currentUser.isDemo && !isNewAccount()) showPage(id);
@@ -411,7 +543,21 @@ function fbLastAt(){ let a=+fbAskS().fbAt||0; try{ a=Math.max(a, +localStorage.g
 function fbCan(k){ const A=fbAskS(), at=fbLastAt(); return !at || A.fbK===k || Date.now()-at>=FB_GAP_MS; }
 function fbMark(k){ const A=fbAskS(); if(A.fbK===k && A.fbAt) return; A.fbK=k; A.fbAt=Date.now(); try{ localStorage.setItem('qs_fb_at_'+currentUser.id, String(A.fbAt)); }catch(e){} }
 // A first-result or second-visit question is waiting: the other prompts stay out of its way
-function fbPending(){ try{ const A=fbAskS(); return !!window._fbSecondPending || (!!A.fbArm && !A.fb1 && Date.now()-A.fbArm<3*864e5); }catch(e){ return false; } }
+function fbPending(){ try{ const A=fbAskS(); return !!window._fbSecondPending || !!window._fbBusyT || (!!A.fbArm && !A.fb1 && fbSameDay()); }catch(e){ return false; } }
+// The first-result question ("what almost stopped you from signing up today?") only makes sense on the day of sign-up
+function fbSameDay(){ try{ const t=+fbAskS().fbArm||0; return t>0 && frIso(new Date(t))===frIso(new Date()); }catch(e){ return false; } }
+// Something else is on screen (a message, a sheet, a dialog): a question waits until it is gone
+function fbBusy(){
+  try{
+    const vis=e=>!!e && e.getClientRects().length>0 && getComputedStyle(e).visibility!=='hidden' && getComputedStyle(e).display!=='none';
+    const t=document.getElementById('rollover-toast'); if(t && t.classList.contains('show')) return 'toast';
+    if(typeof _tq!=='undefined' && _tq && _tq.q && _tq.q.length) return 'toast';
+    if(fbObOpen()) return 'onboarding';
+    for(const sel of ['#mc-ov','.imp-ov','#modal-overlay.open','#quick-setup-overlay.open','#bd-ov:not([hidden])','#ai-panel.open','#demo-nudge.show','[role="dialog"][aria-modal="true"]']){
+      const els=document.querySelectorAll(sel); for(const e of els){ if(e.id!=='fb-sheet' && !e.closest('#fb-sheet') && vis(e)) return 'sheet'; } }
+  }catch(e){}
+  return '';
+}
 // Same insert as the Settings feedback box. If the database does not accept the new kind yet, it is saved as general feedback with the kind in "page".
 async function fbInsert(kind,msg){
   const row={vid:(typeof QA!=='undefined'&&QA&&QA.vid)||null, page:'app', kind, score:null, msg:String(msg||'').slice(0,1000)};
@@ -427,6 +573,7 @@ function fbReset(){
   clearTimeout(window._fbFirstT); window._fbFirstT=null;
   clearTimeout(window._fbSecondT); window._fbSecondT=null; window._fbSecondPending=false;
   clearTimeout(window._qsRelT); window._qsRelT=null;
+  clearTimeout(window._fbBusyT); window._fbBusyT=null;
   window._fbPrevFocus=null;
 }
 function fbObOpen(){ const ov=document.getElementById('onboarding-overlay'); return !!(ov && ov.classList.contains('open')); }
@@ -442,7 +589,8 @@ function qsOffersSchedule(){
 function fbFirstSchedule(){
   try{ if(!fbReal()) return; const A=fbAskS();
     if(!A.fbDue || A.fb1 || window._fbFirstT || fbObOpen()) return;
-    if(Date.now()-(+A.fbArm||0)>3*864e5) return;
+    { const st=(state.bdFirst||{}).step; if(st==='fixed' || st==='log') return; }   // never in the middle of the budget's one-minute setup
+    if(!fbSameDay()){ if(!window._fbFirstGone){ window._fbFirstGone=1; try{ QA.log('fb_first_dropped',{why:'later_day'}); }catch(e){} } return; }   // a later day has the second-visit question instead
     const uid=currentUser.id;
     window._fbFirstT=setTimeout(()=>{ window._fbFirstT=null;
       if(typeof currentUser==='undefined' || !currentUser || currentUser.id!==uid || fbObOpen()) return;
@@ -464,7 +612,7 @@ function fbCheckResult(){
   try{ if(!fbReal()) return;
     if(fbObOpen()) return;
     fbFirstSchedule();
-    const A=fbAskS(); if((state.onb||{}).res && (A.fb1 || !A.fbArm || Date.now()-A.fbArm>3*864e5)) return;
+    const A=fbAskS(); if((state.onb||{}).res && (A.fb1 || !A.fbArm || !fbSameDay())) return;
     const act=(document.querySelector('.page.active')||{}).id;
     if(act==='page-debt' && (state.debts||[]).some(d=>(d.balance||0)>0.01)){ const P=pitSim(dtPlanExtra()); if(P && P.canFinish) fbResultSeen('debt'); }
     else if(act==='page-monthly' && (state.income||[]).length && (state.budgets||[]).some(b=>b&&b.goal>0)) fbResultSeen('budget');
@@ -474,12 +622,22 @@ const FB_Q={
   first:{kind:'first_result', ev:'fb_first', flag:'fb1', q:'Quick question: what almost stopped you from signing up today?', p:'One line is plenty. Lucas reads every answer.'},
   second:{kind:'second_visit', ev:'fb_second', flag:'fb2', q:'What would make Qualisight worth opening every payday?', p:'One line is plenty. Lucas reads every answer.'}
 };
-function fbAsk(k){
+function fbAsk(k,tries){
   try{
     const Q=FB_Q[k]; if(!Q || !fbReal()) return false;
     const A=fbAskS(); if(A[Q.flag] || document.getElementById('fb-sheet') || !fbCan(k)) return false;
     if(fbObOpen()) return false;   // never on top of the onboarding screens
+    if(k==='first' && !fbSameDay()) return false;
+    const busy=fbBusy();
+    if(busy){   // never stacked on a message or another sheet: try again in a few seconds, for about a minute
+      const n=(+tries||0)+1, uid=currentUser.id;
+      if(n===1){ try{ QA.log('fb_wait',{k, why:busy}); }catch(e){} }
+      if(k==='second') window._fbSecondPending=true;
+      if(n<=15){ clearTimeout(window._fbBusyT); window._fbBusyT=setTimeout(()=>{ window._fbBusyT=null; if(typeof currentUser!=='undefined' && currentUser && currentUser.id===uid){ const ok=fbAsk(k,n); if(!window._fbBusyT){ if(k==='second') window._fbSecondPending=false; if(!ok && k==='second'){ try{ askRender(); }catch(e){} } } } },4000); }
+      else if(k==='second'){ window._fbSecondPending=false; try{ askRender(); }catch(e){} }
+      return false; }
     A[Q.flag]=Date.now(); fbMark(k); try{ save(); }catch(e){}
+    if(k==='second') window._fbSecondPending=false;
     const el=document.createElement('div'); el.id='fb-sheet'; el.className='fb-sheet'; el.dataset.k=k;
     el.setAttribute('role','dialog'); el.setAttribute('aria-labelledby','fb-sheet-q');
     el.innerHTML=`<div class="fb-in" tabindex="-1"><button type="button" class="fb-x" aria-label="Close" onclick="fbClose('x')">×</button>
@@ -533,9 +691,11 @@ function fbSecondCheck(user){
     if(!(frIso(new Date()) > frIso(made))) return;
     window._fbSecondPending=true; const uid=user.id;
     clearTimeout(window._fbSecondT);
-    window._fbSecondT=setTimeout(()=>{ window._fbSecondT=null; window._fbSecondPending=false;
-      if(typeof currentUser==='undefined' || !currentUser || currentUser.id!==uid) return;
-      let ok=false; try{ ok=fbAsk('second'); }catch(e){} if(!ok){ try{ askRender(); }catch(e){} } },5000);
+    window._fbSecondT=setTimeout(()=>{ window._fbSecondT=null;
+      if(typeof currentUser==='undefined' || !currentUser || currentUser.id!==uid){ window._fbSecondPending=false; return; }
+      let ok=false; try{ ok=fbAsk('second'); }catch(e){}
+      if(ok || !window._fbBusyT){ window._fbSecondPending=false; }   // still waiting for a message to go: it keeps the slot
+      if(!ok && !window._fbBusyT){ try{ askRender(); }catch(e){} } },5000);
   }catch(e){}
 }
 // Dashboard footer link to the feedback box
@@ -555,17 +715,19 @@ async function submitMagicLink(){
   btn.disabled=true; btn.textContent='Sending...';
   let limited=false, failed=false;
   try{
-    const { error } = await sb.auth.signInWithOtp({ email, options:{ shouldCreateUser:false, emailRedirectTo:'https://qualisight.ca/' } });
+    const { error } = await sb.auth.signInWithOtp({ email, options:{ shouldCreateUser:false, emailRedirectTo:siLinkTarget() } });
     if(error){ const m=String(error.message||'').toLowerCase(); const st=error.status||0;
       if(st===429 || m.includes('rate') || m.includes('seconds')) limited=true;
       else if(st>=500 || m.includes('fetch') || m.includes('network')) failed=true; /* any other error (such as no account with this email) gets the same neutral message */ }
   }catch(e){ failed=true; }
-  btn.disabled=false; btn.textContent='Email me a sign-in link';
+  btn.disabled=false; btn.textContent='Email me a sign-in link'; siMagicLabel();
   try{ QA.log('magic_send',{ok:!limited&&!failed, lim:limited}); }catch(e){}
   if(limited){ err.textContent='Too many tries. Wait a minute, then try again.'; return; }
   if(failed){ err.textContent='That did not send. Check your connection and try again.'; return; }
   _magicAt=Date.now();
-  ok.textContent='If that email has an account, a sign-in link is on its way. Open it on this device. It works once and expires soon.';
+  try{ siNextPageKeep(email); }catch(e){}
+  err.textContent='';
+  ok.textContent='If that email has an account, a sign-in link is on its way. Open it on this device. It works once and expires soon. Check spam if it is not there in a few minutes.';
 }
 function showCreate(){
   if(window._qsHeld){ qsOpenHeld('create'); return; }
@@ -578,18 +740,78 @@ function showCreate(){
     else if(typeof obRenewPlan==='function' && obRenewPlan()) t='Save your mortgage renewal plan';
     else if(typeof obCalcPlan==='function' && obCalcPlan()) t='Save the debt plan you just made';
     else if(typeof obHomePlan==='function' && obHomePlan()) t=`Save your <b>${obMoney(obHomePlan().price)}</b> home plan`;
-    else if(typeof obBudgetPlan==='function' && obBudgetPlan()) t='Save the budget you just made';
+    else if(typeof obBudgetPlan==='function' && obBudgetPlan()){ const bp=obBudgetPlan(); t=obBudgetEx(bp)?'Start from the example budget':(bp.src==='biweekly'?'Save your paycheque plan':'Save the budget you just made'); }
     if(plan&&tag){ plan.hidden=!t; plan.innerHTML=t; tag.textContent=t?'One free account and it is yours. Takes about a minute.':'Create your free account. Takes about a minute.'; }
   }catch(e){}
-  ['cr-name','cr-email','cr-pass'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=''; });
+  // what they typed stays (a failed try, Back, or "I typed the wrong email" never wipes the form); only the message clears
+  ['cr-name','cr-email','cr-pass'].forEach(id=>{ const el=document.getElementById(id); if(el) el.removeAttribute('aria-invalid'); });
   document.getElementById('cr-error').textContent='';
-  setTimeout(()=>document.getElementById('cr-name').focus(),50);
+  try{ crPassHint(); }catch(e){}
+  try{ const sc=document.getElementById('auth-screen'); if(sc) sc.scrollTop=0; }catch(e){}
+  setTimeout(()=>{ try{ const f=['cr-name','cr-email','cr-pass'].map(id=>document.getElementById(id)).find(el=>el && !el.value) || document.getElementById('cr-btn'); f.focus({preventScroll:true}); }catch(e){} },50);
+}
+// ── Sign-up errors in plain words. The code is a short name for QA, never the email. ──
+function crErrCode(error){
+  const c=String((error&&error.code)||'').toLowerCase(), m=String((error&&error.message)||'').toLowerCase(), st=+(error&&error.status), nm=String((error&&error.name)||'');
+  if(st>=500) return 'server';   // supabase-js reports a 5xx as a retryable fetch error too, with its status
+  if(nm==='AuthRetryableFetchError' || nm==='TypeError' || (st===0 && !c) || /failed to fetch|networkerror|load failed|network request/.test(m)) return 'network';
+  if(/^(user_already_exists|email_exists|identity_already_exists)$/.test(c) || /already (registered|exists|been registered|in use)/.test(m)) return 'exists';
+  if(c==='weak_password' || nm==='AuthWeakPasswordError'){ const r=Array.isArray(error.reasons)?error.reasons:[]; return r.includes('pwned')?'pwned':r.includes('characters')?'weak':'short'; }
+  if(/password/.test(m) && /(at least|characters|short)/.test(m)) return 'short';
+  if(c==='email_address_not_authorized') return 'email_blocked';
+  if(c==='email_address_invalid' || (/email/.test(m) && /(invalid|validate|format)/.test(m))) return 'email';
+  if(st===429 || /rate_limit/.test(c) || /rate limit|too many/.test(m)) return 'rate';
+  if(c==='signup_disabled' || /signups? not allowed|signups? (are )?disabled/.test(m)) return 'disabled';
+  if(st>=500) return 'server';
+  return 'other';
+}
+const CR_ERR={
+  v_name:['Type your first name.','cr-name'],
+  v_email:['Check your email address. It needs an @ and a dot, like you@example.com.','cr-email'],
+  v_short:['Your password needs at least 8 characters.','cr-pass'],
+  email:['That email address does not look right. Check it for a typo.','cr-email'],
+  email_blocked:['We cannot send email to that address. Try another email.','cr-email'],
+  short:['Your password needs at least 8 characters.','cr-pass'],
+  weak:['Make your password stronger: mix letters and numbers.','cr-pass'],
+  pwned:['That password showed up in a known data leak. Pick a different one.','cr-pass'],
+  network:['Could not reach Qualisight. Check your connection and try again.',''],
+  rate:['Too many tries in a short time. Wait a minute, then try again.',''],
+  disabled:['New accounts are paused for a moment. Email hello@qualisight.ca and we will set you up.',''],
+  server:['Something went wrong on our side. Wait a minute and try again.',''],
+  other:['That did not work. Try again, or email hello@qualisight.ca for help.','']
+};
+function crShowErr(code){
+  const err=document.getElementById('cr-error'); if(!err) return;
+  ['cr-name','cr-email','cr-pass'].forEach(id=>{ const el=document.getElementById(id); if(el) el.removeAttribute('aria-invalid'); });
+  if(code==='exists'){
+    err.innerHTML='That email already has an account. <button type="button" class="cr-err-btn" onclick="crToSignIn()">Sign in instead</button>';
+  } else {
+    const E=CR_ERR[code]||CR_ERR.other; err.textContent=E[0];
+    if(E[1]){ const f=document.getElementById(E[1]); if(f){ f.setAttribute('aria-invalid','true'); try{ f.focus({preventScroll:true}); }catch(e){} } }
+  }
+  try{ err.scrollIntoView({block:'nearest'}); }catch(e){}
+  try{ QA.log('signup_error',{code, m:(err.textContent||'').slice(0,80)}); }catch(e){}
+}
+// "Sign in instead": the sign-in form, with the email they typed already in it
+function crToSignIn(){
+  const em=((document.getElementById('cr-email')||{}).value||'').trim().toLowerCase();
+  try{ QA.log('signup_to_signin',{}); }catch(e){}
+  showSignIn();
+  try{ const si=document.getElementById('si-email'); si.value=em; setTimeout(()=>{ try{ document.getElementById('si-pass').focus(); }catch(e){} },80); }catch(e){}
+}
+// The password rule shows before they submit, and turns green once it is met
+function crPassHint(){
+  const h=document.getElementById('cr-pass-hint'), i=document.getElementById('cr-pass'); if(!h||!i) return;
+  const ok=i.value.length>=8; h.classList.toggle('ok',ok); h.textContent=ok?'\u2713 At least 8 characters':'At least 8 characters';
+  if(ok && i.getAttribute('aria-invalid')){ i.removeAttribute('aria-invalid'); const e=document.getElementById('cr-error'); if(e && /8 characters/.test(e.textContent)) e.textContent=''; }
 }
 function showForgot(){
+  let em=''; try{ em=(document.getElementById('si-email').value||'').trim(); }catch(e){}
   showPanel('auth-forgot');
-  document.getElementById('fp-email').value='';
+  document.getElementById('fp-email').value=em;
   document.getElementById('fp-error').textContent='';
   document.getElementById('fp-success').textContent='';
+  try{ const b=document.querySelector('#auth-forgot .auth-btn'); b.style.display=''; b.disabled=false; b.textContent='Send Reset Link'; }catch(e){}
   setTimeout(()=>document.getElementById('fp-email').focus(),50);
 }
 async function submitForgot(){
@@ -597,15 +819,19 @@ async function submitForgot(){
   const err   = document.getElementById('fp-error');
   const ok    = document.getElementById('fp-success');
   const btn   = document.querySelector('#auth-forgot .auth-btn');
-  if(!email||!email.includes('@')){ err.textContent='Please enter your email address.'; return; }
+  ok.textContent='';
+  if(!siEmailOk(email)){ err.textContent='Type the email you signed up with, like you@example.com.'; return; }
   btn.textContent='Sending...'; btn.disabled=true;
-  const { error } = await sb.auth.resetPasswordForEmail(email, {
-    redirectTo: 'https://qualisight.ca/',
-  });
+  let error=null; try{ ({ error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: 'https://qualisight.ca/' })); }catch(e){ error=e; }
   btn.textContent='Send Reset Link'; btn.disabled=false;
-  if(error){ err.textContent=error.message; return; }
+  if(error){ const code=crErrCode(error);
+    try{ QA.log('forgot_send',{ok:false, code}); }catch(e){}
+    if(code==='network'){ err.textContent='Could not reach Qualisight. Check your connection and try again.'; return; }
+    if(code==='rate'){ err.textContent='A link was sent a moment ago. Wait a minute before asking for another, and check spam.'; return; }
+    if(code!=='other'){ err.textContent='That did not send. Wait a minute and try again.'; return; } }
+  else { try{ QA.log('forgot_send',{ok:true}); }catch(e){} }
   err.textContent='';
-  ok.textContent='✓ Reset link sent, check your inbox.';
+  ok.textContent='If that email has an account, a reset link is on its way. Open it on this device, choose a new password, and you are signed in. It can take a few minutes, so check spam too.';
   btn.style.display='none';
 }
 
@@ -635,20 +861,26 @@ async function submitSignIn(){
   const pass  = document.getElementById('si-pass').value;
   const err   = document.getElementById('si-error');
   const btn   = document.querySelector('#auth-signin .auth-btn');
-  if(!email||!pass){ err.textContent='Please enter your email and password.'; return; }
+  err.style.color='';
+  if(!email||!pass){ err.textContent=email?'Type your password, or get a sign-in link by email below.':'Type your email and password.'; return; }
 
   btn.textContent='Signing in...'; btn.disabled=true;
   try{
     const { data, error } = await sb.auth.signInWithPassword({email, password:pass});
     if(error){
-      err.textContent = error.message.includes('not confirmed')
-        ? 'Please verify your email first, check your inbox.'
-        : 'Incorrect email or password. Or tap "Email me a sign-in link" below.';
+      const c=String(error.code||'').toLowerCase(), m=String(error.message||'').toLowerCase(), code=crErrCode(error);
+      if(c==='email_not_confirmed' || m.includes('not confirmed')) err.textContent='Confirm your email first: tap the link we sent when you signed up. Or get a sign-in link below.';
+      else if(code==='network') err.textContent='Could not reach Qualisight. Check your connection and try again.';
+      else if(code==='rate') err.textContent='Too many tries in a short time. Wait a minute, or get a sign-in link by email below.';
+      else if(code==='server') err.textContent='Something went wrong on our side. Wait a minute and try again.';
+      else { _siFails++; siWrong(); }
       return;
     }
+    _siFails=0;
     await handleSignedInUser(data.user);
+    qsPageAfterLoad(data.user.id);
   } catch(e){
-    err.textContent='Something went wrong. Please try again.';
+    err.textContent='Could not reach Qualisight. Check your connection and try again.';
   } finally {
     btn.textContent='Sign In'; btn.disabled=false;
   }
@@ -660,10 +892,11 @@ function validateAndShowTos(){
   const email = document.getElementById('cr-email').value.trim().toLowerCase();
   const pass  = document.getElementById('cr-pass').value;
   const err   = document.getElementById('cr-error');
-  if(!name)                        { err.textContent='Enter your first name.'; return; }
-  if(!email||!email.includes('@')) { err.textContent='Enter a valid email address.'; return; }
-  if(pass.length<8)                { err.textContent='Password must be at least 8 characters.'; return; }
+  if(!name)            { crShowErr('v_name'); return; }
+  if(!siEmailOk(email)){ crShowErr('v_email'); return; }
+  if(pass.length<8)    { crShowErr('v_short'); return; }
   err.textContent='';
+  ['cr-name','cr-email','cr-pass'].forEach(id=>{ const el=document.getElementById(id); if(el) el.removeAttribute('aria-invalid'); });
   // The button itself is the agreement (the terms line sits right under it), so create the account now
   const btn=document.getElementById('cr-btn'); if(btn){ if(btn.disabled) return; btn.disabled=true; btn.textContent='Creating your account...'; }
   Promise.resolve(acceptTermsAndCreate()).finally(()=>{ if(btn){ btn.disabled=false; btn.textContent='Create my free account'; } });
@@ -688,11 +921,17 @@ async function acceptTermsAndCreate(){
   const pass  = document.getElementById('cr-pass').value;
   const err   = document.getElementById('cr-error');
 
-  const { data, error } = await sb.auth.signUp({
-    email, password: pass,
-    options: { data: { name, termsAcceptedAt: new Date().toISOString(), ...getSignupSource() } }
-  });
-  if(error){ err.textContent=error.message; showCreate(); return; }
+  let data=null, error=null;
+  try{
+    ({ data, error } = await sb.auth.signUp({
+      email, password: pass,
+      options: { data: { name, termsAcceptedAt: new Date().toISOString(), ...getSignupSource() } }
+    }));
+  }catch(e){ error=e; }
+  // With email confirmation on, an email that already has an account comes back as a user with no identities and no session
+  if(!error && data && data.user && !data.session && Array.isArray(data.user.identities) && data.user.identities.length===0) error={code:'user_already_exists', message:'User already registered'};
+  if(error || !data || !data.user){ crShowErr(error?crErrCode(error):'other'); return; }   // the form keeps what they typed
+  authClearForms();   // the account exists: nothing typed stays in the form for the next person on this device
 
   // Email confirmation is OFF - Supabase returns a session immediately
   if(data.session){
@@ -872,7 +1111,23 @@ const OB_QUESTS=[
 ];
 const OB_DEBT_TYPES=[['credit_card','Credit card',20.99],['loc','Line of credit',9.5],['student_loan','Student loan',6.5],['car_loan','Car loan',7.9]];
 const _ob={ step:1, quest:null, v:{} };
-function obNum(id){ const el=document.getElementById(id); return el ? Math.max(0, parseFloat(String(el.value).replace(/[, $]/g,''))||0) : 0; }
+// A typed amount: "5000", "5,000", "$5000", "5k", "1.2m" (and a trailing %). Anything else with letters is NaN, never a silent 5.
+function obParse(v){
+  let t=String(v==null?'':v).trim().toLowerCase().replace(/^(ca|cad)?\s*\$/,'').replace(/[\s,]/g,'').replace(/%$/,'').replace(/\$/g,'');
+  if(t==='') return 0;
+  const m=/^(\d+(?:\.\d+)?|\.\d+)([km])?$/.exec(t); if(!m) return NaN;
+  const n=parseFloat(m[1])*(m[2]==='k'?1e3:m[2]==='m'?1e6:1);
+  return isFinite(n)?Math.round(n*100)/100:NaN;
+}
+function obNum(id){ const el=document.getElementById(id); if(!el) return 0; const n=obParse(el.value); return isNaN(n)?NaN:Math.max(0,n); }
+// The first box holding something that is not a number, so the person is told plainly instead of getting a wrong result
+function obNumBad(ids){
+  for(const id of ids){ const el=document.getElementById(id); if(el && isNaN(obParse(el.value))){
+    try{ QA.log('fr_bad_number',{f:id}); }catch(e){}
+    obErr('Type a number, like 5000, 5,000 or 5k. Letters other than k (thousand) or m (million) do not work here.');
+    try{ el.focus(); }catch(e){} return true; } }
+  return false;
+}
 function obMoney(n){ return '$'+Math.round(n).toLocaleString('en-CA'); }
 function obMonthOut(m){ const d=new Date(); d.setDate(1); d.setMonth(d.getMonth()+Math.max(0,Math.round(m))); return d.toLocaleDateString('en-CA',{month:'long',year:'numeric'}); }
 // draw one of the four worlds into a canvas, from a given state, without touching the real one
@@ -896,7 +1151,7 @@ function obRender(){
   const q=OB_QUESTS.find(x=>x.id===_ob.quest);
   if(_ob.step===2){
     const chips=(id,vals,fmtFn)=>`<div class="ob2-chips">${vals.map(v=>`<button type="button" onclick="obChip('${id}',${v})">${(fmtFn||obMoney)(v)}</button>`).join('')}</div>`;
-    const field=(id,label,ph,help)=>`<label class="ob2-field" for="${id}"><span>${label}</span><div class="ob2-input"><em>$</em><input id="${id}" type="text" inputmode="decimal" placeholder="${ph}" autocomplete="off" oninput="obErr('')"></div>${help?`<small>${help}</small>`:''}</label>`;
+    const field=(id,label,ph,help)=>`<label class="ob2-field" for="${id}"><span>${label}</span><div class="ob2-input"><em>$</em><input id="${id}" type="text" inputmode="decimal" placeholder="e.g. ${ph}" autocomplete="off" oninput="obErr('')"></div>${help?`<small>${help}</small>`:''}</label>`;
     let body='';
     if(q.id==='debt') body=`
       <button type="button" class="ob2-go ob2-import shot-ob" onclick="shotOpen('onboard')">Snap a screenshot instead of typing</button>
@@ -936,7 +1191,7 @@ function obRender(){
     ${R.proj&&R.note?`<div class="ob2-safe ob2-assume" id="ob-assume">${R.note}</div>`:''}
     <p class="ob2-sub ob2-boost">${R.boost}</p>
     <div class="ob2-plan"><b>Your first three steps</b>${R.steps.map((t,i)=>`<div><i>${i+1}</i>${t}</div>`).join('')}</div>
-    ${q.id==='debt' && !(state.income||[]).length ? `<label class="ob2-field ob2-pay" for="ob-pay"><span>One more number, optional: what lands in your bank each month after tax?</span><div class="ob2-input"><em>$</em><input id="ob-pay" type="text" inputmode="decimal" placeholder="3,500" autocomplete="off"></div><small>We split it into coin jars, so your budget is ready too. Leave it blank to skip.</small></label>` : ''}
+    ${q.id==='debt' && !(state.income||[]).length ? `<label class="ob2-field ob2-pay" for="ob-pay"><span>One more number, optional: what lands in your bank each month after tax?</span><div class="ob2-input"><em>$</em><input id="ob-pay" type="text" inputmode="decimal" placeholder="e.g. 3,500" autocomplete="off"></div><small>We split it into coin jars, so your budget is ready too. Leave it blank to skip.</small></label>` : ''}
     <button type="button" class="ob2-go" onclick="obFinish()">Start my quest</button>
     ${payCalHtml('ob') || `<button type="button" class="ob2-cal" id="ob-cal" onclick="calCheckin();this.textContent='Added. See you on the 1st';this.disabled=true">Remind me monthly: add a check-in to my calendar</button>`}
     ${R.note&&!R.proj?`<div class="ob2-safe">${R.note}</div>`:''}</div>`;
@@ -948,7 +1203,7 @@ function obRender(){
 function obCalcPlan(){
   try{ const p=JSON.parse(localStorage.getItem('qs_calc_plan')||'null');
     if(!p || !Array.isArray(p.debts) || Date.now()-(p.at||0) > 30*864e5) return null;
-    const d=p.debts.filter(x=>x && +x.b>0 && +x.m>0).slice(0,8); return d.length ? {debts:d, method:p.method==='ava'?'avalanche':'snowball'} : null;
+    const d=p.debts.filter(x=>x && +x.b>0 && +x.m>0).slice(0,8); return d.length ? {debts:d, method:p.method==='ava'?'avalanche':'snowball', extra:dtCleanExtra(+p.extra||0)} : null;
   }catch(e){ return null; }
 }
 function obHomePlan(){
@@ -1066,7 +1321,7 @@ function obApplyBudgetPlan(bp){
 }
 function obImportBudget(){
   const bp=obBudgetPlan(); if(!bp) return;
-  if(!state.onb) state.onb={}; state.onb.fromBudgetCalc=true;
+  if(!state.onb) state.onb={}; state.onb.fromBudgetCalc=true; if(!bp.edited) state.onb.exBudget=true;   // the calculator's own example, not their numbers (events: first_data real:false)
   const R=obApplyBudgetPlan(bp);
   try{ localStorage.removeItem('qs_budget_plan'); }catch(e){}
   try{ QA.log('onb_import',{src:'budget', v:bp.v, matched:R.matched, other:R.other}); }catch(e){}
@@ -1074,11 +1329,20 @@ function obImportBudget(){
   frMark('payday',false); save(); frResult();
 }
 function obBudgetDone(){ frDone(true); try{ showPage('monthly'); window.scrollTo(0,0); }catch(e){}
-  if(typeof showToast==='function') showToast('<strong>Your budget is saved.</strong> Log one thing you bought today and watch the jar move.'); }
+  if(typeof showToast==='function') showToast(bdShortfall()>0?'<strong>Your budget is saved.</strong> Trim a jar or two so your plan fits your pay.':'<strong>Your budget is saved.</strong> Log one thing you bought today and watch the jar move.'); }
+// The imported plan is more than the pay: save it, then open the goals to trim
+function obBudgetFit(){ try{ QA.log('bd_short_fix',{from:'first_result'}); }catch(e){} frDone(true); try{ showQuickSetup(); bdGoalsInView(); }catch(e){ try{ showPage('monthly'); }catch(_){} } }
+// the first goal box, in view and ready to type in
+function bdGoalsInView(){ setTimeout(()=>{ try{ const i=document.getElementById('bg-0'); if(i){ i.scrollIntoView({block:'center'}); i.focus({preventScroll:true}); } }catch(e){} },650); }
+// How much the jars (plus savings kept out of them) are more than the monthly pay. 0 when the plan fits.
+function bdShortfall(){ try{
+  const ti=(state.income||[]).reduce((t,x)=>t+(+x.actual||0),0), tg=(state.budgets||[]).reduce((t,b)=>t+(+(b&&b.goal)||0),0), keep=+state.bdSaveKeep||0;
+  if(!(ti>0) || !(tg>0)) return 0; const v=Math.round(tg+keep-ti); return v>=1?v:0; }catch(e){ return 0; } }
+function bdShortFix(){ try{ QA.log('bd_short_fix',{from:'budget'}); }catch(e){} showQuickSetup(); bdGoalsInView(); }
 // One line for the first screen and the landing page: the same numbers the page showed.
 function obBudgetLine(bp){ if(!bp || bp.v!==2 || !bp.lines.length) return '';
   const per=bp.src==='biweekly'?'in a normal month':'each month';
-  return bp.left>=0 ? `You have ${obMoney(bp.left)} left ${per}${bp.saveRate>0?`, saving ${bp.saveRate}%`:''}` : `Your plan is ${obMoney(-bp.left)} over your pay ${per}`; }
+  return bp.left>=0 ? `You have ${obMoney(bp.left)} left ${per}${bp.saveRate>0?`, saving ${bp.saveRate}%`:''}` : `Your plan is ${obMoney(-bp.left)} more than your pay ${per}`; }
 // Plans the person did not change on the page are the page's example, and are named that way
 function obBudgetEx(bp){ return !!bp && !bp.edited; }
 // A renewal worked out on /mortgage-renewal-calculator/ waits in this browser until sign-up, then fills the Housing Renew tab.
@@ -1098,7 +1362,7 @@ function obImportRenew(){
   try{ localStorage.removeItem('qs_renew_plan'); }catch(e){}
   try{ QA.log('onb_import',{src:'renew'}); }catch(e){}
   if(!state.onb) state.onb={}; if(!state.onb.quest) state.onb.quest='home'; state.onb.fromRenewCalc=true;
-  dismissOnboarding(true); renderAll(); showPage('rental'); window.scrollTo(0,0);
+  dismissOnboarding(true,'finished'); renderAll(); showPage('rental'); window.scrollTo(0,0);
   if(typeof showToast==='function') showToast(`<strong>Your renewal plan is saved.</strong> Your new payment, what keeps it steady, and a countdown to your renewal are all here.${(_mcReady && typeof mcReal==='function' && mcReal() && !mcS().email)?`<br><button type="button" class="toast-btn" onclick="mcEmail(true,'onboard')">Email me a Monday money note</button>`:''}`);
 }
 function obImportHome(){
@@ -1143,6 +1407,7 @@ function lpMatchCalc(){
       else if(pp.src==='rrspdl'){ h.innerHTML='Your RRSP goal for March 1. <span class="grad">Track it as you fill it.</span>'; sub.textContent='Pick a monthly amount, count down to the deadline and watch your RRSP grow with every deposit. Investment tracking is free for 14 days, then CA$12 a month. No bank login. No card to start.'; if(btn) btn.textContent='Track my RRSP room'; }
       else { h.innerHTML=(pp.saved>0?`You pay ${obMoney(pp.saved)} less tax in 2027.`:'Your 2027 budget.')+' <span class="grad">Give it a job.</span>'; sub.textContent='Turn your pay into coin jars so the money you keep goes somewhere on purpose. Budgeting is free forever. No bank login. No card.'; if(btn) btn.textContent='Plan my 2027 budget free'; }
       try{ QA.log('lp_match',{src:pp.src}); }catch(e){}
+      lpStormOff(pp.src);
     }
     return; }
   const rp=obRenewPlan();
@@ -1150,7 +1415,7 @@ function lpMatchCalc(){
     if(h&&sub){ h.innerHTML='Your renewal, planned. <span class="grad">Save it free.</span>';
       sub.textContent='Keep your new payment, the lump sum that holds it steady, and a countdown to your renewal date. Housing tools are free for 14 days. Budgeting and debt stay free forever. No bank login. No card.';
       if(btn) btn.textContent='Save my renewal plan';
-      try{ QA.log('lp_match',{src:'renew'}); }catch(e){} }
+      try{ QA.log('lp_match',{src:'renew'}); }catch(e){} lpStormOff('renew'); }
     return; }
   const plan=obCalcPlan();
   if(!plan){ const hp=obHomePlan();
@@ -1161,6 +1426,7 @@ function lpMatchCalc(){
     sub.textContent=`Save your ${obMoney(hp.price)} home plan and watch your down payment date get closer every month. No bank login. No card.`;
     if(btn) btn.textContent='Save my plan free';
     try{ QA.log('lp_match',{src:'home'}); }catch(e){}
+    lpStormOff('home');
     return; }
   const h=document.getElementById('lp-h1'), sub=document.getElementById('lp-sub'), btn=document.querySelector('.lp-hero-actions .lp-btn-primary'), n=plan.debts.length;
   if(!h||!sub) return;
@@ -1168,6 +1434,11 @@ function lpMatchCalc(){
   sub.textContent=`Save the ${n===1?'debt':n+' debts'} you typed in and watch the storm clear with every payment. No bank login. No card.`;
   if(btn) btn.textContent='Save my plan free';
   try{ QA.log('lp_match',{src:'calc',n}); }catch(e){}
+}
+// Someone who arrives with a budget, home, renewal or date-page plan sees their own headline without a sample debt storm under it
+function lpStormOff(src){
+  try{ const p=document.getElementById('lp-play'); if(p) p.style.display='none';
+    const h=document.querySelector('.lp-hero'); if(h){ h.classList.add('lp-hero-noplay'); h.dataset.plan=String(src||''); } }catch(e){}
 }
 // The landing headline for a budget made on a calculator page: the same numbers, and what is free.
 function lpBudgetMatch(bp){
@@ -1177,7 +1448,7 @@ function lpBudgetMatch(bp){
   const ex=obBudgetEx(bp);
   if(ex) h.innerHTML='Start from the example budget. <span class="grad">Make it yours, free.</span>';
   else if(bp.src==='biweekly' && nd) h.innerHTML=`Your next pay lands ${escHtml(frDayLabel(nd).replace(/^\w+, /,''))}. <span class="grad">Give it a job, free.</span>`;
-  else if(bp.v===2 && bp.lines.length) h.innerHTML=bp.left>=0?`You have ${obMoney(bp.left)} left each month. <span class="grad">Save it free.</span>`:`Your plan is ${obMoney(-bp.left)} over each month. <span class="grad">Fix it free.</span>`;
+  else if(bp.v===2 && bp.lines.length) h.innerHTML=bp.left>=0?`You have ${obMoney(bp.left)} left each month. <span class="grad">Save it free.</span>`:`Your plan is ${obMoney(-bp.left)} more than your pay each month. <span class="grad">Fix it free.</span>`;
   else h.innerHTML='Your budget is ready. <span class="grad">Save it free.</span>';
   sub.textContent = ex
     ? `The calculator's example${obBudgetLine(bp)?` (${obBudgetLine(bp).replace(/^You have /,'').replace(/^Your plan is /,'')})`:` of ${obMoney(bp.income)} a month`} becomes coin jars you can change to your own numbers. Budgeting is free forever. No bank login. No card.`
@@ -1185,7 +1456,7 @@ function lpBudgetMatch(bp){
     ? `${bp.src==='biweekly'&&nd?obBudgetLine(bp)+'. ':''}${bp.lines.length===1?'Your budget line becomes a coin jar with the same amount':'Your '+bp.lines.length+' budget lines become coin jars with the same amounts'}, and what you do not spend fills a treasure chest. Budgeting is free forever. No bank login. No card.`
     : `Save your ${obMoney(bp.income)} a month budget as coin jars and watch what you keep fill a treasure chest. Budgeting is free forever. No bank login. No card.`;
   if(btn) btn.textContent=ex?'Start from the example':'Save my budget free';
-  try{ const t=document.getElementById('lpp-title'); if(t) t.textContent='Carrying debt too? Sample plan'; }catch(e){}   // the preview below is a sample debt plan, never a number about this budget
+  lpStormOff('budget');   // the sample debt storm is not about this budget, so it stays out of their first screen
   try{ QA.log('lp_match',{src:'budget', v:bp.v, s:bp.src||''}); }catch(e){}
   return true;
 }
@@ -1203,23 +1474,35 @@ function obImportCalc(){
   const typeOf=n=>/card|visa|master|amex/i.test(n)?'credit_card':/line/i.test(n)?'loc':/student|osap/i.test(n)?'student_loan':/car|auto|truck/i.test(n)?'car_loan':'other';
   dtFreshStart(); plan.debts.forEach(x=>{ const bal=Math.round(+x.b*100)/100; state.debts.push({name:String(x.n||'Debt').slice(0,40), type:typeOf(String(x.n||'')), balance:bal, origBalance:bal, min:Math.round(+x.m*100)/100, rate:Math.min(60,Math.max(0,+x.r||0))}); });
   state.debtStrategy=plan.method;
+  // the extra a month typed on the calculator is part of the plan, so the date here is the date the calculator showed
+  if(plan.extra>0) state.debtExtra=plan.extra; else delete state.debtExtra;
   if(Array.isArray(state.budgets) && !state.budgets.some(x=>x.cat==='Debt Payment')) state.budgets.push({cat:'Debt Payment',goal:0});
   try{ localStorage.removeItem('qs_calc_plan'); }catch(e){}
-  const p0=pitSim(0), p1=pitSim(100), sooner=(p0.months-p1.months), saved=Math.max(0,p0.interest-p1.interest), n=plan.debts.length;
-  _ob.quest='debt';
-  _ob.reveal={ head: p0.canFinish===false?`Your ${n} debt${n===1?' is':'s are'} in. Let us find a plan that finishes`:`You could be debt-free by <span>${obMonthOut(p0.months)}</span>`, thenLabel: p0.canFinish===false?'Debt-free':obMonthOut(p0.months),
-    now:{debts:JSON.parse(JSON.stringify(state.debts)), debtStrategy:state.debtStrategy}, then:{debts:[], debtStrategy:'snowball'},
-    boost: sooner>0?`Your ${n===1?'debt is':n+' debts are'} saved. Add just $100 a month and you finish <b>${sooner} month${sooner===1?'':'s'} sooner</b>, keeping about <b>${obMoney(saved)}</b>.`:`Your ${n===1?'debt is':n+' debts are'} saved. Every extra dollar clears the storm sooner.`,
-    steps:['Log your next payment and watch the storm calm','Put a monthly check-in in your calendar','Set up your coin jars to find extra money'],
-    note:'These are the numbers you typed into the calculator. Change any of them on the Debt page.' };
-  state.onb.quest='debt'; state.onb.at=new Date().toISOString(); state.onb.fromCalc=true;
-  try{ recordActivity(); }catch(e){}
-  try{ QA.log('onb_import',{n}); }catch(e){}
-  save(); _ob.step=3; obRender();
+  state.onb.fromCalc=true;
+  _ob.quest='debt'; _fr.goal='debt'; _fr.calc=true;
+  try{ QA.log('onb_import',{n:plan.debts.length, extra:plan.extra>0}); }catch(e){}
+  frMark('debt',false); save(); frResult();
 }
 
 // ── Payday reminder: a repeating event in the person's own calendar, set when they first see their date ──
+// Statutory holidays every province shares (New Year's Day, Good Friday, Canada Day, Christmas, Boxing Day): pay comes the business day before
+function qsGoodFriday(y){ const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mo=Math.floor((h+l-7*m+114)/31),da=((h+l-7*m+114)%31)+1;
+  const t=new Date(y,mo-1,da,12); t.setDate(t.getDate()-2); return t; }
+function qsStatHoliday(d){ const m=d.getMonth()+1, day=d.getDate();
+  if((m===1&&day===1)||(m===7&&day===1)||(m===12&&(day===25||day===26))) return true;
+  const g=qsGoodFriday(d.getFullYear()); return g.getMonth()+1===m && g.getDate()===day; }
 function payNextFriday(){ const d=new Date(); d.setHours(12,0,0,0); d.setDate(d.getDate()+((5-d.getDay()+7)%7||7)); return frIso(d); }
+// The day pay likely lands: a payday on a statutory holiday or weekend comes the business day before. The saved payday (state.fr.next,
+// the calendar file) stays the real one; only what is shown and the days counted to it use this.
+function pdLand(d){ if(!(d instanceof Date) || isNaN(d)) return d; const x=new Date(d.getFullYear(),d.getMonth(),d.getDate(),12);
+  for(let i=0;i<7 && (qsStatHoliday(x)||x.getDay()===0||x.getDay()===6);i++) x.setDate(x.getDate()-1);
+  return x<frToday()?d:x; }
+function frPayLand(S){ const d=frPayNext(S); return d?pdLand(d):d; }
+// "Payday Fri Dec 25 is a holiday, so your pay likely lands Thu Dec 24."
+function pdHolNote(d){ try{ if(typeof d==='string') d=new Date(d+'T12:00:00'); if(!(d instanceof Date) || isNaN(d)) return ''; const l=pdLand(d); if(frIso(l)===frIso(d)) return '';
+    const f=x=>x.toLocaleDateString('en-CA',{weekday:'short',month:'short',day:'numeric'});
+    return `Payday ${f(d)} is a ${qsStatHoliday(d)?'holiday':'weekend'}, so your pay likely lands ${f(l)}.`; }catch(e){ return ''; } }
+function pdHolSet(id,v){ const el=document.getElementById(id); if(el) el.textContent=pdHolNote(v); }
 // The "Come back on payday" card. How often and the next payday are kept in state.fr (f, next), the same place onboarding keeps them.
 const PD_FREQ=[['w','Weekly'],['2w','Every 2 weeks'],['sm','Twice a month'],['m','Monthly']];
 function pdOff(){ return typeof currentUser==='undefined' || !currentUser || currentUser.isDemo || !!window._lpSandbox; }
@@ -1241,7 +1524,7 @@ function payCalHtml(where){
     <div class="pd-chips" role="group" aria-labelledby="pd-q-${where}">${PD_FREQ.map(([v,l])=>`<button type="button" data-f="${v}" aria-pressed="${P.f===v?'true':'false'}" onclick="pdChip('${where}','${v}')">${l}</button>`).join('')}</div>
     <input type="hidden" id="pay-f-${where}" value="${P.f}">
     <div class="pay-cal-row">
-      <label class="pd-date" id="pay-dl-${where}"${P.f==='sm'?' hidden':''}><span>Next payday</span><input type="date" id="pay-d-${where}" value="${P.d}" min="${frIso(frToday())}" onchange="pdDate(this.value)"></label>
+      <label class="pd-date" id="pay-dl-${where}"${P.f==='sm'?' hidden':''}><span>Next payday</span><input type="date" id="pay-d-${where}" value="${P.d}" min="${frIso(frToday())}" onchange="pdDate(this.value);pdHolSet('pd-hol-${where}',this.value)"><small class="pd-hol" id="pd-hol-${where}" aria-live="polite">${pdHolNote(P.d)}</small></label>
       <div class="pd-sm" id="pay-sm-${where}"${P.f==='sm'?'':' hidden'}>We use the 15th and the last day of each month.</div>
       <button type="button" class="pay-cal-go" onclick="payCalAdd('${where}')">Add payday check-ins to my calendar</button>
     </div></div>`;
@@ -1254,7 +1537,7 @@ function pdChip(where,f){
   box.querySelectorAll('.pd-chips button').forEach(b=>b.setAttribute('aria-pressed', b.dataset.f===f?'true':'false'));
   const h=document.getElementById('pay-f-'+where); if(h) h.value=f;
   const dl=document.getElementById('pay-dl-'+where), sm=document.getElementById('pay-sm-'+where), di=document.getElementById('pay-d-'+where);
-  if(dl) dl.hidden=f==='sm'; if(sm) sm.hidden=f!=='sm'; if(di && !P.dSet) di.value=P.d;
+  if(dl) dl.hidden=f==='sm'; if(sm) sm.hidden=f!=='sm'; if(di && !P.dSet){ di.value=P.d; pdHolSet('pd-hol-'+where,P.d); }
 }
 function pdDate(v){ const P=pdPick(); if(/^\d{4}-\d{2}-\d{2}$/.test(String(v||''))){ P.d=v; P.dSet=true; } }
 function pdHide(where){ window._pdHide=window._pdHide||{}; window._pdHide[where]=1; const el=document.getElementById('pd-'+where); if(el) el.innerHTML=''; try{ QA.log('payday_hide',{w:where}); }catch(e){} }
@@ -1404,14 +1687,15 @@ function wbCheck(){
     else if(cur.label && moved<0){ kind='later'; head=`Your debt-free date is now ${cur.label}`; sub=`That is ${-moved} month${moved===-1?'':'s'} later than on your last visit. Log the payments you have made and it comes back.`; }
     else if(cur.label){ kind='still'; head=`You are ${closer} closer. Your debt-free date is still ${cur.label}`; sub='Log this month\'s payment and watch it move closer.'; }
     else {
-      let H=null, W=null; try{ H=frHomeFacts(); }catch(e){} try{ W=swData(); }catch(e){}
+      let H=null, S=null; try{ H=frHomeFacts(); }catch(e){} try{ S=bdSafe(); }catch(e){}
       if(H && H.ok && H.label){ kind='home'; page='rental'; btn='Update my savings'; head=`Welcome back. Your down payment month is ${H.label}`; sub='Update what you have saved since last time and see if it moved closer.'; }
-      else if(W && W.goal>0 && (state.income||[]).length){ kind='payday'; let nd=null; try{ nd=frPayNext(state.fr); }catch(e){}
-        head=W.remain>0?`Welcome back. About ${fmtW(W.perDay)} a day is safe to spend`:'Welcome back. Everyday spending is past this month\'s plan';
-        sub=(nd?`Your next payday is ${frDayLabel(nd)}. `:'')+'Log what you spent since last time and this stays true.'; }
+      else if(S && S.plan>0 && (state.income||[]).length){ kind='payday'; const short=bdShortfall(), nd=S.pd;
+        if(short>0){ head=`Welcome back. Your plan is ${fmtW(short)} more than your pay`; sub='Trim a jar or two to make it fit.'; btn='Adjust my goals'; var wfn='goals'; }
+        else { head=S.avail>=0?`Welcome back. ${fmtW(S.safe)} is safe to spend ${S.mode==='payday'?'until payday':'until the end of '+S.month}`:'Welcome back. This month is past its plan';
+          sub=(nd?`Your next payday is ${frDayLabel(nd)}. `:'')+'Log what you spent since last time and this stays true.'; } }
       else { head='Welcome back'; sub='Log what you spent today to keep your jars and streak up to date.'; }
     }
-    window._wb={head,sub,debt:!!cur.label,page,btn};
+    window._wb={head,sub,debt:!!cur.label,page,btn,fn:typeof wfn==='string'?wfn:''};
     state.wb=cur; save();
     QA.log('wb_shown',{d:days, moved, paid:paid>0});
     QA.log('return_card',{d:Math.min(days,999), k:kind, g:(state.fr&&state.fr.goal)||''});
@@ -1421,11 +1705,14 @@ function wbCheck(){
 function wbRender(){
   const W=window._wb; const pg=document.getElementById('page-dashboard'); if(!W||!pg||window._pdBan) return;
   let el=document.getElementById('wb-card'); if(!el){ el=document.createElement('div'); el.id='wb-card'; el.className='wb-card'; pg.insertBefore(el, pg.firstElementChild); }
+  // a plan-more-than-pay note that is fixed now, or that the check-in card below already says, is not shown twice
+  if(W.fn==='goals'){ let gone=false; try{ gone=bdShortfall()<=0 || ((frNextInfo()||{}).fn==='goals'); }catch(e){} if(gone){ const o=document.getElementById('wb-card'); if(o) o.remove(); return; } }
+  let dup=false; try{ const I=frNextInfo(); dup=!!(I && I.go===(W.page||(W.debt?'debt':'monthly')) && (I.fn||'')===(W.fn||'')); }catch(e){}
   el.innerHTML=`<div class="wb-txt"><b>${W.head}</b><span>${W.sub}</span></div>
-    <button type="button" class="wb-go" onclick="wbGo()">${W.btn||(W.debt?'Log a payment':'Log spending')}</button>
+    ${dup?'':`<button type="button" class="wb-go" onclick="wbGo()">${W.btn||(W.debt?'Log a payment':'Log spending')}</button>`}
     <button type="button" class="wb-x" aria-label="Close" onclick="document.getElementById('wb-card').remove();window._wb=null">×</button>`;
 }
-function wbGo(){ try{ QA.log('wb_click',{}); }catch(e){} const W=window._wb; const el=document.getElementById('wb-card'); if(el) el.remove(); window._wb=null; showPage((W&&W.page)||(W&&W.debt?'debt':'monthly')); }
+function wbGo(){ try{ QA.log('wb_click',{}); }catch(e){} const W=window._wb; const el=document.getElementById('wb-card'); if(el) el.remove(); window._wb=null; if(W && W.fn==='goals'){ try{ showQuickSetup(); bdGoalsInView(); }catch(e){} return; } showPage((W&&W.page)||(W&&W.debt?'debt':'monthly')); }
 
 // A monthly check-in that lives in the person's own calendar. No email system needed.
 function nudgeCheckin(what){
@@ -1478,6 +1765,7 @@ function obChip(id,v){ const el=document.getElementById(id); if(el){ el.value=Nu
 function obSeg(b){ b.parentElement.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b)); }
 function obErr(t){ const e=document.getElementById('ob-err'); if(e) e.textContent=t; }
 function obSubmit(){
+  if(obNumBad(['ob-a','ob-b','ob-c'])) return;
   const q=_ob.quest, a=obNum('ob-a'), b=obNum('ob-b'), c=obNum('ob-c');
   if(!state.onb) state.onb={};
   if(q==='debt'){
@@ -1543,16 +1831,17 @@ function obSubmit(){
 }
 function obFinish(){
   const q=OB_QUESTS.find(x=>x.id===_ob.quest);
+  if(obNumBad(['ob-pay'])) return;
   const pay=obNum('ob-pay');
   if(pay>0 && pay<1000000 && !(state.income||[]).length){ obFillJars(pay); try{ QA.log('bm_quickstart',{src:'onb'}); }catch(e){} save(); }
   try{ const g=({debt:'debt',budget:'payday',home:'home'})[_ob.quest]; if(g && !(state.fr&&state.fr.goal)){ const F=frS(); F.goal=g; F.at=new Date().toISOString(); } }catch(e){}
-  dismissOnboarding(true);
+  dismissOnboarding(true,'finished');
   try{ QA.log('onb_done',{q:_ob.quest}); }catch(e){}
   renderAll(); showPage(q?q.page:'dashboard'); window.scrollTo(0,0);
   const first=(_ob.reveal&&_ob.reveal.steps&&_ob.reveal.steps[0])||'';
   if(typeof showToast==='function') showToast(`<strong>Your quest has started.</strong>${first?` First step: ${first.charAt(0).toLowerCase()+first.slice(1)}.`:''} Your full checklist is on the Dashboard.${(_mcReady && typeof mcReal==='function' && mcReal() && !mcS().email && !qsOffersHeld())?`<br><button type="button" class="toast-btn" onclick="mcEmail(true,'onboard')">Email me a Monday money note</button>`:''}`);
 }
-function obSkip(){ try{ QA.log('onb_skip',{step:_ob.step}); }catch(e){} if(!state.onb) state.onb={skipped:true}; dismissOnboarding(true); renderAll(); }
+function obSkip(){ try{ QA.log('onb_skip',{step:_ob.step}); }catch(e){} if(!state.onb) state.onb={skipped:true}; dismissOnboarding(true,'skipped'); renderAll(); }
 
 // ── The starter checklist: carries the first week, so people use the whole app ──
 function obChecklist(){
@@ -1563,12 +1852,12 @@ function obChecklist(){
   if(q==='home')  items.push({t:'Visit the road home', done:!!o.sawHome, go:"obMark('sawHome');showPage('rental')"});
   if(q==='grow')  items.push({t:'Add your first holding', done:(state.portfolio||[]).length>0, go:"showPage('investments');addPortfolioEntry()"});
   items.push({t:'Fill your coin jars', done:hasJars, go:"showPage('monthly')"});
-  items.push({t:'Log something you bought', done:(state.expenses||[]).length>0, go:"showPage('monthly')", alt:["Bring in from my bank","showPage('monthly');bringOpen('checklist')"]});
+  items.push({t:'Log something you bought', done:bdLogN()>0, go:"showPage('monthly')", alt:["Bring in from my bank","showPage('monthly');bringOpen('checklist')"]});
   if(q!=='debt') items.push({t:'Add a debt, or say you have none', done:(state.debts||[]).length>0 || !!o.noDebt, go:"showPage('debt')", alt:["I have none","obMark('noDebt')"]});
   const mcOn=typeof mcS==='function'&&!!mcS().email;
   if(_mcReady && !o.cal) items.push({t:'Get a Monday money note', done:mcOn, go:"mcEmail(true,'checklist')", alt:['Use my calendar','calCheckin()'], hint:'A short email each Monday with your streak and dates, plus a check-in on the 1st. No dollar amounts. Stop any time.'});
   else items.push({t:'Put a monthly check-in in your calendar', done:!!o.cal||mcOn, go:"calCheckin()"});
-  items.push({t:'Come back tomorrow', done:(state.longestStreak||0)>=2, hint:'Open the app two days in a row to start a streak'});
+  items.push({t:'Come back tomorrow', done:ckBest()>=2, hint:'Each day you open the app counts. Two days in a row starts a streak.'});
   return items;
 }
 // Is the monthly check-in email set up on the server? Until it is, the app offers the calendar instead, so no one is promised an email that will not come.
@@ -1582,6 +1871,9 @@ function obChecklistHtml(){
   if(all && o.cheered) return '';
   if(all && !o.cheered){ o.cheered=true; save(); setTimeout(()=>{ if(typeof showToast==='function') showToast('<strong>Starter quests complete.</strong> You know your way around now.'); },400); }
   const next=items.find(i=>!i.done);
+  // the check-in card above already has this step's button
+  let topGo=''; try{ const I=frNextInfo(); if(I && !I.fn) topGo=`showPage('${I.go}')`; }catch(e){}
+  items.forEach(i=>{ i.dup=!!(topGo && i.go===topGo && /^Log /.test(i.t)); });
   return `<div class="obc card"><div class="obc-top"><div><div class="obc-title">${all?'Starter quests complete':'Your starter quests'}</div>
       <div class="obc-sub">${all?'Nice work. This card will tuck itself away.':`${done} of ${items.length} done. Next: <b>${next.t}</b>`}</div></div>
       <button type="button" class="obc-x" onclick="obMark('hidden')" aria-label="Hide starter quests">×</button></div>
@@ -1590,7 +1882,7 @@ function obChecklistHtml(){
       <span class="obc-check">${i.done?'<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>':''}</span>
       <span class="obc-t">${i.t}${i.hint&&!i.done?`<small>${i.hint}</small>`:''}</span>
       ${!i.done&&i.alt?`<button type="button" class="obc-alt" onclick="${i.alt[1]}">${i.alt[0]}</button>`:''}
-      ${!i.done&&i.go?`<button type="button" class="obc-go" onclick="${i.go}">${i===next?'Do it':'Go'}</button>`:''}</div>`).join('')}</div>
+      ${!i.done&&i.go&&!i.dup?`<button type="button" class="obc-go" onclick="${i.go}">${i===next?'Do it':'Go'}</button>`:''}${!i.done&&i.dup?'<span class="obc-above">Button above</span>':''}</div>`).join('')}</div>
     ${all?'':setupOfferHtml('checklist')}</div>`;
 }
 // A free 15-minute setup with Lucas, offered inside the app to people who are setting up. Opens an email to him; nothing is sent until they press send.
@@ -1659,7 +1951,7 @@ function frImport(k){
 
 function showOnboarding(){
   _ob.step=1; _ob.quest=null; _ob.v={};
-  _fr.step=1; _fr.goal=null; _fr.v={}; _fr.ex=false; _fr.noGoal=false; _fr.t0=Date.now(); _fr.imp=null;
+  _fr.step=1; _fr.goal=null; _fr.v={}; _fr.ex=false; _fr.noGoal=false; _fr.t0=Date.now(); _fr.imp=null; _fr.calc=false; _fr.short=false;
   let hint=''; try{ hint=sessionStorage.getItem('qs_fr_hint')||''; sessionStorage.removeItem('qs_fr_hint'); }catch(e){}
   _fr.hint=FR_GOALS.some(g=>g.id===hint)?hint:'';
   document.getElementById('onboarding-overlay').classList.add('open');
@@ -1668,7 +1960,7 @@ function showOnboarding(){
 }
 function frDots(n){ return `<div class="ob2-dots" aria-label="Step ${Math.min(n,3)} of 3">${[1,2,3].map(i=>`<i class="${i===n?'on':i<n?'done':''}"></i>`).join('')}</div>`; }
 function frField(id,label,ph,help,unit){
-  return `<label class="ob2-field" for="${id}"><span>${label}</span><div class="ob2-input${unit==='%'?' fr-pct':''}"><em>${unit||'$'}</em><input id="${id}" type="text" inputmode="decimal" placeholder="${ph}" autocomplete="off" oninput="obErr('')" onkeydown="if(event.key==='Enter'){event.preventDefault();frNext()}"></div>${help?`<small>${help}</small>`:''}</label>`;
+  return `<label class="ob2-field" for="${id}"><span>${label}</span><div class="ob2-input${unit==='%'?' fr-pct':''}"><em>${unit||'$'}</em><input id="${id}" type="text" inputmode="decimal" placeholder="e.g. ${ph}" autocomplete="off" oninput="obErr('')" onkeydown="if(event.key==='Enter'){event.preventDefault();frNext()}"></div>${help?`<small>${help}</small>`:''}</label>`;
 }
 function frChips(id,vals,fmtFn){ return `<div class="ob2-chips">${vals.map(v=>`<button type="button" onclick="obChip('${id}',${v})">${(fmtFn||obMoney)(v)}</button>`).join('')}</div>`; }
 function frBox(){ return document.querySelector('#onboarding-overlay .ob-box'); }
@@ -1687,7 +1979,7 @@ function frRender(){
     box.innerHTML=`<div class="ob2 fr">${frDots(1)}
       <div class="ob2-kicker">Welcome${first?', '+escHtml(first):''}</div>
       <h2 class="ob2-title">What do you want help with first?</h2>
-      <p class="ob2-sub">Three quick taps and you see a real number about your own money.</p>
+      <p class="ob2-sub">About 30 seconds and you see a real number about your own money.</p>
       ${frImportBtns()}
       <div class="fr-goals">${FR_GOALS.map(g=>`<button type="button" class="fr-goal${g.id===_fr.hint?' pick':''}" onclick="frPick('${g.id}')">
         <span class="fr-goal-ic" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${g.ic}</svg></span>
@@ -1718,7 +2010,7 @@ function frRender(){
     const f=_fr.v.f||'2w';
     title='How much is each paycheque?';
     body=`${frField('ob-a','What lands in your bank each payday, after tax?','1,600','A rough guess is fine.')}${frChips('ob-a',f==='w'?[600,800,1000,1300]:f==='m'?[2500,3500,4500,6000]:[1200,1600,2000,2600])}
-      ${f==='sm'?`<div class="ob2-safe fr-left">We use the 15th and the last day of each month as your paydays.</div>`:`<label class="ob2-field" for="fr-payday"><span>When is your next payday?</span><input class="fr-date" id="fr-payday" type="date" value="${payNextFriday()}" min="${frIso(frToday())}"></label>`}`;
+      ${f==='sm'?`<div class="ob2-safe fr-left">We use the 15th and the last day of each month as your paydays.</div>`:`<label class="ob2-field" for="fr-payday"><span>When is your next payday?</span><input class="fr-date" id="fr-payday" type="date" value="${payNextFriday()}" min="${frIso(frToday())}" onchange="pdHolSet('fr-hol',this.value)"><small class="pd-hol" id="fr-hol" aria-live="polite">${pdHolNote(payNextFriday())}</small></label>`}`;
   }
   if(G.id==='home' && _fr.step===2){
     title='What price of home are you aiming for?';
@@ -1738,7 +2030,26 @@ function frRender(){
   if(!(G.id==='payday'&&_fr.step===2)) setTimeout(()=>{ try{ document.getElementById(_fr.step===2||G.id==='payday'?'ob-a':'ob-b').focus(); }catch(e){} }, 250);
 }
 function frTypicalPay(bal,rate){ const a=+bal||0, interest=a*(+rate||0)/1200; let p=Math.max(25,Math.round(a*0.03)); if(p<=interest+1) p=Math.ceil(interest)+Math.max(25,Math.round(a*0.01)); return p; }
-function frPick(id){ _fr.goal=id; _fr.step=2; _fr.v={}; _fr.noGoal=false; frLog('fr_goal',{g:id}); frLog('onb_pick',{q:(frGoal()||{}).quest}); frRender(); }
+// "Stop running out before payday" on an empty budget goes straight to the Budget page's one-minute setup, so there is one path, not two.
+function frToBudgetOk(){
+  try{
+    if(window._lpSandbox || typeof currentUser==='undefined' || !currentUser || currentUser.isDemo) return false;
+    if(typeof bdFirstStep!=='function' || typeof showPage!=='function') return false;
+    return bdFirstStep()==='pay';
+  }catch(e){ return false; }
+}
+function frToBudget(){
+  frLog('fr_goal',{g:'payday'}); frLog('onb_pick',{q:'budget'}); frLog('fr_to_budget',{});
+  if(!state.onb) state.onb={};
+  state.onb.quest='budget'; state.onb.at=new Date().toISOString(); state.onb.via='budget_first';
+  const F=frS(); F.goal='payday'; F.at=F.at||new Date().toISOString(); delete F.skipped;
+  state.bdFirst=Object.assign({}, state.bdFirst||{}, {step:'pay', from:'onboarding'});
+  dismissOnboarding(true,'to_budget');
+  try{ renderAll(); }catch(e){}
+  showPage('monthly'); window.scrollTo(0,0);
+  setTimeout(()=>{ try{ const i=document.getElementById('bm-qs-pay'); if(i) i.focus({preventScroll:true}); }catch(e){} },120);
+}
+function frPick(id){ if(id==='payday' && frToBudgetOk()) return frToBudget(); _fr.goal=id; _fr.step=2; _fr.v={}; _fr.noGoal=false; frLog('fr_goal',{g:id}); frLog('onb_pick',{q:(frGoal()||{}).quest}); frRender(); }
 function frGrow(){ frLog('fr_goal',{g:'grow'}); obPick('grow'); }
 function frBack(){ if(_fr.ex){ _fr.ex=false; _fr.step=1; _fr.goal=null; } else _fr.step=Math.max(1,_fr.step-1); frRender(); }
 function frFreq(v){ _fr.v.f=v; frLog('fr_number',{g:'payday',step:2}); _fr.step=3; frRender(); }
@@ -1746,6 +2057,7 @@ function frFreq(v){ _fr.v.f=v; frLog('fr_number',{g:'payday',step:2}); _fr.step=
 function frBad(n,max){ return !(n>0) || n>max; }
 function frNext(){
   const G=frGoal(); if(!G) return;
+  if(obNumBad(G.id==='debt' && _fr.step===3 ? ['ob-b'] : ['ob-a','ob-b','ob-c'])) return;
   const a=obNum('ob-a'), b=obNum('ob-b'), c=obNum('ob-c');
   if(G.id==='debt' && _fr.step===2){
     if(frBad(a,9999999)) return obErr(a>9999999?'That looks too high for one debt. Type what you owe on your biggest one, for example 5,000.':'Type roughly how much you owe, for example 5,000. A guess is fine.');
@@ -1788,9 +2100,9 @@ function frSkip(){
   const G=frGoal();
   frLog('fr_skip',{g:G?G.id:'none',step:_fr.step}); frLog('onb_skip',{step:_fr.step});
   if(!G || _fr.step===1){ _fr.noGoal=true; return frExample('debt'); }
-  if(G.id==='debt'){ if(_fr.step===3 && _fr.v.bal>0){ const T=OB_DEBT_TYPES.find(x=>x[0]===_fr.v.type)||OB_DEBT_TYPES[0]; return frCommitDebt(T[2], frTypicalPay(_fr.v.bal,T[2]), true); } return frExample('debt'); }
+  if(G.id==='debt'){ if(_fr.step===3 && _fr.v.bal>0){ const T=OB_DEBT_TYPES.find(x=>x[0]===_fr.v.type)||OB_DEBT_TYPES[0]; _fr.skipping=true; return frCommitDebt(T[2], frTypicalPay(_fr.v.bal,T[2]), true); } return frExample('debt'); }
   if(G.id==='payday'){ if(_fr.step===2){ _fr.v.f='2w'; _fr.step=3; return frRender(); } return frExample('payday'); }
-  if(G.id==='home'){ if(_fr.step===3 && _fr.v.price>0) return frCommitHome(_fr.v.price,0,0,true); return frExample('home'); }
+  if(G.id==='home'){ if(_fr.step===3 && _fr.v.price>0){ _fr.skipping=true; return frCommitHome(_fr.v.price,0,0,true); } return frExample('home'); }
 }
 
 // ── Saving the answers as real data, with the same rules the rest of the app uses ──
@@ -1799,6 +2111,7 @@ function frMark(goal,est){
   const G=FR_GOALS.find(g=>g.id===goal);
   state.onb.quest=G?G.quest:goal; state.onb.at=new Date().toISOString();
   const F=frS(); F.goal=goal; F.at=F.at||new Date().toISOString(); F.est=!!est; delete F.skipped;
+  if(_fr.skipping) F.skipFill=true; else delete F.skipFill; _fr.skipping=false;   // filled in by a skip: events mark first_data real:false
   try{ recordActivity(); }catch(e){}
   frLog('onb_number',{q:state.onb.quest});
 }
@@ -1824,15 +2137,17 @@ function frCommitHome(price,saved,monthly,est){
 function frAfterImport(goal){ _fr.goal=goal; frMark(goal,false); save(); frResult(); }
 
 // ── The numbers shown on the result screen. All of it comes from existing app functions. ──
+// The date uses the extra a month saved in the plan (state.debtExtra), the same as the Debt page
 function frDebtFacts(){
-  const P0=pitSim(0), P50=pitSim(50);
-  if(!P0.canFinish) return {ok:false};
+  const E=dtPlanExtra(), P0=pitSim(E), P50=pitSim(E+50), PB=E>0?pitSim(0):null;
+  if(!P0.canFinish) return {ok:false, extra:E};
   const sooner=P50.canFinish?P0.months-P50.months:0, saved=P50.canFinish?Math.max(0,P0.interest-P50.interest):0;
-  return {ok:true, months:P0.months, label:monthsToDateLabel(P0.months), sooner, saved, label50:P50.canFinish?monthsToDateLabel(P50.months):null, after:P0.series&&P0.series.length>1?P0.series[1]:null, now:P0.series?P0.series[0]:null};
+  return {ok:true, extra:E, months:P0.months, label:monthsToDateLabel(P0.months), sooner, saved, label50:P50.canFinish?monthsToDateLabel(P50.months):null, after:P0.series&&P0.series.length>1?P0.series[1]:null, now:P0.series?P0.series[0]:null,
+    baseLabel:PB&&PB.canFinish?monthsToDateLabel(PB.months):null, baseMonths:PB&&PB.canFinish?PB.months:null};
 }
 function frPayFacts(){
   const W=swData(); const S=state.fr||{};
-  let nd=null; try{ nd=frPayNext(S); }catch(e){}
+  let nd=null; try{ nd=frPayLand(S); }catch(e){}
   const days=nd?frDaysTo(nd):null;
   const t=new Date(), left=new Date(t.getFullYear(),t.getMonth()+1,0).getDate()-t.getDate()+1;   // the daily amount is for this month, so only total it up to month end
   return {ok:W.goal>0, perDay:W.perDay, over:W.remain<=0, goal:W.goal, income:W.income, next:nd, days, total:(nd&&days>1&&days<=left)?W.perDay*days:null};
@@ -1850,8 +2165,8 @@ function frCalHtml(){
   const g=_fr.goal, S=state.fr||{};
   if(state.onb && (state.onb.payCal||state.onb.cal)) return `<div class="pay-cal done" id="pay-cal-fr">Open the downloaded file to add it to your calendar. See you then.</div>`;
   if(g==='payday' && S.next && pdKind(S)){
-    const nd=frPayNext(S)||frToday();
-    return `<div class="pay-cal" id="pay-cal-fr"><div class="pay-cal-t"><b>Come back on payday: ${frDayLabel(nd)}</b><span>Add it to your own calendar. Two minutes each payday keeps you ahead of your money. No email.</span></div>
+    const nd=frPayNext(S)||frToday(), land=pdLand(nd);   // the file repeats from the real payday; the label shows when pay likely lands
+    return `<div class="pay-cal" id="pay-cal-fr"><div class="pay-cal-t"><b>Come back on payday: ${frDayLabel(land)}</b><span>Add it to your own calendar. Two minutes each payday keeps you ahead of your money. No email.${pdHolNote(nd)?' '+pdHolNote(nd):''}</span></div>
       <input type="hidden" id="pay-f-fr" value="${pdKind(S)}"><input type="hidden" id="pay-d-fr" value="${frIso(nd)}"><input type="hidden" id="pay-m-fr" value="${pdMday(S.mday)||''}">
       <div class="pay-cal-row"><button type="button" class="pay-cal-go" onclick="payCalAdd('fr')">Add payday to my calendar</button></div></div>`;
   }
@@ -1880,10 +2195,13 @@ function frResult(){
   if(g==='debt'){
     const D=frDebtFacts(), n=(state.debts||[]).length;
     if(!D.ok){ head=`Your ${n===1?'debt is':n+' debts are'} in. <span>Let us find a plan that finishes</span>`; extra='Right now the payment does not cover the interest, so there is no end date yet. Raise the payment on the Debt page and your date appears.'; }
+    else if(D.extra>0){ head=`You could be debt-free by <span id="fr-date">${D.label}</span>`; big=monthsToDuration(D.months); bigL=`from today, paying ${obMoney(D.extra)} extra each month`;
+      extra=`That is the date with your <b>${obMoney(D.extra)} extra a month</b>.${D.baseLabel&&D.baseMonths>D.months?` Without the extra you finish in ${D.baseLabel}.`:''}`;
+      note=_fr.calc?'These are the numbers you typed into the calculator. Change any of them on the Debt page.':'This is an estimate from the numbers you gave. It assumes the same payments each month and no new borrowing.'; }
     else { head=`You could be debt-free by <span id="fr-date">${D.label}</span>`; big=monthsToDuration(D.months); bigL='from today, if you keep paying the same';
       extra=D.sooner>0?`Add <b>$50 a month</b> and you finish <b>${D.sooner} month${D.sooner===1?'':'s'} sooner</b>, in ${D.label50}, and keep about <b>${obMoney(D.saved)}</b> that would have gone to interest.`:D.saved>=1?`Add <b>$50 a month</b> and you keep about <b>${obMoney(D.saved)}</b> that would have gone to interest.`:'You are already on a fast plan. Every extra dollar finishes it sooner.';
       const d0=(state.debts||[])[0]||{};
-      note=n>1?'This is an estimate from the numbers you gave. It assumes the same payments each month and no new borrowing.':`This is an estimate. It assumes ${d0.rate}% interest, a payment of ${obMoney(d0.min)} a month and no new borrowing.${est?' We used typical numbers where you skipped, so fix them on the Debt page for an exact date.':''}`; }
+      note=_fr.calc?'These are the numbers you typed into the calculator. Change any of them on the Debt page.':n>1?'This is an estimate from the numbers you gave. It assumes the same payments each month and no new borrowing.':`This is an estimate. It assumes ${d0.rate}% interest, a payment of ${obMoney(d0.min)} a month and no new borrowing.${est?' We used typical numbers where you skipped, so fix them on the Debt page for an exact date.':''}`; }
   }
   if(g==='payday' && _fr.imp){
     const I=_fr.imp, P=frPayFacts(), line=obBudgetLine(I), nd=P.next;
@@ -1891,15 +2209,17 @@ function frResult(){
     const per=I.src==='biweekly'?'in a normal month':'each month';
     if(!I.edited){ head=line?`Start from the example budget: <span id="fr-left">${obMoney(Math.abs(I.left))} ${I.left>=0?'left':'over'} ${per}</span>`:`Start from the example budget: <span>${obMoney(I.income)} a month</span>`; }
     else if(I.src==='biweekly' && nd){ head=`Your next pay lands <span id="fr-date">${frDayLabel(nd)}</span>`; big=obMoney(Math.abs(I.left)); bigL=I.left>=0?`left ${per}${I.saveRate>0?`, saving ${I.saveRate}%`:''}`:`over your pay ${per}`; }
-    else if(line){ head=I.left>=0?`You have <span id="fr-left">${obMoney(I.left)} left ${per}</span>${I.saveRate>0?`, saving ${I.saveRate}%`:''}`:`Your plan is <span id="fr-left">${obMoney(-I.left)} over</span> your pay ${per}`;
+    else if(line){ head=I.left>=0?`You have <span id="fr-left">${obMoney(I.left)} left ${per}</span>${I.saveRate>0?`, saving ${I.saveRate}%`:''}`:`Your plan is <span id="fr-left">${obMoney(-I.left)} more</span> than your pay ${per}`;
       big=nd?frDayLabel(nd):''; bigL=nd?`Your next pay lands ${frInDays(P.days)}`:''; }
     else { head=`Your <span>${obMoney(I.income)} a month</span> is split into jars`; }
     extra=I.lines.length
       ? `We put your ${I.lines.length} line${I.lines.length===1?'':'s'} into ${names.length} jar${names.length===1?'':'s'}, on top of your take-home pay of <b>${obMoney(I.income)} a month</b>.${I.other?` ${I.other} line${I.other===1?'':'s'} went into Other.`:''}${I.own?` ${I.own} jar${I.own===1?'':'s'} kept the goal you had already set.`:''}${I.src==='biweekly'&&I.extra?` Your ${I.extra} extra cheque${I.extra===1?' is':'s are'} not in this budget, so you can plan ${I.extra===1?'it':'them'} separately.`:''}${I.spread>0?` The <b>${obMoney(I.spread)}</b> left over went into your everyday jars (food, transit, fun, shopping and other), so you can see what is safe to spend each day.`:''}${I.kept>0?` Your <b>${obMoney(I.kept)}</b> of savings stays out of the spending jars, so it counts as money you keep.${I.left>0?` On the Budget page it shows as <b>${obMoney(I.spread?I.kept:I.kept+I.left)} not in any jar</b>.`:''}`:''}`
       : `We split your <b>${obMoney(I.income)} a month</b> into jars as a starting point. What you do not spend fills your treasure chest.`;
+    _fr.short=!!(I.edited && I.lines.length && I.left<0);
+    if(_fr.short) extra=`<b>Trim a jar or two to make it fit.</b> `+extra;
     if(jars.length) extra+=`<details class="bdi-det"><summary>See where each line went</summary><ul class="bdi-map">${jars.slice(0,12).map(m=>`<li><span>${escHtml(m.name)}</span><b>${obMoney(m.amt)}</b><i>${escHtml(m.cat)}</i></li>`).join('')}${jars.length>12?`<li class="bdi-more">and ${jars.length-12} more</li>`:''}</ul></details>`;
     note=I.lines.length ? (I.edited?'These are the numbers you typed on the calculator page. Change any jar on the Budget page.':'These are the example numbers from the calculator page, not yours yet. Change any jar to your own numbers on the Budget page.') : 'The split is a common starting point, not a rule. Every jar can be changed.';
-    go='See my budget';
+    go=_fr.short?'Make my plan fit':'See my budget';
   }
   else if(g==='payday'){
     const P=frPayFacts();
@@ -1929,7 +2249,7 @@ function frResult(){
     ${note?`<div class="ob2-safe ob2-assume" id="fr-assume">${note}</div>`:''}
     <div class="fr-back">${frCalHtml()}</div>
     <div id="mc-fr-slot">${frMailHtml()}</div>
-    <button type="button" class="ob2-go" onclick="${g==='payday'&&_fr.imp?'obBudgetDone()':'frDone()'}">${go}</button>
+    <button type="button" class="ob2-go" onclick="${g==='payday'&&_fr.imp?(_fr.short?'obBudgetFit()':'obBudgetDone()'):'frDone()'}">${go}</button>
     ${coach}</div>`;
   try{ box.scrollTop=0; const ov=document.getElementById('onboarding-overlay'); if(ov) ov.scrollTop=0; }catch(e){}
   frLog('fr_result',{g, real:true, est, secs:frSecs()});
@@ -1974,6 +2294,7 @@ function frExample(goal){
   frLog('fr_result',{g:goal, real:false, est:false, secs:frSecs()});
 }
 function frExampleGo(){
+  if(obNumBad(['ob-a'])) return;
   const a=obNum('ob-a'), g=_fr.goal;
   if(g==='debt'){ if(frBad(a,9999999)) return obErr('Type roughly how much you owe, for example 5,000.');
     _fr.v={type:OB_DEBT_TYPES[0][0], bal:Math.round(a*100)/100}; _fr.ex=false; frLog('fr_number',{g,step:4,est:true});
@@ -1987,13 +2308,13 @@ function frExampleGo(){
 function frLeave(){
   const g=_fr.noGoal?null:_fr.goal; frLog('fr_done',{g:g||'none', real:false});
   if(!state.onb) state.onb={skipped:true};
-  dismissOnboarding(true); renderAll();
+  dismissOnboarding(true,'skipped'); renderAll();
   try{ if(g==='debt'||g==='home') dbStartGo(g); else if(g==='payday') dbStartGo('budget'); else showPage('dashboard'); }catch(e){ showPage('dashboard'); }
   window.scrollTo(0,0);
 }
 function frDone(silent){
   const G=frGoal();
-  dismissOnboarding(true);
+  dismissOnboarding(true,'finished');
   frLog('onb_done',{q:G?G.quest:''}); frLog('fr_done',{g:G?G.id:'none', real:true});
   renderAll(); showPage('dashboard'); window.scrollTo(0,0);
   if(!silent && typeof showToast==='function') showToast(`<strong>Saved.</strong> Your next check-in is at the top of your dashboard.${(_mcReady && typeof mcReal==='function' && mcReal() && !mcS().email && !qsOffersHeld())?`<br><button type="button" class="toast-btn" onclick="mcEmail(true,'onboard')">Email me a Monday money note</button>`:''}`);
@@ -2012,7 +2333,7 @@ async function frCoach(){
 // ── Next check-in: one card at the top of the dashboard with the date and what will have changed by then ──
 function frNextInfo(){
   const F=state.fr; if(!F || !F.goal || (typeof currentUser!=='undefined' && currentUser && currentUser.isDemo)) return null;
-  const payday=frPayNext(F), d=payday||frFirstOfNext(), n=frDaysTo(d);
+  const payday=frPayLand(F), d=payday||frFirstOfNext(), n=frDaysTo(d);
   const when=payday?'payday':'the 1st';
   let what='', btn='', go='';
   try{
@@ -2022,10 +2343,11 @@ function frNextInfo(){
         : 'Log your next payment here. Once your payment covers the interest, your debt-free date appears.';
       btn='Log a payment'; go='debt';
     } else if(F.goal==='payday' && (state.income||[]).length){
-      const P=frPayFacts();
-      what=P.over ? 'Everyday spending is past this month\'s plan. Log what you spend until then and start the new month ahead.'
-        : `Until then about <b>${fmtW(P.perDay)} a day</b> is safe to spend. Log what you spend and on ${when} you will see if you stayed under it.`;
-      btn='Log spending'; go='monthly';
+      const S=bdSafe(), short=bdShortfall();   // the same number the Budget page shows
+      if(short>0){ what=qsFirstWeek()?`Fit your jars to your pay first. Then log what you spend until ${when} and see where it goes.`:`Your plan is <b>${fmtW(short)} more than your pay</b> each month. Trim a jar or two to make it fit, then log what you spend until ${when}.`; btn='Adjust my goals'; go='monthly'; var fn='goals'; }
+      else { what=S.avail<0 ? 'Everyday spending is past this month\'s plan. Log what you spend until then and start the new month ahead.'
+        : `Until then about <b>${fmtW(S.perDay)} a day</b> is safe to spend. Log what you spend and on ${when} you will see if you stayed under it.`;
+      btn='Log spending'; go='monthly'; }
     } else if(F.goal==='home' && state.homeFund && state.homeFund.price>0){
       const H=frHomeFacts(), months=Math.max(1,Math.round(n/30));
       what=H.gap<=0 ? 'You have the minimum down payment. Next are closing costs and the stress test.'
@@ -2034,7 +2356,31 @@ function frNextInfo(){
       btn='Update my savings'; go='rental';
     } else return null;
   }catch(e){ console.warn('next check-in',e); return null; }
-  return {d, n, when, what, btn, go, payday:!!payday};
+  return {d, n, when, what, btn, go, payday:!!payday, fn:typeof fn==='string'?fn:''};
+}
+// In the first week the dashboard opens on the person's own result: the date or number they came for
+function frFirstResult(){
+  try{
+    const F=state.fr; if(!F || !F.goal || !qsFirstWeek()) return null;
+    if(F.goal==='debt' && (state.debts||[]).some(x=>(x.balance||0)>0.01)){
+      const D=frDebtFacts(), owed=(state.debts||[]).reduce((t,d)=>t+Math.max(0,+d.balance||0),0);
+      if(!D.ok) return {k:'Your debt-free date', v:'Not yet', s:'Your payment does not cover the interest yet. Raise it on the Debt page and your date appears.'};
+      return {k:'Your debt-free date', v:D.label, s:`${fmtW(owed)} left to pay${D.extra>0?`, with ${fmtW(D.extra)} extra a month in your plan`:''}.`};
+    }
+    if(F.goal==='payday' && (state.income||[]).length){
+      const short=bdShortfall(); if(short>0) return {k:'Your plan for each month', v:`${fmtW(short)} more than your pay`, s:'Trim a jar or two to make it fit.', over:true};
+      const S=bdSafe(); if(!(S.plan>0)) return null;
+      const pdTxt=S.pd?S.pd.toLocaleDateString('en-CA',{weekday:'short',month:'short',day:'numeric'}):'';
+      if(S.avail<0) return {k:`Safe to spend until the end of ${S.month}`, v:`${fmtW(-S.avail)} short`, s:'Keep the rest of the month to must-haves.', over:true};
+      return {k:S.mode==='payday'?`Safe to spend until payday (${pdTxt})`:`Safe to spend until the end of ${S.month}`, v:fmtW(S.safe), s:S.days>1?`About ${fmtW(S.perDay)} a day for the next ${S.days} days.`:'That is what is left for today.'};
+    }
+    if(F.goal==='home' && state.homeFund && state.homeFund.price>0){
+      const H=frHomeFacts(); if(!H.ok) return null;
+      if(H.gap<=0) return {k:'Your down payment', v:'Ready', s:`You have the ${fmtW(H.need)} minimum for a ${fmtW(H.price)} home.`};
+      return {k:H.label?'Your minimum down payment by':'Your minimum down payment', v:H.label||fmtW(H.need), s:`${fmtW(H.saved)} of ${fmtW(H.need)} saved.${H.label?'':' Set a monthly amount to see the month you get there.'}`};
+    }
+  }catch(e){ console.warn('first result card',e); }
+  return null;
 }
 function frNextRender(fresh){
   const el=document.getElementById('fr-next'); if(!el) return;
@@ -2042,13 +2388,14 @@ function frNextRender(fresh){
   const I=fresh===true?null:frNextInfo();
   if(!I){ el.innerHTML=''; return; }
   const cal=!!(state.onb && (state.onb.cal||state.onb.payCal));
-  el.innerHTML=`<div class="fr-next"><div class="fr-next-k">Your next check-in</div>
+  const R=frFirstResult();
+  el.innerHTML=`<div class="fr-next${R?' fr-next-res':''}">${R?`<div class="fr-res1"><div class="fr-next-k">${R.k}</div><div class="fr-res1-v${R.over?' over':''}">${R.v}</div><p class="fr-res1-s">${R.s}</p></div>`:''}<div class="fr-next-k">Your next check-in</div>
     <div class="fr-next-d"><b>${frDayLabel(I.d)}</b><span>${I.payday?'Payday, ':''}${frInDays(I.n)}</span></div>
     <p class="fr-next-p">${I.what}</p>
     <div class="fr-next-acts"><button type="button" class="fr-next-go" onclick="frNextGo()">${I.btn}</button>${cal?'<span class="fr-next-ok">In your calendar</span>':`<button type="button" class="fr-next-cal" onclick="frNextCal()">Add to my calendar</button>`}</div></div>`;
-  if(!window._frNextSeen){ window._frNextSeen=1; frLog('next_card',{g:state.fr.goal, n:Math.max(0,Math.min(60,I.n)), cal}); }
+  if(!window._frNextSeen){ window._frNextSeen=1; frLog('next_card',{g:state.fr.goal, n:Math.max(0,Math.min(60,I.n)), cal, res:!!R}); }
 }
-function frNextGo(){ const I=frNextInfo(); frLog('next_card_tap',{g:(state.fr||{}).goal||''}); if(I){ try{ showPage(I.go); window.scrollTo(0,0); }catch(e){} } }
+function frNextGo(){ const I=frNextInfo(); frLog('next_card_tap',{g:(state.fr||{}).goal||''}); if(I){ try{ if(I.fn==='goals'){ showQuickSetup(); bdGoalsInView(); return; } showPage(I.go); window.scrollTo(0,0); }catch(e){} } }
 // One tap from the dashboard card: a payday reminder when we know the payday, a monthly check-in on the 1st when we do not.
 function frNextCal(){
   const F=state.fr||{};
@@ -2066,7 +2413,8 @@ function frCalSaved(f,start,where,md){
     S.next=frIso(start); S.setOn=frIso(frToday()); if(f==='m') S.mday=pdMday(md)||pdMdayFor(start); else delete S.mday; frLog('fr_cal',{g:S.goal||_fr.goal||'', f, w:where==='fr'?'result':where}); frNextRender(); }catch(e){}
 }
 
-function dismissOnboarding(skipWalkthrough){
+// how: 'finished' (saw a result), 'skipped', 'to_budget' (went on to the Budget page's setup) or 'tour'. events.js reads it for onboard_close.
+function dismissOnboarding(skipWalkthrough, how){
   document.getElementById('onboarding-overlay').classList.remove('open');
   try{ if(typeof currentUser!=='undefined' && currentUser && !currentUser.isDemo && !window._lpSandbox) obBudgetDrop(); }catch(e){}   // a calculator plan is offered once: used or passed over, it is gone
   setTimeout(()=>{ try{ fbFirstSchedule(); }catch(e){} },0);   // a first-result question waiting for the onboarding screens to close
@@ -2117,7 +2465,7 @@ function clearOnboardingTooltip(){
 }
 
 function onboardGo(page){
-  dismissOnboarding(false); // keep walkthrough
+  dismissOnboarding(false,'tour'); // keep walkthrough
 
   const stepMap = {
     monthly:     1,
@@ -2275,6 +2623,7 @@ function wtAutoAdvance(completedStep){
 
 async function handleSignedInUser(user){
   if(currentUser && currentUser.id === user.id) return;
+  try{ authClearForms(); }catch(e){}
   try{ pdReset(); }catch(e){}
   try{ fbReset(); }catch(e){}   // a prompt or timer from another account or the demo never carries over
   window._qsLoadedFor=null;
@@ -2336,6 +2685,9 @@ async function handleSignedInUser(user){
     save();
   }
 
+  // Opening the app on a new day is a check-in day: the streak, the grove's flower and "Come back tomorrow" all count it
+  try{ if(!me.isDemo && !window._lpSandbox){ const was=ckS().last; recordActivity('open');
+    if(ckS().last!==was){ save(); QA.log('checkin_day',{s:Math.min(999,ckStreak()), gap:was?Math.min(999,dayDiff(was,todayStr())):-1}); } } }catch(e){ console.warn('check-in day',e); }
   // set before the first redraw, so the other prompts already know a second-visit question is coming
   try{ if(!isNewAccount()) fbSecondCheck(user); }catch(e){}
   showApp(); renderAll();
@@ -2353,14 +2705,16 @@ async function handleSignedInUser(user){
     try{ sessionStorage.setItem('qs_first_'+user.id,'1'); }catch(e){ try{ localStorage.setItem('qs_first_'+user.id,String(Date.now())); }catch(_){} }
     showOnboarding();
   } else {
-    if(state.onboardingDone && state.walkthroughStep !== 'done' && state.walkthroughStep !== null){
+    if(state.onboardingDone && state.walkthroughStep !== 'done' && state.walkthroughStep !== null && !qsNextGet()){
       // Only resume walkthrough if the user already dismissed the onboarding welcome screen
       setTimeout(wtStart, 400);
     }
   }
+  try{ qsNextRun(); }catch(e){ console.warn('next link',e); }
 }
 
 function exitDemo(){
+  try{ authClearForms(); }catch(e){}
   try{ const a=document.querySelector('.page.active'), m=({'page-debt':'debt','page-monthly':'payday','page-rental':'home'})[a&&a.id]; if(currentUser && currentUser.isDemo && m) sessionStorage.setItem('qs_fr_hint',m); }catch(e){}
   try{ fbReset(); }catch(e){}
   currentUser = null; window._qsLoadedFor=null;
@@ -2765,10 +3119,13 @@ function dayDiff(a,b){
   return Math.round((db-da)/86400000);
 }
 
-// Call this whenever the user logs income or an expense
-function recordActivity(){
+// Call this whenever the user logs income or an expense. kind 'open': a signed-in person opened the app, which counts
+// the day as a check-in (streak, grove flower) but is not a log, so "Log today" and the no-spend button still wait for one.
+function recordActivity(kind){
   ensureEngagementFields();
   const today=todayStr();
+  ckDay(today);                  // every visit or log is a day they showed up
+  if(kind==='open') return;      // an open never moves the logging streak, badges, quests or shields
   const last=state.lastActivityDate;
   if(last===today) return; // already counted today
   const gap = last ? dayDiff(last,today) : 99, missed=gap-1, sh=state.shields||0;
@@ -2815,6 +3172,26 @@ function loggedToday(){
   ensureEngagementFields();
   return state.lastActivityDate===todayStr();
 }
+// "Days you showed up": opening the app or logging, kept apart from the logging streak (state.streakCount), which only real logs move
+function ckS(){
+  if(!state.ck || typeof state.ck!=='object'){
+    let n=0; try{ n=currentStreak(); }catch(e){}
+    state.ck={last:state.lastActivityDate||null, n, best:+state.longestStreak||0};
+  }
+  return state.ck;
+}
+function ckDay(today){
+  if(window._lpSandbox || (typeof currentUser!=='undefined' && currentUser && currentUser.isDemo)) return false;
+  const C=ckS(); if(C.last===today) return false;
+  const gap=C.last?dayDiff(C.last,today):99;
+  C.n=gap===1?(+C.n||0)+1:1; C.last=today; if(C.n>(+C.best||0)) C.best=C.n;
+  return true;
+}
+function ckStreak(){ const C=state.ck; if(!C || !C.last) return currentStreak(); return dayDiff(C.last,todayStr())<=1?(+C.n||0):0; }
+function ckBest(){ return Math.max(+((state.ck||{}).best)||0, +state.longestStreak||0); }
+function checkedInToday(){ return !!(state.ck && state.ck.last===todayStr()) || loggedToday(); }
+// The first 7 days of a real account
+function qsFirstWeek(){ try{ if(typeof currentUser==='undefined' || !currentUser || currentUser.isDemo) return false; const c=Date.parse(currentUser.createdAt); return c>0 && Date.now()-c<7*864e5; }catch(e){ return false; } }
 
 const STREAK_MILESTONES=[3,7,14,30,60,100];
 function checkStreakMilestone(){
@@ -2989,7 +3366,7 @@ function renderJourney(){
 
 function renderStreak(){
   ensureEngagementFields();
-  const s=currentStreak();
+  const s=ckStreak(), best=ckBest();
   const logged=loggedToday();
   document.querySelectorAll('.streak-mount').forEach(el=>{
     el.innerHTML=`
@@ -2998,10 +3375,11 @@ function renderStreak(){
         <div class="streak-count">${s} day${s===1?'':'s'}</div>
         <div class="streak-sub">${logged
           ? 'Logged today ✓'
-          : (s>0 ? 'Log a purchase or a no-spend day to keep it going' : 'Log a purchase or no-spend day to start')}</div>
+          : checkedInToday() ? 'Here today ✓ Log a purchase or a no-spend day too'
+          : (s>0 ? 'Open the app or log something today to keep it going' : 'Log a purchase or no-spend day to start')}</div>
       </div>
       ${!logged ? `<button class="streak-nospend" onclick="markNoSpendDay()" title="Count today toward your streak without an expense">No spend today ✓</button>` : ''}
-      ${state.longestStreak>1?`<div class="streak-best">Best<br><strong>${state.longestStreak}</strong></div>`:''}`;
+      ${best>1?`<div class="streak-best">Best<br><strong>${best}</strong></div>`:''}`;
   });
 }
 
@@ -3508,8 +3886,8 @@ function bdCats(){ return (state.budgets||[]).filter(b=>b&&b.cat).map((b,i)=>({c
 function bdKind(cat){ const b=(state.budgets||[]).find(x=>x&&x.cat===cat); return (b&&b.base)||cat||''; }
 function bdIso(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 // a no-spend day only counts while nothing was spent that day, read fresh every time (never stored as a credit)
-function bdNsDays(mk){ const spent=new Set((state.expenses||[]).filter(e=>e&&e.d&&(+e.actual||0)>0).map(e=>e.d)); return [...new Set((state.noSpendDays||[]).filter(d=>typeof d==='string' && (!mk||d.startsWith(mk)) && !spent.has(d)))]; }
-function bdCheckDays(mk){ return new Set([...(state.expenses||[]).filter(e=>e&&e.d&&e.d.slice(0,7)===mk).map(e=>e.d), ...bdNsDays(mk)]).size; }
+function bdNsDays(mk){ const spent=new Set((state.expenses||[]).filter(e=>e&&e.d&&!e.pre&&(+e.actual||0)>0).map(e=>e.d)); return [...new Set((state.noSpendDays||[]).filter(d=>typeof d==='string' && (!mk||d.startsWith(mk)) && !spent.has(d)))]; }
+function bdCheckDays(mk){ return new Set([...(state.expenses||[]).filter(e=>e&&e.d&&!e.pre&&e.d.slice(0,7)===mk).map(e=>e.d), ...bdNsDays(mk)]).size; }
 function bgMonthStats(forMk){
   const ti=(state.income||[]).reduce((s,x)=>s+(x.actual||0),0);
   const exps=state.expenses||[];
@@ -3534,16 +3912,16 @@ function bgMonthStats(forMk){
     else if(pace<=1.05 && overN<=1){ health='track'; healthTxt='On track'; }
     else { health='tight'; healthTxt=overN?`${overN} jar${overN>1?'s are':' is'} over`:'Spending fast'; }
   }
-  return {ti,te,tg,net,sr,jars,day,dim,mk,closed,nsThisMonth,expCount:exps.length,checkDays:bdCheckDays(mk),health,healthTxt};
+  return {ti,te,tg,net,sr,jars,day,dim,mk,closed,nsThisMonth,expCount:exps.filter(e=>!e.pre).length,checkDays:bdCheckDays(mk),health,healthTxt};
 }
 
 // ── Quests (3 a month) and badges ──
-function bgDatedDays(S){ return new Set((state.expenses||[]).filter(e=>e.d && e.d.slice(0,7)===S.mk).map(e=>e.d)).size; }
+function bgDatedDays(S){ return new Set((state.expenses||[]).filter(e=>e.d && !e.pre && e.d.slice(0,7)===S.mk).map(e=>e.d)).size; }
 function bgSeed(str){ let h=2166136261; for(const c of String(str)){ h^=c.charCodeAt(0); h=Math.imul(h,16777619); } return h>>>0; }
 function bgQuests(S){
   const goalsN=S.jars.length, out=[];
   if(goalsN<3) out.push({id:'goals', name:'Line up your jars', desc:'Set spending goals for 3 categories', prog:goalsN/3, label:`${goalsN}/3`});
-  const days=bgDatedDays(S), cats=new Set((state.expenses||[]).map(e=>e.cat)).size;
+  const days=bgDatedDays(S), cats=new Set((state.expenses||[]).filter(e=>!e.pre).map(e=>e.cat)).size;
   const bills=state.bills||[], paid=bills.filter(b=>bmBillPaid(b)).length;
   const ev=S.jars.filter(j=>!BM_FIXED.test(bdKind(j.cat))), frac=S.day/S.dim, inPace=ev.filter(j=>j.spent<=j.goal*Math.max(frac,0.05)+0.5).length;
   const streak=typeof currentStreak==='function'?currentStreak():0;
@@ -3607,7 +3985,7 @@ function bgUpdate(S){
   if(g.month!==S.mk){ g.month=S.mk; g.qdone=[]; g.seenExp=0; g.seenNS=0; g.paidDays={mk:S.mk, days:[]}; changed=true; }
   if(Array.isArray(g.qdone) && g.qdone.includes('log10') && !g.qdone.includes('checkin8')){ g.qdone.push('checkin8'); changed=true; }
   // logging: 10 XP for each new day with spending logged, however many entries that day has (more entries never pay more)
-  const ldays=[...new Set((state.expenses||[]).filter(e=>e&&e.d&&e.d.slice(0,7)===S.mk).map(e=>e.d))];
+  const ldays=[...new Set((state.expenses||[]).filter(e=>e&&e.d&&!e.pre&&e.d.slice(0,7)===S.mk).map(e=>e.d))];   // a bill paid before they started is not a logged day
   if(!g.paidDays || g.paidDays.mk!==S.mk){ g.paidDays={mk:S.mk, days:ldays.slice()}; changed=true; } // older saves: days already logged are not back-paid
   { const fresh=ldays.filter(d=>!g.paidDays.days.includes(d)); if(fresh.length){ const add=fresh.length*10; g.paidDays.days.push(...fresh); g.xp+=add; events.push({xp:add, kind:'exp'}); changed=true; } }
   if(S.expCount>g.seenExp) events.push({xp:0, kind:'exp'});
@@ -4472,7 +4850,7 @@ function bmDropTx(d,type,amt){ const tx=d.transactions||[]; const k=tx.findIndex
 let _bmUndo=null, _bmUndoSig='', _bmUndoTxt='';
 // The undo snapshot covers the streak and no-spend days too, so undoing a log puts the day back the way it was
 function bmSnap(){ try{ ensureEngagementFields(); }catch(e){} return JSON.parse(JSON.stringify({expenses:state.expenses||[], income:state.income||[], yearly:state.yearly||[], debts:state.debts||[], bills:state.bills||[], budgets:state.budgets||[],
-  noSpendDays:state.noSpendDays||[], lastActivityDate:state.lastActivityDate||null, streakCount:state.streakCount||0, longestStreak:state.longestStreak||0, shields:state.shields||0, qlHist:state.qlHist||[], bdFirst:state.bdFirst||null})); }
+  noSpendDays:state.noSpendDays||[], lastActivityDate:state.lastActivityDate||null, ck:state.ck||null, streakCount:state.streakCount||0, longestStreak:state.longestStreak||0, shields:state.shields||0, qlHist:state.qlHist||[], bdFirst:state.bdFirst||null})); }
 // A short fingerprint of what an undo would put back, so a later change is never thrown away by an old Undo
 function bdSig(){ const s=a=>(a||[]).reduce((t,x)=>t+(+x.actual||+x.amt||+x.balance||0),0).toFixed(2); return [(state.expenses||[]).length,s(state.expenses),(state.income||[]).length,s(state.income),(state.bills||[]).length,s(state.debts),(state.budgets||[]).map(b=>b.cat+':'+(+b.goal||0)).join(',')].join('|'); }
 function bmUndoOffer(msg,snap){
@@ -4504,6 +4882,11 @@ function bmAddBill(cat,name,amt){
   state.bills.push(b); try{ QA.log('bm_bill_add',{}); }catch(e){} return b;
 }
 function bmBillPaid(b){ return (state.expenses||[]).some(e=>e.billId===b.id); }
+// A bill marked paid by mistake goes back to still due (a debt payment it made is put back too, through removeExpense)
+function bmUnpayBill(id){ let i=-1; (state.expenses||[]).forEach((e,k)=>{ if(e.billId===id) i=k; }); if(i<0) return;
+  try{ QA.log('bm_bill_unpaid',{pre:!!state.expenses[i].pre}); }catch(e){}
+  try{ const F=state.bdFirst; if(F && F.pre && F.pre.bill===id && state.expenses[i].pre) delete F.pre; }catch(e){}
+  removeExpense(i); }
 function bmPayBill(id){
   const b=(state.bills||[]).find(x=>x.id===id); if(!b || bmBillPaid(b)) return;
   bdPayBillAs(b, b.amt);
@@ -4737,7 +5120,7 @@ function bmBillsRender(){
       <div class="bm-bill-meta"><span>${escHtml(b.cat)}, due the</span><select aria-label="Day ${escHtml(b.name)} is due" onchange="bmSetDay('${b.id}',this.value)">${Array.from({length:31},(_,i)=>`<option value="${i+1}"${i+1===day?' selected':''}>${bmOrd(i+1)}</option>`).join('')}</select>
       <button type="button" class="bm-bill-auto ${b.auto?'on':''}" aria-pressed="${!!b.auto}" onclick="bmToggleAuto('${b.id}')" title="Log this bill by itself on its due day">${b.auto?'Logs itself: on':'Logs itself: off'}</button></div></div>
       <span class="bm-bill-amt">${fmt(b.amt)}</span>
-      ${paid?'<span class="bm-bill-paid"><span aria-hidden="true">✓ </span>Paid</span>':`<button type="button" class="bm-bill-pay" onclick="bmPayBill('${b.id}')" aria-label="Mark ${escHtml(b.name)} paid">Mark paid</button>`}
+      ${paid?`<span class="bm-bill-paid"><span aria-hidden="true">✓ </span>Paid</span><button type="button" class="bm-bill-unpay" onclick="bmUnpayBill('${b.id}')" aria-label="Mark ${escHtml(b.name)} unpaid">Mark unpaid</button>`:`<button type="button" class="bm-bill-pay" onclick="bmPayBill('${b.id}')" aria-label="Mark ${escHtml(b.name)} paid">Mark paid</button>`}
       <button type="button" class="bm-txn-btn del" onclick="bmRemoveBill('${b.id}')" aria-label="Stop ${escHtml(b.name)} repeating" title="Stop repeating">✕</button></div>`; }).join('')}
     ${add}</div>`;
 }
@@ -4775,11 +5158,11 @@ function bdSafe(){
   fixedCats.sort((a,b)=>b.r-a.r);
   overs.sort((a,b)=>b.by-a.by);
   const avail=plan-te-dueAmt-fixedRes, perDay=avail/left;
-  let pd=null, mode='month', days=left;
-  try{ if(state.fr && pdKind(state.fr)) pd=frPayNext(state.fr); }catch(e){ pd=null; }
+  let pd=null, mode='month', days=left, pdReal=null;
+  try{ if(state.fr && pdKind(state.fr)){ pdReal=frPayNext(state.fr); pd=pdReal?pdLand(pdReal):null; } }catch(e){ pd=null; }
   if(pd && !isNaN(pd)){ const dt=frDaysTo(pd); if(dt>=1 && dt<left){ mode='payday'; days=dt; } }
   const safe=mode==='payday'?perDay*days:avail;
-  return {mode, pd, days, left, dim, ti, te, tg, plan, avail, safe, perDay, overs, dueAmt, dueN:due.length, fixedRes, fixedCats, unsplit, month:now.toLocaleDateString('en-CA',{month:'long'})};
+  return {mode, pd, pdReal, days, left, dim, ti, te, tg, plan, avail, safe, perDay, overs, dueAmt, dueN:due.length, fixedRes, fixedCats, unsplit, month:now.toLocaleDateString('en-CA',{month:'long'})};
 }
 function bdList(a){ return a.length<=1?(a[0]||''):a.slice(0,-1).join(', ')+' and '+a[a.length-1]; }
 function bmHeroHtml(ti,te,tg,net,sr){
@@ -4788,6 +5171,17 @@ function bmHeroHtml(ti,te,tg,net,sr){
     <div class="bdh-big">${fmtW(te)} <span class="bdh-unit">spent</span></div>
     <p class="bdh-honest">Add what you earn and this shows what is safe to spend each day.</p>
     ${!currentUser||currentUser.isDemo||window._lpSandbox?'':'<button type="button" class="bdh-act" onclick="bdFirstRestart()">Set up safe to spend</button>'}`;
+  // The plan is bigger than the pay: lead with that in plain words, not with a safe-to-spend number built on it
+  const short=bdShortfall();
+  if(short>0){
+    const keep=+state.bdSaveKeep||0;
+    if(!window._bdShortLog && !(currentUser&&currentUser.isDemo) && !window._lpSandbox){ window._bdShortLog=1; try{ QA.log('bd_short_shown',{}); }catch(e){} }
+    return `<div class="bdh-k" id="bdh-label">Your plan for each month</div>
+      <div class="bdh-big bdh-short">${fmtW(short)} <span class="bdh-unit">more than your pay</span></div>
+      <p class="bdh-honest">Trim a jar or two to make it fit.</p>
+      <button type="button" class="bdh-act" onclick="bdShortFix()">Adjust my goals</button>${bdPreHtml()}
+      <div class="bdh-facts"><span>Pay <b>${fmtW(S.ti)}</b></span><span>Jars <b>${fmtW(S.tg)}</b></span>${keep>0?`<span>Savings kept out <b>${fmtW(keep)}</b></span>`:''}<span>Spent <b>${fmtC(S.te)}</b></span></div>`;
+  }
   const over=S.avail<0;
   const pdTxt=S.pd?S.pd.toLocaleDateString('en-CA',{weekday:'short',month:'short',day:'numeric'}):'';
   const label=S.mode==='payday'?`Safe to spend until payday (${pdTxt})`:`Safe to spend until the end of ${month}`;
@@ -4810,14 +5204,15 @@ function bmHeroHtml(ti,te,tg,net,sr){
       <p class="bdh-pace">${pace}</p>
       ${said?`<p class="bdh-honest">${cap(said)}. ${parts.length>1?'These are':'That is'} already taken out.</p>`:''}
       ${S.unsplit>0?`<p class="bdh-honest">You have not split this into jars yet. ${fmtW(S.unsplit)} of it is not in any jar. <button type="button" class="bd-link" onclick="bdSplitNow()">Split it into jars</button></p>`:''}
-      <p class="bdh-roll">Anything you do not spend stays yours next period.</p>`;
+      <p class="bdh-roll">Anything you do not spend stays yours next period.</p>
+      ${S.mode==='payday'&&S.pdReal&&pdHolNote(S.pdReal)?`<p class="bdh-roll">${pdHolNote(S.pdReal)}</p>`:''}`;
   }
   const nb=S.tg>0&&S.ti>S.tg+0.5?S.ti-S.tg:0;
   const facts=`<div class="bdh-facts"><span>${S.tg>0?'Plan':'Income'} <b>${fmtW(S.plan)}</b></span><span>Spent <b>${fmtC(S.te)}</b></span>${nb?`<span>Not in any jar: <b>${fmtW(nb)}</b></span>`:''}<span><b>${S.left}</b> day${S.left===1?'':'s'} left in ${month}</span></div>`;
   const firstMo=new Date().getDate()>1 && bdSetupThisMonth() && (state.expenses||[]).filter(e=>!e.billId).length<3 && !(currentUser&&currentUser.isDemo)
     ? `<p class="bdh-roll">This assumes you have not spent on everyday things yet this month. Add what you have spent to be exact.</p>` : '';
   const open=!!window._bdDays;
-  return `<div class="bdh-k" id="bdh-label">${label}</div>${body}${firstMo}${facts}
+  return `<div class="bdh-k" id="bdh-label">${label}</div>${body}${bdPreHtml()}${firstMo}${facts}
     <button type="button" class="bdh-more" aria-expanded="${open}" aria-controls="bdh-detail" onclick="bdDays(this)">${month} day by day</button>
     <div id="bdh-detail"${open?'':' hidden'}>${bdDaysHtml(ti,te,tg)}</div>`;
 }
@@ -4851,8 +5246,9 @@ function bmPaceRender(ti,te,tg,fresh){
   const el=document.getElementById('bm-pace'); if(!el) return;
   if(fresh){ el.textContent=''; return; }
   const S=bdSafe(); if(!(S.plan>0)){ el.textContent=''; return; }
-  const parts=[];
-  if(S.avail<0) parts.push(`${fmtW(-S.avail)} over the plan for ${S.month}, counting bills still due`);
+  const parts=[], short=bdShortfall();
+  if(short>0) parts.push(`The monthly plan is ${fmtW(short)} more than the pay. Trim a jar or two to make it fit`);
+  else if(S.avail<0) parts.push(`${fmtW(-S.avail)} over the plan for ${S.month}, counting bills still due`);
   else parts.push(`Safe to spend ${S.mode==='payday'?'until payday':'until month end'}: ${fmtW(S.safe)}, about ${fmtW(S.perDay)} a day, ${S.left} day${S.left===1?'':'s'} left in ${S.month}`);
   if(S.dueAmt>0) parts.push(`Bills still to pay: ${fmtW(S.dueAmt)}`);
   if(S.overs.length) parts.push(`${S.overs.length} jar${S.overs.length===1?' is':'s are'} over: ${S.overs.map(o=>`${o.cat} by ${fmtW(o.by)}`).join(', ')}`);
@@ -4919,6 +5315,16 @@ function qlBillMatch(name,amt){
   return (state.bills||[]).find(b=>{ if(bmBillPaid(b)) return false; const bk=subsKey(b.name); if(bk===k) return true;
     return w.length===1 && w[0].length>2 && bk.split(' ')[0]===w[0] && amt>0 && Math.abs(amt-(+b.amt||0))<=0.5*(+b.amt||0); }) || null;
 }
+// the same name match as qlBillMatch, for a bill already paid this month
+function qlPaidBillMatch(name,amt){
+  const k=subsKey(name); if(!k) return null;
+  const w=k.split(' ').filter(x=>!/^(bill|payment|paid)$/.test(x));
+  return (state.bills||[]).find(b=>{ if(!bmBillPaid(b)) return false; const bk=subsKey(b.name); if(bk===k) return true;
+    return w.length===1 && w[0].length>2 && bk.split(' ')[0]===w[0] && amt>0 && Math.abs(amt-(+b.amt||0))<=0.5*(+b.amt||0); }) || null;
+}
+function qlAgain(yes){ const i=document.getElementById('ql-in'); try{ QA.log('ql_paid_bill_answer',{again:!!yes}); }catch(e){}
+  if(yes && i){ _ql.again=i.value; qlSubmit(); return; }
+  if(i){ i.value=''; i.focus(); } _ql.again=null; try{ qlPreview(); }catch(e){} const el=document.getElementById('ql-prev'); if(el) el.innerHTML=''; }
 function qlNoBill(){ const i=document.getElementById('ql-in'); _ql.noBill=i?i.value:''; qlPreview(); try{ i&&i.focus(); }catch(e){} }
 const _ql={cat:null, picked:false, lastTxt:''};
 function qlPreview(){
@@ -4939,6 +5345,12 @@ function qlSubmit(){
   if(!P || !(P.amt>0)){ const el=document.getElementById('ql-prev'); if(el) el.innerHTML=`<span class="err">Add how much it was, for example <b>${escHtml((P&&P.name)||'coffee')} 4.50</b>.</span>`; inp&&inp.focus(); return; }
   if(P.amt>1000000){ const el=document.getElementById('ql-prev'); if(el) el.innerHTML='<span class="err">That amount looks too big. Check the number and try again.</span>'; inp&&inp.focus(); return; }
   const day=_ql.d||null, bill=!day && P.name && _ql.noBill!==inp.value ? qlBillMatch(P.name,P.amt) : null; _ql.noBill=null;
+  if(!bill && !day && P.name && _ql.again!==inp.value){ const pb=qlPaidBillMatch(P.name,P.amt);
+    if(pb){ const el=document.getElementById('ql-prev'), mo=new Date().toLocaleDateString('en-CA',{month:'long'});
+      try{ QA.log('ql_paid_bill_ask',{}); }catch(e){}
+      if(el) el.innerHTML=`<span class="ql-again">${escHtml(pb.name)} is already marked paid for ${mo}. Log it again? <button type="button" class="ql-again-go" onclick="qlAgain(true)">Log anyway</button><button type="button" class="ql-again-x" onclick="qlAgain(false)">Cancel</button></span>`;
+      return; } }
+  _ql.again=null;
   const guessed=!_ql.picked, cat=_ql.cat||qlGuess(P.name||''), name=P.name||cat;
   if(_ql.picked && P.name){ (state.catMap=state.catMap||{})[qlKey(P.name)]=cat; }
   inp.value=''; _ql.picked=false; _ql.cat=null; _ql.d=null; inp.placeholder='Coffee 4.50';
@@ -4991,7 +5403,7 @@ function bmLog(cat,name,amt,src,day,o){
   let tail='';
   try{ const j=(bgMonthStats().jars||[]).find(x=>x.cat===cat); if(j) tail=j.over?` The ${escHtml(bgShort(cat))} jar is ${fmtW(j.spent-j.goal)} over.`:` ${fmtW(j.left)} left in ${escHtml(bgShort(cat))}.`; }catch(_){}
   bmUndoOffer(`<strong>Logged ${fmt(amt)}</strong> ${escHtml(name)}${d!==bmToday()?` for ${bmDayLabel(d).toLowerCase()}`:''}.${tail}`, snap);
-  if(state.expenses.length===1){ window._bdQuiet={until:Date.now()+30000, n:0};   // the very first log: Logged with Undo, then at most one more message
+  if(bdLogN()===1){ window._bdQuiet={until:Date.now()+30000, n:0};   // the very first log: Logged with Undo, then at most one more message
     const F=state.bdFirst; if(!(F && F.step==='remind')) try{ nudgeCheckin('First expense logged.'); }catch(_){} }   // in the first minute the payday card is the reminder
   return e;
 }
@@ -5327,7 +5739,7 @@ function bmTodayRender(){
 function bdNextItems(){
   const t=frToday(), y=t.getFullYear(), m=t.getMonth(), dim=pdLast(y,m), dom=t.getDate(), items=[];
   (state.bills||[]).forEach(b=>{ if(bmBillPaid(b)) return; const day=Math.min(b.day||1,dim); items.push({kind:'bill', b, date:new Date(y,m,day,12), late:day<dom}); });
-  let pd=null; try{ if(state.fr && pdKind(state.fr)) pd=frPayNext(state.fr); }catch(e){ pd=null; }
+  let pd=null; try{ if(state.fr && pdKind(state.fr)) pd=frPayLand(state.fr); }catch(e){ pd=null; }
   if(pd && !isNaN(pd)) items.push({kind:'pay', date:pd});
   items.sort((a,b)=>a.date-b.date);
   return items;
@@ -5376,7 +5788,7 @@ function bdWeekStats(ws){
   return {a, b, A:ws, B:e, days, ds:[...dset].sort(), byCat, every:Object.values(byCat).reduce((t,v)=>t+v,0)};
 }
 function bdWeekOk(st,g){ if(g && g.k==='days') return st.days>=g.target; if(g && g.k==='cut') return st.days>=1 && (st.byCat[g.cat]||0)<=g.target; return st.days>=3; }
-function bdFirstWeek(){ let f=''; (state.expenses||[]).forEach(e=>{ if(e.d && (!f||e.d<f)) f=e.d; }); (state.noSpendDays||[]).forEach(d=>{ if(!f||d<f) f=d; });
+function bdFirstWeek(){ let f=''; (state.expenses||[]).forEach(e=>{ if(e.d && !e.pre && (!f||e.d<f)) f=e.d; }); (state.noSpendDays||[]).forEach(d=>{ if(!f||d<f) f=d; });
   const c=currentUser&&currentUser.createdAt?String(currentUser.createdAt).slice(0,10):''; if(c && (!f||c<f)) f=c; if(state.lastActivityDate && (!f||state.lastActivityDate<f)) f=state.lastActivityDate;
   return f?frIso(bdWeekStart(new Date(f+'T12:00:00'))):null; }
 // Week results are kept as they happen, so a week still counts after its month is archived
@@ -5499,6 +5911,13 @@ function bdWb(choice){
   save(); bdWelcomeRender();
   if(choice==='fresh'){ showToast('<strong>Fresh start.</strong> Your daily number spreads what is left over the days still to come, and the day chart starts from today. Log the next thing you buy.'); setTimeout(()=>{ try{ document.getElementById('ql-in')?.focus(); }catch(e){} },60); }
 }
+// A person sent here from onboarding finishes (or skips) setup here: log it the way the old onboarding did, once.
+function bdFromOnbDone(done){
+  const F=state.bdFirst; if(!F || F.from!=='onboarding') return;
+  F.from='onboarding_done';
+  try{ if(done){ QA.log('onb_number',{q:'budget'}); QA.log('onb_done',{q:'budget'}); QA.log('fr_done',{g:'payday',real:true}); }
+       else { QA.log('fr_skip',{g:'payday',step:'bd'}); QA.log('onb_skip',{step:'bd'}); } }catch(e){}
+}
 // ── First minute on an empty budget: payday and pay, then rent and phone (optional), then the number, then log one thing ──
 const BD_FREQ=[['w','Every week',52/12],['2w','Every 2 weeks',26/12],['sm','Twice a month',2],['m','Once a month',1],['irr','It changes',1]];
 function bdNum(v){ const n=parseFloat(String(v==null?'':v).replace(/[^0-9.]/g,'')); return isFinite(n)?n:0; }
@@ -5510,7 +5929,41 @@ function bdFirstStep(){
   if(!F.step && !ti && !tg && !(state.expenses||[]).length) return 'pay';
   return null;
 }
-function bdFirstStarter(){ const F=state.bdFirst; return !!(F && (F.step==='log' || F.step==='skip') && !(state.expenses||[]).length); }
+function bdFirstStarter(){ const F=state.bdFirst; return !!(F && (F.step==='log' || F.step==='skip') && !bdLogN()); }
+// Things the person logged themselves (a bill counted as paid in the first minute is not one)
+function bdLogN(){ return (state.expenses||[]).filter(e=>e && !e.pre).length; }
+// First minute, rent day already passed: "Is December's rent paid? Yes / Not yet". A Yes marks it paid without counting as a log.
+function bdPreHtml(){
+  try{ const F=state.bdFirst, P=F&&F.pre; if(!P || P.mk!==bmToday().slice(0,7) || window._lpSandbox) return '';
+    const b=(state.bills||[]).find(x=>x.id===P.bill); if(!b) return '';
+    const mo=new Date().toLocaleDateString('en-CA',{month:'long'});
+    if(P.ask && !bmBillPaid(b)) return `<div class="bdh-pre" role="group" aria-labelledby="bdh-pre-q"><span id="bdh-pre-q"><b>Is ${mo}'s ${escHtml(b.name.toLowerCase())} paid?</b> It was due on the ${bmOrd(b.day||1)}.</span>
+      <span class="bdh-pre-acts"><button type="button" class="bdh-pre-yes" onclick="bdRentAns(true)">Yes</button><button type="button" class="bdh-pre-undo" onclick="bdRentAns(false)">Not yet</button></span></div>`;
+    if(P.ask || !(state.expenses||[]).some(e=>e.billId===b.id && e.pre)) return '';
+    if(F.at && dayDiff(String(F.at).slice(0,10), bmToday())>2) return '';   // the reminder stays a few days; Bills keeps "Mark unpaid" after that
+    return `<p class="bdh-pre"><span><b>${escHtml(b.name)}</b>: marked paid for ${mo}. Change it in <button type="button" class="bd-link" onclick="bdPreBills()">Bills</button>.</span><button type="button" class="bdh-pre-undo" onclick="bdPreUndo()">Undo</button></p>`;
+  }catch(e){ return ''; }
+}
+function bdRentAns(yes){
+  const F=state.bdFirst, P=F&&F.pre; if(!P) return;
+  const b=(state.bills||[]).find(x=>x.id===P.bill);
+  try{ QA.log('bd_rent_answer',{paid:!!yes}); }catch(e){}
+  if(yes && b && !bmBillPaid(b)){
+    bmPayBillCore(b,false,b.amt); const ex=state.expenses[state.expenses.length-1];
+    if(ex && ex.billId===b.id){ ex.pre=true; ex.auto=true; ex.d=bmToday().slice(0,8)+String(Math.min(b.day||1,28)).padStart(2,'0'); }   // paid before they started: not a log, not a check-in day
+    delete P.ask;
+  } else delete F.pre;
+  save(); renderMonthly(); try{ renderDashboard(); }catch(e){}
+}
+function bdPreBills(){ try{ bdSec('bills',true); const s=document.getElementById('bd-sec-bills'); if(s) s.scrollIntoView({behavior:'smooth',block:'start'}); }catch(e){} }
+function bdPreUndo(){
+  const F=state.bdFirst, P=F&&F.pre; if(!P) return;
+  const i=(state.expenses||[]).findIndex(e=>e.billId===P.bill && e.pre); if(i>=0) state.expenses.splice(i,1);
+  delete F.pre; try{ QA.log('bd_rent_answer',{paid:false, undo:true}); }catch(e){}
+  save(); renderMonthly(); try{ renderDashboard(); }catch(e){}
+  const mo=new Date().toLocaleDateString('en-CA',{month:'long'});
+  showToast(`<strong>Rent is back to still due for ${mo}.</strong> Mark it paid in Bills when it comes out.`, {pri:2, min:2500});
+}
 function bdFirstSet(step){ state.bdFirst=Object.assign({}, state.bdFirst||{}, {step}); }
 function bdF(){ return window._bdf||(window._bdf={f:'2w', d:payNextFriday(), a:''}); }
 function bdFirstHtml(){ return bdFirstStep()==='fixed'?bdFixedHtml():bdPayHtml(); }
@@ -5524,7 +5977,7 @@ function bdPayHtml(){
     <div class="bdf-l" id="bdf-fl">How often</div>
     <div class="bdf-chips" role="group" aria-labelledby="bdf-fl">${BD_FREQ.map(([v,l])=>`<button type="button" aria-pressed="${P.f===v}" onclick="bdPayFreq('${v}')">${l}</button>`).join('')}</div>
     <div class="bdf-row">
-      ${irr||P.f==='sm'?'':`<label class="bdf-f"><span>Next payday</span><input type="date" id="bdf-date" value="${P.d}" min="${frIso(frToday())}" onchange="bdF().d=this.value"></label>`}
+      ${irr||P.f==='sm'?'':`<label class="bdf-f"><span>Next payday</span><input type="date" id="bdf-date" value="${P.d}" min="${frIso(frToday())}" onchange="bdF().d=this.value;pdHolSet('bdf-hol',this.value)"><small class="pd-hol" id="bdf-hol" aria-live="polite">${pdHolNote(P.d)}</small></label>`}
       ${P.f==='sm'?'<p class="bdf-note">We use the 15th and the last day of each month.</p>':''}
       ${irr?'<p class="bdf-note">No set payday? We plan by the month.</p>':''}
       <label class="bdf-f"><span>${irr?'About how much comes in a normal month, after tax':'About how much lands each payday, after tax'}</span><span class="bdf-in"><em>$</em><input id="bm-qs-pay" type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. ${chips[1].toLocaleString('en-CA')}" value="${escHtml(String(P.a||''))}" oninput="bdF().a=this.value;document.getElementById('bdf-err').textContent=''" onkeydown="if(event.key==='Enter')bdFirstPay()"></span></label>
@@ -5571,20 +6024,26 @@ function bdFirstFixed(skip){
   if(rent>50000 || phone>5000){ if(err) err.textContent='That looks too big. Type the amount for one month.'; return; }
   const P=(state.bdFirst&&state.bdFirst.pay)||{}, inc=P.monthly||(state.income||[]).reduce((t,x)=>t+(+x.actual||0),0);
   const rc=qlCanonCat('rent'), uc=qlCanonCat('utilities');
-  if(rent>0 && rc){ const b=bmAddBill(rc,'Rent',Math.round(rent*100)/100); if(b) b.day=1; }
+  let pre=null;
+  if(rent>0 && rc){ const b=bmAddBill(rc,'Rent',Math.round(rent*100)/100);
+    if(b){ b.day=1;
+      // rent due on the 1st, set up later in the month: ask under the number whether this month's is paid
+      if(new Date().getDate()>b.day && !bmBillPaid(b)) pre={bill:b.id, mk:bmToday().slice(0,7), ask:true}; } }
   if(phone>0 && uc){ bmAddBill(uc,'Phone bill',Math.round(phone*100)/100); }
   if((rent>0&&rc) || (phone>0&&uc)){ const G=bmSplit(inc,{rent:rc?rent:0, utilities:uc?phone:0}); state.budgets.forEach(b=>{ if(G[b.cat]!=null) b.goal=G[b.cat]; }); }   // these goals were set by step 1 a moment ago
   bdFirstSet('log');
+  if(pre){ state.bdFirst.pre=pre; try{ QA.log('bd_rent_ask',{}); }catch(e){} }
   try{ QA.log('bd_first_minute',{step:skip?'fixed_skip':'fixed', rent:rent>0, phone:phone>0}); QA.log('bd_first_minute',{step:'number'}); }catch(e){}
+  bdFromOnbDone(true);
   save(); renderMonthly(); try{ renderDashboard(); }catch(e){}
   setTimeout(()=>{ try{ window.scrollTo({top:0,behavior:'smooth'}); document.getElementById('ql-in')?.focus({preventScroll:true}); }catch(e){} },40);
 }
-function bdFirstSkip(){ bdFirstSet('skip'); try{ QA.log('bd_first_minute',{step:'skip'}); }catch(e){} save(); renderMonthly(); setTimeout(()=>{ try{ document.getElementById('ql-in')?.focus(); }catch(e){} },40); }
+function bdFirstSkip(){ bdFromOnbDone(false); bdFirstSet('skip'); try{ QA.log('bd_first_minute',{step:'skip'}); }catch(e){} save(); renderMonthly(); setTimeout(()=>{ try{ document.getElementById('ql-in')?.focus(); }catch(e){} },40); }
 function bdFirstRestart(){ state.bdFirst={step:'pay'}; try{ QA.log('bd_first_minute',{step:'restart'}); }catch(e){} save(); renderMonthly(); setTimeout(()=>{ try{ document.getElementById('bm-qs-pay')?.focus(); }catch(e){} },40); }
 function bdStarter(n){ const i=document.getElementById('ql-in'); if(!i) return; i.value=n+' '; i.focus(); try{ i.setSelectionRange(i.value.length,i.value.length); }catch(e){} qlPreview(); }
 function bdLogHeadRender(){
   const t=document.getElementById('bd-log-t'); if(!t) return;
-  const F=state.bdFirst, step3=F && F.step==='log' && !(state.expenses||[]).length;
+  const F=state.bdFirst, step3=F && F.step==='log' && !bdLogN();
   t.innerHTML=step3?'<span class="bdf-step">Step 3 of 3</span><label for="ql-in">Log one thing you bought today</label>':'<label for="ql-in">What did you spend?</label>';
 }
 // ── Collapsed sections: each opens with a real button (aria-expanded) ──
@@ -5858,7 +6317,7 @@ function bdNsjDays(N){
   const today=bmToday(), allowed=new Set(N.allowed||[]), ns=new Set(state.noSpendDays||[]), out=[];
   for(let i=1;i<=31;i++){ const iso=`${N.y}-01-${String(i).padStart(2,'0')}`;
     if(iso>today){ out.push({d:i,iso,st:'future'}); continue; }
-    const ex=(state.expenses||[]).filter(e=>e&&e.d===iso&&(+e.actual||0)>0), extra=ex.filter(e=>!e.billId && !allowed.has(e.cat));
+    const ex=(state.expenses||[]).filter(e=>e&&e.d===iso&&!e.pre&&(+e.actual||0)>0), extra=ex.filter(e=>!e.billId && !allowed.has(e.cat));
     out.push({d:i, iso, st: extra.length?'spent' : (ex.length||ns.has(iso)) ? 'ok' : iso===today ? 'today' : 'open'}); }
   return out;
 }
@@ -7161,14 +7620,13 @@ function pitDraw(dt){
   ctx.strokeStyle='#e5e7eb'; ctx.lineWidth=1.8*k; ctx.beginPath(); ctx.moveTo(fX,fBase); ctx.lineTo(fX,fBase-30*k); ctx.stroke();
   const wv=still?0:Math.sin(t*(3+c*6))*(2+4*c)*k;
   ctx.fillStyle='#4ade80'; ctx.beginPath(); ctx.moveTo(fX,fBase-30*k); ctx.quadraticCurveTo(fX+10*k,fBase-30*k+wv,fX+20*k,fBase-26*k); ctx.quadraticCurveTo(fX+10*k,fBase-20*k-wv,fX,fBase-19*k); ctx.fill();
+  // the date pill by the flag is drawn at the end, on top of the clouds, so it is never cut off
+  let datePill=null;
   {
     const pl = (_pit.share || _pit.extra===D.saved) ? D.promise : D.plan;   // the share card always shows the saved plan, never a what-if
     const lbl = free ? 'Debt-free!' : pl.canFinish ? `${pl===D.promise?'Calm by':'With +$'+_pit.extra+':'} ${pitShortDate(pl.months)}` : pl.why==='long' ? 'Over 50 years away' : 'Not in sight yet';
     ctx.font=`700 ${11*k}px ${DS_FONT}`; const tw=ctx.measureText(lbl).width+16*k;
-    const tx=Math.max(6, Math.min(W-tw-6, fX-tw+12*k)), ty=fBase-56*k;
-    ctx.fillStyle='rgba(8,12,18,0.78)'; dsRR(ctx,tx,ty,tw,21*k,10.5*k); ctx.fill();
-    ctx.strokeStyle='rgba(255,255,255,0.12)'; ctx.lineWidth=1; ctx.stroke();
-    ctx.fillStyle=free?'#bbf7d0':'#f1f5f9'; ctx.textAlign='left'; ctx.textBaseline='middle'; ctx.fillText(lbl,tx+8*k,ty+10.8*k); ctx.textBaseline='alphabetic';
+    datePill={lbl, x:Math.max(6, Math.min(W-tw-6, fX-tw+12*k)), y:Math.max(4, fBase-56*k), w:tw, h:21*k};
   }
 
   // ── Debt clouds ──
@@ -7298,6 +7756,9 @@ function pitDraw(dt){
     p.vy+=600*k*dt; p.x+=p.vx*dt; p.y+=p.vy*dt; if(p.vy>0 && p.y>seaY+6*k) return false; ctx.fillStyle=p.c; ctx.beginPath(); ctx.arc(p.x,p.y,p.s,0,Math.PI*2); ctx.fill(); return true; });
 
   // ── Labels on the clouds, with a ring showing how much of that debt is paid ──
+  // Labels never sit on top of each other or the date pill: a label that would overlap slides sideways, or else moves down.
+  const placed = datePill ? [{x:datePill.x, y:datePill.y, w:datePill.w, h:datePill.h}] : [];
+  const hits=(x,y,w,h)=>placed.find(b=>x<b.x+b.w+4*k && x+w+4*k>b.x && y<b.y+b.h+3*k && y+h+3*k>b.y);
   if(!share){
     const maxLabels=Math.max(2,Math.floor(W/125));
     const live=clouds.filter(cl=>!cl.done).sort((a,b)=>(b.focus-a.focus)||(b.d.balance-a.d.balance)).slice(0,maxLabels);
@@ -7308,7 +7769,14 @@ function pitDraw(dt){
       const maxW=Math.min(W/Math.max(1,Math.min(n,maxLabels))-8,200*k);
       let nm=name; while(nm.length>2 && ctx.measureText(nm).width+aw+40*k>maxW) nm=nm.slice(0,-1); if(nm!==name) nm=nm.replace(/\s+$/,'')+'…';
       const nw=ctx.measureText(nm).width, th=22*k, tw=nw+aw+38*k;
-      const tx=Math.max(4,Math.min(W-tw-4,cl.x-tw/2)), ty=cl.y+cl.R*0.6+5*k;
+      let tx=Math.max(4,Math.min(W-tw-4,cl.x-tw/2)), ty=cl.y+cl.R*0.6+5*k;
+      const bh=th+(cl.focus?15*k:0);
+      for(let tries=0; tries<6; tries++){ const b=hits(tx,ty,tw,bh); if(!b) break;
+        const right=b.x+b.w+6*k, left=b.x-tw-6*k;
+        if(right+tw<=W-4 && !hits(right,ty,tw,bh)) { tx=right; break; }
+        if(left>=4 && !hits(left,ty,tw,bh)) { tx=left; break; }
+        ty=b.y+b.h+4*k; }
+      placed.push({x:tx,y:ty,w:tw,h:bh});
       ctx.save(); ctx.shadowColor='rgba(0,0,0,0.35)'; ctx.shadowBlur=8*k; ctx.shadowOffsetY=2*k;
       ctx.fillStyle=cl.focus?'#fbbf24':'rgba(10,14,20,0.82)'; dsRR(ctx,tx,ty,tw,th,th/2); ctx.fill(); ctx.restore();
       if(!cl.focus){ ctx.strokeStyle='rgba(255,255,255,0.12)'; ctx.lineWidth=1; dsRR(ctx,tx+0.5,ty+0.5,tw-1,th-1,th/2); ctx.stroke(); }
@@ -7322,6 +7790,11 @@ function pitDraw(dt){
       if(cl.focus){ ctx.font=`800 ${8.5*k}px ${DS_FONT}`; ctx.fillStyle='#fbbf24'; ctx.textAlign='center'; ctx.fillText('PAYING THIS FIRST',tx+tw/2,ty+th+11*k); }
     });
   }
+  if(datePill){ const P=datePill;
+    ctx.font=`700 ${11*k}px ${DS_FONT}`;
+    ctx.fillStyle='rgba(8,12,18,0.82)'; dsRR(ctx,P.x,P.y,P.w,P.h,P.h/2); ctx.fill();
+    ctx.strokeStyle='rgba(255,255,255,0.12)'; ctx.lineWidth=1; ctx.stroke();
+    ctx.fillStyle=free?'#bbf7d0':'#f1f5f9'; ctx.textAlign='left'; ctx.textBaseline='middle'; ctx.fillText(P.lbl,P.x+8*k,P.y+10.8*k); ctx.textBaseline='alphabetic'; }
 
   // ── Storm level, payments, banners ──
   if(!share){
@@ -15929,8 +16402,10 @@ function dbScore(){
   const monthlyExp=S&&S.te>0?S.te:2500;
   const inv = port<=0 ? 0 : Math.round(8+12*Math.min(1,port/(monthlyExp*6)));
   parts.push({k:'Investing', v:inv, max:20, tip: port>0?`${fmtW(port)} invested`:'Add your first holding'});
-  const st=typeof currentStreak==='function'?currentStreak():0;
-  parts.push({k:'Habit', v:Math.round(Math.min(15,st*1.5)), max:15, tip:`${st}-day logging streak`});
+  const st=ckStreak(), best=ckBest();
+  // Days you showed up. In the first week the best run counts, so a missed day does not take the score back to zero with no reason given
+  const hs=qsFirstWeek()?Math.max(st,best):st;
+  parts.push({k:'Habit', v:Math.round(Math.min(15,hs*1.5)), max:15, tip: hs>st?`${st} day${st===1?'':'s'} in a row. Your best (${best}) counts this first week`: st<best?`${st} day${st===1?'':'s'} in a row, best ${best}. A missed day restarts it`:`${st} day${st===1?'':'s'} in a row`});
   const total=parts.reduce((s,p)=>s+p.v,0);
   const label = total>=85?'Excellent':total>=70?'Strong':total>=50?'Building':total>=30?'Getting started':'Just starting';
   return {total,label,parts};
@@ -15938,7 +16413,7 @@ function dbScore(){
 function dbMoves(){
   const moves=[];
   const go=(page)=>`showPage('${page}')`;
-  try{ if(!loggedToday()){ const s=currentStreak(); moves.push({ic:'flame', t:s>0?`Keep your ${s}-day streak alive`:'Start a logging streak', s:'Log something you spent today, or mark a no-spend day', on:go('monthly'), c:'#fb923c'}); } }catch(e){}
+  try{ if(!loggedToday()){ const s=currentStreak(); moves.push({ic:'flame', t:checkedInToday()?'Log one thing today':s>0?`Keep your ${s}-day streak alive`:'Start a logging streak', s:'Log something you spent today, or mark a no-spend day', on:go('monthly'), c:'#fb923c'}); } }catch(e){}
   try{ const S=bgMonthStats(); if(!S.jars.length) moves.push({ic:'jar', t:'Fill your coin jars', s:'Set spending goals for 3 categories', on:'showQuickSetup()', c:'#fbbf24'});
     else { const q=bgQuests(S).find(x=>!x.done); if(q) moves.push({ic:'quest', t:`Quest: ${q.name}`, s:`${q.desc} · ${q.label}`, on:go('monthly'), c:'#fbbf24'}); } }catch(e){}
   try{ const D=pitData(); if(D.bal>0 && D.order[0]){ const f=D.order[0].d; moves.push({ic:'storm', t:`Shrink the ${f.name} cloud`, s:`${fmtW(f.balance)} left at ${f.rate}%. Every payment calms the storm`, on:go('debt'), c:'#60a5fa'}); } }catch(e){}
@@ -16041,7 +16516,7 @@ function renderDashboardPlus(){
       </div>
       <div class="db-score-main">
         <div class="db-score-title">Money Score <span style="color:${scCol}">${sc.label}</span></div>
-        ${(()=>{ const P=['Budget','Debt','Saving','Habit','Investing'], g=P.map(k=>sc.parts.find(x=>x.k===k)).find(x=>x&&x.max-x.v>x.max*0.3)||sc.parts.slice().sort((a,b)=>(b.max-b.v)-(a.max-a.v))[0]; return g&&g.max-g.v>0?`<div class="db-boost">Biggest boost: <b>${g.k}</b>. ${escHtml(/^(Add|Set)/.test(g.tip)?g.tip:({Budget:'Stay inside your spending goals',Debt:'Make a payment on your first debt',Saving:'Try to keep 20% of your income',Habit:'Log something each day to build your streak',Investing:'Add a TFSA, RRSP or FHSA holding'})[g.k])}.</div>`:`<div class="db-boost">Every part is full. Nice.</div>`; })()}
+        ${(()=>{ const P=['Budget','Debt','Saving','Habit','Investing'], g=P.map(k=>sc.parts.find(x=>x.k===k)).find(x=>x&&x.max-x.v>x.max*0.3)||sc.parts.slice().sort((a,b)=>(b.max-b.v)-(a.max-a.v))[0]; return g&&g.max-g.v>0?`<div class="db-boost">Biggest boost: <b>${g.k}</b>. ${escHtml(/^(Add|Set)/.test(g.tip)?g.tip:({Budget:'Stay inside your spending goals',Debt:'Make a payment on your first debt',Saving:'Try to keep 20% of your income',Habit:'Open the app each day to build your streak',Investing:'Add a TFSA, RRSP or FHSA holding'})[g.k])}.</div>`:`<div class="db-boost">Every part is full. Nice.</div>`; })()}
         <details class="db-parts"><summary>See all 5 parts</summary>
         ${sc.parts.map(p=>`<div class="db-part" title="${p.tip}"><span>${p.k}</span><div class="db-part-bar"><i style="width:${p.v/p.max*100}%"></i></div><em>${p.tip}</em></div>`).join('')}</details>
       </div>
@@ -16221,9 +16696,10 @@ captureSignupSource();
         open();
       } else {
         document.getElementById('landing-page').classList.remove('hidden');
+        try{ lpWbShow(); }catch(e){}
         // A tool page's "Save" button sends ?signup=1: open account creation straight away
         // Links in our emails send ?signin=1: a signed-out person lands on sign-in (with the email-link option), not the sales page
-        let iq=null; try{ iq=new URLSearchParams(location.search).get('signin'); }catch(e){}
+        let iq=null; try{ iq=new URLSearchParams(location.search).get('signin'); if(!iq && window._qsNextFresh) iq='1'; }catch(e){}   // only the load that came from the link opens sign-in
         // A sign-in link that was already used or is too old comes back with an error in the address: say so and offer a fresh one
         try{ if(hashParams.get('error_code') || hashParams.get('error')){ history.replaceState(null,'',location.pathname+location.search); showSignIn(); document.getElementById('si-error').textContent='That sign-in link was already used or has expired. Type your email and tap "Email me a sign-in link" for a new one.'; iq='x'; } }catch(e){}
         if(iq==='1'){
