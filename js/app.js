@@ -16780,6 +16780,8 @@ function smMainRender(fresh){
   } else if(g==='payday'){
     let short=0; try{ short=bdShortfall(); }catch(e){}
     if(short>0){ k='Safe to spend'; cls=' kind'; big='Almost there'; sub=`Your jars add up to ${fmtW(short)} more than you take home. Trim one or two and your number appears.`; }   // the Next step card below holds the button
+    else if(S.avail<0 && S.chq){ const pdTxt=S.pd?S.pd.toLocaleDateString('en-CA',{weekday:'short',month:'short',day:'numeric'}):''; k=`Safe to spend until payday (${pdTxt})`; cls=' kind'; big='Keep it simple';
+      sub=`You have spent ${fmtW(-S.avail)} more than this cheque had for everyday things. Keep the days until payday to must-haves. Your plan starts fresh on payday.`; }   // the same words as the Budget hero during the try-it cheque
     else if(S.avail<0){ const nm=new Date(); nm.setMonth(nm.getMonth()+1,1); const dl=Math.max(1,frDaysTo(nm)); k=`${S.month} so far`; cls=' kind'; big='Keep it simple';
       sub=`This month went past its plan by ${fmtW(-S.avail)}. Stick to must-haves for now. A fresh month starts in ${dl} day${dl===1?'':'s'}.`; }
     else { const pdTxt=S.pd?S.pd.toLocaleDateString('en-CA',{weekday:'short',month:'short',day:'numeric'}):'';
@@ -16789,8 +16791,8 @@ function smMainRender(fresh){
     let D=null; try{ D=hqData(); }catch(e){}
     if(D && D.price>0){ const n=D.next; k='Saved for your home'; big=fmtW(D.saved);
       if(!n || D.stops[7].done) sub='Ready for the keys.';
-      else if(n.kind==='money'){ let m=null; try{ m=hqMonthsTo(n.amt,D); }catch(e){} sub=`${fmtW(n.amt-D.saved)} to the next stop, ${n.name.toLowerCase()}.${m!=null&&m>0?` At ${fmtW(D.hf.monthly)} a month you get there by ${hqDateIn(m)}.`:''}`; }
-      else sub=`Next stop: ${n.name.toLowerCase()}.`;
+      else if(n.kind==='money'){ let m=null; try{ m=hqMonthsTo(n.amt,D); }catch(e){} sub=`${fmtW(n.amt-D.saved)} to the next stop, ${n.name.toLowerCase()}.${m!=null&&m>0?` At ${fmtW(D.hf.monthly)} a month you'll get there by ${hqDateIn(m)}.`:''}`; }   // the same words as the Housing page
+      else sub=`Next stop: ${n.name}.`;
       if(D.fhsa>0) sub+=' This counts your FHSA.'; }
     extra=smSafeLine(S);
   } else {
