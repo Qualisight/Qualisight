@@ -57,6 +57,7 @@ input[type=range]{width:100%;accent-color:var(--green);height:30px}
 .big em{display:block;font-style:normal;font-size:0.78rem;color:var(--green)}
 .warn{background:rgba(251,191,36,0.08);border:1px solid rgba(251,191,36,0.3);color:#f3d48a;border-radius:12px;padding:0.7rem 0.85rem;margin-top:0.9rem;font-size:0.92rem}
 .cmp{font-size:0.92rem;color:var(--muted);margin-top:0.8rem}.cmp b{color:var(--text)}
+.saverow{margin-top:0.9rem}.saverow .btn{width:100%;text-align:center;line-height:1.25;padding:0.55rem 1rem;min-height:48px}.saverow .btn:focus-visible{outline:2px solid #fff;outline-offset:2px}.saverow small{display:block;margin-top:0.4rem;font-size:0.84rem;color:var(--muted);text-align:center}
 svg{display:block;width:100%;height:auto;margin-top:0.9rem}
 .acts{display:flex;flex-wrap:wrap;gap:0.5rem;margin-top:1rem}.acts .btn{font-size:0.92rem}
 textarea.code{width:100%;min-height:92px;background:#0e121a;border:1px solid var(--border);border-radius:10px;color:#c4ccdb;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;padding:0.7rem;resize:vertical}
@@ -234,9 +235,13 @@ footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);
     }
     var saved=base.ok?base.interest-cur.interest:0, sooner=base.ok?base.months-cur.months:0;
     var diff=oth.ok?Math.round(oth.interest-cur.interest):0;
+    // the one next step sits right under the result: the visitor's own date, or the example named as the example
+    var own=edited||fromLink;
     out.innerHTML='<div class="big"><div><span>Debt-free by</span><b>'+monthOut(cur.months)+'</b><em>'+dur(cur.months)+'</em></div>'
       +'<div><span>Total interest</span><b>'+money(cur.interest)+'</b>'+(ex>0&&saved>1?'<em>'+money(saved)+' less than paying no extra</em>':'')+'</div>'
       +'<div><span>Time saved by the extra</span><b>'+(ex>0&&sooner>0?dur(sooner):'None yet')+'</b>'+(ex>0?'':'<em>Move the slider to see</em>')+'</div></div>'
+      +'<div class="saverow"><a class="btn" id="save" target="_top" href="/?utm_source=organic&utm_campaign=debt_calculator&signup=1">'+(own?'Save my debt-free date: '+monthOut(cur.months):'Start from the example')+'</a>'
+      +'<small>'+(own?'Free account. No card, no bank login.':'These are example debts. Change them above to see yours, or start from these and edit them in the app.')+'</small></div>'
       +chart(cur,oth)
       +'<p class="cmp">Green line: '+(method==='snow'?'snowball':'avalanche')+'. Dashed line: '+(method==='snow'?'avalanche':'snowball')+'. '
       +(Math.abs(diff)<1&&oth.months===cur.months?'For these debts both methods come out the same.'
@@ -250,9 +255,11 @@ footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);
   document.getElementById('mSnow').onclick=function(){ method='snow'; render(); };
   document.getElementById('mAva').onclick=function(){ method='ava'; render(); };
   // Sign-up handoff: the plan waits in this browser so the app can offer to bring it in.
-  function stash(){ try{ localStorage.setItem('qs_calc_plan', JSON.stringify({debts:debts.filter(function(d){return d.b>0;}), extra:+extra.value, method:method, at:Date.now()})); }catch(e){} }
+  // ex:true marks the page's own example, so the app names it as the example and not as numbers the visitor typed
+  function stash(ex){ try{ var p={debts:debts.filter(function(d){return d.b>0;}), extra:+extra.value, method:method, at:Date.now()}; if(ex) p.ex=true; localStorage.setItem('qs_calc_plan', JSON.stringify(p)); }catch(e){} }
   var links=document.querySelectorAll('a[href*="utm_campaign=debt_calculator"]');
-  for(var i=0;i<links.length;i++) links[i].addEventListener('click',function(){ if(edited) stash(); track('calc_cta',{edited:edited}); });
+  for(var i=0;i<links.length;i++) links[i].addEventListener('click',function(){ var own=edited||fromLink; if(own) stash(); else if(this.closest('.cta')) stash(true); track('calc_cta',{edited:edited, at:'end'}); });
+  out.addEventListener('click',function(e){ var a=e.target.closest&&e.target.closest('#save'); if(!a) return; var own=edited||fromLink; stash(!own); track('calc_cta',{edited:edited, at:'result'}); });
   function card(){
     var c=document.createElement('canvas'); c.width=1200; c.height=630; var x=c.getContext('2d');
     var g=x.createLinearGradient(0,0,1200,630); g.addColorStop(0,'#0b0d12'); g.addColorStop(1,'#10261a'); x.fillStyle=g; x.fillRect(0,0,1200,630);

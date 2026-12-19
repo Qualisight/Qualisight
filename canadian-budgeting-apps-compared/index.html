@@ -161,6 +161,75 @@ ul.plain{padding-left:1.1rem;color:#c4ccdb}ul.plain li{margin:0.35rem 0}
 
 <h2>Who Qualisight is for, and who should pick something else</h2>
 <p><b>Pick Qualisight if</b> you live in Canada and want a free budget and debt payoff plan without linking your bank. You type in your numbers, or import a CSV file from your bank, and it shows the month you will be debt-free. It uses Canadian rules for the TFSA, RRSP and FHSA. Budget and debt payoff are free. Premium is CA$12 a month or CA$99 a year, after free trials with no card. Try the <a href="/debt-payoff-calculator/">debt payoff calculator</a> or the <a href="/pay-off-debt-or-invest-calculator/">pay off debt or invest calculator</a> without signing up.</p>
+<style>/* SM-TRY: debt-free month, inline */
+.dfm{background:var(--surface,#141821);border:1px solid rgba(74,222,128,0.4);border-radius:18px;padding:1.1rem;margin:1rem 0}
+.dfm *{box-sizing:border-box}
+.dfm h3{margin:0 0 0.2rem;font-size:1.1rem}
+.dfm .dfm-sub{margin:0 0 0.8rem;font-size:0.9rem;color:var(--muted,#97a2b8)}
+.dfm-f{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0.6rem}
+.dfm label{display:block;min-width:0}
+.dfm label>span:first-child{display:block;font-size:0.84rem;color:#aeb8cb;font-weight:600;margin-bottom:0.25rem}
+.dfm-in{display:flex;align-items:center;background:#0e121a;border:1px solid var(--border,rgba(255,255,255,0.09));border-radius:10px;padding:0 0.6rem;min-height:46px}
+.dfm-in:focus-within{outline:2px solid var(--green,#4ade80);outline-offset:1px}
+.dfm-in em{font-style:normal;color:var(--muted,#97a2b8);margin:0 0.15rem}
+.dfm-in input{flex:1;min-width:0;width:100%;border:0;background:transparent;outline:0;min-height:44px;padding:0;color:var(--text,#e8edf8);font:inherit;font-size:1.02rem;font-weight:600}
+.dfm-out{margin-top:0.9rem;font-size:0.95rem;color:#c4ccdb}
+.dfm-out b.dfm-big{display:block;font-size:1.7rem;line-height:1.15;letter-spacing:-0.02em;color:var(--green,#4ade80)}
+.dfm-out span{display:block}
+.dfm-out .dfm-warn{color:#f3d48a}
+.dfm-go{display:flex!important;width:100%;margin-top:0.9rem;text-align:center;line-height:1.25;padding:0.55rem 1rem!important}
+.dfm-go:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.dfm .dfm-safe{margin:0.45rem 0 0;font-size:0.82rem;color:var(--muted,#97a2b8);text-align:center}
+@media(max-width:520px){.dfm-f{grid-template-columns:1fr 1fr}.dfm-f label:first-child{grid-column:1 / -1}}
+</style>
+<section class="dfm" id="dfm" aria-labelledby="dfm-h">
+  <h3 id="dfm-h">Try it here: your debt-free month</h3>
+  <p class="dfm-sub">Three numbers, no sign-up. They stay in your browser.</p>
+  <div class="dfm-f">
+    <label><span>What you owe</span><span class="dfm-in"><em>$</em><input id="dfm-b" type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. 6,800"></span></label>
+    <label><span>Interest rate</span><span class="dfm-in"><input id="dfm-r" type="text" inputmode="decimal" autocomplete="off" value="19.99" aria-describedby="dfm-rn"><em>%</em></span></label>
+    <label><span>Monthly payment</span><span class="dfm-in"><em>$</em><input id="dfm-m" type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. 250"></span></label>
+  </div>
+  <p class="dfm-sub" id="dfm-rn" style="margin:0.4rem 0 0">19.99% is a common credit card rate. Change it to yours.</p>
+  <div class="dfm-out" id="dfm-out" aria-live="polite"></div>
+  <a class="btn dfm-go" id="dfm-go" href="/?signup=1&amp;utm_source=organic&amp;utm_campaign=budget_compare" hidden>Save this plan free</a>
+  <p class="dfm-safe" id="dfm-safe" hidden>Debt payoff is free in Qualisight. No card, no bank login.</p>
+</section>
+<script>
+(function(){ // SM-TRY: one debt, its debt-free month, then save it for the app (qs_calc_plan, the same shape the debt payoff calculator saves)
+  var ok=true, vid='anon', sid='anon', sent={};
+  try{ if(localStorage.getItem('qs_notrack')==='1') ok=false; vid=localStorage.getItem('qs_vid')||'anon'; sid=sessionStorage.getItem('qs_tab')||'anon'; }catch(e){}
+  if(/HeadlessChrome|bot|crawl|spider/i.test(navigator.userAgent||'')) ok=false;
+  function track(n,props){ if(!ok||sent[n]) return; sent[n]=1; var K='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJzanlxZWNuZWVwdGxmcnN5ZXNmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY1MDAwOTgsImV4cCI6MjA5MjA3NjA5OH0.Vth0k_1aQvfTCP6H9UaDXJvGMqZlIAexB7WPh4CIKNM';
+    try{ fetch('https://bsjyqecneeptlfrsyesf.supabase.co/rest/v1/site_events',{method:'POST',keepalive:true,headers:{'apikey':K,'Authorization':'Bearer '+K,'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify({vid:vid,sid:sid,name:n,props:props||{}})}).catch(function(){}); }catch(e){} }
+  function $(id){ return document.getElementById(id); }
+  function num(id,max){ var v=parseFloat(String(($(id)||{}).value||'').replace(/[^0-9.]/g,'')); return isFinite(v)?Math.max(0,Math.min(max,v)):0; }
+  function money(n){ return '$'+Math.round(n).toLocaleString('en-CA'); }
+  function monthOut(m){ var d=new Date(); d.setDate(1); d.setMonth(d.getMonth()+m); return d.toLocaleDateString('en-CA',{month:'long',year:'numeric'}); }
+  // month by month, interest first, the same steps as the debt payoff calculator and the app
+  function plan(b,r,m){ var i=r/1200, bal=b, n=0, it=0; if(m<=bal*i+0.001) return {ok:false, int:bal*i};
+    while(bal>0.005 && n<720){ var x=bal*i; it+=x; bal+=x; bal-=Math.min(m,bal); n++; } return {ok:n<720, n:n, interest:it}; }
+  var edited=false, last=null;
+  function render(){
+    var b=num('dfm-b',10000000), r=num('dfm-r',60), m=num('dfm-m',1000000), out=$('dfm-out'), go=$('dfm-go'), sf=$('dfm-safe');
+    last=null; go.hidden=true; sf.hidden=true;
+    if(!(b>0) || !(m>0)){ out.innerHTML=''; return; }
+    var P=plan(b,r,m);
+    if(!P.ok){ out.innerHTML='<span class="dfm-warn">'+(P.int!=null?'At '+r+'% the interest is about '+money(P.int)+' a month, so a '+money(m)+' payment never clears it. Try a bigger payment.':'This takes more than 60 years. Try a bigger payment.')+'</span>'; return; }
+    last={b:b,r:r,m:m,n:P.n};
+    out.innerHTML='<b class="dfm-big">Debt-free by '+monthOut(P.n)+'</b><span>'+P.n+' payment'+(P.n===1?'':'s')+' of up to '+money(m)+', about '+money(P.interest)+' of interest. An estimate that assumes no new borrowing.</span>';
+    go.hidden=false; sf.hidden=false; go.textContent='Save this plan free';
+  }
+  ['dfm-b','dfm-r','dfm-m'].forEach(function(id){ var i=$(id); if(!i) return;
+    i.addEventListener('input',function(){ if(!edited){ edited=true; track('cmp_calc_edit',{}); } render(); });
+    i.addEventListener('blur',function(){ if(id==='dfm-r') return; var v=num(id,1e7); if(v>0) i.value=Math.round(v).toLocaleString('en-CA'); }); });
+  $('dfm-go').addEventListener('click',function(){
+    if(last){ try{ localStorage.setItem('qs_calc_plan', JSON.stringify({debts:[{n:'My debt', b:Math.round(last.b*100)/100, r:last.r, m:Math.round(last.m*100)/100}], extra:0, method:'snow', at:Date.now(), src:'compare'})); }catch(e){} }
+    track('cmp_calc_cta',{n:last?last.n:0});
+  });
+  render();
+})();
+</script>
 <p><b>Pick something else if</b> you want your transactions pulled in for you: Monarch, Lunch Money and YNAB sync with Canadian banks. If you want an app from the App Store or Play Store, or a budget you share with a partner, Goodbudget has a free plan for that. Qualisight is a web app run by one person in Ontario. It launched in April 2026, so it has a short track record. Read how data is handled on the <a href="/security/">security page</a>.</p>
 <p>More detail: <a href="/budget-app-no-bank-login/">budgeting apps with no bank login</a>, <a href="/debt-payoff-apps-canada/">debt payoff apps in Canada</a> and <a href="/ynab-alternatives-canada/">YNAB alternatives in Canada</a>.</p>
 
