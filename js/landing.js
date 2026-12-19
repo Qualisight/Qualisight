@@ -809,60 +809,6 @@ function ckRender(){
     <div class="ck-foot">Company figures are in ${curName} dollars, from SEC EDGAR filings (U.S.-listed companies only). They update daily. Each company's year ends in a different month. ${lc!==cur&&lpx?`Your share price is in ${lc==='CAD'?'CA$':lc==='USD'?'US$':escHtml(lc)}, the currency ${escHtml(o.ticker)} trades in. `:''}Prices from market data feeds, delayed at least 15 minutes. This is information, not advice to buy or sell.</div>`);
 }
 
-// ── Landing: live mini heatmap (TSX 60 / S&P 500). Public market data only. ──
-const _lpmk={id:'tsx60',data:{},seen:false};
-function lpmCol(v){ if(v==null) return '#2a2f3a'; const k=Math.max(-1,Math.min(1,v/3)), mix=(a,b,t)=>{ const x=parseInt(a.slice(1),16), y=parseInt(b.slice(1),16), c=s=>Math.round(((x>>s)&255)+(((y>>s)&255)-((x>>s)&255))*t); return `rgb(${c(16)},${c(8)},${c(0)})`; };
-  if(k>=0) return k<0.5?mix('#414554','#35764e',k*2):mix('#35764e','#30cc5a',(k-0.5)*2); const n=-k; return n<0.5?mix('#414554','#8b444e',n*2):mix('#8b444e','#f63538',(n-0.5)*2); }
-function lpmSquarify(items,x,y,w,h){
-  const tot=items.reduce((s,i)=>s+i.v,0), out=[]; if(!(tot>0)) return out;
-  let rest=items.map(i=>({it:i,a:i.v*w*h/tot}));
-  const worst=(row,sh)=>{ let s=0,mx=0,mn=Infinity; row.forEach(r=>{s+=r.a;mx=Math.max(mx,r.a);mn=Math.min(mn,r.a);}); return Math.max(sh*sh*mx/(s*s),s*s/(sh*sh*mn)); };
-  while(rest.length){ const sh=Math.min(w,h); let row=[rest[0]], i=1;
-    while(i<rest.length){ const nr=row.concat([rest[i]]); if(worst(nr,sh)<=worst(row,sh)){row=nr;i++;} else break; }
-    const sum=row.reduce((s,r)=>s+r.a,0);
-    if(w>=h){ const cw=sum/h; let cy=y; row.forEach(r=>{ const rh=r.a/cw; out.push({it:r.it,x,y:cy,w:cw,h:rh}); cy+=rh; }); x+=cw; w-=cw; }
-    else { const rh=sum/w; let cx=x; row.forEach(r=>{ const rw=r.a/rh; out.push({it:r.it,x:cx,y,w:rw,h:rh}); cx+=rw; }); y+=rh; h-=rh; }
-    rest=rest.slice(row.length); }
-  return out;
-}
-function lpmDraw(){
-  const m=document.getElementById('lpm-map'), d=_lpmk.data[_lpmk.id]; if(!m||!d) return;
-  const W=m.clientWidth, H=m.clientHeight; let html='';
-  lpmSquarify(d.sectors.map(s=>({v:s.w,s})),0,0,W,H).forEach(S=>{
-    lpmSquarify(S.it.s.stocks.map(x=>({v:x.w,x})),S.x,S.y,S.w,S.h).forEach(T=>{
-      const x=T.it.x, fs=Math.max(8,Math.min(22,Math.min((T.w-4)/(Math.max(2.6,x.t.length)*0.74),T.h*0.32)));
-      const lab=T.w>x.t.length*6&&T.h>13?`${escHtml(x.t)}${T.h>fs*2.3&&T.w>fs*2.8?`<small style="font-size:${Math.max(8,fs*0.6).toFixed(1)}px">${x.d1==null?'':(x.d1>=0?'+':'')+x.d1.toFixed(2)+'%'}</small>`:''}`:'';
-      html+=`<i style="left:${T.x}px;top:${T.y}px;width:${T.w}px;height:${T.h}px;background:${lpmCol(x.d1)};font-size:${fs.toFixed(1)}px">${lab}</i>`;
-    });
-  });
-  m.innerHTML=html;
-  let tw=0,tv=0,up=0,dn=0; d.sectors.forEach(s=>s.stocks.forEach(x=>{ if(x.d1!=null){ tw+=x.w; tv+=x.w*x.d1; if(x.d1>0) up++; else if(x.d1<0) dn++; } }));
-  const idx=tw?tv/tw:0, nm=_lpmk.id==='tsx60'?'The TSX 60':'The S&P 500';
-  document.getElementById('lpm-sum').innerHTML=`${nm} <b class="${idx>=0?'up':'down'}">${idx>=0?'+':''}${idx.toFixed(2)}%</b> today, weighted. ${up} up, ${dn} down.`;
-}
-async function lpmLoad(id){
-  if(_lpmk.data[id]) return lpmDraw();
-  try{ const r=await fetch(`${SUPABASE_URL}/rest/v1/heatmaps?id=eq.${id}&select=data`,{headers:{apikey:SUPABASE_ANON,Authorization:'Bearer '+SUPABASE_ANON}});
-    const j=await r.json(); if(j&&j[0]){ _lpmk.data[id]=j[0].data; if(_lpmk.id===id) lpmDraw(); } }
-  catch(e){ const s=document.getElementById('lpm-sum'); if(s) s.textContent='Open the full heatmap to see today\'s market.'; }
-}
-function lpmPick(id){
-  _lpmk.id=id; const path=id==='tsx60'?'/tsx-heatmap/':'/sp500-heatmap/', nm=id==='tsx60'?'TSX 60':'S&P 500';
-  document.querySelectorAll('.lpm-seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.id===id?'true':'false'));
-  const m=document.getElementById('lpm-map'), g=document.getElementById('lpm-go');
-  if(m){ m.href=path; m.setAttribute('aria-label','Open the full '+nm+' heatmap'); } if(g){ g.href=path; g.textContent='Open the full '+nm+' heatmap'; }
-  try{ QA.log('lpm_pick',{id}); }catch(e){}
-  lpmLoad(id);
-}
-(function(){
-  const go=()=>{ const el=document.getElementById('lp-market'); if(!el) return;
-    if(!('IntersectionObserver' in window)){ lpmLoad('tsx60'); return; }
-    const io=new IntersectionObserver(es=>{ if(es.some(e=>e.isIntersecting)){ io.disconnect(); _lpmk.seen=true; lpmLoad('tsx60'); try{ QA.log('lp_section',{s:'market'}); }catch(e){} } },{rootMargin:'300px'});
-    io.observe(el); };
-  if(typeof qsDomReady==='function') qsDomReady(go); else if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',go); else go();
-  let t; window.addEventListener('resize',()=>{ clearTimeout(t); t=setTimeout(()=>{ if(_lpmk.data[_lpmk.id]) lpmDraw(); },200); });
-})();
-
 // ══════════════════════════════════════════
 // LOOK UP ANY ASSET: search, price history, analysis and company figures
 // Data: the company-lookup function (Yahoo prices and search, SEC filings). Information only, never advice.
@@ -2390,7 +2336,7 @@ function lpMineUpdate(){
     i.addEventListener('blur',()=>{ const v=parseFloat(String(i.value).replace(/[, $]/g,'')); if(v>0) i.value=Math.round(v).toLocaleString('en-CA'); }); });
 })();
 
-// ── Try it, no account: what is safe to spend each day until payday. The math is qsTryCalc and qsTryNext in js/app.js,
+// ── Try it, no account: what is safe to spend each day until payday. The math is qsTryCalc and qsTryNext in js/core.js,
 // the same functions the app uses for the first pay period after this plan is saved, so both show the same number. ──
 const _lpt={f:'2w', dSet:false, rent:false, bp:'pay', edited:false, shown:false, n:0};
 const LPT_K={w:52/12,'2w':26/12,sm:2,m:1};
@@ -2531,32 +2477,11 @@ function lpTryInit(){
 }
 if(typeof qsDomReady==='function') qsDomReady(()=>setTimeout(lpTryInit,40)); else setTimeout(lpTryInit,40);
 
-// ── The four worlds: real scenes from the sample account ──
-function lpRenderWorlds(){
-  const lp=document.getElementById('landing-page'); if(!lp || lp.classList.contains('hidden')) return;
-  const demo=JSON.parse(JSON.stringify(DEMO_STATE)), keepTot=_grove.tot;
-  demo.homeFund={price:650000, saved:42000, monthly:900, reached:[]}; if(!demo.grossIncome) demo.grossIncome=135000; if(!demo.grove) demo.grove={history:{}, badges:[], levels:{}, plan:{}};
-  window._lpSandbox=true;
-  try{
-    lpWithState(demo, ()=>{
-      _grove.tot=null;
-      [['budget','lpw-budget'],['home','lpw-home'],['grove','lpw-grove']].forEach(([id,el])=>{ try{ dbThumb(id, document.getElementById(el)); }catch(e){ console.warn('lp world',id,e); } });
-    });
-    // the debt card shows the hero's storm mid-way, so the two tell one story
-    const mid=lpPath(200), bals=mid[Math.round(mid.length*0.35)];
-    lpWithState({debts:LP_DEBTS.map((d,i)=>({...d,balance:bals[i]})), debtStrategy:'snowball'}, ()=>{ try{ dbThumb('debt', document.getElementById('lpw-debt')); }catch(e){ console.warn('lp world debt',e); } });
-  } finally { window._lpSandbox=false; _grove.tot=keepTot; }
-}
+// ── A tap that opens one part of the app in the demo (the investor campaign button uses it) ──
 function lpOpenWorld(id){
   try{ if(typeof QA!=='undefined') QA.log('cta',{w:'world_'+id, at:'features'}); }catch(e){}
   lpTryDemo(); setTimeout(()=>{ showPage(id); window.scrollTo({top:0,behavior:'instant'}); },300);
 }
-(function(){
-  const go=()=>{ try{ lpRenderWorlds(); }catch(e){ console.warn(e); } };
-  const sec=document.getElementById('lp-features'); if(!sec) return;
-  if('IntersectionObserver' in window){ const io=new IntersectionObserver(en=>{ if(en[0].isIntersecting){ io.disconnect(); go(); } },{rootMargin:'400px'}); io.observe(sec); } else go();
-  let rw=window.innerWidth; window.addEventListener('resize',()=>{ if(Math.abs(window.innerWidth-rw)<60) return; rw=window.innerWidth; clearTimeout(window._lpwT); window._lpwT=setTimeout(go,250); });
-})();
 
 // ── Visitors from an AI assistant: one plain line at the top. A visit from its link means it linked to Qualisight, nothing more is claimed. ──
 const LP_AI=[[/chatgpt|openai/,'ChatGPT','chatgpt'],[/perplexity/,'Perplexity','perplexity'],[/copilot|bing\.com\/chat/,'Copilot','copilot'],[/gemini|bard\.google/,'Gemini','gemini'],[/claude\.ai|anthropic/,'Claude','claude']];

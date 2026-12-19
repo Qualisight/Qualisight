@@ -30,7 +30,7 @@
 <script>/* [L2] LP-SPEED: how the app code loads. QS_APP lists the app files in order: bump ?v= here (and in service-worker.js), not in a script tag.
    Signed-out visitors on a plain or campaign link get js/core.js, landing.js and events.js first and js/app.js on first need or when idle (js/core.js).
    Everyone else (signed in or signed in before, a link that opens the app, a sign-in link, offline) gets every file at once, in the old order. */
-window.QS_APP=[{src:'/vendor/supabase-2.119.0.js',i:'sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O'},{src:'/js/app.js?v=27',app:1},{src:'/js/hunt.js?v=2'}];
+window.QS_APP=[{src:'/vendor/supabase-2.119.0.js',i:'sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O'},{src:'/js/app.js?v=28',app:1},{src:'/js/hunt.js?v=2'}];
 window.QS_EAGER=true;
 try{(function(){ var q=location.search, ls=localStorage, ss=sessionStorage;
   var e=!!ls.getItem('sb-bsjyqecneeptlfrsyesf-auth-token') || ls.getItem('qs_was_in')==='1' || !!ls.getItem('qs_next') || !!ls.getItem('qs_next_page') || !!ss.getItem('qs_lookup')
@@ -114,7 +114,7 @@ html:root{--font-display:'Bricolage Grotesque','QS Display Fallback','QS Display
 @media(min-width:1000px){#landing-page .lp-hero h1 .lp-h1-kw{font-size:0.95rem;margin-bottom:0.9rem}}
 .cn-card .cn-t{font-size:15px;line-height:1.5;margin:6px 0 10px}.cn-card .cn-t p{margin:0 0 8px}
 </style>
-<link rel="stylesheet" href="/app.css?v=171">
+<link rel="stylesheet" href="/app.css?v=172">
   <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#4ade80">
   <meta name="mobile-web-app-capable" content="yes">
@@ -125,7 +125,7 @@ html:root{--font-display:'Bricolage Grotesque','QS Display Fallback','QS Display
   <link rel="icon" href="/favicon.ico" sizes="48x48">
   <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96.png">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2214%22 fill=%22%234ade80%22/%3E%3Cpath transform=%22translate%2816.64 42.48%29 scale%280.0423 -0.0423%29%22 fill=%22%2308140c%22 d=%22M681 -157Q606 -172 553.5 -176.0Q501 -180 460.5 -176.0Q420 -172 382.0 -164.0Q344 -156 300.0 -148.0Q256 -140 196.0 -136.0Q136 -132 49 -136V-5Q76 -7 116.5 -6.5Q157 -6 203.5 -2.5Q250 1 296.0 7.0Q342 13 380.5 22.5Q419 32 441 45V58Q359 34 294.5 35.0Q230 36 182.5 58.0Q135 80 105.0 120.0Q75 160 60.0 214.0Q45 268 45 332Q45 405 65.0 467.5Q85 530 125.0 576.0Q165 622 225.0 648.0Q285 674 366 674Q466 674 536.5 633.0Q607 592 644.5 516.0Q682 440 682 334Q682 238 655.0 173.5Q628 109 580.5 69.0Q533 29 468.5 7.5Q404 -14 329 -23V-37Q384 -43 429.0 -47.0Q474 -51 515.0 -51.0Q556 -51 596.0 -46.0Q636 -41 681 -29ZM367 111Q419 111 453.0 134.5Q487 158 503.5 205.0Q520 252 520 323Q520 396 502.5 445.0Q485 494 449.5 519.5Q414 545 361 545Q311 545 276.5 520.5Q242 496 225.0 448.0Q208 400 208 328Q208 256 225.5 207.5Q243 159 279.0 135.0Q315 111 367 111Z%22/%3E%3C/svg%3E">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebPage", "@id": "https://qualisight.ca/#webpage", "url": "https://qualisight.ca/", "name": "Free Budget App and Debt Payoff Planner for Canada | Qualisight", "description": "Free Canadian budget app and debt payoff planner. See the month you will be debt-free. Coin-jar budgets, TFSA, RRSP and FHSA tracking. No bank login.", "inLanguage": "en-CA", "dateModified": "2026-12-15", "mainEntity": {"@id": "https://qualisight.ca/#app"}, "isPartOf": {"@type": "WebSite", "@id": "https://qualisight.ca/#site", "url": "https://qualisight.ca/", "name": "Qualisight"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebPage", "@id": "https://qualisight.ca/#webpage", "url": "https://qualisight.ca/", "name": "Free Budget App and Debt Payoff Planner for Canada | Qualisight", "description": "Free Canadian budget app and debt payoff planner. See the month you will be debt-free. Coin-jar budgets, TFSA, RRSP and FHSA tracking. No bank login.", "inLanguage": "en-CA", "dateModified": "2026-12-19", "mainEntity": {"@id": "https://qualisight.ca/#app"}, "isPartOf": {"@type": "WebSite", "@id": "https://qualisight.ca/#site", "url": "https://qualisight.ca/", "name": "Qualisight"}}</script>
 </head>
 <body>
 <div id="qs-boot" role="status"><span class="qs-boot-spin" aria-hidden="true"></span><span>Loading</span></div>
@@ -224,7 +224,7 @@ window.QS_HP=(function(){
     kind:K, R:R,
     head:function(){ try{ var h=el('lp-h1'), sb=el('lp-sub'), kw=el('lp-kw'); if(R.h && h) h.innerHTML=R.h; if(R.s && sb) sb.textContent=R.s; if(R.kw && kw) kw.textContent=R.kw;
       var hero=document.querySelector('.lp-hero'); if(hero) hero.dataset.hv=window.QS_HV; }catch(e){} de.classList.add('qs-hv-done'); },
-    // The example in the payday box: $1,600 every 2 weeks, $900 of bills, next payday by the same rules as qsTryNext and qsTryCalc in js/app.js
+    // The example in the payday box: $1,600 every 2 weeks, $900 of bills, next payday by the same rules as qsTryNext and qsTryCalc in js/core.js
     // (a payday on a holiday or weekend lands the business day before). js/landing.js redraws it with those functions; both give the same words.
     ex:function(){ try{
       var t=new Date(); t.setHours(12,0,0,0);
@@ -251,7 +251,7 @@ window.QS_HP=(function(){
     <p class="lp-hero-sub" id="lp-sub">Type two numbers. See what is safe to spend.</p>
 <script>QS_HP.head()</script>
 
-    <!-- Try it with no account: safe to spend each day until payday (lpTry* in js/landing.js, the math is qsTryCalc in js/app.js).
+    <!-- Try it with no account: safe to spend each day until payday (lpTry* in js/landing.js, the math is qsTryCalc and qsTryNext in js/core.js, which loads before the app).
          It opens on a worked example; typing replaces it. How often, the date and when bills come sit behind "Change". -->
     <div class="lp-try" id="lp-try" role="group" aria-labelledby="lpt-h">
       <h2 class="lpt-h" id="lpt-h">What can I spend each day until payday?</h2>
@@ -613,10 +613,10 @@ window.QS_HP=(function(){
       <div class="auth-logo">Qualisight</div>
       <div class="auth-plan" id="cr-plan" hidden></div>
       <div class="auth-tagline" id="cr-tag" style="margin-bottom:0.9rem">Create your free account. Takes about a minute.</div>
-      <p class="cr-free">Budget and debt are free forever. No card.</p>
+      <p class="cr-free">Budgeting and debt payoff are free forever. Premium extras are free to try. No card.</p>
       <details class="cr-trial"><summary>How the free trial works</summary>
         <ul>
-          <li>Budget, debt, the dashboard and your road home to a first home: free forever.</li>
+          <li>Budgeting, debt payoff, the dashboard and your road home to a first home: free forever.</li>
           <li>Investments and the Housing extras (closing costs, programs, rent or buy, practice run): free for 14 days from sign-up.</li>
           <li>Debt Pro and the AI coach: free for 35 days, starting the day you log your first payment or do your first check-in.</li>
           <li>After a trial, Premium is CA$12 a month or CA$99 a year, only if you choose it. You are never charged unless you subscribe, and a first payment is refunded if you email us within 7 days.</li>
@@ -1492,7 +1492,7 @@ window.QS_HP=(function(){
      signed-out visitor gets landing and events before Supabase and app. -->
 <script defer src="/js/core.js?v=1"></script>
 <script>if(window.QS_EAGER!==false) qsWriteApp(0,2);</script>
-<script defer src="/js/landing.js?v=17"></script>
+<script defer src="/js/landing.js?v=18"></script>
 <script>if(window.QS_EAGER!==false) qsWriteApp(2,3);</script>
 <!-- ═══════════ WALKTHROUGH ═══════════ -->
 <nav id="mobile-nav">
@@ -1603,7 +1603,7 @@ window.addEventListener('resize', ()=>{
   }
 });
 </script>
-<script defer src="/js/events.js?v=7"></script>
+<script defer src="/js/events.js?v=8"></script>
 
 <!-- ═══════════ PRIVACY POLICY MODAL ═══════════ -->
 <div class="tos-overlay" id="privacy-overlay" style="z-index:800">
@@ -1683,7 +1683,7 @@ window.addEventListener('resize', ()=>{
       </div>
       <div class="tos-item">
         <div class="tos-item-icon"></div>
-        <div class="tos-item-text"><strong>Free trial, no automatic charge.</strong> Budget and debt tools are free. Debt Pro and the AI coach are free for 35 days, starting the day you log your first payment or do your first check-in. Investments and the Housing extras (every closing cost, programs, rent or buy, and a practice run at buying) are free for 14 days from sign-up. Your road home stays free. No card needed. If you later subscribe, it's CA$12 a month or CA$99 a year, renewing until you cancel in Settings.</div>
+        <div class="tos-item-text"><strong>Free trial, no automatic charge.</strong> Budgeting and debt payoff are free forever. Debt Pro and the AI coach are free for 35 days, starting the day you log your first payment or do your first check-in. Investments and the Housing extras (every closing cost, programs, rent or buy, and a practice run at buying) are free for 14 days from sign-up. Your road home stays free. No card needed. If you later subscribe, it's CA$12 a month or CA$99 a year, renewing until you cancel in Settings.</div>
       </div>
       <div class="tos-item">
         <div class="tos-item-icon"></div>

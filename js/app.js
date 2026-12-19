@@ -2645,9 +2645,9 @@ function demoNudge(why){
   const pg=((document.querySelector('.page.active')||{}).id||'').replace('page-','');
   const copy={debt:['Want your own debt-free month?','Type in your real debts. Free forever, no card, no bank login.'],
     monthly:['Want coin jars for your own money?','Set them up in about a minute. Free forever, no card, no bank login.'],
-    investments:['Track what you really own','CA$12 a month after a 14-day free trial, no card. Budget and debt tools stay free.'],
+    investments:['Track what you really own','Free for 14 days, no card, then part of Premium at CA$12 a month. Budgeting and debt payoff stay free forever.'],
     rental:['Plan your own road home','Put in your real price and savings. The road home is free forever, no card.']}[pg]
-    ||['Like it? Set up your own in about a minute.','Free forever for budgeting and debt. No card, no bank login.'];
+    ||['Like it? Set up your own in about a minute.','Budgeting and debt payoff are free forever. No card, no bank login.'];
   let n=document.getElementById('demo-nudge');
   if(!n){ n=document.createElement('div'); n.id='demo-nudge'; n.className='demo-nudge'; n.setAttribute('role','status'); document.body.appendChild(n); }
   n.innerHTML=`<div><b>${copy[0]}</b><span>${copy[1]}</span></div><button class="demo-btn" onclick="demoNudgeGo()">Start free</button><button class="demo-nudge-x" aria-label="Dismiss" onclick="demoNudgeClose()">×</button>`;

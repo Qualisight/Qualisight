@@ -210,7 +210,7 @@ function lpMatchCalc(){
   const rp=obRenewPlan();
   if(rp){ const h=document.getElementById('lp-h1'), sub=document.getElementById('lp-sub'), btn=document.querySelector('.lp-hero-actions .lp-btn-primary');
     if(h&&sub){ h.innerHTML='Your renewal, planned. <span class="grad">Save it free.</span>';
-      sub.textContent='Keep your new payment, the lump sum that holds it steady, and a countdown to your renewal date. Your renewal plan and road home are free forever, like budgeting and debt. No bank login. No card.';
+      sub.textContent='Keep your new payment, the lump sum that holds it steady, and a countdown to your renewal date. Your renewal plan and road home are free forever, like budgeting and debt payoff. No bank login. No card.';
       if(btn) btn.textContent='Save my renewal plan';
       try{ QA.log('lp_match',{src:'renew'}); }catch(e){} lpStormOff('renew'); }
     return; }
@@ -983,9 +983,6 @@ function qsGuardLanding(){
     const g=function(){ if(window._qsInitDone) return f.apply(this,arguments); return qsQueue(n, this, arguments); };
     g._qsGuard=true; window[n]=g;
   });
-  // the four worlds below the hero draw with the app's own scenes: draw them once it is ready
-  const w=window.lpRenderWorlds;
-  if(typeof w==='function'){ window.lpRenderWorlds=function(){ if(window._qsInitDone) return w.apply(this,arguments); qsLoadApp('previews').then(()=>{ try{ window.lpRenderWorlds(); }catch(e){ console.warn('worlds',e); } }).catch(()=>{}); }; }
 }
 // Taps made before the landing scripts ran (kept by index.html): do them now, after lpTryInit and the other first-screen setup
 qsDomReady(()=>{ window._qsLanded=true; setTimeout(()=>{ const L=window._qsEarly||[]; window._qsEarly=[]; L.forEach(b=>{ try{ if(b.isConnected && !b.disabled) b.click(); }catch(e){} }); },45); });
@@ -1008,9 +1005,6 @@ if(window.QS_EAGER===false){
   const warm=e=>{ try{ if(window._qsInitDone) return; const el=e.target && e.target.closest && e.target.closest('[onclick],#lp-hero-primary,#lp-hero-secondary');
     if(el && (/lpShowSignup|lpTryDemo|lpOpenWorld|showSignIn|heroPrimary|heroSecondary|lpTrySave|lpMineSave/.test(el.getAttribute('onclick')||'') || el.id==='lp-hero-primary' || el.id==='lp-hero-secondary' || qsNeedsApp(el))) qsLoadApp('warm').catch(()=>{}); }catch(err){} };
   ['pointerdown','mouseover','focusin'].forEach(t=>document.addEventListener(t, warm, {capture:true, passive:true}));
-  // the previews section is close: the app draws its scenes
-  qsDomReady(()=>{ try{ const sec=document.getElementById('lp-features'); if(!sec || !('IntersectionObserver' in window)) return;
-    const io=new IntersectionObserver(en=>{ if(en.some(x=>x.isIntersecting)){ io.disconnect(); qsLoadApp('scroll').catch(()=>{}); } },{rootMargin:'900px 0px'}); io.observe(sec); }catch(e){} });
   // otherwise, when the browser is idle a little after the page has loaded
   const idle=()=>{ const go=()=>qsLoadApp('idle').catch(()=>{}); if('requestIdleCallback' in window) requestIdleCallback(go,{timeout:4000}); else setTimeout(go,1000); };
   if(document.readyState==='complete') setTimeout(idle,2500); else window.addEventListener('load',()=>setTimeout(idle,2500),{once:true});
