@@ -1429,7 +1429,14 @@ function hgG(){
 let _hgT=null; function hgSave(){ clearTimeout(_hgT); _hgT=setTimeout(()=>{ try{ save(); }catch(e){} },700); }
 function hgSet(k,v,rerender){ const G=hgG(); G[k]=v; if(k==='income') state.grossIncome=v; hgSave(); if(rerender!==false) hgRender(true); }
 function hgNum(id,k){ const el=document.getElementById(id); const v=parseFloat(String(el&&el.value||'').replace(/[, $%]/g,'')); hgSet(k, isFinite(v)&&v>=0?v:0); }
-function hgTab(t){ const G=hgG(); G.tab=t; hgSave(); try{ QA.log('hg_tab',{t}); }catch(e){} hgRender(); try{ document.getElementById('hg-tabs').scrollIntoView({block:'nearest'}); }catch(e){} }
+// A small "Premium" cue on links in free tabs that lead to a locked tool
+function hgPl(t){ try{ return (typeof hgLocked==='function' && hgLocked(t)) ? ' <span class="hg-pl">Premium</span>' : ''; }catch(e){ return ''; } }
+// Afford's "See every cost": the price is saved only when Costs is open to this person
+function hgGoCosts(p){ try{ if(typeof hgLocked==='function' && hgLocked('costs')){ hgTab('costs'); return; } }catch(e){} hgSet('price',p,false); hgTab('costs'); }
+function hgTab(t){
+  // Practice, Costs and Programs are Premium after the trial: say so and stay on the free tab you were on
+  try{ if(typeof hgLocked==='function' && hgLocked(t)){ try{ QA.log('hg_locked',{t}); }catch(e){} showPaywall('housing_'+t); return; } }catch(e){}
+  const G=hgG(); G.tab=t; hgSave(); try{ QA.log('hg_tab',{t}); }catch(e){} hgRender(); try{ document.getElementById('hg-tabs').scrollIntoView({block:'nearest'}); }catch(e){} }
 function hgLTT(p,toronto){
   const ON=[[55000,0.005],[250000,0.01],[400000,0.015],[2000000,0.02],[Infinity,0.025]];
   const TO=[[55000,0.005],[250000,0.01],[400000,0.015],[2000000,0.02],[3000000,0.025],[4000000,0.044],[5000000,0.0545],[10000000,0.065],[20000000,0.0755],[Infinity,0.086]];
@@ -1471,7 +1478,7 @@ function hgAfford(G){
     ${C.a?`<div class="hg-comfy"><b>A more comfortable target: ${fmtW(Math.floor(C.a.P/1000)*1000)}</b><small>Keeps housing near 32% of income and all debts near 40%, so there is room for life. Lenders allow more, but you do not have to borrow it all.</small></div>`:''}
     <ul class="hg-tips">${more.a&&more.a.P>a.P+1000?`<li>Add $10,000 to your down payment and the limit rises to about <b>${fmtW(Math.floor(more.a.P/1000)*1000)}</b>.</li>`:''}${less.a?`<li>Every extra $100 a month of other debt payments lowers it to about <b>${fmtW(Math.floor(less.a.P/1000)*1000)}</b>.</li>`:''}
     ${G.amort===30&&a.amort===25?'<li>30-year insured mortgages are only for first-time buyers or new builds, so this uses 25 years.</li>':''}${G.down>0&&a.insured?`<li>Under 20% down, mortgage insurance is added to the loan, and the home must cost under $1.5 million.</li>`:''}</ul>
-    <button type="button" class="hg-go" onclick="hgSet('price',${Math.floor((C.a||a).P/1000)*1000},false);hgTab('costs')">See every cost at ${fmtW(Math.floor((C.a||a).P/1000)*1000)}</button></div>
+    <button type="button" class="hg-go" onclick="hgGoCosts(${Math.floor((C.a||a).P/1000)*1000})">See every cost at ${fmtW(Math.floor((C.a||a).P/1000)*1000)}${hgPl('costs')}</button></div>
     <p class="hg-src">An estimate, not a pre-approval. Lenders also look at your credit and job history. Rules checked ${HG_CHECKED}: ${hgSrc('osfi')}, ${hgSrc('cmhcRatio')}, ${hgSrc('amort')}.</p>`;
   return h.replace('<div class="hg-card hg-hero">','<div class="hg-card hg-hero"><div class="hg-kick">How much house can you afford?</div>')+form.replace('How much house can you afford?','Your numbers');
 }
@@ -1509,7 +1516,7 @@ function hgCosts(G){
     <div class="hg-card"><div class="hg-h2">Every month after you move in</div><div class="hg-big2">${fmtW(R.monthly)}<small> a month</small></div>
     <table class="hg-t">${R.mon.map(([n,v,why])=>`<tr><td><b>${n}</b><small>${why}</small></td><td>${fmtW(v)}</td></tr>`).join('')}</table>
     ${G.income>0?`<p class="hg-p">That is ${(R.monthly/(G.income/12)*100).toFixed(0)}% of your income before tax.</p>`:''}</div>
-    ${G.newBuild?`<div class="hg-card hg-note"><b>Buying new?</b> HST is usually built into the price, and in Ontario large rebates may apply. See <button type="button" class="hg-lnk" onclick="hgTab('help')">Programs</button>. New homes can also have extra closing charges such as utility hookups and development fees. Ask the builder for a full list before you sign.</div>`:''}
+    ${G.newBuild?`<div class="hg-card hg-note"><b>Buying new?</b> HST is usually built into the price, and in Ontario large rebates may apply. See <button type="button" class="hg-lnk" onclick="hgTab('help')">Programs${hgPl('help')}</button>. New homes can also have extra closing charges such as utility hookups and development fees. Ask the builder for a full list before you sign.</div>`:''}
     <p class="hg-src">Taxes and insurance follow the official rules; lawyer, inspection, insurance, utilities and upkeep are typical ranges, so get real quotes. Checked ${HG_CHECKED}: ${hgSrc('ltt')}, ${hgSrc('mltt')}, ${hgSrc('lttRef')}, ${hgSrc('cmhc')}, ${hgSrc('down')}.</p>`;
   const cut=h.indexOf('<div class="hg-card"><div class="hg-h2">');
   return h.slice(0,cut)+form.replace('Every cost, from offer to keys','Change the home')+h.slice(cut);
@@ -1529,7 +1536,7 @@ function hgHelp(G){
   const est=hgHelpEst(G), tot=est.reduce((t,x)=>t+x[1],0);
   const card=(t,amt,who,how,src)=>`<details class="hg-prog"><summary><span><b>${t}</b><em>${amt}</em></span></summary><p><b>Who:</b> ${who}</p><p><b>How:</b> ${how}</p><p class="hg-src">Source: ${src}</p></details>`;
   return `<div class="hg-card"><div class="hg-h">Programs for buyers</div><p class="hg-p">Every federal, Ontario and Toronto program that can lower what you pay, in plain words. Checked ${HG_CHECKED}. Tap one to see who qualifies and how to get it.</p>
-    ${est.length?`<div class="hg-est"><span>Based on your Costs tab (${fmtW(G.price)}${G.first?', first-time buyer':''}${G.newBuild?', new build':''}${G.toronto?', Toronto':''}), you could get about</span><b>${fmtW(tot)}</b><ul>${est.map(([n,v])=>`<li>${n}<em>${fmtW(v)}</em></li>`).join('')}</ul><small>An estimate. The final amounts are set by the CRA, Ontario, Toronto or your builder.</small></div>`:`<div class="hg-est"><span>Add a price on the <button type="button" class="hg-lnk" onclick="hgTab('costs')">Every cost</button> tab to see what you could get.</span></div>`}</div>
+    ${est.length?`<div class="hg-est"><span>Based on your Costs tab (${fmtW(G.price)}${G.first?', first-time buyer':''}${G.newBuild?', new build':''}${G.toronto?', Toronto':''}), you could get about</span><b>${fmtW(tot)}</b><ul>${est.map(([n,v])=>`<li>${n}<em>${fmtW(v)}</em></li>`).join('')}</ul><small>An estimate. The final amounts are set by the CRA, Ontario, Toronto or your builder.</small></div>`:`<div class="hg-est"><span>Add a price on the <button type="button" class="hg-lnk" onclick="hgTab('costs')">Every cost${hgPl('costs')}</button> tab to see what you could get.</span></div>`}</div>
   <div class="hg-sec">Saving for the down payment</div>
   ${card('First Home Savings Account (FHSA)','Up to $8,000 a year, $40,000 total','First-time buyers 18 or older who live in Canada. Room starts the year you open one, and up to $8,000 unused carries forward.','Open one at your bank or brokerage. What you put in lowers your taxable income, and money taken out for a qualifying first home is not taxed.',hgSrc('fhsa'))}
   ${card('RRSP Home Buyers\' Plan','Borrow up to $60,000 from your RRSP','First-time buyers, or anyone who has not lived in a home they or their spouse owned in the last four years. A couple can each take $60,000.','Ask your RRSP provider for form T1036. You pay it back to your RRSP over 15 years, starting a few years after you withdraw. Missed payments are added to your taxable income.',hgSrc('hbp'))}
@@ -1561,7 +1568,7 @@ function hgSteps(G){
   return `<div class="hg-card"><div class="hg-h">Steps to the keys</div><p class="hg-p">The whole process in order. Tick each step as you finish it.</p>
     <div class="hg-prog-bar"><i style="width:${done/HG_STEPS.length*100}%"></i></div><div class="hg-s">${done} of ${HG_STEPS.length} done${nxt?`. Next: <b>${nxt.t}</b>`:'. Enjoy your new home!'}</div></div>
     <ol class="hg-steps">${HG_STEPS.map((x,i)=>`<li class="${G.steps[x.id]?'done':''}${nxt&&nxt.id===x.id?' next':''}"><label class="hg-tick"><input type="checkbox" ${G.steps[x.id]?'checked':''} onchange="hgStep('${x.id}',this.checked)" aria-label="${escHtml(x.t)} done"><span>${i+1}</span></label>
-      <div><b>${x.t}</b><em>${x.w}</em><p>${x.d}</p>${x.go?`<button type="button" class="hg-lnk" onclick="hgTab('${x.go}')">${x.go==='afford'?'Work out your number':'See every cost'}</button>`:''}${x.id==='pre'?`<p class="hg-src">${hgSrc('pre')}</p>`:''}</div></li>`).join('')}</ol>`;
+      <div><b>${x.t}</b><em>${x.w}</em><p>${x.d}</p>${x.go?`<button type="button" class="hg-lnk" onclick="hgTab('${x.go}')">${x.go==='afford'?'Work out your number':'See every cost'+hgPl(x.go)}</button>`:''}${x.id==='pre'?`<p class="hg-src">${hgSrc('pre')}</p>`:''}</div></li>`).join('')}</ol>`;
 }
 function hgStep(id,on){ const G=hgG(); const was=!!G.steps[id]; G.steps[id]=on?todayStr():0; if(!on) delete G.steps[id];
   if(on && !was){ try{ dqAddXp(20); }catch(e){} try{ QA.log('hg_step',{id}); }catch(e){} showToast(`<strong>Step done.</strong> +20 XP for your budget game.`); }
@@ -1621,11 +1628,38 @@ function hgRenew(G){
     <p class="hg-src">Estimates. Payments use Canadian half-yearly compounding. Your lender's numbers are the real ones. Not financial advice.</p>`;
   return form+h;
 }
+// Rent or buy is Premium after the trial. Locked, its summary names that and opens the paywall instead of the calculators.
+function hgRvbLock(){
+  const w=document.getElementById('rvb-wrap'); if(!w) return;
+  const lk=typeof housingDeepOk==='function' && !housingDeepOk();
+  w.classList.toggle('hg-lk',lk);
+  const sm=w.querySelector('summary small'); if(sm){ if(!sm.dataset.txt) sm.dataset.txt=sm.textContent; sm.textContent = lk ? 'Part of Premium. Two calculators on Canadian rules: what a rent leaves you, and what owning really costs each month.' : sm.dataset.txt; }
+  if(lk && w.open) w.open=false;
+  if(!w.dataset.lkBound){ w.dataset.lkBound='1';
+    const su=w.querySelector('summary'); if(su) su.addEventListener('click',e=>{ if(w.classList.contains('hg-lk')){ e.preventDefault(); try{ QA.log('hg_locked',{t:'rvb'}); }catch(x){} showPaywall('housing_rvb'); } }); }
+}
+// One line under the tabs, only once the trial is over, so the split is never a surprise
+function hgFreeLine(){
+  const tabs=document.getElementById('hg-tabs'); if(!tabs) return;
+  let el=document.getElementById('hg-free-line');
+  const lk=typeof housingDeepOk==='function' && !housingDeepOk();
+  if(!lk){ if(el) el.remove(); return; }
+  if(!el){ el=document.createElement('p'); el.id='hg-free-line'; el.className='hg-free-line'; tabs.insertAdjacentElement('afterend',el); }
+  el.innerHTML='Road, Afford, Steps and Renew are free for good. Practice, Costs, Programs and Rent or buy are part of <button type="button" class="hg-lnk" onclick="showPaywall(\'housing\')">Premium</button>.';
+}
 function hgRender(keepFocus){
   const panel=document.getElementById('hg-panel'), page=document.getElementById('page-rental'); if(!panel||!page) return;
-  const G=hgG(), t=G.tab||'road', act=keepFocus&&document.activeElement&&document.activeElement.id;
-  document.querySelectorAll('#hg-tabs button').forEach(b=>{ const on=b.dataset.t===t; b.classList.toggle('on',on); b.setAttribute('aria-selected',on); });
+  const G=hgG(), act=keepFocus&&document.activeElement&&document.activeElement.id;
+  // A tab saved during the trial that is now Premium opens on the free road instead (the saved tab is kept)
+  const lockedNow=t0=>{ try{ return typeof hgLocked==='function' && hgLocked(t0); }catch(e){ return false; } };
+  let t=G.tab||'road'; if(lockedNow(t)) t='road';
+  document.querySelectorAll('#hg-tabs button').forEach(b=>{ const on=b.dataset.t===t, lk=lockedNow(b.dataset.t); b.classList.toggle('on',on); b.setAttribute('aria-selected',on); b.classList.toggle('hg-lk',lk);
+    if(!b.dataset.label) b.dataset.label=b.textContent.trim();
+    b.innerHTML=escHtml(b.dataset.label)+(lk?'<svg class="hg-lk-ic" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>':'');
+    if(lk) b.setAttribute('aria-label',b.dataset.label+', part of Premium'); else b.removeAttribute('aria-label'); });
+  try{ hgRvbLock(); }catch(e){}
   page.classList.toggle('hg-guide',t!=='road');
+  try{ hgFreeLine(); }catch(e){}
   panel.innerHTML = t==='hunt'?(typeof hhRender==='function'?hhRender(G):''):t==='renew'?hgRenew(G):t==='afford'?hgAfford(G):t==='costs'?hgCosts(G):t==='help'?hgHelp(G):t==='steps'?hgSteps(G):'';
   if(act){ const el=document.getElementById(act); if(el) try{ el.focus({preventScroll:true}); }catch(e){} }
 }
