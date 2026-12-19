@@ -2237,7 +2237,7 @@ function frResult(){
         : H.label && H.label50 ? `Save <b>$50 more a month</b> and you get there ${H.m50<H.months?`<b>${H.months-H.m50} month${H.months-H.m50===1?'':'s'} sooner</b>, in ${H.label50}`:'a little sooner'}.`
         : H.label50 ? `You have ${obMoney(H.saved)} of it. Saving <b>$50 a month</b> gets you there by <b>${H.label50}</b>. More gets you there sooner.`
         : `You have ${obMoney(H.saved)} of it so far. At this price the gap is big, so the monthly amount matters most. Set what you can save each month on the Housing page and you will see the month you get there.`;
-      note=(H.twenty?'At this price a lender needs at least 20% down.':'Uses Canadian minimum down payment rules: 5% of the first $500,000 and 10% of the rest.')+' Closing costs are extra. The home planner is part of the 14-day free trial, then Premium at $12 a month. Budget and debt tools stay free.';
+      note=(H.twenty?'At this price a lender needs at least 20% down.':'Uses Canadian minimum down payment rules: 5% of the first $500,000 and 10% of the rest.')+' Closing costs are extra. Your road home is free forever. Every closing cost, programs and rent or buy are free for 14 days, then part of Premium.';
     }
   }
   const coach=`<div id="fr-coach-slot">${frCoachHtml()}</div>`;
@@ -2515,6 +2515,8 @@ function wtStart(){
 function wtShow(){
   const def = WT_STEPS.find(s=>s.step===_wtCurrentStep);
   if(!def){ wtDone(); return; }
+  // Rent or buy is Premium after the trial: skip its step instead of pointing at a locked tool
+  try{ if(def.targetId==='rvb-mode-row' && typeof housingDeepOk==='function' && !housingDeepOk()){ _wtCurrentStep++; wtShow(); return; } }catch(e){}
 
   // Navigate to the right page if not already there
   const activePage = document.querySelector('.page.active');
@@ -15963,11 +15965,11 @@ function showPaywall(src){
   // One promise. With debt it is Debt Pro's monthly check-in; without debt, the coach and the savings side.
   if(ttl) ttl.textContent = fromDebt ? 'Debt Pro, part of Premium'
     : hasDebt ? 'Premium checks your plan every month and tells you the next move'
-    : 'Premium keeps your savings plan current and tells you the next move';
+    : 'Premium gives you the next move for your savings';
   // Opened from a Housing extra: say what they tapped and what stays free
   if(fromHome && sub){
     const what={housing_hunt:'The buying practice run',housing_costs:'Every closing cost in detail',housing_help:'The programs deep dive',housing_rvb:'Rent or buy',housing:'Housing in depth'}[src]||'This Housing tool';
-    sub.innerHTML = `<b style="color:var(--text)">${what} is part of Premium.</b> Your road home, down payment date, minimum down, FHSA, Afford, Steps and Renew stay free. ${inTrial||debtOnly?'':'Premium includes:'}`;
+    sub.innerHTML = `<b style="color:var(--text)">${what} is part of Premium.</b> Your road home, down payment date, minimum down, FHSA, Afford, Steps and Renew stay free.${debtOnly ? ` Debt Pro and the AI coach are free until <b style="color:var(--text)">${dEnd||'your trial ends'}</b>.` : ''} Premium includes:`;
   }
   if(fromDebt && sub){
     let out=''; try{ out = dpOutcome(); }catch(e){}
@@ -15993,7 +15995,19 @@ function showPaywall(src){
   // keyboard: focus moves into the sheet, Escape closes it, and focus goes back where it was
   try{
     if(box){ box.setAttribute('role','dialog'); box.setAttribute('aria-modal','true'); box.setAttribute('aria-labelledby','paywall-title'); box.tabIndex=-1; box.focus({preventScroll:true}); }
-    if(!window._pwEsc){ window._pwEsc=true; document.addEventListener('keydown',e=>{ if(e.key==='Escape' && document.getElementById('paywall-overlay').classList.contains('open')) closePaywall(); }); }
+    if(!window._pwEsc){ window._pwEsc=true; document.addEventListener('keydown',e=>{
+      const ovl=document.getElementById('paywall-overlay'); if(!ovl || !ovl.classList.contains('open')) return;
+      if(e.key==='Escape'){ closePaywall(); return; }
+      if(e.key!=='Tab') return;
+      // Keep Tab and Shift+Tab inside the sheet while it is open
+      const bx=ovl.querySelector('.paywall-box'); if(!bx) return;
+      const f=[...bx.querySelectorAll('button,[href],input,select,textarea,[tabindex]:not([tabindex="-1"])')].filter(el=>!el.disabled && el.offsetParent!==null);
+      if(!f.length){ e.preventDefault(); bx.focus(); return; }
+      const first=f[0], last=f[f.length-1], a=document.activeElement;
+      if(!bx.contains(a)){ e.preventDefault(); (e.shiftKey?last:first).focus(); return; }
+      if(e.shiftKey && (a===first || a===bx)){ e.preventDefault(); last.focus(); }
+      else if(!e.shiftKey && a===last){ e.preventDefault(); first.focus(); }
+    }); }
   }catch(e){}
 }
 // Monthly or yearly. The button and the fine print always state exactly what is charged and when.
@@ -16086,13 +16100,18 @@ function hqClosing(price){
   let ltt=0, prev=0; for(const [cap,r] of b){ if(price>prev){ ltt+=(Math.min(price,cap)-prev)*r; } prev=cap; }
   return Math.max(0,ltt-4000)+2500;
 }
-function hqFhsaBalance(){
-  const ids=new Set((state.accounts||[]).filter(a=>a.type==='FHSA').map(a=>a.id));
-  // No FHSA on the Investments page: use the amount typed on the road home, so FHSA basics are free for everyone
-  if(!ids.size){ const m=+((state.homeFund||{}).fhsa)||0; return m>0?m:0; }
-  return (state.portfolio||[]).filter(h=>ids.has(h.accountId)).reduce((s,h)=>s+hMV(h),0);
+// FHSA held on the Investments page (market value of its holdings)
+function hqFhsaInv(){
+  try{ const ids=new Set((state.accounts||[]).filter(a=>a.type==='FHSA').map(a=>a.id)); if(!ids.size) return 0;
+    return (state.portfolio||[]).filter(h=>ids.has(h.accountId)).reduce((s,h)=>s+(hMV(h)||0),0); }catch(e){ return 0; }
 }
-function hqFhsaLinked(){ return (state.accounts||[]).some(a=>a.type==='FHSA'); }
+// Investments feeds the road home only when it holds FHSA money and the person can open Investments.
+// Otherwise the road home uses the amount typed on it (kept as typed), so FHSA basics are free and nothing is counted twice.
+function hqFhsaLinked(){ try{ return hqFhsaInv()>0 && (typeof housingDeepOk!=='function' || housingDeepOk()); }catch(e){ return false; } }
+function hqFhsaBalance(){
+  if(hqFhsaLinked()) return hqFhsaInv();
+  const m=+((state.homeFund||{}).fhsa)||0; return m>0?m:0;
+}
 function hqFund(){
   if(!state.homeFund){
     const p = state.rental && state.rental.homePrice ? state.rental.homePrice : 0;
@@ -16117,7 +16136,7 @@ function hqData(){
   const lenderOk = tds!=null && tds<=TDS_MAX;
   const stops=[
     {id:'target', name:'Pick your target', short:'Target', desc:'Set the price of the home you want', done:price>0, kind:'flag'},
-    {id:'fhsa', name:'Open an FHSA', short:'FHSA', desc:'Tax-free first home savings account, up to $8,000 a year and $40,000 in total', done:hasFhsa&&fhsa>0, kind:'flag', hint: linked?'Add FHSA holdings on the Investments page':'Type what is in your FHSA above, or open one at your bank'},
+    {id:'fhsa', name:'Open an FHSA', short:'FHSA', desc:'Tax-free first home savings account, up to $8,000 a year and $40,000 in total', done:hasFhsa&&fhsa>0, kind:'flag', hint: (typeof housingDeepOk==='function' && !housingDeepOk()) ? 'Type what is in your FHSA above' : (state.accounts||[]).some(a=>a.type==='FHSA') ? 'Type what is in your FHSA above, or add its holdings on the Investments page' : 'Type what is in your FHSA above, or open one at your bank'},
     {id:'min', name:'Minimum down payment', short:'Min down', desc:`5% of the first $500k, 10% of the rest`, amt:minD, kind:'money'},
     {id:'closing', name:'Closing costs covered', short:'Closing', desc:'Land transfer tax (after the first-time rebate), legal fees and inspection', amt:minD+closing, kind:'money'},
     {id:'lender', name:'Pass the lender\'s debt test', short:'Lender', desc:`Total debt payments under ${TDS_MAX}% of income at the stress-test rate`, done:lenderOk, kind:'flag', hint: gross>0 ? (tds!=null?`Right now: ${Math.round(tds)}%`:'') : 'Add your income before tax on the Afford tab'},
