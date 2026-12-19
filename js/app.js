@@ -1734,19 +1734,25 @@ function pdBanCheck(){
     if(pdOff() || window._qsLoadedFor!==currentUser.id) return;
     const S=state.fr; if(!S || !/^\d{4}-\d{2}-\d{2}$/.test(String(S.next||''))) return;
     const k=pdKind(S); if(!k) return;
-    const today=frToday(), ti=frIso(today); if(S.next>ti) return;
+    const today=frToday(), ti=frIso(today);
     const was=S.next, d0=new Date(was+'T12:00:00'); if(isNaN(d0)) return;
+    const li=frIso(qsLandRaw(d0)); if(S.next>ti && li>ti) return;   // a weekend or holiday payday counts from the day its pay lands
     const md=k==='m'?(pdMday(S.mday)||d0.getDate()):0;
     const d=pdAdvance(d0,k,md,today,true); if(!d || isNaN(d)) return;
     const nx=frIso(d); if(!/^\d{4}-\d{2}-\d{2}$/.test(nx) || nx<=ti) return;
-    const quiet=typeof S.setOn==='string' && was<=S.setOn;   // set up on or after this payday: already handled, move on quietly
-    if(quiet && was===ti) return;   // set up today, on payday itself: keep today as the payday and move on tomorrow
+    const quiet=typeof S.setOn==='string' && (was<=S.setOn || li<=S.setOn);   // set up on or after this payday (or the day its pay landed): already handled, move on quietly
+    if(quiet && (was===ti || li===ti)) return;   // set up today, on payday itself: keep today as the payday and move on tomorrow
     S.next=nx; if(k==='m') S.mday=md; else delete S.mday;
     if(!quiet) window._pdBan={was, uid:currentUser.id};
     save();
     if(!quiet) try{ QA.log('payday_banner',{f:k, late:Math.max(0,Math.min(60,-frDaysTo(d0)))}); }catch(e){}
   }catch(e){ console.warn('payday banner',e); }
 }
+// "It is payday" only on the day pay lands. A later visit says when it landed (a weekend or holiday payday lands the business day before).
+function pdBanLanded(B){ try{ const l=qsLandRaw(new Date(B.was+'T12:00:00')); if(isNaN(l)) return null; return frIso(l)<frIso(frToday()) ? l : null; }catch(e){ return null; } }
+function pdBanHead(B){ const l=pdBanLanded(B);
+  return l ? {t:`Your pay landed ${l.toLocaleDateString('en-CA',{weekday:'short',month:'short',day:'numeric'})}`, s:'Two minutes to split it.'}
+           : {t:'It is payday', s:'Two minutes to split this paycheque into your jars.'}; }
 function pdHasBudget(){ return (state.income||[]).length>0 || (state.budgets||[]).some(b=>b&&b.goal>0); }
 function pdBanRender(){
   const pg=document.getElementById('page-dashboard'); if(!pg) return;
@@ -1754,7 +1760,8 @@ function pdBanRender(){
   const B=window._pdBan;
   if(!B || pdOff() || B.uid!==currentUser.id || document.getElementById('sm-next')){ if(el) el.remove(); if(B && document.getElementById('sm-next')){ const wb=document.getElementById('wb-card'); if(wb) wb.remove(); } return; }   // on payday the Next step card leads with it
   if(!el){ el=document.createElement('div'); el.id='pd-ban'; el.className='pd-ban'; el.setAttribute('role','status'); pg.insertBefore(el, pg.firstElementChild); }
-  el.innerHTML=`<span class="pd-ban-t"><b>It is payday:</b> 2 minutes to split this paycheque</span>
+  const hd=pdBanHead(B);
+  el.innerHTML=`<span class="pd-ban-t"><b>${hd.t}.</b> ${hd.s}</span>
     <button type="button" class="pd-ban-go" onclick="pdBanGo()">${pdHasBudget()?'Split my pay':'Set up my budget'}</button>
     <button type="button" class="pd-x" aria-label="Close" onclick="pdBanX()">×</button>`;
   const wb=document.getElementById('wb-card'); if(wb) wb.remove();
@@ -5351,6 +5358,8 @@ function bdSafe(){
   const avail=plan-te-dueAmt-fixedRes, perDay=avail/left;
   let pd=null, mode='month', days=left, pdReal=null;
   try{ if(state.fr && pdKind(state.fr)){ pdReal=frPayNext(state.fr); pd=pdReal?pdLand(pdReal):null; } }catch(e){ pd=null; }
+  // pay lands today: this period runs to the payday after, the same as the home page's try-it box counts it (qsTryNext)
+  try{ if(pd && !isNaN(pd) && frDaysTo(pd)===0){ const n=pdAdvance(pdReal, pdKind(state.fr), pdMday(state.fr.mday), pdReal, true); if(n && !isNaN(n)){ pdReal=n; pd=pdLand(n); } } }catch(e){}
   if(pd && !isNaN(pd)){ const dt=frDaysTo(pd); if(dt>=1 && dt<left){ mode='payday'; days=dt; } }
   const safe=mode==='payday'?perDay*days:avail;
   return {mode, pd, pdReal, days, left, dim, ti, te, tg, plan, avail, safe, perDay, overs, dueAmt, dueN:due.length, fixedRes, fixedCats, unsplit, month:now.toLocaleDateString('en-CA',{month:'long'})};
@@ -10669,8 +10678,8 @@ function buildContext(){
     }
   }catch(e){ planStr='  Not available.'; }
   let homeStr='  No home goal set.';
-  try{ const hf=state.homeFund; if(hf && hf.price>0){ const need=minDownPayment(hf.price), gap=Math.max(0,need-(hf.saved||0));
-    homeStr=`  Target price $${Math.round(hf.price)} | saved $${Math.round(hf.saved||0)} | saving $${Math.round(hf.monthly||0)} a month\n  Minimum down payment (Canadian rules): $${Math.round(need)} | still needed: $${Math.round(gap)}${hf.monthly>0&&gap>0?` | about ${Math.ceil(gap/hf.monthly)} months at this pace`:''}`; } }catch(e){}
+  try{ const hf=state.homeFund; if(hf && hf.price>0){ const sv=hqSavedAll(), need=minDownPayment(hf.price), gap=Math.max(0,need-sv);
+    homeStr=`  Target price $${Math.round(hf.price)} | saved $${Math.round(sv)} (counts the FHSA) | saving $${Math.round(hf.monthly||0)} a month\n  Minimum down payment (Canadian rules): $${Math.round(need)} | still needed: $${Math.round(gap)}${hf.monthly>0&&gap>0?` | about ${Math.ceil(gap/hf.monthly)} months at this pace`:''}`; } }catch(e){}
   let habitStr=''; try{ habitStr=`Logging streak: ${typeof currentStreak==='function'?currentStreak():0} days. First goal picked at sign-up: ${(state.onb&&state.onb.quest)||'none'}.`; }catch(e){}
   const entered = totalIncome>0 || state.expenses.length || state.debts.length || state.portfolio.length;
 
@@ -10784,8 +10793,8 @@ function demoReply(msg){
   if(homeQ || has('rent')){
     const hf=state.homeFund;
     if(!(hf&&hf.price>0)) return `No home goal is set yet.\n\n**Next step:** on the Housing page, type a price and see the minimum down payment.${tail}`;
-    const need=minDownPayment(hf.price), gap=Math.max(0,need-(hf.saved||0)), m=hf.monthly>0?Math.ceil(gap/hf.monthly):0;
-    return `For a **${$(hf.price)}** home the minimum down payment is **${$(need)}** under Canadian rules. You have ${$(hf.saved||0)}, so **${$(gap)}** to go${m?`, about ${m} months at ${$(hf.monthly)} a month`:''}.\n\nAn FHSA lets that saving grow tax-free and counts toward a first home. Check your room in CRA My Account.\n\n**Next step:** open the Housing page and drive the road to see the next stop.${tail}`;
+    const sv=hqSavedAll(), need=minDownPayment(hf.price), gap=Math.max(0,need-sv), m=hf.monthly>0?Math.ceil(gap/hf.monthly):0;
+    return `For a **${$(hf.price)}** home the minimum down payment is **${$(need)}** under Canadian rules. You have ${$(sv)} saved for it, counting your FHSA, so **${$(gap)}** to go${m?`, about ${m} months at ${$(hf.monthly)} a month`:''}.\n\nAn FHSA lets that saving grow tax-free and counts toward a first home. Check your room in CRA My Account.\n\n**Next step:** open the Housing page and drive the road to see the next stop.${tail}`;
   }
   if(has('tfsa','rrsp','fhsa','resp','registered','contribution')){
     return `In general terms:\n\n- **TFSA:** growth and withdrawals are tax-free. Flexible for any goal. The limit is **$7,000 for 2026** and **$7,500 for 2027**.\n- **FHSA:** for a first home. Contributions are deductible and a qualifying withdrawal is tax-free. **$8,000 a year**, $40,000 for life.\n- **RRSP:** deductible now, taxed later. Usually worth more in a higher tax bracket. The limit is **$35,390 for 2027**, and the deadline for 2026 is March 1, 2027.\n\nThose figures are from the CRA, checked November 2026. Your own room depends on your history, so check **CRA My Account**. This is education, not tax advice.\n\n**Next step:** add each account you have on the Investing page.${tail}`;
@@ -10800,7 +10809,7 @@ function demoReply(msg){
   if(debts.length){ const D=debtPlan(100); moves.push(`Put **$100 extra** on **${first.name}**: debt-free ${D.sooner} month${D.sooner===1?'':'s'} sooner and about ${$(D.saved)} less interest.`); }
   const over=goals.filter(g=>g.spent>g.goal); if(over.length) moves.push(`Pull **${over[0].cat}** back under its goal. It is ${$(over[0].spent-over[0].goal)} over.`);
   if(inc>0 && rate<20) moves.push(`Raise your savings rate from ${rate}% toward 20%.`);
-  if(state.homeFund&&state.homeFund.price>0) moves.push(`Keep feeding the home fund: ${$(Math.max(0,minDownPayment(state.homeFund.price)-(state.homeFund.saved||0)))} to the minimum down payment.`);
+  if(state.homeFund&&state.homeFund.price>0) moves.push(`Keep feeding the home fund: ${$(Math.max(0,minDownPayment(state.homeFund.price)-hqSavedAll()))} to the minimum down payment.`);   // hqSavedAll: the same saved total as the Housing page
   if(!moves.length) moves.push('Log what you spend for one week. Everything else gets easier once the numbers are real.');
   return `Your top moves this month:\n\n${moves.slice(0,3).map((m,i)=>`${i+1}. ${m}`).join('\n')}\n\n**Next step:** start with the first one today.${tail}`;
 }
@@ -16325,9 +16334,11 @@ function hqFhsaInv(){
   try{ const ids=new Set((state.accounts||[]).filter(a=>a.type==='FHSA').map(a=>a.id)); if(!ids.size) return 0;
     return (state.portfolio||[]).filter(h=>ids.has(h.accountId)).reduce((s,h)=>s+(hMV(h)||0),0); }catch(e){ return 0; }
 }
-// Investments feeds the road home only when it holds FHSA money and the person can open Investments.
+// Investments feeds the road home whenever it holds FHSA money, on any plan (it is the person's own total).
 // Otherwise the road home uses the amount typed on it (kept as typed), so FHSA basics are free and nothing is counted twice.
-function hqFhsaLinked(){ try{ return hqFhsaInv()>0 && (typeof housingDeepOk!=='function' || housingDeepOk()); }catch(e){ return false; } }
+function hqFhsaLinked(){ try{ return hqFhsaInv()>0; }catch(e){ return false; } }   // reading your own FHSA total is not Premium, so this never depends on the plan
+// What the Housing page counts as saved for a home (home fund plus the FHSA, counted once)
+function hqSavedAll(){ try{ const hf=state.homeFund||{}; return (+hf.saved||0)+hqFhsaBalance(); }catch(e){ return (state.homeFund&&state.homeFund.saved)||0; } }
 function hqFhsaBalance(){
   if(hqFhsaLinked()) return hqFhsaInv();
   const m=+((state.homeFund||{}).fhsa)||0; return m>0?m:0;
@@ -16648,7 +16659,9 @@ function hqCar(ctx,x,y,ang,s,t,moving,still,keys){
 function dbIsDemo(){ return !!(typeof currentUser!=='undefined' && currentUser && currentUser.isDemo); }
 function dbNetWorth(){
   const port=(state.portfolio||[]).reduce((s,h)=>s+hMV(h),0);
-  const home=(state.homeFund&&state.homeFund.saved)||0;
+  // the home fund plus a typed FHSA; an FHSA read from Investments is already in port, so it is not added twice
+  let home=(state.homeFund&&state.homeFund.saved)||0;
+  try{ if(state.homeFund && !hqFhsaLinked()) home+=Math.max(0,+state.homeFund.fhsa||0); }catch(e){}
   const debt=(state.debts||[]).reduce((s,d)=>s+Math.max(0,d.balance||0),0);
   const cash=snCashTotal();
   return {nw:port+home+cash-debt, port, home, cash, debt};
@@ -16806,7 +16819,7 @@ function smMainRender(fresh){
 function smNextItems(){
   const out=[], add=(kind,t,s,on,btn)=>{ if(t && on) out.push({kind,t,s:s||'',on,btn:btn||'Go'}); };
   const demo=typeof currentUser!=='undefined'&&currentUser&&currentUser.isDemo;
-  try{ const B=window._pdBan; if(B && !pdOff() && B.uid===currentUser.id) add('payday','It is payday','Two minutes to split this paycheque into your jars.','pdBanGo()',pdHasBudget()?'Split my pay':'Set up my budget'); }catch(e){}
+  try{ const B=window._pdBan; if(B && !pdOff() && B.uid===currentUser.id) add('payday',pdBanHead(B).t,pdBanHead(B).s,'pdBanGo()',pdHasBudget()?'Split my pay':'Set up my budget'); }catch(e){}
   try{ if(smGoal()==='debt'){ const D=frDebtFacts(); if(D && !D.ok) add('raise','Raise your payment','A little more each month covers the interest, and your debt-free date appears.',"showPage('debt');setTimeout(()=>dtJump('slider'),350)",'Raise my payment'); } }catch(e){}
   try{ const S=bdSafe(), short=bdShortfall(); if(S.plan>0){
     if(short>0) add('fit','Make your plan fit your pay','Lower one or two jar goals until they fit what you take home.','showQuickSetup();bdGoalsInView()','Adjust my goals');

@@ -2390,6 +2390,8 @@ function lpMineUpdate(){
 const _lpt={f:'2w', dSet:false, rent:false, bp:'pay', edited:false, shown:false, n:0};
 const LPT_K={w:52/12,'2w':26/12,sm:2,m:1};
 function lpTryNum(id){ const el=document.getElementById(id); const v=parseFloat(String(el&&el.value||'').replace(/[^0-9.]/g,'')); return isFinite(v)?Math.max(0,Math.min(1000000,v)):0; }
+// A minus sign in pay or bills is a mistake, not a smaller number: show no result and no save until it is fixed
+function lpTryNeg(){ return ['lpt-pay','lpt-bills'].some(id=>{ const el=document.getElementById(id); return /-\s*\$?\s*[\d.]/.test(String(el&&el.value||'')) && parseFloat(String(el.value).replace(/[^0-9.]/g,''))>0; }); }
 function lpTryDefDate(){ try{ return _lpt.f==='m'?pdMonthEnd():payNextFriday(); }catch(e){ return ''; } }   // a holiday payday lands the business day before (qsTryNext)
 // How often the bills come: asked only when there is more than one cheque a month
 function lpTryBp(v){ if(v!=='pay' && v!=='month') return; _lpt.bp=v; document.querySelectorAll('#lpt-bp button').forEach(b=>b.setAttribute('aria-pressed', b.dataset.b===v?'true':'false')); lpTryEdit(); lpTryUpdate(); }
@@ -2405,12 +2407,13 @@ function lpTryFreq(f){
 function lpTryEdit(){ if(_lpt.edited) return; _lpt.edited=true; try{ QA.log('lp_try_edit',{}); QA.reach('tapped'); }catch(e){} }
 function lpTryState(){
   const pay=Math.round(lpTryNum('lpt-pay')), bills=Math.round(lpTryNum('lpt-bills')), di=document.getElementById('lpt-date');
-  if(!(pay>0)) return null;
+  if(!(pay>0) || lpTryNeg()) return null;
   const N=qsTryNext(_lpt.f, di&&di.value); if(!N) return null;
   return {pay, bills, N, T:qsTryCalc(pay, bills, N.days)};
 }
 function lpTryUpdate(){
   const out=document.getElementById('lpt-out'); if(!out) return;
+  if(lpTryNeg()){ out.innerHTML='<strong class="lpt-big">Type an amount above 0</strong><span class="lpt-why">Pay and bills are amounts, like 1,600 and 900, with no minus sign.</span>'; out.classList.add('has'); return; }
   let X=null; try{ X=lpTryState(); }catch(e){ console.warn('try',e); }
   if(!X){ out.innerHTML=''; out.classList.remove('has'); return; }
   const {N,T}=X, day=`<span class="lpt-nw">${escHtml(qsShortDay(N.land))}</span>`, di=document.getElementById('lpt-date');
@@ -2430,7 +2433,7 @@ function lpTryUpdate(){
     : `Nothing is left to spend until ${day}. A plan shows where the money goes.`;
   const debt=(typeof _lpm!=='undefined' && _lpm.when) ? `Your debt-free date: <b>${escHtml(_lpm.when)}</b>. See it` : 'Paying off debt too? See your debt-free date';
   out.innerHTML=`<strong class="lpt-big">${head}</strong><span class="lpt-why">${why}</span>${T.spend>0?'<span class="lpt-carry">Anything you do not spend carries forward.</span>':''}${notes}
-    <button type="button" class="lpt-save" onclick="lpTrySave()">Save this and add payday to my calendar</button>
+    <button type="button" class="lpt-save" onclick="lpTrySave()">Save my payday plan free</button>
     <span class="lpt-safe">Free. No card. No bank login.</span>
     <a class="lpt-debt" href="#lp-mine" onclick="return lpTryDebt(event)">${debt}</a>`;
   if(!out.classList.contains('has')){ out.classList.add('has'); }
@@ -2444,6 +2447,7 @@ function lpTrySave(){
   if(window._lpSandbox) return;
   if(typeof currentUser!=='undefined' && currentUser && !currentUser.isDemo) return;   // a signed-in person never saves a sign-up plan
   const X=lpTryState(), out=document.getElementById('lpt-out');
+  if(lpTryNeg()){ lpTryUpdate(); return; }
   const income=X?Math.round(X.pay*LPT_K[_lpt.f]):0;
   if(X && income>200000){ if(out) out.insertAdjacentHTML('afterbegin','<small class="lpt-err" role="alert">That looks too big. Type the take-home pay for one cheque.</small>'); return; }
   if(!X || income<100){ try{ document.getElementById('lpt-pay').focus(); }catch(e){} if(out) out.insertAdjacentHTML('afterbegin','<small class="lpt-err" role="alert">Type your take-home pay for one cheque, like 1,600.</small>'); return; }
@@ -2467,7 +2471,7 @@ function lpTryInit(){
   ['lpt-pay','lpt-bills'].forEach(id=>{ const i=document.getElementById(id); if(!i) return; let t;
     i.addEventListener('input',()=>{ lpTryEdit(); clearTimeout(t); t=setTimeout(lpTryUpdate,150); });
     i.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); lpTryUpdate(); } });
-    i.addEventListener('blur',()=>{ const v=parseFloat(String(i.value).replace(/[^0-9.]/g,'')); if(v>0) i.value=Math.round(Math.min(v,1000000)).toLocaleString('en-CA'); }); });
+    i.addEventListener('blur',()=>{ if(/-/.test(i.value)) return; const v=parseFloat(String(i.value).replace(/[^0-9.]/g,'')); if(v>0) i.value=Math.round(Math.min(v,1000000)).toLocaleString('en-CA'); }); });   // a minus sign stays, so the box can say what is wrong
   let camp=''; try{ camp=(new URLSearchParams(location.search).get('utm_campaign')||sessionStorage.getItem('qs_camp')||'').toLowerCase(); }catch(e){}
   let tp=null; try{ tp=obTryPlan(); }catch(e){}
   let lookup=''; try{ lookup=sessionStorage.getItem('qs_lookup')||''; }catch(e){}
