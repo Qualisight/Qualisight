@@ -25,7 +25,27 @@
 <meta name="twitter:title" content="Qualisight: free budget app and debt payoff planner for Canada">
 <meta name="twitter:description" content="Watch your debt storm clear, your coin jars fill and your TFSA grow. Built on Canadian rules. Budgeting and debt payoff are free forever.">
 <meta name="twitter:image" content="https://qualisight.ca/og-image.png">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="preload" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&family=Geist:wght@400;500;600;700&display=swap" as="style" onload="this.onload=null;this.rel='stylesheet'"><noscript><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
+<!-- [L2] LP-SPEED: our own copies of the two fonts (in /fonts, OFL), fetched first. The @font-face rules are in the LP-SPEED style block below. -->
+<link rel="preload" href="/fonts/bricolage-grotesque-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<script>/* [L2] LP-SPEED: how the app code loads. QS_APP lists the app files in order: bump ?v= here (and in service-worker.js), not in a script tag.
+   Signed-out visitors on a plain or campaign link get js/core.js, landing.js and events.js first and js/app.js on first need or when idle (js/core.js).
+   Everyone else (signed in or signed in before, a link that opens the app, a sign-in link, offline) gets every file at once, in the old order. */
+window.QS_APP=[{src:'/vendor/supabase-2.119.0.js',i:'sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O'},{src:'/js/app.js?v=27',app:1},{src:'/js/hunt.js?v=2'}];
+window.QS_EAGER=true;
+try{(function(){ var q=location.search, ls=localStorage, ss=sessionStorage;
+  var e=!!ls.getItem('sb-bsjyqecneeptlfrsyesf-auth-token') || ls.getItem('qs_was_in')==='1' || !!ls.getItem('qs_next') || !!ls.getItem('qs_next_page') || !!ss.getItem('qs_lookup')
+    || /[?&](demo|wrapped|signup|signin|next|page|insights|setup|lookup|payment|billing|upgrade|ref|code|checkin)(=|&|$)/.test(q) || /[?&]src=payday_ics(&|$)/.test(q) || /[?&]utm_source=email(&|$)/.test(q) || /[?&]utm_campaign=[^&]*grove/i.test(q)
+    || location.hash.length>1 || navigator.onLine===false || !('IntersectionObserver' in window) || !('Promise' in window);
+  window.QS_EAGER=e;
+  if(e) QS_APP.slice(0,2).forEach(function(o){ var l=document.createElement('link'); l.rel='preload'; l.as='script'; l.href=o.src; if(o.i) l.integrity=o.i; document.head.appendChild(l); });
+})(); }catch(err){ window.QS_EAGER=true; }
+// Taps on the landing page's buttons before its scripts have run (the first second on a slow phone) are kept and done once they have.
+// Only taps that would do nothing yet: the payday box's buttons (wired at DOMContentLoaded), or an onclick whose function is not there yet. Links work on their own.
+window._qsEarly=[]; document.addEventListener('click',function(e){ try{ if(window._qsLanded) return; var b=e.target && e.target.closest && e.target.closest('#landing-page button'); if(!b) return;
+  var oc=b.getAttribute('onclick'), m=oc && /^\s*(?:return\s+)?([A-Za-z_$][\w$]*)\s*\(/.exec(oc); if(oc ? !(m && typeof window[m[1]]!=='function') : !b.closest('#lp-try')) return;
+  if(window._qsEarly.indexOf(b)<0) window._qsEarly.push(b); if(oc){ e.stopImmediatePropagation(); } }catch(err){} },true);
+function qsWriteApp(a,b){ for(var k=a;k<b;k++){ var o=QS_APP[k]; document.write('<script defer src="'+o.src+'"'+(o.i?' integrity="'+o.i+'"':'')+(o.app?' onload="qsAppLoaded()"':'')+'><\/script>'); } }
+</script>
 <script>/* returning visitors (a saved login, or signed in on this device before): show a small loader, not the sales page, until the app decides (fail-safe 13 s; the app itself gives up at 12 s).
    Campaign and tool-page links still show their page; demo and sign-up links run as before. */
 try{(function(){ var q=location.search, ls=localStorage, tok=ls.getItem('sb-bsjyqecneeptlfrsyesf-auth-token'), was=ls.getItem('qs_was_in')==='1';
@@ -34,7 +54,26 @@ try{(function(){ var q=location.search, ls=localStorage, tok=ls.getItem('sb-bsjy
   var flow=/[?&](demo|signup|wrapped)=/.test(q);
   if(tok || (!flow && (was || /[?&]signin=1(&|$)/.test(q)))){ document.documentElement.classList.add('qs-returning'); setTimeout(function(){ document.documentElement.classList.remove('qs-returning'); },13000); }
 })(); }catch(e){}</script>
-<style>.qs-returning #landing-page{display:none}
+<style>/* [L2] LP-SPEED: self-hosted fonts. A font that arrives after the first paint swaps in for a local stand-in sized to match it, so the text barely moves. */
+@font-face{font-family:'Bricolage Grotesque';font-style:normal;font-weight:200 800;font-display:swap;src:url(/fonts/bricolage-grotesque-latin-ext-opsz-normal.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:'Bricolage Grotesque';font-style:normal;font-weight:200 800;font-display:swap;src:url(/fonts/bricolage-grotesque-latin-opsz-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'Geist';font-style:normal;font-weight:100 900;font-display:swap;src:url(/fonts/geist-latin-ext-wght-normal.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:'Geist';font-style:normal;font-weight:100 900;font-display:swap;src:url(/fonts/geist-latin-wght-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+/* stand-ins: Arial (or Helvetica, Liberation Sans) and Roboto, scaled to each font's width and line height (Bricolage at its 800 headline weight) */
+@font-face{font-family:'QS Display Fallback';font-weight:500 900;src:local('Arial Bold'),local('Arial-BoldMT'),local('Helvetica Bold'),local('Helvetica-Bold'),local('Liberation Sans Bold'),local('LiberationSans-Bold');size-adjust:93.22%;ascent-override:99.76%;descent-override:28.96%;line-gap-override:0%}
+@font-face{font-family:'QS Display Fallback R';font-weight:500 900;src:local('Roboto Bold'),local('Roboto-Bold');size-adjust:99.18%;ascent-override:93.77%;descent-override:27.22%;line-gap-override:0%}
+@font-face{font-family:'QS Body Fallback';font-weight:100 500;src:local('Arial'),local('ArialMT'),local('Helvetica'),local('Liberation Sans'),local('LiberationSans-Regular');size-adjust:105.48%;ascent-override:95.28%;descent-override:27.97%;line-gap-override:0%}
+@font-face{font-family:'QS Body Fallback';font-weight:600 900;src:local('Arial Bold'),local('Arial-BoldMT'),local('Helvetica Bold'),local('Helvetica-Bold'),local('Liberation Sans Bold'),local('LiberationSans-Bold');size-adjust:103.98%;ascent-override:96.65%;descent-override:28.37%;line-gap-override:0%}
+@font-face{font-family:'QS Body Fallback R';font-weight:100 500;src:local('Roboto'),local('Roboto-Regular');size-adjust:105.17%;ascent-override:95.56%;descent-override:28.05%;line-gap-override:0%}
+@font-face{font-family:'QS Body Fallback R';font-weight:600 900;src:local('Roboto Bold'),local('Roboto-Bold');size-adjust:110.62%;ascent-override:90.85%;descent-override:26.67%;line-gap-override:0%}
+html:root{--font-display:'Bricolage Grotesque','QS Display Fallback','QS Display Fallback R',ui-sans-serif,system-ui,sans-serif;--font-body:'Geist','QS Body Fallback','QS Body Fallback R',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;--font-num:'Geist','QS Body Fallback','QS Body Fallback R',ui-sans-serif,system-ui,sans-serif}
+/* a tap that waits for the app to load */
+.qs-wait{cursor:progress;animation:qswait 1s ease-in-out infinite alternate}
+@keyframes qswait{from{opacity:1}to{opacity:.55}}
+@media (prefers-reduced-motion:reduce){.qs-wait{animation:none;opacity:.7}}
+.qs-load-note{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:10000;max-width:min(92vw,420px);padding:0.75rem 1rem;border-radius:12px;background:#1b2a20;border:1px solid rgba(74,222,128,0.45);color:#e8ece9;font:500 0.9rem/1.4 system-ui,sans-serif;text-align:center}
+/* [L2] end LP-SPEED */
+.qs-returning #landing-page{display:none}
 #qs-boot{display:none}
 .qs-returning #qs-boot{display:flex;position:fixed;inset:0;z-index:1000;flex-direction:column;align-items:center;justify-content:center;gap:0.7rem;background:var(--bg,#0d0f14);color:#97a2b8;font:500 0.9rem system-ui,sans-serif}
 .qs-boot-spin{width:28px;height:28px;border-radius:50%;border:3px solid rgba(74,222,128,0.25);border-top-color:#4ade80;animation:shotspin 0.9s linear infinite}
@@ -1649,11 +1688,14 @@ window.QS_HERO_SPLIT=null;
 
 <!-- App code. "defer" lets the rest of the page finish first, then runs these files in this order (events.js, further down, runs last). Keep the order.
      Supabase is our own copy, pinned to one checked version: the integrity hash makes the browser refuse the file if it is ever changed.
-     It used to come from a CDN, with this same file as the fallback; a deferred script cannot fall back and keep the order, so the local copy is now the only one. -->
-<script defer src="/vendor/supabase-2.119.0.js" integrity="sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O"></script>
-<script defer src="/js/app.js?v=27"></script>
+     It used to come from a CDN, with this same file as the fallback; a deferred script cannot fall back and keep the order, so the local copy is now the only one.
+     [L2] js/core.js runs first. Supabase, app.js and hunt.js are listed in QS_APP in the head: written here when they load at once (QS_EAGER),
+     otherwise js/core.js loads them on first need. Either way the order is core, Supabase, app, landing, hunt, events, except that a
+     signed-out visitor gets landing and events before Supabase and app. -->
+<script defer src="/js/core.js?v=1"></script>
+<script>if(window.QS_EAGER!==false) qsWriteApp(0,2);</script>
 <script defer src="/js/landing.js?v=17"></script>
-<script defer src="/js/hunt.js?v=2"></script>
+<script>if(window.QS_EAGER!==false) qsWriteApp(2,3);</script>
 <!-- ═══════════ WALKTHROUGH ═══════════ -->
 <nav id="mobile-nav">
   <button class="mob-tab active" onclick="showPage('dashboard')" data-page="dashboard">
