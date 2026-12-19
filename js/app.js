@@ -1413,7 +1413,7 @@ function lpMatchCalc(){
   const rp=obRenewPlan();
   if(rp){ const h=document.getElementById('lp-h1'), sub=document.getElementById('lp-sub'), btn=document.querySelector('.lp-hero-actions .lp-btn-primary');
     if(h&&sub){ h.innerHTML='Your renewal, planned. <span class="grad">Save it free.</span>';
-      sub.textContent='Keep your new payment, the lump sum that holds it steady, and a countdown to your renewal date. Housing tools are free for 14 days. Budgeting and debt stay free forever. No bank login. No card.';
+      sub.textContent='Keep your new payment, the lump sum that holds it steady, and a countdown to your renewal date. Your renewal plan and road home are free forever, like budgeting and debt. No bank login. No card.';
       if(btn) btn.textContent='Save my renewal plan';
       try{ QA.log('lp_match',{src:'renew'}); }catch(e){} lpStormOff('renew'); }
     return; }
@@ -2752,7 +2752,7 @@ function demoNudge(why){
   const copy={debt:['Want your own debt-free month?','Type in your real debts. Free forever, no card, no bank login.'],
     monthly:['Want coin jars for your own money?','Set them up in about a minute. Free forever, no card, no bank login.'],
     investments:['Track what you really own','CA$12 a month after a 14-day free trial, no card. Budget and debt tools stay free.'],
-    rental:['Plan your own road home','Put in your real price and savings. Free for 14 days, then $12 a month.']}[pg]
+    rental:['Plan your own road home','Put in your real price and savings. The road home is free forever, no card.']}[pg]
     ||['Like it? Set up your own in about a minute.','Free forever for budgeting and debt. No card, no bank login.'];
   let n=document.getElementById('demo-nudge');
   if(!n){ n=document.createElement('div'); n.id='demo-nudge'; n.className='demo-nudge'; n.setAttribute('role','status'); document.body.appendChild(n); }
@@ -15860,7 +15860,14 @@ function askPaycheckAI(amount){
 // PAYWALL & TRIAL
 // ══════════════════════════════════════════
 const TRIAL_DAYS  = 14;
-const PREMIUM_PAGES = new Set(['investments','rental']); // + AI coach
+const PREMIUM_PAGES = new Set(['investments']); // + AI coach, Debt Pro, and the Housing extras below
+// Housing: the road home (down payment progress, minimum down, FHSA, the month you get there), Afford, Steps and Renew
+// are free for everyone, always. Practice, Costs, Programs and the Rent or buy calculators are Premium (or the 14-day trial).
+const HOUSING_PREMIUM_TABS = new Set(['hunt','costs','help']);
+function housingDeepOk(){
+  try{ if(typeof currentUser==='undefined' || !currentUser || currentUser.isDemo || window._lpSandbox) return true; return !!canAccessPremium(); }catch(e){ return true; }
+}
+function hgLocked(t){ return HOUSING_PREMIUM_TABS.has(t) && !housingDeepOk(); }
 
 // Premium comes from the subscriptions table, which only the Stripe webhook can write.
 // The trial is measured from when the account was created. Neither can be edited in the browser.
@@ -15917,10 +15924,10 @@ function updateTrialBanner(){
   const textEl = document.getElementById('trial-banner-text');
   if(days <= 0){
     banner.style.display='flex';
-    textEl.innerHTML = `<span class="trial-urgent">Your 14 free days of Investments and Housing have ended.</span> Subscribe to keep them. ${(typeof canUseCoach==='function' && canUseCoach()) ? 'Debt Pro and the AI coach are still free for you.' : (typeof serverDebtClock!=='undefined' && !serverDebtClock) ? 'Debt Pro and the AI coach are free for 35 days, starting the day you log your first payment or do your first check-in.' : ''}`;
+    textEl.innerHTML = `<span class="trial-urgent">Your 14 free days of Investments and the Housing extras have ended.</span> Your road home stays free. ${(typeof canUseCoach==='function' && canUseCoach()) ? 'Debt Pro and the AI coach are still free for you.' : (typeof serverDebtClock!=='undefined' && !serverDebtClock) ? 'Debt Pro and the AI coach are free for 35 days, starting the day you log your first payment or do your first check-in.' : ''}`;
   } else if(days <= 3){
     banner.style.display='flex';
-    textEl.innerHTML = `<span class="trial-urgent">${days} day${days!==1?'s':''} left in your free trial of Investments and Housing.</span> Subscribe to keep them.`;
+    textEl.innerHTML = `<span class="trial-urgent">${days} day${days!==1?'s':''} left in your free trial of Investments and the Housing extras.</span> Your road home stays free either way.`;
   } else {
     // First 11 days: no payment banner. Day one is about their own numbers, not pricing.
     banner.style.display='none';
@@ -15938,20 +15945,30 @@ function showPaywall(src){
   let dEnd=''; const dLeft = (typeof debtProMsLeft==='function') ? debtProMsLeft() : 0, debtOnly = !inTrial && dLeft > 0;
   if(debtOnly){ try{ dEnd=new Date(Date.now()+dLeft).toLocaleDateString('en-CA',{month:'long',day:'numeric'}); }catch(e){} }
   if(sub) sub.innerHTML = deferred
-    ? `<b style="color:var(--text)">Nothing to pay now.</b> Your free trial runs until <b style="color:var(--text)">${endTxt||days+' more days'}</b>. All of this is yours until then:`
-    : inTrial ? `Your free trial ends on <b style="color:var(--text)">${endTxt||'in '+days+' days'}</b>. Subscribe to keep access to:`
-    : debtOnly ? `Debt Pro and the AI coach are free until <b style="color:var(--text)">${dEnd||'your trial ends'}</b>. Investments and Housing need Premium. Subscribing gets you:`
-    : 'Your free trial has ended. Subscribe to keep access to:';
+    ? `<b style="color:var(--text)">Nothing to pay now.</b> Your free trial runs until <b style="color:var(--text)">${endTxt||days+' more days'}</b>, with no card needed. All of this is yours until then:`
+    : inTrial ? `Your free trial ends on <b style="color:var(--text)">${endTxt||'in '+days+' days'}</b>. No card is needed for it. Premium includes:`
+    : debtOnly ? `Debt Pro and the AI coach are free until <b style="color:var(--text)">${dEnd||'your trial ends'}</b>. Investments and the Housing extras need Premium. Premium includes:`
+    : 'Your 14-day free trial has ended. Premium includes:';
   // Someone whose 35 days have not started yet: say how to get Debt Pro and the coach free
   try{
     if(src!=='coach' && !/^debt/.test(src) && sub && !inTrial && !debtOnly && !serverDebtClock && !(currentUser&&currentUser.isDemo) && (state.debts||[]).some(d=>d && d.balance>0))
-      sub.innerHTML = `Your 14 free days of Investments and Housing have ended. Debt Pro and the AI coach are free for ${DP_TRIAL_DAYS} days, starting the day you log your first payment or do your first check-in. Subscribing gets you:`;
+      sub.innerHTML = `Your 14 free days of Investments and the Housing extras have ended. Debt Pro and the AI coach are free for ${DP_TRIAL_DAYS} days, starting the day you log your first payment or do your first check-in. No card needed. Premium includes:`;
     if(src==='coach' && sub && !inTrial && !serverDebtClock && !(currentUser&&currentUser.isDemo) && (state.debts||[]).some(d=>d && d.balance>0))
-      sub.innerHTML = `<b style="color:var(--text)">Debt Pro and the AI coach are free for ${DP_TRIAL_DAYS} days, starting the day you log your first payment or do your first check-in.</b> No card needed. Or subscribe now to get:`;
+      sub.innerHTML = `<b style="color:var(--text)">Debt Pro and the AI coach are free for ${DP_TRIAL_DAYS} days, starting the day you log your first payment or do your first check-in.</b> No card needed. Premium includes:`;
   }catch(e){}
   // Opened from Debt Pro: the price, the refund and one outcome in this person's own numbers
-  const fromDebt = /^debt/.test(src), ttl = document.getElementById('paywall-title');
-  if(ttl) ttl.textContent = fromDebt ? 'Debt Pro, part of Premium' : 'Premium Features';
+  const fromDebt = /^debt/.test(src), fromHome = /^housing/.test(src), ttl = document.getElementById('paywall-title');
+  let hasDebt=false; try{ hasDebt=(state.debts||[]).some(d=>d && d.balance>0); }catch(e){}
+  let homeGoal=false; try{ homeGoal=fromHome || !!(state.homeFund && state.homeFund.price>0) || (state.onb && state.onb.quest==='home'); }catch(e){}
+  // One promise. With debt it is Debt Pro's monthly check-in; without debt, the coach and the savings side.
+  if(ttl) ttl.textContent = fromDebt ? 'Debt Pro, part of Premium'
+    : hasDebt ? 'Premium checks your plan every month and tells you the next move'
+    : 'Premium keeps your savings plan current and tells you the next move';
+  // Opened from a Housing extra: say what they tapped and what stays free
+  if(fromHome && sub){
+    const what={housing_hunt:'The buying practice run',housing_costs:'Every closing cost in detail',housing_help:'The programs deep dive',housing_rvb:'Rent or buy',housing:'Housing in depth'}[src]||'This Housing tool';
+    sub.innerHTML = `<b style="color:var(--text)">${what} is part of Premium.</b> Your road home, down payment date, minimum down, FHSA, Afford, Steps and Renew stay free. ${inTrial||debtOnly?'':'Premium includes:'}`;
+  }
   if(fromDebt && sub){
     let out=''; try{ out = dpOutcome(); }catch(e){}
     sub.innerHTML = `${out ? out+' ' : 'Debt Pro checks your plan every month and re-plans from your real balances. '}<b style="color:var(--text)">CA$12 a month or CA$99 a year</b>, with a refund if you email us within 7 days of your first payment.${debtOnly ? ` Free until <b style="color:var(--text)">${dEnd}</b>, so there is nothing to pay yet.` : ''}`;
@@ -15960,11 +15977,16 @@ function showPaywall(src){
   if(box) box.classList.toggle('in-trial', inTrial || debtOnly);
   if(close) close.textContent = (inTrial || debtOnly) ? 'Keep using my free trial' : 'Maybe later';
   // Lead with what this person came for: debt tools first for anyone with a debt
-  try{ const ul=document.getElementById('paywall-feats'), li=document.getElementById('pw-li-debt'); if(ul&&li){ const hasDebt=(state.debts||[]).some(d=>d.balance>0); if(src==='debt' || hasDebt) ul.insertBefore(li, ul.firstChild); else ul.appendChild(li); } }catch(e){}
+  // No debt: lead with the home or the investments angle, and Debt Pro goes last
+  try{ const ul=document.getElementById('paywall-feats'), g=id=>document.getElementById(id);
+    if(ul){ const order = fromHome ? (hasDebt ? ['pw-li-home','pw-li-debt','pw-li-coach','pw-li-inv'] : ['pw-li-home','pw-li-coach','pw-li-inv','pw-li-debt'])
+        : (fromDebt || src==='debt' || hasDebt) ? ['pw-li-debt','pw-li-coach','pw-li-inv','pw-li-home']
+        : homeGoal ? ['pw-li-home','pw-li-coach','pw-li-inv','pw-li-debt'] : ['pw-li-inv','pw-li-coach','pw-li-home','pw-li-debt'];
+      order.forEach(id=>{ const li=g(id); if(li) ul.appendChild(li); }); } }catch(e){}
   // Stripe can only delay the first charge if the trial has more than 2 days left (create-checkout uses the same rule)
   window._pwCtx={deferred,endTxt};
   pwRender();
-  try{ QA.log('paywall_view',{trial:inTrial,days,src:src||'other',dtrial:debtOnly}); }catch(e){}
+  try{ QA.log('paywall_view',{trial:inTrial,days,src:src||'other',dtrial:debtOnly,debt:hasDebt,home:homeGoal}); }catch(e){}
   const ov=document.getElementById('paywall-overlay');
   try{ window._pwBack = document.activeElement; }catch(e){}
   ov.classList.add('open'); ov.scrollTop=0;
@@ -16066,8 +16088,11 @@ function hqClosing(price){
 }
 function hqFhsaBalance(){
   const ids=new Set((state.accounts||[]).filter(a=>a.type==='FHSA').map(a=>a.id));
+  // No FHSA on the Investments page: use the amount typed on the road home, so FHSA basics are free for everyone
+  if(!ids.size){ const m=+((state.homeFund||{}).fhsa)||0; return m>0?m:0; }
   return (state.portfolio||[]).filter(h=>ids.has(h.accountId)).reduce((s,h)=>s+hMV(h),0);
 }
+function hqFhsaLinked(){ return (state.accounts||[]).some(a=>a.type==='FHSA'); }
 function hqFund(){
   if(!state.homeFund){
     const p = state.rental && state.rental.homePrice ? state.rental.homePrice : 0;
@@ -16076,7 +16101,7 @@ function hqFund(){
   return state.homeFund;
 }
 function hqData(){
-  const hf=hqFund(), price=hf.price||0, fhsa=hqFhsaBalance(), hasFhsa=(state.accounts||[]).some(a=>a.type==='FHSA');
+  const hf=hqFund(), price=hf.price||0, fhsa=hqFhsaBalance(), linked=hqFhsaLinked(), hasFhsa=linked||fhsa>0;
   const saved=(hf.saved||0)+fhsa;
   const closing=price?hqClosing(price):0, minD=price?minDownPayment(price):0;
   const total=price?price*0.2+closing:1;
@@ -16092,10 +16117,10 @@ function hqData(){
   const lenderOk = tds!=null && tds<=TDS_MAX;
   const stops=[
     {id:'target', name:'Pick your target', short:'Target', desc:'Set the price of the home you want', done:price>0, kind:'flag'},
-    {id:'fhsa', name:'Open an FHSA', short:'FHSA', desc:'Tax-free first home savings account, up to $8,000 a year', done:hasFhsa&&fhsa>0, kind:'flag', hint: hasFhsa?'Add FHSA holdings on the Investments page':'Add an FHSA on the Investments page'},
+    {id:'fhsa', name:'Open an FHSA', short:'FHSA', desc:'Tax-free first home savings account, up to $8,000 a year and $40,000 in total', done:hasFhsa&&fhsa>0, kind:'flag', hint: linked?'Add FHSA holdings on the Investments page':'Type what is in your FHSA above, or open one at your bank'},
     {id:'min', name:'Minimum down payment', short:'Min down', desc:`5% of the first $500k, 10% of the rest`, amt:minD, kind:'money'},
     {id:'closing', name:'Closing costs covered', short:'Closing', desc:'Land transfer tax (after the first-time rebate), legal fees and inspection', amt:minD+closing, kind:'money'},
-    {id:'lender', name:'Pass the lender\'s debt test', short:'Lender', desc:`Total debt payments under ${TDS_MAX}% of income at the stress-test rate`, done:lenderOk, kind:'flag', hint: gross>0 ? (tds!=null?`Right now: ${Math.round(tds)}%`:'') : 'Add your income before tax in the Buy calculator below'},
+    {id:'lender', name:'Pass the lender\'s debt test', short:'Lender', desc:`Total debt payments under ${TDS_MAX}% of income at the stress-test rate`, done:lenderOk, kind:'flag', hint: gross>0 ? (tds!=null?`Right now: ${Math.round(tds)}%`:'') : 'Add your income before tax on the Afford tab'},
     {id:'ten', name:'10% down', short:'10%', desc:'Lower mortgage insurance premium', amt:price*0.1+closing, kind:'money'},
     {id:'twenty', name:'20% down', short:'20%', desc:'No mortgage insurance at all', amt:price*0.2+closing, kind:'money'},
     {id:'keys', name:'Ready for the keys', short:'Keys', desc:'20% down, closing costs saved, and you pass the debt test', kind:'flag'},
@@ -16139,7 +16164,7 @@ function renderHomeQuest(){
           <label class="hq-f"><span>Target home price</span><div class="hq-in"><i>$</i><input id="hq-price" type="number" inputmode="numeric" placeholder="650000"></div></label>
           <label class="hq-f"><span>Saved for it (outside FHSA)</span><div class="hq-in"><i>$</i><input id="hq-saved" type="number" inputmode="numeric" placeholder="0"></div></label>
           <label class="hq-f"><span>Saving per month</span><div class="hq-in"><i>$</i><input id="hq-monthly" type="number" inputmode="numeric" placeholder="0"></div></label>
-          <div class="hq-f"><span>In your FHSA</span><div class="hq-fhsa" id="hq-fhsa"></div></div>
+          <div class="hq-f" id="hq-fhsa-wrap"><span>In your FHSA</span><div class="hq-fhsa" id="hq-fhsa"></div></div>
         </div>
         <div class="hq-dep">
           <span>Add to your home fund</span>
@@ -16192,7 +16217,7 @@ function hqText(D){
   const pct=Math.round(D.prog*100), keys=D.stops[7].done;
   set('hq-big', !D.price ? 'Pick a price' : keys ? 'Keys ready' : `${pct}%`);
   set('hq-big-sub', !D.price ? 'Type the home price you want below. Your road and every stop on it appear.' : keys ? `You can buy your ${fmtW(D.price)} home` : `of the way to your keys on a ${fmtW(D.price)} home`);
-  set('hq-fhsa', D.hasFhsa ? `<b>${fmtW(D.fhsa)}</b><small>from your Investments page</small>` : `<b>$0</b><small>Add an FHSA on Investments</small>`);
+  hqFhsaField(D);
   const n=D.next;
   set('hq-next-pill', !D.price ? '' : keys ? '<span class="hq-np done">At the front door</span>' : `<span class="hq-np"><small>Next stop</small>${n.short}</span>`);
   let msg='';
@@ -16206,6 +16231,20 @@ function hqText(D){
       <div class="hq-stop-n">${s.done?'<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>':i+1}</div>
       <div class="hq-stop-main"><b>${s.name}</b><span>${s.kind==='money'&&D.price?`${fmtW(s.amt)}`:(s.hint&&!s.done?s.hint:s.desc)}</span></div></div>`).join(''));
   const st=document.getElementById('hq-stage'); if(st) st.setAttribute('aria-label', D.price?`Your road home: ${D.stops.filter(s=>s.done).length} of 8 stops reached, ${pct}% of the way to your keys.`:'Your road home. Set a target price to begin.');
+}
+
+// FHSA on the road home: read from Investments when an FHSA is there, otherwise a box to type the balance into
+function hqFhsaField(D){
+  const box=document.getElementById('hq-fhsa'); if(!box) return;
+  if(hqFhsaLinked()){ if(box.dataset.mode!=='linked'){ box.dataset.mode='linked'; } box.innerHTML=`<b>${fmtW(D.fhsa)}</b><small>from your Investments page</small>`; return; }
+  if(box.dataset.mode!=='manual'){
+    box.dataset.mode='manual';
+    box.innerHTML='<div class="hq-in"><i>$</i><input id="hq-fhsa-in" type="number" inputmode="numeric" min="0" step="any" placeholder="0" aria-label="In your FHSA"></div>';
+    const el=document.getElementById('hq-fhsa-in');
+    el.addEventListener('input',()=>{ hqFund().fhsa=Math.max(0,parseFloat(el.value)||0); _hq.D=hqData(); hqText(_hq.D); });
+    el.addEventListener('change',()=>{ hqFund().fhsa=Math.max(0,parseFloat(el.value)||0); if(!hqIsDemo()) save(); try{ QA.log('hq_fhsa_typed',{}); }catch(e){} renderHomeQuest(); if(typeof renderJourney==='function') try{ renderJourney(); }catch(e){} });
+  }
+  const el=document.getElementById('hq-fhsa-in'); if(el && document.activeElement!==el) el.value = D.fhsa ? Math.round(D.fhsa) : '';
 }
 
 function hqSize(){ if(!_hq.cv) return; const st=_hq.cv.parentElement, dpr=Math.min(2,window.devicePixelRatio||1); _hq.W=st.clientWidth; _hq.H=st.clientHeight; _hq.cv.width=Math.round(_hq.W*dpr); _hq.cv.height=Math.round(_hq.H*dpr); _hq.ctx.setTransform(dpr,0,0,dpr,0,0); _hq.lut=null; }

@@ -1429,7 +1429,10 @@ function hgG(){
 let _hgT=null; function hgSave(){ clearTimeout(_hgT); _hgT=setTimeout(()=>{ try{ save(); }catch(e){} },700); }
 function hgSet(k,v,rerender){ const G=hgG(); G[k]=v; if(k==='income') state.grossIncome=v; hgSave(); if(rerender!==false) hgRender(true); }
 function hgNum(id,k){ const el=document.getElementById(id); const v=parseFloat(String(el&&el.value||'').replace(/[, $%]/g,'')); hgSet(k, isFinite(v)&&v>=0?v:0); }
-function hgTab(t){ const G=hgG(); G.tab=t; hgSave(); try{ QA.log('hg_tab',{t}); }catch(e){} hgRender(); try{ document.getElementById('hg-tabs').scrollIntoView({block:'nearest'}); }catch(e){} }
+function hgTab(t){
+  // Practice, Costs and Programs are Premium after the trial: say so and stay on the free tab you were on
+  try{ if(typeof hgLocked==='function' && hgLocked(t)){ try{ QA.log('hg_locked',{t}); }catch(e){} showPaywall('housing_'+t); return; } }catch(e){}
+  const G=hgG(); G.tab=t; hgSave(); try{ QA.log('hg_tab',{t}); }catch(e){} hgRender(); try{ document.getElementById('hg-tabs').scrollIntoView({block:'nearest'}); }catch(e){} }
 function hgLTT(p,toronto){
   const ON=[[55000,0.005],[250000,0.01],[400000,0.015],[2000000,0.02],[Infinity,0.025]];
   const TO=[[55000,0.005],[250000,0.01],[400000,0.015],[2000000,0.02],[3000000,0.025],[4000000,0.044],[5000000,0.0545],[10000000,0.065],[20000000,0.0755],[Infinity,0.086]];
@@ -1621,11 +1624,38 @@ function hgRenew(G){
     <p class="hg-src">Estimates. Payments use Canadian half-yearly compounding. Your lender's numbers are the real ones. Not financial advice.</p>`;
   return form+h;
 }
+// Rent or buy is Premium after the trial. Locked, its summary names that and opens the paywall instead of the calculators.
+function hgRvbLock(){
+  const w=document.getElementById('rvb-wrap'); if(!w) return;
+  const lk=typeof housingDeepOk==='function' && !housingDeepOk();
+  w.classList.toggle('hg-lk',lk);
+  const sm=w.querySelector('summary small'); if(sm){ if(!sm.dataset.txt) sm.dataset.txt=sm.textContent; sm.textContent = lk ? 'Part of Premium. Two calculators on Canadian rules: what a rent leaves you, and what owning really costs each month.' : sm.dataset.txt; }
+  if(lk && w.open) w.open=false;
+  if(!w.dataset.lkBound){ w.dataset.lkBound='1';
+    const su=w.querySelector('summary'); if(su) su.addEventListener('click',e=>{ if(w.classList.contains('hg-lk')){ e.preventDefault(); try{ QA.log('hg_locked',{t:'rvb'}); }catch(x){} showPaywall('housing_rvb'); } }); }
+}
+// One line under the tabs, only once the trial is over, so the split is never a surprise
+function hgFreeLine(){
+  const tabs=document.getElementById('hg-tabs'); if(!tabs) return;
+  let el=document.getElementById('hg-free-line');
+  const lk=typeof housingDeepOk==='function' && !housingDeepOk();
+  if(!lk){ if(el) el.remove(); return; }
+  if(!el){ el=document.createElement('p'); el.id='hg-free-line'; el.className='hg-free-line'; tabs.insertAdjacentElement('afterend',el); }
+  el.innerHTML='Road, Afford, Steps and Renew are free for good. Practice, Costs, Programs and Rent or buy are part of <button type="button" class="hg-lnk" onclick="showPaywall(\'housing\')">Premium</button>.';
+}
 function hgRender(keepFocus){
   const panel=document.getElementById('hg-panel'), page=document.getElementById('page-rental'); if(!panel||!page) return;
-  const G=hgG(), t=G.tab||'road', act=keepFocus&&document.activeElement&&document.activeElement.id;
-  document.querySelectorAll('#hg-tabs button').forEach(b=>{ const on=b.dataset.t===t; b.classList.toggle('on',on); b.setAttribute('aria-selected',on); });
+  const G=hgG(), act=keepFocus&&document.activeElement&&document.activeElement.id;
+  // A tab saved during the trial that is now Premium opens on the free road instead (the saved tab is kept)
+  const lockedNow=t0=>{ try{ return typeof hgLocked==='function' && hgLocked(t0); }catch(e){ return false; } };
+  let t=G.tab||'road'; if(lockedNow(t)) t='road';
+  document.querySelectorAll('#hg-tabs button').forEach(b=>{ const on=b.dataset.t===t, lk=lockedNow(b.dataset.t); b.classList.toggle('on',on); b.setAttribute('aria-selected',on); b.classList.toggle('hg-lk',lk);
+    if(!b.dataset.label) b.dataset.label=b.textContent.trim();
+    b.innerHTML=escHtml(b.dataset.label)+(lk?'<svg class="hg-lk-ic" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>':'');
+    if(lk) b.setAttribute('aria-label',b.dataset.label+', part of Premium'); else b.removeAttribute('aria-label'); });
+  try{ hgRvbLock(); }catch(e){}
   page.classList.toggle('hg-guide',t!=='road');
+  try{ hgFreeLine(); }catch(e){}
   panel.innerHTML = t==='hunt'?(typeof hhRender==='function'?hhRender(G):''):t==='renew'?hgRenew(G):t==='afford'?hgAfford(G):t==='costs'?hgCosts(G):t==='help'?hgHelp(G):t==='steps'?hgSteps(G):'';
   if(act){ const el=document.getElementById(act); if(el) try{ el.focus({preventScroll:true}); }catch(e){} }
 }

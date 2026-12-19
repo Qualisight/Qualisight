@@ -6046,4 +6046,11 @@ details.dq-snow[open]>summary::after{content:'Hide'}
 
 
 /* ==SM-VALUE-START== */
+/* Housing: Premium tabs show a small lock after the trial; the free tabs never change */
+#hg-tabs button.hg-lk{color:var(--muted)}
+#hg-tabs .hg-lk-ic{display:inline-block;vertical-align:-1px;margin-left:5px;opacity:0.8}
+.hg-free-line{margin:0.5rem 0 0.2rem;font-size:0.8rem;line-height:1.45;color:var(--muted)}
+.hg-free-line .hg-lnk{min-height:0;padding:0;font-size:inherit}
+.rvb-wrap.hg-lk>summary::after{content:'Premium';color:var(--muted)}
+.hq-fhsa .hq-in{width:100%}
 /* ==SM-VALUE-END== */
