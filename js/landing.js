@@ -1337,6 +1337,7 @@ function lppUpdate(){
     <div><span>Storm</span><b>${left<=0.5?'Calm':dsLevel(_lpp.D?_lpp.D.chaos:1)}</b></div>`);
   document.querySelectorAll('#lpp-chips button').forEach(b=>{ const on=+b.dataset.x===_lpp.extra; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
 }
+function lpHeroKindSafe(){ return window.QS_HV_KIND || 'pay'; }
 function lppTouch(){
   if(_lpp.touched) return; _lpp.touched=true; _lpp.auto=false;
   try{ if(typeof QA!=='undefined') QA.log('hero_play',{}); }catch(e){}
@@ -1374,7 +1375,7 @@ function lppStart(){
     try{ QA.log('hero_extra_tap',{v:window.QS_HV||'',on:_lpp.extra>0}); QA.reach('tapped'); }catch(err){}
     _lpp.path=lpPath(_lpp.extra,_lpp.debts); _lpp.m=0; _lpp.tick=0; _lpp.auto=!pitReduce; _lpp.prevBals=null; lppUpdate(); if(pitReduce) lppStart(); });
   range.addEventListener('input',()=>{ lppTouch(); _lpp.m=+range.value; lppUpdate(); if(pitReduce) lppStart(); });
-  if(pitReduce) _lpp.auto=false;
+  if(pitReduce || lpHeroKindSafe()!=='debt') _lpp.auto=false;
   lppSize(); lppUpdate();
   lpWithPit(()=>{ _pit.r=_pit.rT; _pit.c=_pit.cT; });
   if('ResizeObserver' in window) new ResizeObserver(()=>{ lppSize(); lpWithPit(()=>pitDraw(0)); }).observe(cv.parentElement);
@@ -2313,11 +2314,15 @@ if(typeof qsDomReady==='function') qsDomReady(()=>setTimeout(lpChallengeInit,30)
 // the second button is the sample: the demo, opened on the page that shows what the headline promises.
 function heroSaveMode(b){ return !!b && /^(save|plan my|set my|start free|start from|track my)\b/i.test((b.textContent||'').trim()); }
 function heroPrimary(b){
-  try{ QA.log('hero_primary_tap',{v:window.QS_HV||'', act:'signup'}); }catch(e){}
+  const save=!!(b && b.dataset.try==='1');   // after they type in the payday box the button saves that plan
+  try{ QA.log('hero_primary_tap',{v:window.QS_HV||'', act:save?'save':'signup'}); }catch(e){}
+  if(save) return lpTrySave();
   lpShowSignup();
 }
+function lpHeroKind(){ return window.QS_HV_KIND || 'pay'; }
 function heroDemoPage(){
   try{ const h=document.querySelector('.lp-hero'), src=(h&&h.dataset.plan)||'';
+    if(!src && lpHeroKind()==='pay') return 'monthly';   // the payday headline: the sample opens on the budget
     if(src==='budget' || src==='pay' || src==='brk27') return 'monthly';
     if(src==='home' || src==='renew') return 'rental';
     if(src==='tfsa27' || src==='rrspdl') return 'investments'; }catch(e){}
@@ -2336,7 +2341,7 @@ function heroScrollHint(){
 // keep the second button sensible when the main one turns into a Save button
 (function(){
   const p=document.getElementById('lp-hero-primary'), sc=document.getElementById('lp-hero-secondary'); if(!p||!sc||!('MutationObserver' in window)) return;
-  const sync=()=>{ const t=(window.QS_HERO&&window.QS_HERO[window.QS_HV]||{}).secondary||'See a sample plan first'; if(sc.textContent!==t) sc.textContent=t; };
+  const sync=()=>{ const t=sc.dataset.base||'Try the demo'; if(sc.textContent!==t) sc.textContent=t; };
   new MutationObserver(sync).observe(p,{childList:true,characterData:true,subtree:true}); sync();
 })();
 // Any "see my date" button below the fold brings the visitor back to the number box at the top
@@ -2411,13 +2416,35 @@ function lpTryState(){
   const N=qsTryNext(_lpt.f, di&&di.value); if(!N) return null;
   return {pay, bills, N, T:qsTryCalc(pay, bills, N.days)};
 }
+const LPT_FN={w:'every week','2w':'every 2 weeks',sm:'twice a month',m:'once a month'};
+// Is the box the first thing in the hero (plain, AI and budget visitors)? Then the hero's green button saves it.
+function lpTryFirst(){ const h=document.querySelector('.lp-hero'); return !!(h && h.classList.contains('lp-try-first')); }
+function lpTryTyped(){ return ['lpt-pay','lpt-bills'].some(id=>{ const el=document.getElementById(id); return !!(el && String(el.value).trim()); }); }
+// The hero button: "Start free" until they type a number that works, then it saves their payday plan
+function lpTryBtn(ok){
+  const b=document.getElementById('lp-hero-primary'); if(!b || !lpTryFirst() || b.dataset.mine) return;
+  if(ok){ if(b.dataset.try!=='1'){ b.dataset.try='1'; b.textContent='Save my payday plan free'; } }
+  else if(b.dataset.try==='1'){ delete b.dataset.try; b.textContent=b.dataset.base||'Start free'; }
+}
 function lpTryUpdate(){
   const out=document.getElementById('lpt-out'); if(!out) return;
-  if(lpTryNeg()){ out.innerHTML='<strong class="lpt-big">Type an amount above 0</strong><span class="lpt-why">Pay and bills are amounts, like 1,600 and 900, with no minus sign.</span>'; out.classList.add('has'); return; }
+  const first=lpTryFirst(), di=document.getElementById('lpt-date'), sum=document.getElementById('lpt-sum');
+  // the line above "Change": how often and the day pay lands, from the same rules as the result
+  try{ const N=qsTryNext(_lpt.f, _lpt.f==='sm'?'':di&&di.value); if(sum && N) sum.textContent=`${LPT_FN[_lpt.f].replace(/^./,c=>c.toUpperCase())}. Next pay ${qsShortDay(N.land)}.`; }catch(e){}
+  const tag=t=>`<span class="lpt-tag${t?' mine':''}">${t?'Your numbers':'Example'}</span>`;
+  if(lpTryNeg()){ out.innerHTML=tag(1)+'<strong class="lpt-big">Type an amount above 0</strong><span class="lpt-why">Pay and bills are amounts, like 1,600 and 900, with no minus sign.</span>'; out.classList.add('has'); lpTryBtn(true); return; }
+  if(!lpTryTyped()){
+    // nothing typed yet: a worked example with the same math, labelled, so the box is never empty
+    try{ const N=qsTryNext(_lpt.f, _lpt.f==='sm'?'':di&&di.value), T=N&&qsTryCalc(1600, 900, N.days);
+      if(T){ const day=`<span class="lpt-nw">${escHtml(qsShortDay(N.land))}</span>`;
+        out.innerHTML=tag(0)+`<strong class="lpt-big">${T.spend>0&&T.daily>=1?`About <b>${obMoney(T.daily)}</b> a day until ${day}`:`Less than <b>$1</b> a day until ${day}`}</strong><span class="lpt-why">Paid $1,600 ${LPT_FN[_lpt.f]}, with $900 of bills to cover first.</span>`;
+        out.classList.add('has'); } }catch(e){ console.warn('try example',e); }
+    lpTryBtn(false); return;
+  }
   let X=null; try{ X=lpTryState(); }catch(e){ console.warn('try',e); }
-  if(!X){ out.innerHTML=''; out.classList.remove('has'); return; }
-  const {N,T}=X, day=`<span class="lpt-nw">${escHtml(qsShortDay(N.land))}</span>`, di=document.getElementById('lpt-date');
-  if(X.pay*LPT_K[_lpt.f]>200000){ out.innerHTML='<strong class="lpt-big">Check the amount</strong><span class="lpt-why">That is more than most people take home in a year. Type the take-home pay for one cheque, like 1,600.</span>'; out.classList.add('has'); return; }
+  if(!X){ out.innerHTML=tag(1)+'<strong class="lpt-big">Type your take-home pay</strong><span class="lpt-why">The amount from one cheque, like 1,600. Your number shows here.</span>'; out.classList.add('has'); lpTryBtn(true); return; }
+  const {N,T}=X, day=`<span class="lpt-nw">${escHtml(qsShortDay(N.land))}</span>`;
+  if(X.pay*LPT_K[_lpt.f]>200000){ out.innerHTML=tag(1)+'<strong class="lpt-big">Check the amount</strong><span class="lpt-why">That is more than most people take home in a year. Type the take-home pay for one cheque, like 1,600.</span>'; out.classList.add('has'); lpTryBtn(true); return; }
   let notes='';
   try{ const typed=_lpt.f!=='sm' && di && /^\d{4}-\d{2}-\d{2}$/.test(di.value) ? new Date(di.value+'T12:00:00') : null;
     const nm=`<span class="lpt-nw">${escHtml(qsShortDay(N.real))}</span>`;
@@ -2431,15 +2458,15 @@ function lpTryUpdate(){
   const why = T.spend>0
     ? `That is ${obMoney(T.spend)} ${T.days===1?'for today':`for the next ${T.days} days`}, after ${obMoney(T.bills)} of bills${T.buf>0?` and a ${obMoney(T.buf)} buffer kept back`:''}.`
     : `Nothing is left to spend until ${day}. A plan shows where the money goes.`;
-  const debt=(typeof _lpm!=='undefined' && _lpm.when) ? `Your debt-free date: <b>${escHtml(_lpm.when)}</b>. See it` : 'Paying off debt too? See your debt-free date';
-  out.innerHTML=`<strong class="lpt-big">${head}</strong><span class="lpt-why">${why}</span>${T.spend>0?'<span class="lpt-carry">Anything you do not spend carries forward.</span>':''}${notes}
-    <button type="button" class="lpt-save" onclick="lpTrySave()">Save my payday plan free</button>
-    <span class="lpt-safe">Free. No card. No bank login.</span>
-    <a class="lpt-debt" href="#lp-mine" onclick="return lpTryDebt(event)">${debt}</a>`;
-  if(!out.classList.contains('has')){ out.classList.add('has'); }
+  // first in the hero: the hero's green button saves it. Lower on the page (debt visitors): the box has its own button.
+  out.innerHTML=`${tag(1)}<strong class="lpt-big">${head}</strong><span class="lpt-why">${why}</span>${T.spend>0?'<span class="lpt-carry">Anything you do not spend carries forward.</span>':''}${notes}`
+    + (first?'':`<button type="button" class="lpt-save" onclick="lpTrySave()">Save my payday plan free</button><span class="lpt-safe">Free. No card. No bank login.</span>`);
+  out.classList.add('has'); lpTryBtn(true);
   if(!_lpt.shown){ _lpt.shown=true; try{ QA.log('lp_try_result',{f:_lpt.f, short:!(T.spend>0), rent:_lpt.rent}); }catch(e){} }
 }
-function lpTryDebt(e){ try{ if(e) e.preventDefault(); QA.log('lp_try_debt',{has:!!(typeof _lpm!=='undefined'&&_lpm.when)}); }catch(_){}
+function lpTryDebt(e, at){ try{ if(e) e.preventDefault(); QA.log('lp_try_debt',{has:!!(typeof _lpm!=='undefined'&&_lpm.when), at:at||'box'}); }catch(_){}
+  // payday visitors: the debt storm waits under the hero until asked for; this opens it and goes to its number box
+  document.documentElement.classList.add('qs-debt-open');
   const box=document.getElementById('lp-mine');
   if(box && box.offsetParent){ lpToMine('try_debt'); return false; }
   location.href='/debt-payoff-calculator/'; return false; }
@@ -2466,6 +2493,9 @@ function lpTryInit(){
   document.getElementById('lpt-freq')?.addEventListener('click',e=>{ const b=e.target.closest('button[data-f]'); if(b) lpTryFreq(b.dataset.f); });
   di?.addEventListener('change',()=>{ _lpt.dSet=true; lpTryEdit(); lpTryUpdate(); });
   document.getElementById('lpt-bp')?.addEventListener('click',e=>{ const b=e.target.closest('button[data-b]'); if(b) lpTryBp(b.dataset.b); });
+  const chg=document.getElementById('lpt-chg'), more=document.getElementById('lpt-more');
+  chg?.addEventListener('click',()=>{ const open=more.hidden; more.hidden=!open; chg.setAttribute('aria-expanded',open?'true':'false'); chg.classList.toggle('on',open);
+    if(open){ try{ QA.log('lp_try_change',{}); }catch(e){} } });
   const rent=document.getElementById('lpt-rent');
   rent?.addEventListener('click',()=>{ _lpt.rent=!_lpt.rent; rent.setAttribute('aria-pressed',_lpt.rent?'true':'false'); lpTryEdit(); lpTryUpdate(); });
   ['lpt-pay','lpt-bills'].forEach(id=>{ const i=document.getElementById(id); if(!i) return; let t;
@@ -2491,22 +2521,12 @@ function lpTryInit(){
   else if(plan || lookup){ card.hidden=true; at='hidden'; }
   else if(/(^|_)nospend(_|$)/.test(camp) || /grove/.test(camp)){ card.hidden=true; at='hidden'; }
   else {
-    let calc=false; try{ calc=!!obCalcPlan(); }catch(e){}
-    let pick=''; try{ pick=new URLSearchParams(location.search).get('hero')||localStorage.getItem('qs_hero')||''; }catch(e){}   // a chosen debt headline (hero test) keeps the storm first
-    const first = !calc && !pick && (!camp || /budget|payday|pay_|paycheque|paycheck|spend/.test(camp)) && !/debt|credit|loan|payoff/.test(camp);
-    if(!first){ const acts=hero.querySelector('.lp-hero-actions'); if(acts) acts.after(card); card.classList.add('lpt-late'); at='late'; }
-    else {
-      hero.classList.add('lp-try-first');
-      // no campaign, or a payday one, and the default headline: the headline asks the question the box answers
-      const h=document.getElementById('lp-h1'), sub=document.getElementById('lp-sub');
-      if(!/budget|spend/.test(camp) && h && sub){
-        h.innerHTML='What can you spend <span class="grad">each day until payday?</span>';
-        sub.textContent='Type your pay and your bills below and see a safe amount for each day. No account needed. Free for Canadians, no bank login.';
-        const ht=document.getElementById('lpt-h'); if(ht) ht.textContent='Try it with your numbers';
-        const al=hero.querySelector('.lp-alt'); if(al) al.hidden=true;
-      }
-    }
+    // Where it sits was decided before the page painted (QS_HP in index.html): first for plain, AI and budget visitors, after the
+    // debt storm and its button for debt visitors and other campaigns. CSS puts it there; nothing moves now.
+    if(lpHeroKind()!=='pay'){ card.classList.add('lpt-late'); at='late'; }
+    else { hero.classList.add('lp-try-first'); const al=hero.querySelector('.lp-alt'); if(al) al.hidden=true; }
   }
+  if(at!=='saved' && at!=='hidden') lpTryUpdate();
   setTimeout(()=>{ try{ QA.log('lp_try_view',{at, camp:camp?1:0}); }catch(e){} },1200);
 }
 if(typeof qsDomReady==='function') qsDomReady(()=>setTimeout(lpTryInit,40)); else setTimeout(lpTryInit,40);
@@ -2550,10 +2570,6 @@ function lpAiSource(){
 }
 (function(){
   try{ const A=lpAiSource(); if(!A) return;
-    const hero=document.querySelector('.lp-hero'), h1=hero&&hero.querySelector('h1'); if(!h1 || document.getElementById('lp-ai')) return;
-    const el=document.createElement('p'); el.id='lp-ai'; el.className='lp-ai';
-    el.textContent=`From ${A.name}? Here is Qualisight in 30 seconds.`;
-    h1.before(el);
     setTimeout(()=>{ try{ QA.log('lp_ai',{src:A.id, how:A.how}); }catch(e){} },1500);
   }catch(e){}
 })();
@@ -2562,19 +2578,8 @@ function lpAiSource(){
 (function(){
   let camp=''; try{ camp=(new URLSearchParams(location.search).get('utm_campaign')||sessionStorage.getItem('qs_camp')||'').toLowerCase(); }catch(e){}
   if(!camp || /grove/.test(camp)) return;
-  // an investor arriving from the bank earnings pages (utm_campaign=invest_...): name what they came for, and say what is paid
-  const V = /invest/.test(camp) ? {inv:true, h:'Track your TFSA and your stocks <span class="grad">in one place.</span>', s:'Add what you hold and watch each account grow in your money grove. Tap Check-up on a stock to see the company\'s sales, profit and earnings per share. Investment tracking is part of the 14-day Premium trial with no card, then $12 a month or $99 a year. Budgeting and debt payoff are free forever. No bank login.', t:'Clear debt, then grow'}
-    : /emergency|safety/.test(camp) ? {h:'Your safety net, <span class="grad">one month at a time.</span>', s:'Track your cash, your emergency fund and your savings goals next to your budget and debt plan, and see the month you reach each one. Free forever. No bank login.', t:'Start my safety net'}
-    : /rrsp/.test(camp) ? {h:'You know your RRSP room. <span class="grad">Now watch it grow.</span>', s:'Your RRSP, TFSA and FHSA become trees that grow with every deposit. Budgeting and debt payoff are free forever. No bank login.', t:'Clear debt, then grow'}
-    : /tfsa/.test(camp) ? {h:'You know your TFSA room. <span class="grad">Now watch it grow.</span>', s:'Your TFSA, RRSP and FHSA become trees that grow with every deposit. Budgeting and debt payoff are free forever. No bank login.', t:'Clear debt, then grow'}
-    : /debt|credit|loan|payoff/.test(camp) ? {h:'See the exact month <span class="grad">you\'ll be <span class="nw">debt-free.</span></span>', s:'Add your debts and watch the storm clear with every payment. Snowball or avalanche, built on real interest math. Free forever.', t:'Your debt storm'}
-    : /nospend/.test(camp) ? {h:'No-Spend January. <span class="grad">Track it free.</span>', s:'Mark each day you spend nothing outside your rules, and watch the days add up. Budgeting is free forever. No bank login. No card.', t:'Carrying debt too? Sample plan'}
-    : /budget|spend|save|jar/.test(camp) ? {h:'Your budget, <span class="grad">as coin jars.</span>', s:'Each spending goal is a jar. Stay under and it stays full; what you save fills a treasure chest. Carrying debt too? Type it below and see the month it is gone.', t:'Carrying debt too? Sample plan'}
-    : /home|house|fhsa|mortgage|condo/.test(camp) ? {h:'Your road to <span class="grad">your first home.</span>', s:'Your FHSA, minimum down payment, closing costs and the lender\'s stress test, all on one road. Built on Canadian rules.', t:'Clear debt, then buy sooner'}
-    : null;
-  if(!V) return;
-  const h1=document.getElementById('lp-h1'), sub=document.getElementById('lp-sub'), t=document.getElementById('lpp-title');
-  if(h1) h1.innerHTML=V.h; if(sub) sub.textContent=V.s; if(t) t.textContent=V.t;
+  // the headline, subhead and storm title are set in index.html (QS_HP) before the page paints, so nothing changes once it shows
+  const V = /invest/.test(camp) ? {inv:true} : {};
   if(/budget|spend|tfsa|rrsp|emergency|safety|invest/.test(camp)){ const al=document.querySelector('.lp-alt'); if(al) al.hidden=true; }
   if(V.inv){ try{ const b=document.getElementById('lp-hero-primary');
     if(b){ b.textContent='See investments in the demo'; b.dataset.base='See investments in the demo'; b.onclick=e=>{ e.preventDefault(); if(heroSaveMode(b)) lpShowSignup(); else lpOpenWorld('investments'); }; }

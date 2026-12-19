@@ -6185,3 +6185,92 @@ details.dq-snow[open]>summary::after{content:'Hide'}
 .hq-fhsa .hq-in input{min-height:44px}
 .hg-pl{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;border:1px solid currentColor;font-size:0.68rem;font-weight:700;text-decoration:none;vertical-align:1px;opacity:0.85}
 /* ==SM-VALUE-END== */
+
+/* LP-HERO */
+/* Landing first screen (Dec 19 2026). The kind is set on <html> before the first paint by QS_HP in index.html:
+   qs-hv-pay (plain, AI, budget visitors; the HTML as written), qs-hv-debt (debt campaigns, calculator plans, ?hero=, ?beat=),
+   qs-hv-other (other campaigns), qs-hv-grove. Order comes from these classes, so no box moves after the page shows. */
+html.qs-hv-pre:not(.qs-hv-done) #landing-page .lp-hero h1,html.qs-hv-pre:not(.qs-hv-done) #landing-page .lp-hero-sub{visibility:hidden}
+html.qs-hv-grove #landing-page .lp-try,html.qs-hv-nocard #landing-page .lp-try{display:none}
+/* storm-first kinds: the payday box waits until the storm and the button above it are parsed, so it never paints at the top first */
+html:not(.qs-hv-pay):not(.qs-hv-acts) #landing-page .lp-hero > .lp-try{display:none}
+#landing-page .lp-hero > *{order:20}
+#landing-page .lp-hero > h1{order:1}
+#landing-page .lp-hero > .lp-hero-sub{order:2}
+#landing-page .lp-hero > .lp-hero-actions{order:5}
+#landing-page .lp-hero > .lp-hero-note{order:6}
+#landing-page .lp-hero > .lp-hero-debt{order:7}
+#landing-page .lp-hero > .lp-alt{order:9}
+#landing-page .lp-hero > .lp-scroll-hint{order:12}
+html.qs-hv-pay #landing-page .lp-hero > .lp-try{order:3}
+html.qs-hv-pay #landing-page .lp-hero > .lp-play{order:8}
+html:not(.qs-hv-pay) #landing-page .lp-hero > .lp-play{order:3}
+html:not(.qs-hv-pay) #landing-page .lp-hero > .lp-try{order:8}
+/* Payday visitors: the debt storm waits until "Paying off debt?" opens it. It is sample data, so no Live badge and it does not play on its own. */
+html.qs-hv-pay:not(.qs-debt-open) #landing-page .lp-hero > .lp-play{display:none}
+html:not(.qs-hv-debt) #landing-page .lp-play-live{display:none}
+#landing-page .lp-hero-debt{display:none}
+html.qs-hv-pay:not(.qs-debt-open) #landing-page .lp-hero > .lp-hero-debt{display:inline-flex;align-items:center;min-height:44px;color:#c4ccdb;font-size:0.92rem;font-weight:600;text-decoration:underline;text-decoration-color:rgba(74,222,128,0.6);text-underline-offset:4px}
+#landing-page .lp-hero-debt:hover{color:#4ade80}
+#landing-page .lp-hero-debt:focus-visible{outline:2px solid #4ade80;outline-offset:2px;border-radius:4px}
+
+/* The button and the two promises under it */
+#landing-page .lp-hero-actions{display:grid;grid-template-columns:auto auto;justify-content:start;align-items:center;column-gap:1rem;row-gap:0.15rem;margin-bottom:0.5rem}
+#landing-page .lp-hero-actions .lp-btn-primary{grid-column:1 / -1;justify-content:center;min-height:52px;font-weight:700}
+#landing-page .lp-hero-safe{font-size:0.85rem;color:#aab4c6;white-space:nowrap}
+#landing-page .lp-hero.lp-hero--v4 .lp-hero-actions .lp-btn-secondary{border:0;background:none;padding:0 0.2rem;min-height:44px;color:#dbe2ee;font-size:0.9rem;font-weight:600;text-decoration:underline;text-underline-offset:3px;justify-self:end}
+#landing-page .lp-hero.lp-hero--v4 .lp-hero-actions .lp-btn-secondary:hover{color:#4ade80}
+html.qs-hv-pay #landing-page .lp-hero.lp-hero--v4 > .lp-hero-note{display:block;margin:0;font-size:0.85rem;color:#8b96ab}
+html.qs-hv-pay #landing-page .lp-hero > .lp-alt{display:none}
+
+/* The payday box: a worked example, two numbers, "Change" for the rest */
+#landing-page .lp-try{display:flex;flex-direction:column}
+#landing-page .lp-try > .lpt-h{order:0}
+#landing-page .lp-try > .lpt-lead{order:1}
+#landing-page .lp-try > .lpt-out{order:2}
+#landing-page .lp-try > .lpt-two{order:3}
+#landing-page .lp-try > .lpt-chg{order:4}
+#landing-page .lp-try > .lpt-more{order:5}
+html.qs-hv-pay #landing-page .lp-hero > .lp-try .lpt-h,html.qs-hv-pay #landing-page .lp-hero > .lp-try .lpt-lead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+#landing-page .lp-try .lpt-out,#landing-page .lp-try .lpt-out.has{margin:0 0 0.75rem;padding:0 0 0.75rem;border-top:0;border-bottom:1px solid var(--border)}
+#landing-page .lpt-tag{display:inline-block;margin:0 0 0.3rem;padding:0.1rem 0.5rem;border-radius:6px;background:rgba(250,204,21,0.12);color:#f3d48a;font-size:0.74rem;font-weight:700;line-height:1.5}
+#landing-page .lpt-tag.mine{background:rgba(74,222,128,0.14);color:#4ade80}
+#landing-page .lp-try .lpt-big{font-size:1.3rem;line-height:1.22}
+#landing-page .lp-try .lpt-why{font-size:0.86rem;color:#aab4c6;line-height:1.4}
+#landing-page .lp-try .lpt-two{margin-top:0}
+#landing-page .lpt-chg{display:flex;align-items:center;justify-content:space-between;gap:0.6rem;width:100%;min-height:44px;margin:0.35rem 0 -0.35rem;padding:0;background:none;border:0;color:#aab4c6;font:inherit;font-size:0.84rem;text-align:left;cursor:pointer}
+#landing-page .lpt-chg-go{flex:none;color:#4ade80;font-weight:700;text-decoration:underline;text-underline-offset:3px}
+#landing-page .lpt-chg.on .lpt-chg-go{color:#dbe2ee}
+#landing-page .lpt-chg:focus-visible{outline:2px solid #4ade80;outline-offset:2px;border-radius:6px}
+#landing-page .lpt-more{padding:0.5rem 0 0.2rem}
+#landing-page .lpt-more > .lpt-l:first-child{margin-top:0.4rem}
+#landing-page .lpt-drow{grid-template-columns:minmax(0,1fr)}
+@media(max-width:360px){ #landing-page .lp-try .lpt-two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)} #landing-page .lpt-f>span:first-child{font-size:0.74rem} }
+
+/* Phones: headline, one line, the box, the button. The button sits inside the first 700px of a 390 x 844 phone. */
+@media(max-width:999px){
+  html.qs-hv-pay #landing-page .lp-hero.lp-hero--v4{padding-top:0.9rem;padding-bottom:1.5rem}
+  html.qs-hv-pay #landing-page .lp-hero.lp-hero--v4 h1{margin-bottom:0.4rem}
+  html.qs-hv-pay #landing-page .lp-hero h1 .lp-h1-kw{margin-bottom:0.35rem}
+  html.qs-hv-pay #landing-page .lp-hero.lp-hero--v4 .lp-hero-sub{margin-bottom:0.75rem}
+  html.qs-hv-pay #landing-page .lp-hero.lp-hero--v4 > .lp-try{margin:0 0 0.75rem;padding:0.85rem 0.9rem 0.8rem}
+  #landing-page .lp-hero.lp-hero--v4 .lp-hero-actions{display:grid;width:100%;grid-template-columns:1fr auto;gap:0.1rem 0.75rem}
+  #landing-page .lp-hero.lp-hero--v4 .lp-hero-actions .lp-btn-primary{width:100%}
+  html.qs-hv-pay #landing-page .lp-hero-debt{margin-top:0.1rem}
+  html.qs-hv-pay #landing-page .lp-hero.lp-hero--v4 .lp-play{margin:1rem 0 0.6rem}
+}
+/* Desktop: the words on the left, the one tool and its button on the right */
+@media(min-width:1000px){
+  html.qs-hv-pay #landing-page .lp-hero.lp-hero--v4{grid-template-columns:minmax(0,1fr) minmax(0,0.92fr);column-gap:4rem;align-items:start;padding-top:4rem}
+  html.qs-hv-pay #landing-page .lp-hero > h1{grid-column:1;grid-row:1;align-self:end}
+  html.qs-hv-pay #landing-page .lp-hero > .lp-hero-sub{grid-column:1;grid-row:2;margin-bottom:1.4rem}
+  html.qs-hv-pay #landing-page .lp-hero > .lp-hero-note{grid-column:1;grid-row:3}
+  html.qs-hv-pay #landing-page .lp-hero > .lp-hero-debt{grid-column:1;grid-row:4;align-self:start;justify-self:start}
+  html.qs-hv-pay #landing-page .lp-hero.lp-hero--v4 > .lp-try{grid-column:2;grid-row:1 / span 3;align-self:end;max-width:none;margin:0 0 1rem;padding:1.15rem 1.2rem 1rem}
+  html.qs-hv-pay #landing-page .lp-hero > .lp-hero-actions{grid-column:2;grid-row:4 / span 2;align-self:start;grid-template-columns:1fr auto}
+  html.qs-hv-pay #landing-page .lp-hero > .lp-scroll-hint{grid-column:1;grid-row:5;align-self:end}
+  html.qs-hv-pay #landing-page .lp-hero.lp-hero--v4 > .lp-play{grid-column:1 / -1;grid-row:6;max-width:760px;justify-self:center;margin:2rem 0 0}
+  html.qs-hv-pay #landing-page .lp-try .lpt-big{font-size:1.55rem}
+  html.qs-hv-pay #landing-page .lp-hero-sub{font-size:1.15rem}
+}
+/* /LP-HERO */
