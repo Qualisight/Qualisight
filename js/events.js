@@ -160,18 +160,21 @@ const QA = (function(){
   // ── First real data a user adds (counts only, never amounts) ──
   // real:false when nothing came from the person: the calculator's unchanged example budget, or typical numbers filled in after a skip.
   // est:true when some typical numbers were filled in where they skipped a question.
-  function qaRealData(){ try{ const F=state.fr||{}, O=state.onb||{};
+  // k 'debts': the debt calculator's own example debts (state.onb.exDebt) are not the person's numbers either
+  function qaRealData(k){ try{ const F=state.fr||{}, O=state.onb||{};
     if(O.exBudget || F.skipFill) return {real:false, est:true};
+    if(k==='debts' && O.exDebt) return {real:false, est:true};
     return {real:true, est:!!F.est}; }catch(e){ return {real:true, est:false}; } }
   function qaCounts(){ try{ return {income:(state.income||[]).length, expenses:(state.expenses||[]).filter(e=>!(e&&e.pre)).length, debts:(state.debts||[]).length, holdings:(state.portfolio||[]).length, accounts:(state.accounts||[]).length}; }catch(e){ return {}; } }
   wrap('save', ()=>{
     const u=QA_user(); if(!u || u.isDemo || !window._qaBase) return;
     const c=qaCounts();
     // Activation steps. A step already done before this session is recorded silently, so old accounts are not counted as new events.
-    try{ if(c.income>0) qaAct('b','budget_created', !(window._qaBase.income>0)); if(c.debts>0) qaAct('d','debt_added', !(window._qaBase.debts>0)); }catch(e){}
+    try{ if(c.income>0) qaAct('b','budget_created', !(window._qaBase.income>0)); const exD=(()=>{ try{ const O=state.onb||{}; return !!(O.exDebt && typeof dtExSig==='function' && O.exDebtSig===dtExSig()); }catch(e){ return false; } })();   // the calculator's untouched example debts are not activation
+    if(c.debts>0 && !exD) qaAct('d','debt_added', !(window._qaBase.debts>0)); }catch(e){}
     Object.keys(c).forEach(k=>{
       const key='qs_fd_'+u.id.slice(0,8)+'_'+k;
-      if(c[k]>0 && !(window._qaBase[k]>0) && !localStorage.getItem(key)){ try{ localStorage.setItem(key,'1'); }catch(e){} window._qaBase[k]=c[k]; const r=qaRealData(); if(r.real) QA.reach('activated'); QA.log('first_data',{k, real:r.real, est:r.est}); }
+      if(c[k]>0 && !(window._qaBase[k]>0) && !localStorage.getItem(key)){ try{ localStorage.setItem(key,'1'); }catch(e){} window._qaBase[k]=c[k]; const r=qaRealData(k); if(r.real) QA.reach('activated'); QA.log('first_data',{k, real:r.real, est:r.est}); }
     });
   });
 

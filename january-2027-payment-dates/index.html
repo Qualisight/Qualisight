@@ -104,7 +104,78 @@ details.more{margin-top:0.8rem}details.more summary{cursor:pointer;min-height:44
 <div class="ye-acts"><button type="button" id="ye-cal">Add all dates to my calendar</button></div>
 <p class="src">Last checked December 8, 2026 against the Government of Canada benefits payment calendar. Information, not financial advice.</p>
 <div class="article"><h2>January 2027 at a glance</h2><table class="ytab" style="width:100%"><thead><tr><th>Date</th><th style="text-align:left">What</th></tr></thead><tbody><tr><td style="white-space:nowrap">Fri Jan 1</td><td style="text-align:left">New TFSA room arrives: $7,500</td></tr><tr><td style="white-space:nowrap">Tue Jan 5</td><td style="text-align:left">Canada Groceries and Essentials Benefit (formerly the GST/HST credit)</td></tr><tr><td style="white-space:nowrap">Fri Jan 8</td><td style="text-align:left">Ontario Trillium Benefit</td></tr><tr><td style="white-space:nowrap">Tue Jan 12</td><td style="text-align:left">Advanced Canada workers benefit</td></tr><tr><td style="white-space:nowrap">Wed Jan 20</td><td style="text-align:left">Canada child benefit</td></tr><tr><td style="white-space:nowrap">Thu Jan 21</td><td style="text-align:left">Canada Disability Benefit</td></tr><tr><td style="white-space:nowrap">Wed Jan 27</td><td style="text-align:left">CPP and OAS payments</td></tr><tr><td style="white-space:nowrap">Wed Jan 27</td><td style="text-align:left">Bank of Canada rate announcement</td></tr></tbody></table></div>
-<div class="qnext"><p><b>See your January after these payments land.</b><small>Make a budget in about a minute. Budgeting is free forever. No bank login, no card.</small></p><a class="btn" id="cta-top" href="/?utm_source=organic&amp;utm_campaign=jan2027_budget">Plan my January free</a></div>
+<style>/* SM-TRY: your result, then save it */
+.ptry{background:var(--surface,#141821);border:1px solid rgba(74,222,128,0.4);border-radius:18px;padding:1.1rem;margin-top:1rem}
+.ptry *{box-sizing:border-box}
+.ptry h2{margin:0 0 0.2rem;font-size:1.2rem}
+.ptry .ptry-sub{margin:0 0 0.8rem;font-size:0.9rem;color:var(--muted,#97a2b8)}
+.ptry-f{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0.7rem}
+.ptry label{display:block;min-width:0}
+.ptry label>span:first-child{display:block;font-size:0.84rem;color:#aeb8cb;font-weight:600;margin-bottom:0.25rem}
+.ptry-in{display:flex;align-items:center;background:#0e121a;border:1px solid var(--border,rgba(255,255,255,0.09));border-radius:10px;padding:0 0.65rem;min-height:46px}
+.ptry-in:focus-within{outline:2px solid var(--green,#4ade80);outline-offset:1px}
+.ptry-in em{font-style:normal;color:var(--muted,#97a2b8);margin-right:0.2rem}
+.ptry-in input:focus{outline:0}
+.ptry-in input{flex:1;min-width:0;width:100%;border:0;background:transparent;outline:0;min-height:44px;padding:0;color:var(--text,#e8edf8);font:inherit;font-size:1.05rem;font-weight:600}
+.ptry select{width:100%;min-height:46px;margin-bottom:0.7rem;background:#0e121a;border:1px solid var(--border,rgba(255,255,255,0.09));border-radius:10px;color:var(--text,#e8edf8);font:inherit;padding:0 0.6rem}
+.ptry-out{margin-top:0.9rem;font-size:0.95rem;color:#c4ccdb}
+.ptry-out b.ptry-big{display:block;font-size:2rem;line-height:1.1;letter-spacing:-0.02em;color:var(--green,#4ade80);font-variant-numeric:tabular-nums}
+.ptry-out b.ptry-big.short{color:var(--amber,#fbbf24)}
+.ptry-out span{display:block}
+.ptry-go{display:flex!important;width:100%;margin-top:0.9rem;text-align:center;line-height:1.25;padding:0.55rem 1rem!important}
+.ptry-go:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.ptry .ptry-safe{margin:0.45rem 0 0;font-size:0.82rem;color:var(--muted,#97a2b8);text-align:center}
+@media(max-width:420px){.ptry-f{grid-template-columns:1fr}}
+</style>
+<section class="ptry" id="ptry" aria-labelledby="ptry-h">
+  <h2 id="ptry-h">What is left after your bills?</h2>
+  <p class="ptry-sub" id="ptry-sub">Type your amount and see it on the spot. Nothing you type is sent anywhere.</p>
+  <label><span>Which payment</span><select id="ptry-ben"><option value="gst" selected>GST payment (Jan 5)</option><option value="otb">Ontario Trillium Benefit (Jan 8)</option><option value="acwb">Canada workers benefit advance (Jan 12)</option><option value="ccb">Canada child benefit (Jan 20)</option><option value="cdb">Canada Disability Benefit (Jan 21)</option><option value="cpp">CPP and OAS payment (Jan 27)</option></select></label><div class="ptry-f">
+    <label><span>My payment amount</span><span class="ptry-in"><em>$</em><input id="ptry-amt" type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. 170"></span></label>
+    <label><span>Bills due before then</span><span class="ptry-in"><em>$</em><input id="ptry-bills" type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. 60"></span></label>
+  </div>
+  <div class="ptry-out" id="ptry-out" aria-live="polite"></div>
+  <a class="btn ptry-go" id="ptry-go" href="/?signup=1&amp;src=pay&amp;utm_source=organic&amp;utm_campaign=jan2027_budget">Save it and add a calendar reminder</a>
+  <p class="ptry-safe">Free account. No card, no bank login.</p>
+</section>
+<script>
+(function(){ // SM-TRY: what is left of a benefit payment after bills, then save it for the app (qs_page_plan, src pay). Only events with no amounts are sent.
+  var P='jan', DEF='gst', BEN={"ccb": ["Canada child benefit", ["2026-12-11", "2027-01-20", "2027-02-19", "2027-03-19", "2027-04-20", "2027-05-20", "2027-06-18", "2027-07-20", "2027-08-20", "2027-09-20", "2027-10-20", "2027-11-19", "2027-12-13"]], "gst": ["GST payment", ["2027-01-05", "2027-04-05", "2027-07-05", "2027-10-05"]], "cpp": ["CPP and OAS payment", ["2026-12-22", "2027-01-27", "2027-02-24", "2027-03-25", "2027-04-28", "2027-05-27", "2027-06-28", "2027-07-28", "2027-08-27", "2027-09-27", "2027-10-27", "2027-11-26", "2027-12-22"]], "acwb": ["Canada workers benefit advance", ["2027-01-12", "2027-07-12", "2027-10-12"]], "cdb": ["Canada Disability Benefit", ["2026-12-17", "2027-01-21", "2027-02-18", "2027-03-18", "2027-04-15", "2027-05-20", "2027-06-17", "2027-07-15", "2027-08-19", "2027-09-16", "2027-10-21", "2027-11-18", "2027-12-16"]], "otb": ["Ontario Trillium Benefit", ["2026-12-10", "2027-01-08", "2027-02-10", "2027-03-10", "2027-04-09", "2027-05-10", "2027-06-10", "2027-07-09", "2027-08-10", "2027-09-10", "2027-10-08", "2027-11-10", "2027-12-10"]]};
+  var ok=true, vid='anon', sid='anon', sent={};
+  try{ if(localStorage.getItem('qs_notrack')==='1') ok=false; vid=localStorage.getItem('qs_vid')||'anon'; sid=sessionStorage.getItem('qs_tab')||'anon'; }catch(e){}
+  if(/HeadlessChrome|bot|crawl|spider/i.test(navigator.userAgent||'')) ok=false;
+  function track(n,props){ if(!ok||sent[n]) return; sent[n]=1; var K='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJzanlxZWNuZWVwdGxmcnN5ZXNmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY1MDAwOTgsImV4cCI6MjA5MjA3NjA5OH0.Vth0k_1aQvfTCP6H9UaDXJvGMqZlIAexB7WPh4CIKNM';
+    try{ fetch('https://bsjyqecneeptlfrsyesf.supabase.co/rest/v1/site_events',{method:'POST',keepalive:true,headers:{'apikey':K,'Authorization':'Bearer '+K,'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify({vid:vid,sid:sid,name:n,props:props||{}})}).catch(function(){}); }catch(e){} }
+  function $(id){ return document.getElementById(id); }
+  function num(id){ var el=$(id); var v=parseFloat(String(el&&el.value||'').replace(/[^0-9.]/g,'')); return isFinite(v)?Math.max(0,Math.min(100000,Math.round(v))):0; }
+  function money(n){ return '$'+Math.round(n).toLocaleString('en-CA'); }
+  function ben(){ var s=$('ptry-ben'); return s&&BEN[s.value]?s.value:DEF; }
+  function nextOf(k){ var t=new Date(); t.setHours(0,0,0,0); return (BEN[k][1]||[]).filter(function(d){ return new Date(d+'T00:00:00')>=t; })[0]||null; }
+  function day(iso){ return new Date(iso+'T12:00:00').toLocaleDateString('en-CA',{weekday:'long',month:'long',day:'numeric'}); }
+  var edited=false;
+  function render(){
+    var k=ben(), d=nextOf(k), a=num('ptry-amt'), b=num('ptry-bills'), out=$('ptry-out'), nm=BEN[k][0];
+    if(!d){ out.innerHTML='<span>The next '+nm+' date is not listed yet.</span>'; return; }
+    if(!(a>0)){ out.innerHTML='<span>Your next '+nm+' lands <b>'+day(d)+'</b>. Type the amount to see what is left.</span>'; return; }
+    var left=a-b;
+    out.innerHTML=left>=0
+      ? '<b class="ptry-big">'+money(left)+'</b><span>left after '+money(b)+' of bills, from your '+money(a)+' '+nm+' on '+day(d)+'.</span>'
+      : '<b class="ptry-big short">'+money(-left)+' short</b><span>Your '+money(b)+' of bills are more than your '+money(a)+' '+nm+' on '+day(d)+'.</span>';
+  }
+  window.qsPtry=function(k){ var a=num('ptry-amt'), b=num('ptry-bills'); return (a>0 && (!k || k===ben())) ? {amt:a, bills:b} : {}; };
+  ['ptry-amt','ptry-bills'].forEach(function(id){ var i=$(id); if(!i) return;
+    i.addEventListener('input',function(){ if(!edited){ edited=true; track(P+'_pay_try_edit',{}); } render(); });
+    i.addEventListener('blur',function(){ var v=num(id); if(v>0) i.value=v.toLocaleString('en-CA'); }); });
+  var s=$('ptry-ben'); if(s) s.addEventListener('change',function(){ if(!edited){ edited=true; track(P+'_pay_try_edit',{}); } render(); });
+  $('ptry-go').addEventListener('click',function(){
+    var k=ben(), v=window.qsPtry(k), plan={src:'pay', ben:k, at:Date.now()};
+    if(v.amt){ plan.amt=v.amt; plan.bills=v.bills; }
+    try{ localStorage.setItem('qs_page_plan', JSON.stringify(plan)); }catch(e){}
+    track(P+'_pay_try_cta',{edited:edited, amt:!!v.amt, ben:k});
+  });
+  render();
+})();
+</script>
 <article class="dl"><div class="dl-d">Friday, January 1, 2027</div><h2>New TFSA room arrives: $7,500</h2><p>The 2027 TFSA limit of $7,500 is added to everyone 18 or older, plus anything you took out during 2026. If you have never contributed and were 18 or older in 2009, your total room is $116,500. Work out your own number with the <a href="/tfsa-contribution-room-calculator/">TFSA room calculator</a>.</p><p class="dl-w"><b>Who it matters for:</b> Anyone 18 or older with a TFSA or planning to open one</p><a class="dl-s" href="https://www.canada.ca/en/revenue-agency/services/tax/registered-plans-administrators/pspa/mp-rrsp-dpsp-tfsa-limits-ympe.html" rel="noopener">Source: Canada Revenue Agency: TFSA and RRSP limits</a></article>
 <article class="dl"><div class="dl-d">Tuesday, January 5, 2027</div><h2>Canada Groceries and Essentials Benefit (formerly the GST/HST credit)</h2><p>The quarterly Canada Groceries and Essentials Benefit (formerly the GST/HST credit) lands on January 5. For a single person the most it can be is about $169 this quarter. See amounts and the rest of the year on <a href="/gst-payment-dates-2027/">GST payment dates 2027</a>.</p><p class="dl-w"><b>Who it matters for:</b> People with lower or modest incomes who filed a 2025 tax return</p><a class="dl-s" href="https://www.canada.ca/en/services/benefits/calendar.html" rel="noopener">Source: Government of Canada: benefits payment dates</a></article>
 <article class="dl"><div class="dl-d">Friday, January 8, 2027</div><h2>Ontario Trillium Benefit</h2><p>The monthly Ontario Trillium Benefit (energy, property tax and Northern Ontario credits) is paid on January 8. All dates are on <a href="/ontario-trillium-benefit-payment-dates-2027/">Ontario Trillium Benefit dates 2027</a>.</p><p class="dl-w"><b>Who it matters for:</b> Ontario residents who qualified on their 2025 return</p><a class="dl-s" href="https://www.canada.ca/en/revenue-agency/services/child-family-benefits/benefit-payment-dates.html" rel="noopener">Source: Canada Revenue Agency: benefit payment dates</a></article>

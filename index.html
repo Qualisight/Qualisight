@@ -128,6 +128,27 @@ try{(function(){ var q=location.search, ls=localStorage, tok=ls.getItem('sb-bsjy
     <h1><span class="lp-h1-kw">Free Canadian budget app</span> <span id="lp-h1">See the month you'll be <span class="grad"><span class="nw">debt-free.</span></span></span></h1>
     <p class="lp-hero-sub" id="lp-sub">Free for Canadians. See your date, then watch it move when you pay a little more. No bank login.</p>
 
+    <!-- Try it with no account: safe to spend each day until payday (lpTry* in js/landing.js, the math is qsTryCalc in js/app.js) -->
+    <div class="lp-try" id="lp-try" role="group" aria-labelledby="lpt-h">
+      <h2 class="lpt-h" id="lpt-h">What can I spend each day until payday?</h2>
+      <p class="lpt-lead">No account needed. Your numbers stay on this device.</p>
+      <label class="lpt-f lpt-pay"><span>Take-home pay per cheque</span><span class="lpt-in"><em>$</em><input id="lpt-pay" type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. 1,600"></span></label>
+      <div class="lpt-l" id="lpt-fl">How often you get paid</div>
+      <div class="lpt-chips" id="lpt-freq" role="group" aria-labelledby="lpt-fl">
+        <button type="button" data-f="2w" aria-pressed="true">Every 2 weeks</button><button type="button" data-f="w" aria-pressed="false">Weekly</button><button type="button" data-f="sm" aria-pressed="false">Twice a month</button><button type="button" data-f="m" aria-pressed="false">Monthly</button>
+      </div>
+      <div class="lpt-row">
+        <label class="lpt-f" id="lpt-dl"><span>Next payday</span><input id="lpt-date" type="date"></label>
+        <p class="lpt-sm" id="lpt-sm" hidden>We use the 15th and the last day of each month.</p>
+        <label class="lpt-f"><span>Bills before payday</span><span class="lpt-in"><em>$</em><input id="lpt-bills" type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. 900"></span></label>
+      </div>
+      <div class="lpt-bpw" id="lpt-bpw"><div class="lpt-l" id="lpt-bpl">These bills come</div>
+        <div class="lpt-chips" id="lpt-bp" role="group" aria-labelledby="lpt-bpl"><button type="button" data-b="pay" aria-pressed="true">Every payday</button><button type="button" data-b="month" aria-pressed="false">Once a month</button></div>
+      </div>
+      <button type="button" class="lpt-rent" id="lpt-rent" aria-pressed="false">Rent is part of these bills</button>
+      <div class="lpt-out" id="lpt-out" aria-live="polite"></div>
+    </div>
+
     <!-- Live demo: the real debt storm plays on its own in the first screen -->
     <div class="lp-play" id="lp-play">
       <div class="lp-play-top"><b id="lpp-title">Sample plan: $25,500 owed</b><span class="lp-play-live"><i></i>Live</span></div>

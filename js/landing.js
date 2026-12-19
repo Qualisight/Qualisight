@@ -2351,6 +2351,128 @@ function lpMineUpdate(){
     i.addEventListener('blur',()=>{ const v=parseFloat(String(i.value).replace(/[, $]/g,'')); if(v>0) i.value=Math.round(v).toLocaleString('en-CA'); }); });
 })();
 
+// ── Try it, no account: what is safe to spend each day until payday. The math is qsTryCalc and qsTryNext in js/app.js,
+// the same functions the app uses for the first pay period after this plan is saved, so both show the same number. ──
+const _lpt={f:'2w', dSet:false, rent:false, bp:'pay', edited:false, shown:false, n:0};
+const LPT_K={w:52/12,'2w':26/12,sm:2,m:1};
+function lpTryNum(id){ const el=document.getElementById(id); const v=parseFloat(String(el&&el.value||'').replace(/[^0-9.]/g,'')); return isFinite(v)?Math.max(0,Math.min(1000000,v)):0; }
+function lpTryDefDate(){ try{ return _lpt.f==='m'?pdMonthEnd():payNextFriday(); }catch(e){ return ''; } }   // a holiday payday lands the business day before (qsTryNext)
+// How often the bills come: asked only when there is more than one cheque a month
+function lpTryBp(v){ if(v!=='pay' && v!=='month') return; _lpt.bp=v; document.querySelectorAll('#lpt-bp button').forEach(b=>b.setAttribute('aria-pressed', b.dataset.b===v?'true':'false')); lpTryEdit(); lpTryUpdate(); }
+function lpTryBpShow(){ const w=document.getElementById('lpt-bpw'); if(w) w.hidden=_lpt.f==='m'; }
+function lpTryFreq(f){
+  if(!LPT_K[f]) return; _lpt.f=f;
+  document.querySelectorAll('#lpt-freq button').forEach(b=>b.setAttribute('aria-pressed', b.dataset.f===f?'true':'false'));
+  const dl=document.getElementById('lpt-dl'), sm=document.getElementById('lpt-sm'), di=document.getElementById('lpt-date');
+  if(dl) dl.hidden=f==='sm'; if(sm) sm.hidden=f!=='sm'; lpTryBpShow();
+  if(di && !_lpt.dSet) di.value=lpTryDefDate();
+  lpTryEdit(); lpTryUpdate();
+}
+function lpTryEdit(){ if(_lpt.edited) return; _lpt.edited=true; try{ QA.log('lp_try_edit',{}); QA.reach('tapped'); }catch(e){} }
+function lpTryState(){
+  const pay=Math.round(lpTryNum('lpt-pay')), bills=Math.round(lpTryNum('lpt-bills')), di=document.getElementById('lpt-date');
+  if(!(pay>0)) return null;
+  const N=qsTryNext(_lpt.f, di&&di.value); if(!N) return null;
+  return {pay, bills, N, T:qsTryCalc(pay, bills, N.days)};
+}
+function lpTryUpdate(){
+  const out=document.getElementById('lpt-out'); if(!out) return;
+  let X=null; try{ X=lpTryState(); }catch(e){ console.warn('try',e); }
+  if(!X){ out.innerHTML=''; out.classList.remove('has'); return; }
+  const {N,T}=X, day=`<span class="lpt-nw">${escHtml(qsShortDay(N.land))}</span>`, di=document.getElementById('lpt-date');
+  if(X.pay*LPT_K[_lpt.f]>200000){ out.innerHTML='<strong class="lpt-big">Check the amount</strong><span class="lpt-why">That is more than most people take home in a year. Type the take-home pay for one cheque, like 1,600.</span>'; out.classList.add('has'); return; }
+  let notes='';
+  try{ const typed=_lpt.f!=='sm' && di && /^\d{4}-\d{2}-\d{2}$/.test(di.value) ? new Date(di.value+'T12:00:00') : null;
+    const nm=`<span class="lpt-nw">${escHtml(qsShortDay(N.real))}</span>`;
+    if(N.far) notes+=`<small class="lpt-note">That date is more than one pay period away, so this uses your next payday, ${nm}.</small>`;
+    else if(typed && frDaysTo(typed)<0) notes+=`<small class="lpt-note">That payday has passed, so this runs to the next one, ${nm}.</small>`;
+    else if(N.rolled) notes+=`<small class="lpt-note">${frDaysTo(N.firstLand)===0?'Your pay lands today':`Your pay for ${escHtml(qsShortDay(N.first))} likely landed ${escHtml(qsShortDay(N.firstLand))}`}, so this runs to the payday after.</small>`;
+    const h=pdHolNote(N.real); if(h) notes+=`<small class="lpt-note">${escHtml(h)}</small>`; }catch(e){}
+  const head = T.spend>0
+    ? (T.daily>=1?`About <b>${obMoney(T.daily)}</b> a day until ${day}`:`Less than <b>$1</b> a day until ${day}`)
+    : (T.bills>T.per?`Your bills are <b>${obMoney(T.bills-T.per)}</b> more than this cheque`:'Your bills use up this cheque');
+  const why = T.spend>0
+    ? `That is ${obMoney(T.spend)} ${T.days===1?'for today':`for the next ${T.days} days`}, after ${obMoney(T.bills)} of bills${T.buf>0?` and a ${obMoney(T.buf)} buffer kept back`:''}.`
+    : `Nothing is left to spend until ${day}. A plan shows where the money goes.`;
+  const debt=(typeof _lpm!=='undefined' && _lpm.when) ? `Your debt-free date: <b>${escHtml(_lpm.when)}</b>. See it` : 'Paying off debt too? See your debt-free date';
+  out.innerHTML=`<strong class="lpt-big">${head}</strong><span class="lpt-why">${why}</span>${T.spend>0?'<span class="lpt-carry">Anything you do not spend carries forward.</span>':''}${notes}
+    <button type="button" class="lpt-save" onclick="lpTrySave()">Save this and add payday to my calendar</button>
+    <span class="lpt-safe">Free. No card. No bank login.</span>
+    <a class="lpt-debt" href="#lp-mine" onclick="return lpTryDebt(event)">${debt}</a>`;
+  if(!out.classList.contains('has')){ out.classList.add('has'); }
+  if(!_lpt.shown){ _lpt.shown=true; try{ QA.log('lp_try_result',{f:_lpt.f, short:!(T.spend>0), rent:_lpt.rent}); }catch(e){} }
+}
+function lpTryDebt(e){ try{ if(e) e.preventDefault(); QA.log('lp_try_debt',{has:!!(typeof _lpm!=='undefined'&&_lpm.when)}); }catch(_){}
+  const box=document.getElementById('lp-mine');
+  if(box && box.offsetParent){ lpToMine('try_debt'); return false; }
+  location.href='/debt-payoff-calculator/'; return false; }
+function lpTrySave(){
+  if(window._lpSandbox) return;
+  if(typeof currentUser!=='undefined' && currentUser && !currentUser.isDemo) return;   // a signed-in person never saves a sign-up plan
+  const X=lpTryState(), out=document.getElementById('lpt-out');
+  const income=X?Math.round(X.pay*LPT_K[_lpt.f]):0;
+  if(X && income>200000){ if(out) out.insertAdjacentHTML('afterbegin','<small class="lpt-err" role="alert">That looks too big. Type the take-home pay for one cheque.</small>'); return; }
+  if(!X || income<100){ try{ document.getElementById('lpt-pay').focus(); }catch(e){} if(out) out.insertAdjacentHTML('afterbegin','<small class="lpt-err" role="alert">Type your take-home pay for one cheque, like 1,600.</small>'); return; }
+  const plan={v:2, at:Date.now(), edited:true, src:'lp_try', income, freq:_lpt.f, perPay:X.pay, next:frIso(X.N.real), bills:X.bills, billsPer:_lpt.f==='m'?'month':_lpt.bp,
+    lines:X.bills>0?[{name:_lpt.rent?'Rent and bills':'Utilities and bills', amt:X.bills, group:'needs'}]:[], left:Math.round(income-X.bills), saveRate:0};
+  try{ localStorage.setItem('qs_budget_plan', JSON.stringify(plan)); }catch(e){}
+  try{ QA.log('lp_try_save',{f:_lpt.f, rent:_lpt.rent, bills:X.bills>0, bp:plan.billsPer, short:!(X.T.spend>0)}); QA.log('cta',{where:'lp_try'}); }catch(e){}
+  lpShowSignup();
+}
+// Where the box sits: first for visitors from a budget or payday campaign or with no campaign; after the debt storm's buttons
+// for debt campaigns (and other campaigns); out of the way when the visitor came back for a different saved plan.
+function lpTryInit(){
+  const card=document.getElementById('lp-try'), hero=document.querySelector('.lp-hero'); if(!card || !hero) return;
+  const di=document.getElementById('lpt-date');
+  try{ if(di){ di.min=frIso(frToday()); if(!di.value) di.value=lpTryDefDate(); } }catch(e){}
+  document.getElementById('lpt-freq')?.addEventListener('click',e=>{ const b=e.target.closest('button[data-f]'); if(b) lpTryFreq(b.dataset.f); });
+  di?.addEventListener('change',()=>{ _lpt.dSet=true; lpTryEdit(); lpTryUpdate(); });
+  document.getElementById('lpt-bp')?.addEventListener('click',e=>{ const b=e.target.closest('button[data-b]'); if(b) lpTryBp(b.dataset.b); });
+  const rent=document.getElementById('lpt-rent');
+  rent?.addEventListener('click',()=>{ _lpt.rent=!_lpt.rent; rent.setAttribute('aria-pressed',_lpt.rent?'true':'false'); lpTryEdit(); lpTryUpdate(); });
+  ['lpt-pay','lpt-bills'].forEach(id=>{ const i=document.getElementById(id); if(!i) return; let t;
+    i.addEventListener('input',()=>{ lpTryEdit(); clearTimeout(t); t=setTimeout(lpTryUpdate,150); });
+    i.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); lpTryUpdate(); } });
+    i.addEventListener('blur',()=>{ const v=parseFloat(String(i.value).replace(/[^0-9.]/g,'')); if(v>0) i.value=Math.round(Math.min(v,1000000)).toLocaleString('en-CA'); }); });
+  let camp=''; try{ camp=(new URLSearchParams(location.search).get('utm_campaign')||sessionStorage.getItem('qs_camp')||'').toLowerCase(); }catch(e){}
+  let tp=null; try{ tp=obTryPlan(); }catch(e){}
+  let lookup=''; try{ lookup=sessionStorage.getItem('qs_lookup')||''; }catch(e){}
+  const plan=hero.dataset.plan||'';
+  let at='first';
+  if(tp && plan==='budget'){
+    // their saved try-it plan: the same numbers, ready to save
+    const set=(id,v)=>{ const el=document.getElementById(id); if(el) el.value=v; };
+    set('lpt-pay', tp.chq.per.toLocaleString('en-CA')); if(tp.chq.bills>0) set('lpt-bills', tp.chq.bills.toLocaleString('en-CA'));
+    _lpt.rent=(tp.lines||[]).some(l=>/rent/i.test(l.name)); rent?.setAttribute('aria-pressed',_lpt.rent?'true':'false');
+    if(tp.next && di){ di.value=tp.next; _lpt.dSet=true; }
+    _lpt.f=tp.freq; document.querySelectorAll('#lpt-freq button').forEach(b=>b.setAttribute('aria-pressed', b.dataset.f===tp.freq?'true':'false'));
+    const dl=document.getElementById('lpt-dl'), sm=document.getElementById('lpt-sm'); if(dl) dl.hidden=tp.freq==='sm'; if(sm) sm.hidden=tp.freq!=='sm';
+    _lpt.bp=tp.chq.billsPer==='month'?'month':'pay'; document.querySelectorAll('#lpt-bp button').forEach(b=>b.setAttribute('aria-pressed', b.dataset.b===_lpt.bp?'true':'false')); lpTryBpShow();
+    _lpt.shown=true; lpTryUpdate(); at='saved';
+  }
+  else if(plan || lookup){ card.hidden=true; at='hidden'; }
+  else if(/(^|_)nospend(_|$)/.test(camp) || /grove/.test(camp)){ card.hidden=true; at='hidden'; }
+  else {
+    let calc=false; try{ calc=!!obCalcPlan(); }catch(e){}
+    let pick=''; try{ pick=new URLSearchParams(location.search).get('hero')||localStorage.getItem('qs_hero')||''; }catch(e){}   // a chosen debt headline (hero test) keeps the storm first
+    const first = !calc && !pick && (!camp || /budget|payday|pay_|paycheque|paycheck|spend/.test(camp)) && !/debt|credit|loan|payoff/.test(camp);
+    if(!first){ const acts=hero.querySelector('.lp-hero-actions'); if(acts) acts.after(card); card.classList.add('lpt-late'); at='late'; }
+    else {
+      hero.classList.add('lp-try-first');
+      // no campaign, or a payday one, and the default headline: the headline asks the question the box answers
+      const h=document.getElementById('lp-h1'), sub=document.getElementById('lp-sub');
+      if(!/budget|spend/.test(camp) && h && sub){
+        h.innerHTML='What can you spend <span class="grad">each day until payday?</span>';
+        sub.textContent='Type your pay and your bills below and see a safe amount for each day. No account needed. Free for Canadians, no bank login.';
+        const ht=document.getElementById('lpt-h'); if(ht) ht.textContent='Try it with your numbers';
+        const al=hero.querySelector('.lp-alt'); if(al) al.hidden=true;
+      }
+    }
+  }
+  setTimeout(()=>{ try{ QA.log('lp_try_view',{at, camp:camp?1:0}); }catch(e){} },1200);
+}
+if(typeof qsDomReady==='function') qsDomReady(()=>setTimeout(lpTryInit,40)); else setTimeout(lpTryInit,40);
+
 // ── The four worlds: real scenes from the sample account ──
 function lpRenderWorlds(){
   const lp=document.getElementById('landing-page'); if(!lp || lp.classList.contains('hidden')) return;
