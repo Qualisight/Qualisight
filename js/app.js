@@ -2939,7 +2939,7 @@ function costCurOf(h){ const c=String((h&&h.costCur)||'').toUpperCase(); if(c===
 function hGainOk(h){ return costCurOf(h)!=null; }
 // A gain can be shown: the cost currency is known, there is a real price, and value and cost can be put in one currency
 function hGainShow(h){
-  if(!hGainOk(h) || hNoPrice(h)) return false;
+  if(!hGainOk(h) || hNoPrice(h) || h.byName) return false;   // tracked by name: a typed amount has no gain
   const vc=hCur(h), cc=costCurOf(h);
   if(vc!=='USD' && vc!=='CAD') return false;
   return vc===cc || !!qsFxRate();
@@ -2948,8 +2948,9 @@ function hGainShow(h){
 function hBV(h){ if(!h) return 0; const cc=costCurOf(h), r=cc==='USD' ? (qsFxRate()||1) : 1; return hNum(h.cost)*hNum(h.shares)*r; }
 // Value and cost over the holdings whose gain can be shown, and how many are waiting for an answer
 // unknown: waiting for the currency answer. skip: no market price, or no exchange rate to compare in one currency.
-// named: holdings tracked by name (h.byName). They count as put in at the amount typed, with no gain of their own.
-function qsGainSums(list){ let mv=0, bv=0, known=0, unknown=0, skip=0, named=0; (list||[]).forEach(h=>{ if(!h || !(hNum(h.shares)>0)) return; if(h.byName) named++; if(!hGainOk(h)) unknown++; else if(hGainShow(h)){ mv+=hMV(h); bv+=hBV(h); known++; } else skip++; }); return {mv, bv, known, unknown, skip, named}; }
+// named, namedV: holdings tracked by name (h.byName) and their typed amounts. They are left out of mv, bv and known,
+// so every gain and percent built from these sums describes priced holdings only.
+function qsGainSums(list){ let mv=0, bv=0, known=0, unknown=0, skip=0, named=0, namedV=0; (list||[]).forEach(h=>{ if(!h || !(hNum(h.shares)>0)) return; if(h.byName){ named++; namedV+=hMV(h); return; } if(!hGainOk(h)) unknown++; else if(hGainShow(h)){ mv+=hMV(h); bv+=hBV(h); known++; } else skip++; }); return {mv, bv, known, unknown, skip, named, namedV}; }
 function hPx(h,n){ const c=hCur(h); return (c==='USD'?'US':c==='CAD'?'':c+' ')+fmt(n); }
 function hCostPx(h,n){ return (costCurOf(h)==='USD'?'US':'CA')+fmt(n); }
 function hShares(n){ const v=+n; if(!isFinite(v)) return '0'; const a=Math.abs(v); return a>=1 ? v.toLocaleString('en-CA',{maximumFractionDigits:a>=100?2:4}) : v.toLocaleString('en-CA',{maximumSignificantDigits:4}); }
@@ -3266,7 +3267,7 @@ function renderDashboard(){
     ['Left this month',    fmt(net),        net>=0?'pos':'neg', 'This month'],
     ['Income',   fmt(totalIncome),'',                 'This month'],
     ['Spent', fmt(totalExp),   '',                 'This month'],
-    ['Investments',fmt(portValue),  'pos',              (dgs.known?fmtRet(dgs.mv,dgs.bv)+' return':'return after one answer')],
+    ['Investments',fmt(portValue),  'pos',              (dgs.known?fmtRet(dgs.mv,dgs.bv)+' return'+(dgs.named?' on priced holdings':''):(dgs.named&&!dgs.unknown?'amounts you typed':'return after one answer'))],
     ['Debt',     fmt(totalDebt),  totalDebt>0?'neg':'pos', 'Outstanding balance'],
     ['Trade P&L',      fmt(state.trades.reduce((s,t)=>s+t.profit,0)), state.trades.reduce((s,t)=>s+t.profit,0)>=0?'pos':'neg', 'All time'],
   ].map(([l,v,cls,sub])=>`<div class="stat-tile"><div class="label">${l}</div><div class="value ${cls}">${v}</div><div class="sub">${sub}</div></div>`).join('');
@@ -3300,7 +3301,7 @@ function renderDashboard(){
   document.getElementById('dash-portfolio-snap').innerHTML = state.portfolio.length ?
     `<table class="tbl"><thead><tr><th>Ticker</th><th>Market Value</th><th>Return</th></tr></thead><tbody>`+
     state.portfolio.map(h=>{
-      const mv=hMV(h), bv=hBV(h), ret=!h.byName&&hGainShow(h)&&bv>0?((mv-bv)/bv*100):null;
+      const mv=hMV(h), bv=hBV(h), ret=hGainShow(h)&&bv>0?((mv-bv)/bv*100):null;
       return `<tr><td><strong>${escHtml(String(h.ticker||''))}</strong> <span style="font-size:0.75rem;color:var(--muted)">${escHtml(h.byName?'By name':String(h.type||''))}</span></td><td>${fmt(mv)}</td><td class="${(ret||0)>=0?'pos':'neg'}">${ret==null?'n/a':(ret>=0?'+':'')+ret.toFixed(2)+'%'}</td></tr>`;
     }).join('')+`</tbody></table>` : '<div class="empty-state">No holdings tracked.</div>';
 
@@ -9568,7 +9569,7 @@ function renderAllocator(){
         </span>
         <span class="ivh-head-r">
           <b class="ivh-acct-mv">${ivMoney(acctMV,'CAD')}</b>
-          ${ags.known>ags.named ? ivChg(acctGL, acctRet) : ''}
+          ${ags.known ? ivChg(acctGL, acctRet)+(ags.named?`<span class="ivh-muted ivh-named-note">Not counting what is tracked by name</span>`:'') : ''}
         </span>
         <svg class="iv-acct-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
       </summary>
@@ -10077,7 +10078,8 @@ function demoReply(msg){
   if(has('invest','portfolio','stock','etf','holding','return','grove','buy','sell','xeqt','vfv','crypto','bitcoin','shares')){
     const g0=qsGainSums(state.portfolio), val=sum(state.portfolio,hMV), cost=g0.bv, r=cost>0?(g0.mv-cost)/cost*100:0;
     if(!val) return `Nothing is invested yet.\n\n**Next step:** on the Investing page, add what you own and watch your grove grow.${tail}`;
-    return `Your holdings are worth **${$(val)}**, ${r>=0?'up':'down'} **${Math.abs(r).toFixed(1)}%** on what you paid (${$(cost)}).\n\nI can explain how your mix is spread, but I never tell anyone to buy or sell a specific investment. For investment decisions, please consult a registered financial advisor.\n\n**Next step:** open the Investing page to see each account's tree.${tail}`;
+    if(!(cost>0) && g0.named) return `Your holdings are worth **${$(val)}**. That is the amount you typed for what you track by name, so there is no market price or return to show for it.\n\n**Next step:** open the Investing page to update an amount.${tail}`;
+    return `Your holdings are worth **${$(val)}**, ${r>=0?'up':'down'} **${Math.abs(r).toFixed(1)}%** on what you paid (${$(cost)})${g0.named?`, not counting ${$(g0.namedV)} you track by name at the amount you typed`:''}.\n\nI can explain how your mix is spread, but I never tell anyone to buy or sell a specific investment. For investment decisions, please consult a registered financial advisor.\n\n**Next step:** open the Investing page to see each account's tree.${tail}`;
   }
   // general: the top moves, worked out from what is on screen
   const moves=[];
@@ -12573,6 +12575,9 @@ function grovePriceOn(h,day){
 function groveMoodFor(pid){
   const day=groveMarketDay(), hs=(state.portfolio||[]).filter(h=>groveHoldingPlot(h)===pid && h.shares>0 && hPrice(h)>0 && !(typeof hPriceOdd==='function' && hPriceOdd(h)));
   if(!hs.length) return null;
+  // tracked by name: typed amounts have no price to follow. All of them: say so. Some: the mood covers the priced ones only.
+  if(hs.every(h=>h.byName)) return {r:0, kind:'flat', basis:'', named:true, n:0};
+  hs.splice(0, hs.length, ...hs.filter(h=>!h.byName));
   let now=0, then=0, covered=0, start=day;
   hs.forEach(h=>{ const m=h.marks||[]; if(!m.length) return;
     let ref=grovePriceOn(h,day-GROVE_WINDOW), from=day-GROVE_WINDOW;
@@ -12586,6 +12591,7 @@ function groveMoodFor(pid){
   return {r, kind, basis, n:0};
 }
 function groveMoodText(m){
+  if(m.named) return 'Amounts you typed, with no market price';
   const pct=Math.abs(Math.round(m.r*1000)/10).toFixed(1);
   return m.kind==='flat' ? `No change ${m.basis}` : `${m.kind==='up'?'Up':'Down'} ${pct}% ${m.basis}`;
 }
@@ -12599,7 +12605,7 @@ function groveRefreshMoods(){
     el.hidden=false; el.className='grove-mood '+m.kind;
     const sign=m.kind==='up'?'+':m.kind==='down'?'−':'', arrow=m.kind==='up'?'▲':m.kind==='down'?'▼':'•';
     const pct=Math.abs(Math.round(m.r*1000)/10).toFixed(1);
-    const html = m.kind==='flat' ? `<i aria-hidden="true">${arrow}</i>No change <span>${m.basis}</span>` : `<i aria-hidden="true">${arrow}</i>${m.kind==='up'?'Up':'Down'} <b>${sign}${pct}%</b> <span>${m.basis}</span>`;
+    const html = m.named ? `<i aria-hidden="true">${arrow}</i>Amounts you typed` : m.kind==='flat' ? `<i aria-hidden="true">${arrow}</i>No change <span>${m.basis}</span>` : `<i aria-hidden="true">${arrow}</i>${m.kind==='up'?'Up':'Down'} <b>${sign}${pct}%</b> <span>${m.basis}</span>`;
     if(el.dataset.html!==html){ el.innerHTML=html; el.dataset.html=html; }
     el.setAttribute('aria-label', `Price of what this account holds: ${groveMoodText(m)}`);
     el.title='Price moves only. Money you add does not count, and nothing in your grove changes with prices.';
@@ -12650,6 +12656,7 @@ function groveSimDay(){
   const z=groveSimFactors(); _grove.simDay++;
   const metalMove={};
   (state.portfolio||[]).forEach(h=>{
+    if(h.byName) return;   // tracked by name: a typed amount is never repriced
     const a=groveAssetOf(h);
     // every holding of the same metal moves together, since it's one spot price
     const r = (a in metalMove) ? metalMove[a] : groveSimReturn(h,z);
@@ -14250,7 +14257,8 @@ function ivPriceNote(){
   const F=ivPriceFacts(); if(!F.H.length) return '';
   if(typeof currentUser!=='undefined' && currentUser && currentUser.isDemo) return 'Sample prices for the demo, not real market prices';
   if(_grove.priceErr) return "Couldn't reach prices just now. Showing the last prices we have";
-  if(!F.mkt.length) return F.manual.length===F.H.length ? 'Using the prices you entered' : 'Waiting for the first market prices';
+  if(F.named.length===F.H.length) return 'These are the amounts you typed, not market prices';
+  if(!F.mkt.length) return F.manual.length+F.named.length===F.H.length ? 'Using the prices and amounts you entered' : 'Waiting for the first market prices';
   let t=0; try{ t=ivLastPriceTime(); }catch(e){}
   const when=t && typeof ivWhen==='function' ? ivWhen(t) : ivDayLabel(F.newest);
   return `Prices delayed at least 15 min, as of ${when}`;
@@ -14557,6 +14565,7 @@ function invSummary(){
 // Two rows are the same holding when the ticker matches (ignoring case, and a .TO ending when the prices agree), whatever class was picked.
 function hSame(a,b){
   if(!a||!b||a===b||a.accountId!==b.accountId||a.type==='Gold'||b.type==='Gold') return false;
+  if(!!a.byName!==!!b.byName) return false;   // a real ticker and a holding tracked by name are never the same record, even with the same text
   const ta=String(a.ticker||'').trim().toUpperCase(), tb=String(b.ticker||'').trim().toUpperCase();
   if(!ta||!tb) return false;
   if(ta===tb) return true;
@@ -14566,13 +14575,12 @@ function hSame(a,b){
   return pa>0 && pb>0 && Math.abs(pa-pb)/Math.max(pa,pb)<=0.1;
 }
 function hMergeInto(keep,add){
-  // Tracked by name (h.byName): saved as dollars at $1 each, so a repeat add is the two amounts added together
+  // Tracked by name (h.byName): saved as dollars at $1 each, so a repeat add is the two amounts added together.
+  // A ticker and a name never merge (hSame says no); if one is ever passed here anyway, nothing is changed.
   if(keep.byName || add.byName){
-    const amt=add.byName ? (+add.shares||0) : (+add.shares||0)*(+add.cost||+add.price||0)*(costCurOf(add)==='USD'?(qsFxRate()||1):1);
-    if(!(amt>0)) return;
-    if(keep.byName){ keep.shares=parseFloat(((+keep.shares||0)+amt).toFixed(2)); keep.cost=1; keep.price=1; if(!keep.targetPct && add.targetPct) keep.targetPct=add.targetPct; return; }
-    const px=(+keep.price||+keep.cost||0)*(hCur(keep)==='USD'?(qsFxRate()||1):1); if(!(px>0)) return;
-    add={shares:parseFloat((amt/px).toFixed(6)), cost:+keep.price||+keep.cost, costCur:costCurOf(keep)||undefined, est:true};
+    if(!(keep.byName && add.byName)) return;
+    const amt=+add.shares||0; if(!(amt>0)) return;
+    keep.shares=parseFloat(((+keep.shares||0)+amt).toFixed(2)); keep.cost=1; keep.price=1; delete keep.est; if(!keep.targetPct && add.targetPct) keep.targetPct=add.targetPct; return;
   }
   const tot=(+keep.shares||0)+(+add.shares||0); if(!(tot>0)) return;
   // the added lot's cost goes into the holding's own cost currency; a known holding never changes currency
@@ -14696,8 +14704,19 @@ function invCommit(rec, accDef, acc, edit, before, opt){
     else state.portfolio.push({ targetPct:0, ...rec });
   }
   if(opt.goldPx) state.portfolio.forEach(h=>{ if(h.type==='Gold' && (h.metal||'gold')===rec.metal) h.price=rec.price; });
+  ivNameClash(acc.id);
   if(edit) groveRebase(before);   // editing is a correction, not money put in
   return {merged, acc, before};
+}
+// Rows are found by account and ticker text. When a holding tracked by name has the same text as a real ticker in the
+// same account, the name gets " (by name)" added so the two stay separate rows.
+const IV_NAME_TAG=' (by name)';
+function ivNameClash(accId){
+  const L=(state.portfolio||[]).filter(h=>h && h.accountId===accId), up=h=>String(h.ticker||'').trim().toUpperCase();
+  L.filter(h=>h.byName).forEach(n=>{ if(L.some(h=>!h.byName && h.type!=='Gold' && up(h)===up(n))){
+    let t=String(n.ticker).slice(0,40-IV_NAME_TAG.length).trim()+IV_NAME_TAG, i=2;
+    while(L.some(h=>h!==n && up(h)===t.toUpperCase())) t=String(n.ticker).slice(0,36-IV_NAME_TAG.length).trim()+' '+(i++)+IV_NAME_TAG;
+    n.ticker=t; } });
 }
 function ivTodayIso(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 function invRemove(){
@@ -14745,7 +14764,7 @@ function ivCheckinRender(){
   let mo='This month'; try{ mo=GROVE_MONTHS[groveNow().getMonth()]; }catch(e){}
   let streak=0; try{ streak=groveStreak(); }catch(e){}
   const done=ivMonthDone();
-  const est=list.filter(h=>h.est);
+  const est=list.filter(h=>h.est && !h.byName);
   const firm = est.length ? `<span class="ivh-firm">${est.length===1?(est[0].est==='part'?`Part of your ${escHtml(String(est[0].ticker))} amount is an estimate.`:`Your ${escHtml(String(est[0].ticker))} amount is an estimate.`):`${est.length} holdings are estimates.`} <button type="button" class="ck-link" onclick="ivFirmUp()">Add exact shares</button></span>` : '';
   const html = (done
     ? `<span class="iv-ci-ic done" aria-hidden="true">✓</span><div class="iv-ci-txt"><b>${mo}: money added</b><span>You put money in this month${streak>1?`, ${streak} months in a row`:''}. Nice and steady.</span>FIRM</div><button type="button" class="iv-ci-btn ghost" onclick="ivQuickBuy()">Log another buy</button>`
@@ -14868,14 +14887,18 @@ const IV_OWN_CHIPS=[['XEQT.TO','XEQT','ETF'],['VEQT.TO','VEQT','ETF'],['XGRO.TO'
 // demo only: sample prices for the shortcuts, set by hand in December 2026 and labelled as samples on screen
 const IV_OWN_SAMPLE={'XEQT':[43.80,'CAD'],'VEQT':[51.20,'CAD'],'XGRO':[34.10,'CAD'],'VGRO':[42.30,'CAD'],'VFV':[184.65,'CAD'],'XIC':[48.90,'CAD'],'ZSP':[98.40,'CAD'],'RY':[257.67,'CAD'],'TD':[118.40,'CAD'],'SHOP':[231.40,'CAD'],'BTC':[66280,'CAD'],'AAPL':[328.73,'USD']};
 // ── Search shortcuts: plain names people type that the listing search misses or gets wrong ──
-// Each ticker was checked on 2026-12-19 against an official source, and every one is a Toronto Stock Exchange listing (.TO):
+// Each ticker was checked on 2026-12-19 or 2026-12-20 against an official source, and every one is a Toronto Stock Exchange listing (.TO):
 //   banks and companies: the issuer's own investor pages (TD, RBC, Scotiabank, CIBC, BMO, National Bank, CN, CPKC, TELUS,
 //   Enbridge, Shopify) and, for BCE, its annual information form filed with the SEC;
-//   ETFs: the fund's own page at Vanguard Canada (VFV, VEQT, VGRO, VBAL, VCN), BlackRock iShares Canada (XUS, XEQT, XGRO, XIC) and BMO (ZSP fund facts).
-// These are shortcuts, not suggestions: they save typing and say nothing about what to buy. A group with more than one
-// row is listed A to Z. Add a row only after checking it the same way, and update the date.
+//   ETFs: the fund's own page or fact sheet at Vanguard Canada (VFV, VEQT, VGRO, VBAL, VCN), BlackRock iShares Canada
+//   (XUS, XEQT, XGRO, XBAL, XIC) and BMO (ZSP, ZCN, ZGRO).
+// These are shortcuts, not suggestions: they save typing and say nothing about what to buy.
+// Rules for a group with more than one row: it lists every fund of that exact kind that could be checked, A to Z, and the
+// key names the kind exactly ("s&p 500" funds track the S&P 500; "s&p/tsx" funds track the S&P/TSX Capped Composite).
+// There is no "all in one" group: not every issuer's family could be checked on its own pages, and a partial list would favour some.
+// A vague word ("tsx", "s&p", "canadian index") has no shortcut. Add a row only after checking it the same way, and update the date.
 // k: what a person might type (lower case, no punctuation except & and /). r: [ticker, name, kind].
-const IV_OWN_ALIASES_CHECKED='2026-12-19';
+const IV_OWN_ALIASES_CHECKED='2026-12-20';
 const IV_OWN_ALIASES=[
   {k:['td','td bank','td canada trust','toronto dominion','toronto dominion bank'], r:[['TD.TO','The Toronto-Dominion Bank','EQUITY']]},
   {k:['rbc','rbc bank','royal bank','royal bank of canada'], r:[['RY.TO','Royal Bank of Canada','EQUITY']]},
@@ -14889,9 +14912,8 @@ const IV_OWN_ALIASES=[
   {k:['telus'], r:[['T.TO','TELUS Corporation','EQUITY']]},
   {k:['enbridge'], r:[['ENB.TO','Enbridge Inc.','EQUITY']]},
   {k:['shopify'], r:[['SHOP.TO','Shopify Inc.','EQUITY']]},
-  {k:['s&p 500','s&p500','s&p','sp500','sp 500','s and p 500','s & p 500'], r:[['VFV.TO','Vanguard S&P 500 Index ETF','ETF'],['XUS.TO','iShares Core S&P 500 Index ETF','ETF'],['ZSP.TO','BMO S&P 500 Index ETF','ETF']]},
-  {k:['all in one','all in one etf','asset allocation etf'], r:[['VBAL.TO','Vanguard Balanced ETF Portfolio','ETF'],['VEQT.TO','Vanguard All-Equity ETF Portfolio','ETF'],['VGRO.TO','Vanguard Growth ETF Portfolio','ETF'],['XEQT.TO','iShares Core Equity ETF Portfolio','ETF'],['XGRO.TO','iShares Core Growth ETF Portfolio','ETF']]},
-  {k:['tsx','tsx index','tsx composite','s&p/tsx','canadian index','canada index'], r:[['VCN.TO','Vanguard FTSE Canada All Cap Index ETF','ETF'],['XIC.TO','iShares Core S&P/TSX Capped Composite Index ETF','ETF']]},
+  {k:['s&p 500','s&p500','sp500','sp 500','s and p 500','s & p 500'], r:[['VFV.TO','Vanguard S&P 500 Index ETF','ETF'],['XUS.TO','iShares Core S&P 500 Index ETF','ETF'],['ZSP.TO','BMO S&P 500 Index ETF','ETF']]},
+  {k:['s&p/tsx','s&p/tsx composite','s&p/tsx capped composite','tsx composite','tsx capped composite'], r:[['XIC.TO','iShares Core S&P/TSX Capped Composite Index ETF','ETF'],['ZCN.TO','BMO S&P/TSX Capped Composite Index ETF','ETF']]},
   {k:['vfv'], r:[['VFV.TO','Vanguard S&P 500 Index ETF','ETF']]},
   {k:['xus'], r:[['XUS.TO','iShares Core S&P 500 Index ETF','ETF']]},
   {k:['zsp'], r:[['ZSP.TO','BMO S&P 500 Index ETF','ETF']]},
@@ -14899,9 +14921,12 @@ const IV_OWN_ALIASES=[
   {k:['veqt'], r:[['VEQT.TO','Vanguard All-Equity ETF Portfolio','ETF']]},
   {k:['xgro'], r:[['XGRO.TO','iShares Core Growth ETF Portfolio','ETF']]},
   {k:['vgro'], r:[['VGRO.TO','Vanguard Growth ETF Portfolio','ETF']]},
+  {k:['zgro'], r:[['ZGRO.TO','BMO Growth ETF','ETF']]},
+  {k:['xbal'], r:[['XBAL.TO','iShares Core Balanced ETF Portfolio','ETF']]},
   {k:['vbal'], r:[['VBAL.TO','Vanguard Balanced ETF Portfolio','ETF']]},
   {k:['xic'], r:[['XIC.TO','iShares Core S&P/TSX Capped Composite Index ETF','ETF']]},
-  {k:['vcn'], r:[['VCN.TO','Vanguard FTSE Canada All Cap Index ETF','ETF']]},
+  {k:['zcn'], r:[['ZCN.TO','BMO S&P/TSX Capped Composite Index ETF','ETF']]},
+  {k:['vcn','canada all cap','ftse canada all cap'], r:[['VCN.TO','Vanguard FTSE Canada All Cap Index ETF','ETF']]},
 ];
 // Words that are not a listing at all: the sheet says so plainly and offers to track the amount by name
 const IV_OWN_NOTES={
@@ -14924,7 +14949,7 @@ function ivOwnAlias(q){
 // "apple stock", "td bank shares", "xeqt etf": the same search without the last word. Empty when there is nothing to strip.
 function ivOwnStrip(q){ const a=String(q||'').trim(), b=a.replace(/\s+(stocks?|shares?|etfs?)$/i,'').trim(); return b && b.length<a.length ? b : ''; }
 // A typed name, tidied for the Holdings list. Text typed all in lower case gets capitals; anything else is kept as typed.
-const IV_OWN_CAPS=['td','rbc','bmo','cibc','bns','gic','etf','rrsp','tfsa','fhsa','resp','rrif','lira','hisa','us','usd','cad','cn','cp','s&p','tsx','eq','ws'];
+const IV_OWN_CAPS=['td','rbc','bmo','cibc','bns','gic','etf','btc','eth','rrsp','tfsa','fhsa','resp','rrif','lira','hisa','us','usd','cad','cn','cp','s&p','tsx','eq','ws'];
 function ivOwnNameFix(q){
   let t=String(q||'').replace(/[\u0000-\u001f<>]/g,' ').replace(/\s+/g,' ').trim().slice(0,40).trim();
   if(t && t===t.toLowerCase()) t=t.split(' ').map((w,i)=>{
@@ -14987,11 +15012,10 @@ function ivOwnBase(t){ return String(t||'').toUpperCase().replace(/\.(TO|V|NE|CN
 function ivOwnByName(text, fromOpen){
   if(!_own.open) return;
   const raw=String(text!=null?text:(_own.q||'')), nm=ivOwnNameFix(raw); if(!nm) return;
-  // the same text is already a holding with a ticker: add to that one the usual way
-  const twin=(state.portfolio||[]).find(h=>h && !h.byName && h.type!=='Gold' && +h.shares>0 && String(h.ticker||'').trim().toUpperCase()===nm.toUpperCase());
-  if(twin){ _own.lastHow='held'; ivOwnPick(String(twin.ticker).toUpperCase(),'',twin.type); return; }
   ++_own.pxSeq;   // a price lookup still on its way is ignored
-  const same=(state.portfolio||[]).find(h=>h && h.byName && String(h.ticker||'').toUpperCase()===nm.toUpperCase());   // keep the spelling already saved
+  // keep the spelling already saved, including one renamed with " (by name)" because a real ticker has the same text
+  const U=x=>String(x||'').toUpperCase(), cut=nm.slice(0,40-IV_NAME_TAG.length).trim()+IV_NAME_TAG;
+  const same=(state.portfolio||[]).find(h=>h && h.byName && U(h.ticker)===U(nm)) || (state.portfolio||[]).find(h=>h && h.byName && U(h.ticker)===U(cut));
   Object.assign(_own,{byName:true, t:same?String(same.ticker):nm, name:'', ty:'Other', err:'', price:null, cur:'CAD', pxDay:null, pxSample:false, pxBusy:false, amtCur:'CAD', showSh:false, replace:false});
   if(_own.acct==='Crypto'){ _own.acct=null; _own.acctId=null; }
   _own.step=_own.acct?'amt':'acct';
@@ -15001,7 +15025,7 @@ function ivOwnByName(text, fromOpen){
 async function ivOwnPrice(){
   const my=++_own.pxSeq, t=_own.t, ty=_own.ty;
   // 1. a holding you already have (same listing, or the same Canadian ticker written without .TO)
-  const held=(state.portfolio||[]).find(h=>h && h.type!=='Gold' && +h.price>0 && !hPriceOdd(h) && (String(h.ticker).toUpperCase()===t || (hCur(h)!=='USD' && /\.(TO|V|NE|CN)$/.test(t) && ivOwnBase(h.ticker)===ivOwnBase(t) && !/\./.test(String(h.ticker)))));
+  const held=(state.portfolio||[]).find(h=>h && !h.byName && h.type!=='Gold' && +h.price>0 && !hPriceOdd(h) && (String(h.ticker).toUpperCase()===t || (hCur(h)!=='USD' && /\.(TO|V|NE|CN)$/.test(t) && ivOwnBase(h.ticker)===ivOwnBase(t) && !/\./.test(String(h.ticker)))));
   if(held){ _own.price=+held.price; _own.cur=hCur(held)==='USD'?'USD':'CAD'; _own.pxDay=held.priceDay||null; _own.pxSample=!!currentUser.isDemo; return; }
   // 2. the demo: sample prices only
   if(currentUser.isDemo){ const s=IV_OWN_SAMPLE[ivOwnBase(t)]; if(s && (ivOwnBase(t)!==t || !/\./.test(t))){ _own.price=s[0]; _own.cur=s[1]; _own.pxSample=true; } return; }
@@ -15042,7 +15066,7 @@ function ivOwnTarget(){
 // the same holding already in the chosen account: the sheet then asks how much was added (or replaces it)
 function ivOwnExisting(){
   const T=ivOwnTarget(); if(!T.acc || !_own.t) return null;
-  const probe={ticker:_own.t, type:T.cls, accountId:T.acc.id, price:_own.price||0, cost:_own.price||0, costCur:INV_CLASS[T.cls].fetch?(_own.cur==='USD'?'USD':'CAD'):undefined};
+  const probe={ticker:_own.t, type:T.cls, accountId:T.acc.id, byName:!!_own.byName, price:_own.price||0, cost:_own.price||0, costCur:INV_CLASS[T.cls].fetch?(_own.cur==='USD'?'USD':'CAD'):undefined};
   return (state.portfolio||[]).find(h=>h && +h.shares>0 && hSame(h,probe)) || null;
 }
 function ivOwnReplace(on){ _own.replace=!!on; try{ QA.log('iv_own_replace',{on:!!on}); }catch(e){} ivOwnRender(true); }
@@ -15065,7 +15089,7 @@ function ivOwnRender(keepFocus){
   const st=_own.step;
   let html='';
   if(st==='what'){
-    const hm=new Map(); (state.portfolio||[]).filter(h=>h && +h.shares>0 && h.type!=='Gold' && String(h.ticker||'').trim()).forEach(h=>{ const k=String(h.ticker).toUpperCase(), o=hm.get(k)||{h, where:[]}; const l=ivAcctLabel((state.accounts||[]).find(a=>a.id===h.accountId)); if(l && !o.where.includes(l)) o.where.push(l); hm.set(k,o); });
+    const hm=new Map(); (state.portfolio||[]).filter(h=>h && +h.shares>0 && h.type!=='Gold' && String(h.ticker||'').trim()).forEach(h=>{ const k=(h.byName?'name:':'')+String(h.ticker).toUpperCase(), o=hm.get(k)||{h, where:[]}; const l=ivAcctLabel((state.accounts||[]).find(a=>a.id===h.accountId)); if(l && !o.where.includes(l)) o.where.push(l); hm.set(k,o); });
     const held=[...hm.values()].slice(0,6);
     html=ivOwnHead('What do you invest in?', '')+`
       <div class="ivo-search" role="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16.5 16.5L21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
@@ -15277,7 +15301,7 @@ function ivOwnSave(){
     const rec={ ticker:ex.ticker, type:ex.type, shares:c.sh, cost:c.costGiven?parseFloat((+c.cost).toFixed(4)):ex.cost, price:(+ex.price>0?ex.price:c.price) };
     if(ex.costCur) rec.costCur=ex.costCur;
     C=invCommit(rec, accDef, acc, {accountId:ex.accountId, ticker:ex.ticker}, ivPlotContribs(), {});
-    if(c.est) ex.est=true;
+    if(c.est && !ex.byName) ex.est=true;
     C.merged=ex;
   } else {
     const rec=_own.byName ? { ticker:_own.t, type:'Other', byName:true, shares:c.sh, cost:1, price:1, costCur:'CAD', live:false, lastRefreshed:null }
@@ -15291,14 +15315,17 @@ function ivOwnSave(){
   save(); renderPortfolio(); renderAllocator();
   if(!_own.byName && (INV_CLASS[cls].fetch || cls==='Crypto')){ try{ if(currentUser && !currentUser.isDemo) groveSyncPrices({force:true}).catch(()=>{}); }catch(e){} }
   _own.saved++;
-  const h=C.merged || state.portfolio.find(x=>x.accountId===C.acc.id && String(x.ticker).toUpperCase()===String(_own.t).toUpperCase());
-  _own.last={ tk:(C.merged?C.merged.ticker:_own.t), where:C.acc.unsure?'Not sure yet spot':(accType==='Cash'?'taxable account':accType==='Crypto'?'crypto wallet':accType), mv:h?ivMoney(hMV(h),'CAD'):'', merged:!!C.merged && !replace, replaced:replace, est:!!c.est, byName:!!_own.byName };
+  const h=C.merged || state.portfolio.find(x=>x.accountId===C.acc.id && !!x.byName===!!_own.byName && (String(x.ticker).toUpperCase()===String(_own.t).toUpperCase() || (x.byName && String(x.ticker).toUpperCase()===(String(_own.t).slice(0,40-IV_NAME_TAG.length).trim()+IV_NAME_TAG).toUpperCase())));
+  if(_own.byName && h) _own.t=String(h.ticker);
+  _own.last={ tk:(C.merged?C.merged.ticker:(h?h.ticker:_own.t)), where:C.acc.unsure?'Not sure yet spot':(accType==='Cash'?'taxable account':accType==='Crypto'?'crypto wallet':accType), mv:h?ivMoney(hMV(h),'CAD'):'', merged:!!C.merged && !replace, replaced:replace, est:!!c.est, byName:!!_own.byName };
   try{ QA.log('iv_own_saved',{est:!!c.est, type:_own.byName?'name':cls, how:c.how, merged:!!C.merged && !replace, replaced:replace, src:_own.src}); }catch(e){}
-  if(_own.src==='asset' || _own.src==='search'){ try{ QA.log('as_add',{s:_own.t, from:'own', src:_own.src}); }catch(e){} }
+  // as_add carries a ticker picked from the company view. A typed name (by name, or typed as a ticker) is never logged.
+  if((_own.src==='asset' || _own.src==='search') && !_own.byName && _own.lastHow!=='typed'){ try{ QA.log('as_add',{s:_own.t, from:'own', src:_own.src}); }catch(e){} }
   _own.step='done'; ivOwnRender();
 }
 function ivOwnAnother(){
   try{ QA.log('iv_own_another',{}); }catch(e){}
+  _own.src='own_another'; _own.lastHow='';   // the next one is searched or typed here, not the company the sheet was opened from
   Object.assign(_own,{step:'what', t:'', name:'', ty:'', price:null, cur:null, pxDay:null, pxSample:false, acct:_own.o.acct||null, acctId:_own.o.acctId||null, amtCur:'CAD', showSh:false, res:[], q:'', sq:null, note:'', zero:false, byName:false, replace:false, err:'', fromSearch:false, o:{src:_own.src, acct:_own.o.acct, acctId:_own.o.acctId}});
   if(_own.acctId){ const a=(state.accounts||[]).find(x=>x.id===_own.acctId); if(a) _own.acct=a.unsure?'unsure':invTypeOf(a); }
   ivOwnRender();
@@ -15331,7 +15358,7 @@ function ivLogBuyFor(accId, tk){
 }
 // holdings saved from dollars only: the check-in asks for exact shares when you have them
 function ivFirmUp(){
-  const h=(state.portfolio||[]).find(x=>x && x.est && +x.shares>0); if(!h) return;
+  const h=(state.portfolio||[]).find(x=>x && x.est && !x.byName && +x.shares>0); if(!h) return;
   try{ QA.log('iv_firm_up',{type:h.type}); }catch(e){}
   openInvest({edit:h});
 }
@@ -16239,7 +16266,7 @@ function smMainRender(fresh){
     extra=smSafeLine(S);
   } else {
     const port=(state.portfolio||[]).reduce((t,h)=>t+hMV(h),0);
-    if(port>0){ k='Invested'; big=fmtW(port); sub='Across your accounts, at the latest prices.'; extra=smSafeLine(S); }
+    if(port>0){ k='Invested'; big=fmtW(port); sub=(state.portfolio||[]).filter(h=>h && +h.shares>0).every(h=>h.byName) ? 'Across your accounts, at the amounts you typed.' : 'Across your accounts, at the latest prices.'; extra=smSafeLine(S); }
     else { k='Safe to spend'; cls=' kind'; big='Find your number'; sub='Type what you take home and see what is safe to spend each day until payday.'; act=`<button type="button" class="sm-act" onclick="smGo('monthly','setup');setTimeout(()=>{const i=document.getElementById('bm-qs-pay');if(i){i.scrollIntoView({block:'center'});i.focus({preventScroll:true});}},300)">Show my number</button>`; }
   }
   el.innerHTML=`<section class="sm-main${cls}" aria-labelledby="sm-main-k"><div class="sm-k" id="sm-main-k">${k}</div><div class="sm-big">${big}</div>${good}<p class="sm-sub">${sub}</p>${act}${extra}</section>`;

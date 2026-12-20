@@ -125,7 +125,7 @@ function ivSinceHtml(T){
   const {move,flow,pct}=R;
   const flowTxt=Math.abs(flow)>=1?`<span class="ivhd-since-add">${flow>0?'Plus':'Minus'} ${ivM(Math.abs(flow))} you ${flow>0?'added':'took out'}</span>`:'';
   const lab=`<span class="ivhd-since-l">${demo?'Sample: since your last visit':'Since your last visit, '+escHtml(when)}</span>`;
-  if(Math.abs(move)<0.5) return `${lab} <b class="ivhd-flat">No change from prices</b>${flowTxt}`;
+  if(Math.abs(move)<0.5) return `${lab} <b class="ivhd-flat">${T.gs.named && !T.gs.known && !T.gs.skip && !T.gs.unknown?'These are the amounts you typed':'No change from prices'}</b>${flowTxt}`;
   return `${lab} <b class="${ivUD(move)}"><i class="iv-ar" aria-hidden="true">${ivAr(move)}</i> ${ivSM(move)}${pct!=null&&isFinite(pct)?` (${ivSP(pct)})`:''}<span class="iv-sr"> ${move<0?'down':'up'}</span></b>${flowTxt}`;
 }
 
@@ -140,7 +140,7 @@ function ivRecordDay(T){
   try{ save(); }catch(e){}
 }
 // what you put in, the same number as "You put in" below the chart. Null while a holding is unpriced or waits for its currency.
-function ivPutIn(T){ return (T.gs.unknown+T.gs.skip)>0 ? null : T.gs.bv; }
+function ivPutIn(T){ return (T.gs.unknown+T.gs.skip)>0 ? null : T.gs.bv+(T.gs.namedV||0); }   // amounts tracked by name count as put in
 function ivSeries(range,T){
   const today=groveMarketDay(), from=today-IV_RANGES[range], pts=[];
   const daily=(Array.isArray(state.ivDaily)?state.ivDaily:[]).filter(p=>Array.isArray(p) && p[1]>0 && p[0]<today);
@@ -168,7 +168,7 @@ function ivChartRender(T, force){
   if(!force && sig===_ivh.sig && box.firstChild) return; _ivh.sig=sig; _ivh.S=S;
   const seg=`<div class="ivhd-seg" role="group" aria-label="Chart range">${[['1m','1M'],['1y','1Y'],['all','All']].map(([k,l])=>`<button type="button" class="${_ivh.range===k?'on':''}" aria-pressed="${_ivh.range===k}" onclick="ivRange('${k}')">${l}</button>`).join('')}</div>`;
   const pts=S.pts, n=pts.length;
-  if(n<2){ _ivh.ch=null; box.innerHTML=`<div class="ivhd-chart-top"><div class="ivhd-read"><span class="d">Value over time</span></div>${seg}</div><div class="ivhd-chart-empty">Your chart fills in as prices are saved each day.</div>`; return; }
+  if(n<2){ _ivh.ch=null; box.innerHTML=`<div class="ivhd-chart-top"><div class="ivhd-read"><span class="d">Value over time</span></div>${seg}</div><div class="ivhd-chart-empty">${T && T.gs && T.gs.named && !T.gs.known && !T.gs.skip && !T.gs.unknown ? 'Your chart fills in day by day, from the amounts you typed.' : 'Your chart fills in as prices are saved each day.'}</div>`; return; }
   const W=640, H=200, vals=pts.flatMap(p=>S.put?[p[1],p[2]]:[p[1]]).filter(x=>x>0);
   let lo=Math.min(...vals), hi=Math.max(...vals); if(hi-lo<hi*0.02){ lo*=0.985; hi*=1.015; }
   const pad=(hi-lo)*0.12; lo=Math.max(0,lo-pad); hi=hi+pad;
@@ -231,14 +231,16 @@ function ivSourcesRender(T){
   const el=document.getElementById('ivhd-src'); if(!el) return;
   const gs=T.gs, growth=gs.mv-gs.bv, pct=gs.bv>0?growth/gs.bv*100:0, flat=Math.abs(growth)<0.005, miss=gs.unknown+gs.skip;
   const it=[];
-  it.push(['You put in', gs.known?ivM(gs.bv):'After your answer', 'Your estimate, from what you entered', '']);
-  if(gs.known) it.push(['Price growth', flat?'No change':`<i class="iv-ar" aria-hidden="true">${ivAr(growth)}</i> ${ivSM(growth)}`, flat?'Prices have not moved since you bought':`${ivSP(pct)} on what you put in. Real only when you sell.`, flat?'':ivUD(growth)]);
+  const nV=gs.namedV||0, onlyNamed=!!gs.named && !gs.known && !miss;
+  it.push(['You put in', (gs.known||onlyNamed)?ivM(gs.bv+nV):'After your answer', onlyNamed?'The amounts you typed':'Your estimate, from what you entered', '']);
+  if(onlyNamed) it.push(['Price growth','Not tracked','These are amounts you typed, so there is no market price to follow','']);
+  if(gs.known) it.push(['Price growth', flat?'No change':`<i class="iv-ar" aria-hidden="true">${ivAr(growth)}</i> ${ivSM(growth)}`, flat?'Prices have not moved since you bought':`${ivSP(pct)} on what you put in${gs.named?' into priced holdings':''}. Real only when you sell.`, flat?'':ivUD(growth)]);
   if(T.usd.length){ const paidCad=T.usd.some(h=>costCurOf(h)==='CAD');
     it.push(T.usdPaidUsd?['Currency','Not split out','What you paid in US$ is counted at today\'s rate, so exchange rate moves since you bought are left out','']
       : paidCad?['Currency','Part of price growth','You paid C$ for your US$ holdings, so exchange rate moves are part of price growth','']
       : ['Currency','After your answer','Tell us the currency you paid in and this fills in','']); }
   const note=miss?`<p class="ivs-note">${gs.unknown?`${gs.unknown} holding${gs.unknown===1?' needs':'s need'} a quick answer about the currency you paid in before ${gs.unknown===1?'it counts':'they count'} here. `:''}${gs.skip?`${gs.skip} holding${gs.skip===1?' has':'s have'} no market price yet, so ${gs.skip===1?'it is':'they are'} left out here.`:''}</p>`:'';
-  const namedNote=gs.named?`<p class="ivs-note">${gs.named} holding${gs.named===1?' is':'s are'} tracked by name. ${gs.named===1?'It counts':'They count'} as put in at the amount you typed, with no price growth.</p>`:'';
+  const namedNote=gs.named && !onlyNamed?`<p class="ivs-note">${gs.named} holding${gs.named===1?' is':'s are'} tracked by name (${ivM(nV)}). ${gs.named===1?'It counts':'They count'} as put in at the amount you typed, and ${gs.named===1?'is':'are'} left out of price growth and its percent.</p>`:'';
   const html=`<div class="ivs-h">Where your money came from</div><div class="ivs-grid">${it.map(([l,v,s,c])=>`<div class="ivs-i"><span>${l}</span><b class="${c}">${v}</b><em>${s}</em></div>`).join('')}</div>${note}${namedNote}`;
   if(el.dataset.h!==html){ el.innerHTML=html; el.dataset.h=html; }
 }

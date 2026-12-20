@@ -6389,4 +6389,7 @@ html.qs-hv-pay #landing-page .lp-hero > .lp-try .lpt-h,html.qs-hv-pay #landing-p
 .ivo-link.ivo-byname-sm{display:block;width:100%;margin-top:0.2rem;overflow-wrap:anywhere}
 #ivo-astk,#ivo-toname{display:block;width:100%;overflow-wrap:anywhere}
 .ivo-pick b{overflow-wrap:anywhere;min-width:0}
+.ivo-chip.held{max-width:100%;min-width:0;flex-wrap:wrap;padding-top:0.3rem;padding-bottom:0.3rem;text-align:left}
+.ivo-chip.held b,.ivo-chip.held span{overflow-wrap:anywhere;min-width:0}
+#alloc-accounts .ivh-named-note{display:block;text-align:right}
 /* /FR-APP */
