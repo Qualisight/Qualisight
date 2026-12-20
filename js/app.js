@@ -1045,6 +1045,8 @@ function checkAndRollover(){
       if(ti<li){ const sp=obChqSpent(C.start, li); if(sp>0) C.carried=Math.round(((+C.carried||0)+sp)*100)/100; } } }catch(e){ console.warn('try carry',e); }
   // Reset monthly income and expenses, keep budget goals. Income marked "every month" carries over.
   const carried = state.income.filter(x=>x.rec!==false).map(x=>({name:x.name, actual:x.actual, rec:true}));
+  // a different-sized cheque marked on the payday sheet: the share for this new month's days arrives now, for this month only
+  try{ state.income.forEach(x=>{ if(x && x.rec===false && x.pdAdj && +x.nextAmt) carried.push({name:x.name, actual:+x.nextAmt, rec:false, pdAdj:1}); }); }catch(e){}
   state.income    = carried;
   state.expenses  = [];
   state.activeMonth = now;
@@ -1305,7 +1307,7 @@ function obChqSafe(R){
       const evG=(state.budgets||[]).reduce((t,b)=>t+(b&&!bmFixedCat(b.cat)?(+b.goal||0):0),0)+(+R.unsplit||0);
       const cap=evG*R.left/R.dim-obChqSpent(li, today);
       if(evG>0 && cap<R.avail){ const avail=Math.round(cap*100)/100, perDay=avail/R.left;
-        if(R.cross) return avail>=0 ? Object.assign({}, R, {avail, safe:avail+R.cross.amt, perDay:(avail+R.cross.amt)/R.days, chqPost:true})
+        if(R.cross) return avail>=0 ? Object.assign({}, R, {avail, perDay, safe:avail+R.cross.amt, chqPost:true})
                                     : Object.assign({}, R, {avail, perDay, safe:avail, mode:'month', days:R.left, cross:null, chqPost:true});
         return Object.assign({}, R, {avail, perDay, safe:R.mode==='payday'?perDay*R.days:avail, chqPost:true}); }
     }
@@ -1547,7 +1549,8 @@ function pdBillsBefore(land){
     (state.bills||[]).forEach(b=>{ if(!b || !(+b.amt>0)) return; const day=Math.max(1,Math.min(31,+b.day||1));
       const a=new Date(y,m,Math.min(day,pdLast(y,m)),12), n=new Date(y,m+1,Math.min(day,pdLast(y,m+1)),12);
       if(!bmBillPaid(b) && a<land) out.push({name:String(b.name||'Bill'), amt:+b.amt, on:a, late:a<t});
-      if(n<land) out.push({name:String(b.name||'Bill'), amt:+b.amt, on:n, late:false}); });
+      if(n<land) out.push({name:String(b.name||'Bill'), amt:+b.amt, on:n, late:false});
+      const n2=new Date(y,m+2,Math.min(day,pdLast(y,m+2)),12); if(n2<land) out.push({name:String(b.name||'Bill'), amt:+b.amt, on:n2, late:false}); });
     out.sort((p,q)=>p.on-q.on); }catch(e){}
   return out;
 }
@@ -1555,32 +1558,40 @@ function pdBillsBefore(land){
 function pdDebtPlan(){
   try{ if(!(state.debts||[]).some(d=>d && dtBal(d)>0)) return null;
     const keep=_pit.extra; let P=null; _pit.extra=dtPlanExtra(); try{ P=dtMonthPlan(); } finally{ _pit.extra=keep; }
-    return P && P.total>0 ? {total:P.total, left:P.left, logged:P.logged} : null; }catch(e){ return null; }
+    return P && P.total>0 ? P : null; }catch(e){ return null; }
+}
+// Debt payments that come out before the next pay lands. A debt with a due day counts on its due dates inside the period (what is
+// left to pay this month, and the planned payment on a due date next month). A debt with no due day counts only what is left this month.
+function pdDebtsBefore(land){
+  const out=[]; try{ const P=pdDebtPlan(); if(!P) return out; const t=frToday(), y=t.getFullYear(), m=t.getMonth();
+    P.rows.forEach(r=>{ const nm=String((r.d&&r.d.name)||'Debt')+' payment', due=+(r.d&&r.d.due)||0;
+      if(!due){ if(r.left>0.004) out.push({name:nm, amt:r.left, on:null, tag:'left for '+t.toLocaleDateString('en-CA',{month:'long'})}); return; }
+      const at=k=>new Date(y,m+k,Math.min(due,pdLast(y,m+k)),12), a=at(0);
+      if(r.left>0.004 && a<land) out.push({name:nm, amt:r.left, on:a, late:a<t});
+      for(let k=1;k<=2;k++){ const n=at(k); if(n<land && r.pay>0.004) out.push({name:nm, amt:r.pay, on:n, late:false}); } }); }catch(e){}
+  return out;
 }
 // The safe-to-spend number as it would be with this cheque a different size, from bdSafe itself
-function pdWithPay(diff){ const I=state.income||(state.income=[]), row={name:'', actual:diff, rec:false}; I.push(row); try{ return bdSafe(); } finally{ const i=I.indexOf(row); if(i>=0) I.splice(i,1); } }
+function pdPaySplit(diff, R){ const now=R && R.cross && R.days>0 ? Math.round(diff*R.left/R.days*100)/100 : diff; return {now, next:Math.round((diff-now)*100)/100}; }
+function pdWithPay(diff, R){ const I=state.income||(state.income=[]), P=pdPaySplit(diff,R), row={name:'', actual:P.now, rec:false}; if(P.next) row.nextAmt=P.next; I.push(row); try{ return bdSafe(); } finally{ const i=I.indexOf(row); if(i>=0) I.splice(i,1); } }
 function pdSheetData(pay){
   const D=pdDue(); if(!D) return null;
   const was=new Date(D.was+'T12:00:00'), land=qsLandRaw(was), today=frToday(), late=frIso(land)<frIso(today);
   let R=null; try{ R=bdSafe(); }catch(e){}
   const has=!!(R && R.plan>0), usual=pdUsualPay(); if(pay==null) pay=usual;
   const next=R && R.pd && !isNaN(R.pd) && frDaysTo(R.pd)>=1 ? R.pd : null, days=next?frDaysTo(next):0;
-  const bills=next?pdBillsBefore(next):[], billsAmt=bills.reduce((t,b)=>t+b.amt,0);
-  const debt=pdDebtPlan(), into=!!(next && next.getMonth()!==today.getMonth());
-  const debtAmt=debt?debt.left+(into?debt.total:0):0;
-  let diff=0, R2=R; if(has && usual>0 && pay>0 && Math.abs(pay-usual)>=1){ diff=Math.round((pay-usual)*100)/100; try{ R2=pdWithPay(diff); }catch(e){ R2=R; } }
+  const debts=next?pdDebtsBefore(next):[], debtAmt=debts.reduce((t,b)=>t+b.amt,0);
+  const bills=(next?pdBillsBefore(next):[]).concat(debts).sort((p,q)=>(p.on?+p.on:0)-(q.on?+q.on:0)), billsAmt=bills.reduce((t,b)=>t+b.amt,0)-debtAmt;
+  const debt=debts.length>0;
+  let diff=0, R2=R; if(has && usual>0 && pay>0 && Math.abs(pay-usual)>=1){ diff=Math.round((pay-usual)*100)/100; try{ R2=pdWithPay(diff,R); }catch(e){ R2=R; } }
   const T=!has && pay>0 && next ? qsTryCalc(pay, billsAmt+debtAmt, days) : null;
-  return {D, was, land, late, R, R2, has, usual, pay, next, days, bills, billsAmt, debt, debtAmt, into, diff, T};
+  return {D, was, land, late, R, R2, has, usual, pay, next, days, bills, billsAmt, debt, debtAmt, diff, T};
 }
 function pdSheetBodyHtml(X){
   const mon=d=>d.toLocaleDateString('en-CA',{month:'long'}), sd=d=>d.toLocaleDateString('en-CA',{month:'short',day:'numeric'});
-  const rows=[], show=X.bills.slice(0,5), more=X.bills.slice(5);
-  show.forEach(b=>rows.push(`<div class="pds-row"><span>${escHtml(b.name)} <small>${b.late?'still due':sd(b.on)}</small></span><b>${fmtC(b.amt)}</b></div>`));
-  if(more.length) rows.push(`<div class="pds-row"><span>${more.length} more bill${more.length===1?'':'s'}</span><b>${fmtC(more.reduce((t,b)=>t+b.amt,0))}</b></div>`);
-  if(X.debt){ const now=new Date();
-    if(X.debt.left>0.004) rows.push(`<div class="pds-row"><span>Debt payments <small>left for ${mon(now)}</small></span><b>${fmtC(X.debt.left)}</b></div>`);
-    else if(!X.into) rows.push(`<div class="pds-row done"><span>Debt payments <small>all paid for ${mon(now)}</small></span><b><span aria-hidden="true">✓</span></b></div>`);
-    if(X.into) rows.push(`<div class="pds-row"><span>Debt payments <small>planned for ${mon(X.next)}</small></span><b>${fmtC(X.debt.total)}</b></div>`); }
+  const rows=[], show=X.bills.slice(0,6), more=X.bills.slice(6);
+  show.forEach(b=>rows.push(`<div class="pds-row"><span>${escHtml(b.name)} <small>${b.tag||(b.late?'still due':sd(b.on))}</small></span><b>${fmtC(b.amt)}</b></div>`));
+  if(more.length) rows.push(`<div class="pds-row"><span>${more.length} more</span><b>${fmtC(more.reduce((t,b)=>t+b.amt,0))}</b></div>`);
   const tot=X.billsAmt+X.debtAmt;
   const out=X.next ? `<div class="pds-out"><h3>Comes out before ${pdShort(X.next)}</h3>${rows.length?rows.join('')+(rows.length>1?`<div class="pds-row tot"><span>Together</span><b>${fmtC(tot)}</b></div>`:''):'<p class="pds-none">No bills or debt payments on your lists before then.</p>'}</div>` : '';
   let left='';
@@ -1591,7 +1602,7 @@ function pdSheetBodyHtml(X){
     else { let note='';
       if(X.diff){ const same=Math.abs(S.safe-X.R.safe)<1, a=fmtW(Math.abs(X.diff));
         note = same ? (X.diff>0?`This pay is ${a} more than usual. It is not in a jar yet, so the number above stays the same.`:`This pay is ${a} less than usual. Your jars stay the same, so check that your plan still fits.`)
-                    : `Counts this pay as ${a} ${X.diff>0?'more':'less'} than usual, for this month only.`; }
+                    : `Counts this pay as ${a} ${X.diff>0?'more':'less'} than usual, for this pay period only.`; }
       left=`<div class="pds-k">${S.mode==='payday'?`Safe to spend until payday (${pdTxt})`:`Safe to spend until the end of ${S.month}`}</div><div class="pds-big">${fmtW(S.safe)}</div><p>${bdPaceHtml(S)}</p>
         <p class="pds-note">${note||'From your monthly plan, which spreads rent and bills across all your paydays. So it will not match this one cheque to the dollar.'}</p>`; }
   } else if(X.T){ const T=X.T, day=X.next?pdShort(X.next):'';
@@ -1649,7 +1660,11 @@ function pdSheetDone(){
   const X=pdSheetData(pay); if(!X){ pdSheetClose(); return; }
   const S=frS(), k=pdKind(S)||'';
   S.paid={was:X.D.was, on:frIso(frToday())}; delete S.due;
-  if(X.has && X.diff){ if(!Array.isArray(state.income)) state.income=[]; state.income.push({name:(X.diff>0?'Extra pay, ':'Smaller pay, ')+X.land.toLocaleDateString('en-CA',{month:'short',day:'numeric'}), actual:X.diff, rec:false}); }
+  if(X.has && X.diff){ if(!Array.isArray(state.income)) state.income=[];
+    // one "this month only" line per kind (so the yearly archive keeps one row); the share for next month's days waits in nextAmt and moves over at the rollover
+    const P=pdPaySplit(X.diff, X.R), nm=X.diff>0?'Extra pay':'Smaller pay'; let row=state.income.find(x=>x && x.rec===false && x.name===nm && x.pdAdj);
+    if(!row){ row={name:nm, actual:0, rec:false, pdAdj:1}; state.income.push(row); }
+    row.actual=Math.round(((+row.actual||0)+P.now)*100)/100; if(P.next) row.nextAmt=Math.round(((+row.nextAmt||0)+P.next)*100)/100; }
   if(!X.has && pay>0) S.per=pay;
   window._pdBan=null;
   save();
@@ -1702,8 +1717,8 @@ function payCalAdd(where){
     const ymd=x=>`${x.getFullYear()}${pad(x.getMonth()+1)}${pad(x.getDate())}`; let skip=[], moved=[];
     try{ const end=+frToday()+370*864e5; let q=start;
       for(let i=0;i<60 && q && !isNaN(q) && +q<=end;i++){ const l=qsLandRaw(q); if(frIso(l)!==frIso(q)){ skip.push(ymd(q)); if(l>=frToday() && !moved.includes(ymd(l))) moved.push(ymd(l)); } q=pdAdvance(q,f,f==='m'?md:0,q,true); } }catch(e){ skip=[]; moved=[]; }
-    const stamp=Date.now(), body=['SUMMARY:'+esc('Payday: 2 minutes with Qualisight'),'DESCRIPTION:'+esc('Two minutes. '+what+' Open Qualisight: '+link),'URL:'+link,
-      'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+esc('Payday: 2 minutes with Qualisight'),'TRIGGER:PT0M','END:VALARM','END:VEVENT'];
+    const stamp=Date.now(), body=['SUMMARY:'+esc('Payday: one minute with Qualisight'),'DESCRIPTION:'+esc('One minute. '+what+' Open Qualisight: '+link),'URL:'+link,
+      'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+esc('Payday: one minute with Qualisight'),'TRIGGER:PT0M','END:VALARM','END:VEVENT'];
     let L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Qualisight//Payday//EN','CALSCALE:GREGORIAN','BEGIN:VEVENT',
       'UID:payday-'+stamp+'@qualisight.ca','DTSTAMP:'+now,'DTSTART:'+day+'T090000','DURATION:PT10M',rule];
     if(skip.length) L.push('EXDATE:'+skip.map(x=>x+'T090000').join(','));
@@ -2407,6 +2422,7 @@ function frNextInfo(){
       const S=bdSafe(), short=bdShortfall();   // the same number the Budget page shows
       if(short>0){ what=qsFirstWeek()?`Fit your jars to your pay first. Then log what you spend until ${when} and see where it goes.`:`Your plan is <b>${fmtW(short)} more than your pay</b> each month. Trim a jar or two to make it fit, then log what you spend until ${when}.`; btn='Adjust my goals'; go='monthly'; var fn='goals'; }
       else { what=S.avail<0 ? (S.chq?'Everyday spending is past this cheque\'s plan. Keep the days until payday to must-haves.':'Everyday spending is past this month\'s plan. Log what you spend until then and start the new month ahead.')
+        : S.cross || S.days<=1 ? `${bdPaceHtml(S)} Log what you spend and on ${when} you will see if you stayed under it.`
         : `Until then about <b>${fmtW(S.perDay)} a day</b> is safe to spend. Log what you spend and on ${when} you will see if you stayed under it.`;
       btn='Log spending'; go='monthly'; }
     } else if(F.goal==='home' && state.homeFund && state.homeFund.price>0){
@@ -2433,7 +2449,7 @@ function frFirstResult(){
       const S=bdSafe(); if(!(S.plan>0)) return null;
       const pdTxt=S.pd?S.pd.toLocaleDateString('en-CA',{weekday:'short',month:'short',day:'numeric'}):'';
       if(S.avail<0) return S.chq?{k:`Safe to spend until payday (${pdTxt})`, v:`${fmtW(-S.avail)} over`, s:'Keep the days until payday to must-haves. Your plan starts fresh on payday.', over:true}:{k:`Safe to spend until the end of ${S.month}`, v:`${fmtW(-S.avail)} short`, s:'Keep the rest of the month to must-haves.', over:true};
-      return {k:S.mode==='payday'?`Safe to spend until payday (${pdTxt})`:`Safe to spend until the end of ${S.month}`, v:fmtW(S.safe), s:S.days>1?`About ${fmtW(S.perDay)} a day for the next ${S.days} days.`:'That is what is left for today.'};
+      return {k:S.mode==='payday'?`Safe to spend until payday (${pdTxt})`:`Safe to spend until the end of ${S.month}`, v:fmtW(S.safe), s:bdPaceHtml(S)};
     }
     if(F.goal==='home' && state.homeFund && state.homeFund.price>0){
       const H=frHomeFacts(); if(!H.ok) return null;
@@ -4897,7 +4913,7 @@ function renderMonthly(){
   try{ bdTopPlace(); }catch(e){ console.warn('nsj place', e); }
   // The payday card sits under the log box. In the first minute it waits until one thing is logged, so logging stays first.
   try{ const F=state.bdFirst, wait=!!first || !!(F && F.step==='log');
-    const can=!wait && (state.income||[]).length>0 && (state.budgets||[]).some(b=>b&&b.goal>0), show=(can && (!!window._bdPdOpen || !!(F && F.step==='remind') || !!window._pdJust)) || (!wait && window._pdEdit==='bm');
+    const can=!wait && (state.income||[]).length>0 && (state.budgets||[]).some(b=>b&&b.goal>0), show=(can && (!!window._bdPdOpen || !!(F && F.step==='remind') || !!window._pdJust)) || (!first && window._pdEdit==='bm');
     window._bdPdCan=can && !show && !pdOff() && !(state.onb && state.onb.payCal) && !(window._pdHide&&window._pdHide.bm);
     pdMount('bm', document.getElementById('bd-next'), show);
     try{ bdNextRender(); }catch(e){}
@@ -4931,6 +4947,7 @@ function bmUndo(){
   if(!_bmUndo) return;
   if(bdSig()!==_bmUndoSig){ _bmUndo=null; try{ bdUndoRender(); }catch(e){} showToast('That can no longer be undone here, because something changed after it. Remove the item from its category instead.'); return; }
   Object.assign(state,_bmUndo); _bmUndo=null; save(); renderMonthly(); try{ renderYearly(); renderDebt(); renderDashboard(); }catch(e){} try{ QA.log('bm_undo',{}); }catch(e){}
+  try{ renderDashboardPlus(); }catch(e){}
   showToast('<strong>Undone.</strong> Everything is back the way it was.', {pri:2, min:2500});
   try{ document.getElementById('ql-in')?.focus({preventScroll:true}); }catch(e){}
 }
@@ -5243,22 +5260,31 @@ function bdSafe(){
   if(pd && !isNaN(pd)){ const dt=frDaysTo(pd);
     if(dt>=1 && dt<left){ mode='payday'; days=dt; safe=perDay*days; }
     else if(dt>left && avail>=0 && C.plan>0){
-      try{ const dimN=new Date(y,m+2,0).getDate(), n=dt-left;
-        if(n>=1 && n<=dimN){ const N=bdSafeCore((state.income||[]).filter(x=>x&&x.rec!==false), [], state.bills||[], dimN), per=Math.max(0,N.perDay);
-          cross={days:n, perDay:per, amt:per*n, month:new Date(y,m+1,1).toLocaleDateString('en-CA',{month:'long'})};
-          mode='payday'; days=dt; safe=avail+cross.amt; perDay=safe/days; } }catch(e){ cross=null; }
+      // each later month at its own pace (S.perDay stays this month's pace, so nothing reads a blended figure)
+      try{ let n=dt-left, amt=0; const ps=[], I2=(state.income||[]).filter(x=>x&&x.rec!==false), adj=(state.income||[]).filter(x=>x&&+x.nextAmt).map(x=>({actual:+x.nextAmt}));
+        for(let i=1;i<=3 && n>0;i++){ const dimI=new Date(y,m+i+1,0).getDate(), take=Math.min(n,dimI), N=bdSafeCore(i===1?I2.concat(adj):I2, [], state.bills||[], dimI), per=Math.max(0,N.perDay);
+          ps.push({days:take, perDay:per, amt:per*take, full:take===dimI, month:new Date(y,m+i,1).toLocaleDateString('en-CA',{month:'long'})}); amt+=per*take; n-=take; }
+        if(n<=0){ cross={days:dt-left, amt, parts:ps}; mode='payday'; days=dt; safe=avail+amt; } }catch(e){ cross=null; }
     }
   }
   return Object.assign({mode, pd, pdReal, days, left, dim}, C, {safe, perDay, cross, month:now.toLocaleDateString('en-CA',{month:'long'})});
 }
 // The sentence under the number: a daily figure with the days stated, or what "today" means when one day is left
 function bdPaceHtml(S){
-  let t;
-  if(S.days>1) t=`About <b>${fmtW(S.perDay)} a day</b> for the next ${S.days} days.`;
-  else if(S.mode==='payday') t='That is for today. Your next pay lands tomorrow.';
-  else t=`That is for today, the last day of ${S.month}. Your plan starts fresh tomorrow.`;
-  if(S.cross) t+=` This runs past the end of ${S.month}, so ${S.cross.days===1?'1 day':S.cross.days+' days'} of it ${S.cross.days===1?'comes':'come'} from your ${S.cross.month} plan.`;
-  return t;
+  if(S.cross){ const dn=n=>n===1?'1 day':n+' days';
+    const first=S.left>1?`About <b>${fmtW(S.perDay)} a day</b> for the last ${S.left} days of ${S.month}`:`<b>${fmtW(S.avail)}</b> for today, the last day of ${S.month}`;
+    const rest=S.cross.parts.map(p=>`about <b>${fmtW(p.perDay)} a day</b> ${p.full?`for all of ${p.month}`:`for ${dn(p.days)} in ${p.month}`}`);
+    return `${first}, then ${rest.join(', then ')}. What is left of ${S.month} does not carry over.`; }
+  if(S.days>1) return `About <b>${fmtW(S.perDay)} a day</b> for the next ${S.days} days.`;
+  if(S.mode==='payday') return 'That is for today. Your next pay lands tomorrow.';
+  return `That is for today, the last day of ${S.month}. Your plan starts fresh tomorrow.`;
+}
+// What the next n days come to, each day at its own month's pace (the week line and the payday sheet's split use it)
+function bdSpan(S, n){
+  n=Math.max(0,Math.min(n,S.days)); if(!S.cross) return Math.min(S.perDay*n, S.safe);
+  let t=S.perDay*Math.min(n,S.left), r=n-S.left;
+  for(const p of S.cross.parts){ if(r<=0) break; t+=p.perDay*Math.min(r,p.days); r-=p.days; }
+  return Math.min(t, S.safe);
 }
 function bdList(a){ return a.length<=1?(a[0]||''):a.slice(0,-1).join(', ')+' and '+a[a.length-1]; }
 function bmHeroHtml(ti,te,tg,net,sr){
@@ -5301,7 +5327,7 @@ function bmHeroHtml(ti,te,tg,net,sr){
       <p class="bdh-pace">${pace}</p>
       ${said?`<p class="bdh-honest">${cap(said)}. ${parts.length>1?'These are':'That is'} already taken out.</p>`:''}
       ${S.unsplit>0?`<p class="bdh-honest">You have not split this into jars yet. ${fmtW(S.unsplit)} of it is not in any jar. <button type="button" class="bd-link" onclick="bdSplitNow()">Split it into jars</button></p>`:''}
-      <p class="bdh-roll">Anything you do not spend stays yours next period.</p>
+      ${S.cross?'':'<p class="bdh-roll">Anything you do not spend stays yours next period.</p>'}
       ${S.mode==='payday'&&S.pdReal&&pdHolNote(S.pdReal)?`<p class="bdh-roll">${pdHolNote(S.pdReal)}</p>`:''}`;
   }
   const nb=S.tg>0&&S.ti>S.tg+0.5?S.ti-S.tg:0;
@@ -5324,7 +5350,7 @@ function bdChqHeroHtml(S, pdTxt, ti, te, tg){
     const pace=bdPaceHtml(S);
     body=`<div class="bdh-big">${fmtW(S.safe)}</div>
       <p class="bdh-pace">${pace}</p>
-      <p class="bdh-roll">Anything you do not spend stays yours next period.</p>
+      ${S.cross?'':'<p class="bdh-roll">Anything you do not spend stays yours next period.</p>'}
       ${S.pdReal&&pdHolNote(S.pdReal)?`<p class="bdh-roll">${pdHolNote(S.pdReal)}</p>`:''}`;
   }
   const facts=`<div class="bdh-facts"><span>Pay <b>${fmtW(S.chqPer)}</b></span><span>Bills <b>${fmtW(S.chqBills)}</b></span>${S.chqBuf>0?`<span>Buffer <b>${fmtW(S.chqBuf)}</b></span>`:''}<span>Spent${since?` since ${since}`:''} <b>${fmtC(S.chqSpent)}</b></span></div>`;
@@ -6015,8 +6041,11 @@ function bdWelcomeRender(){
 // One rough number for days with nothing logged, dated yesterday (today on the 1st), in the Other jar
 function bdCatchUp(a){
   const t=bmToday(), y=bmYesterday(), day=y.slice(0,7)===t.slice(0,7)?y:t, cat=qlCanonCat('other')||qlCats()[qlCats().length-1]||'Other';
+  const was={bdLastExp:state.bdLastExp||null, bdWb:state.bdWb||null};
   state.bdWb=bdLastLogDay();
-  return bmLog(cat,'Days I missed (rough total)',a,'catchup',day);
+  const e=bmLog(cat,'Days I missed (rough total)',a,'catchup',day);
+  try{ if(e && _bmUndo) Object.assign(_bmUndo, was); }catch(_){}
+  return e;
 }
 function bdWb(choice){
   const L=bdLastLogDay(), t=bmToday();
@@ -16249,7 +16278,7 @@ function smSafeLine(S){
 }
 function smWeekLine(S){
   try{ if(!S || S.avail<0 || !(S.perDay>0)) return ''; const now=new Date(), wkLeft=Math.min(S.days, 7-((now.getDay()+6)%7)); if(wkLeft>=S.days) return '';
-    return `<p class="sm-week">This week: about <b>${fmtW(Math.min(S.perDay*wkLeft, S.safe))}</b> of it, through Sunday.</p>`; }catch(e){ return ''; }
+    return `<p class="sm-week">This week: about <b>${fmtW(bdSpan(S,wkLeft))}</b> of it, through Sunday.</p>`; }catch(e){ return ''; }
 }
 function smGo(page, what){
   try{ QA.log('dash_main_tap',{to:page, w:what||''}); }catch(e){}
@@ -16306,13 +16335,14 @@ function smAgeInfo(){
     let made=''; try{ const cd=new Date(currentUser.createdAt); if(!isNaN(cd)) made=frIso(cd); }catch(e){}
     const c=[L, state.bdFreshFrom, F.at, C.start, made].map(x=>String(x||'').slice(0,10)).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x) && x<=t);
     if(!c.length) return null; const base=c.sort().pop(), gap=dayDiff(base,t);
-    return gap>3 ? {base, gap, never:!L, label:new Date(base+'T12:00:00').toLocaleDateString('en-CA',{month:'short',day:'numeric'})} : null;
+    const lab=x=>new Date(x+'T12:00:00').toLocaleDateString('en-CA',{month:'short',day:'numeric'}), first=t.slice(0,8)+'01';
+    return gap>3 ? {base, gap, never:!L, label:lab(base), since:lab(base<first?first:base)} : null;
   }catch(e){ return null; }
 }
 function smAgeHtml(){
   const A=smAgeInfo(); if(!A){ window._smCatch=0; return ''; }
   if(!window._smAgeLog){ window._smAgeLog=1; try{ QA.log('dash_catchup',{step:'shown', d:Math.min(A.gap,99)}); }catch(e){} }
-  if(window._smCatch) return `<div class="sm-age open"><label for="sm-catch">About how much have you spent since ${A.label}? One rough number is fine.</label>
+  if(window._smCatch) return `<div class="sm-age open"><label for="sm-catch">About how much have you spent since ${A.since}? One rough number is fine.</label>
     <div class="sm-age-row"><span class="sn-in"><em>$</em><input id="sm-catch" inputmode="decimal" autocomplete="off" placeholder="120" oninput="const e=document.getElementById('sm-catch-err');if(e)e.textContent=''" onkeydown="if(event.key==='Enter')smCatch('add')"></span><button type="button" class="pri" onclick="smCatch('add')">Add it</button><button type="button" onclick="smCatch('back')">Cancel</button></div>
     <div class="sn-err" id="sm-catch-err" role="alert"></div></div>`;
   return `<div class="sm-age"><span>${A.never?`Nothing logged since ${A.label}.`:`Last updated ${A.label}.`}</span><button type="button" onclick="smCatch('open')">Add a rough total</button></div>`;
