@@ -6208,7 +6208,9 @@ html:not(.qs-hv-pay) #landing-page .lp-hero > .lp-play{order:3}
 html:not(.qs-hv-pay) #landing-page .lp-hero > .lp-try{order:8}
 /* Payday visitors: the debt storm waits until "Paying off debt?" opens it. It is sample data, so no Live badge and it does not play on its own. */
 html.qs-hv-pay:not(.qs-debt-open) #landing-page .lp-hero > .lp-play{display:none}
-html:not(.qs-hv-debt) #landing-page .lp-play-live{display:none}
+/* The storm plays sample numbers until the visitor types their own (mine-on): no Live badge on sample data, for anyone */
+#landing-page .lp-play-live{display:none}
+#landing-page .lp-hero.mine-on .lp-play-live{display:inline-flex}
 #landing-page .lp-hero-debt{display:none}
 html.qs-hv-pay:not(.qs-debt-open) #landing-page .lp-hero > .lp-hero-debt{display:inline-flex;align-items:center;min-height:44px;color:#c4ccdb;font-size:0.92rem;font-weight:600;text-decoration:underline;text-decoration-color:rgba(74,222,128,0.6);text-underline-offset:4px}
 #landing-page .lp-hero-debt:hover{color:#4ade80}
@@ -6339,7 +6341,7 @@ html.qs-hv-pay #landing-page .lp-hero > .lp-try .lpt-h,html.qs-hv-pay #landing-p
 #landing-page .lp3-foot-brand{grid-column:1/-1;display:flex;align-items:center;gap:0.6rem}
 #landing-page .lp3-foot-col{display:flex;flex-direction:column}
 #landing-page .lp3-foot-col b{color:var(--ink);font-size:0.85rem;margin-bottom:0.2rem}
-#landing-page .lp3-foot-col a,#landing-page .lp3-foot-col button{display:flex;align-items:center;min-height:40px;padding:0;background:none;border:0;color:#9aa6bd;font:inherit;font-size:0.86rem;text-align:left;text-decoration:none;cursor:pointer;line-height:1.3}
+#landing-page .lp3-foot-col a,#landing-page .lp3-foot-col button{display:flex;align-items:center;min-height:44px;padding:0;background:none;border:0;color:#9aa6bd;font:inherit;font-size:0.86rem;text-align:left;text-decoration:none;cursor:pointer;line-height:1.3}
 #landing-page .lp3-foot-col a:hover,#landing-page .lp3-foot-col button:hover{color:#fff}
 @media(max-width:699px){#landing-page .lp3-foot-co{grid-column:1/-1;flex-direction:row;flex-wrap:wrap;gap:0 1.2rem}#landing-page .lp3-foot-co b{width:100%}#landing-page .lp3-foot-co a,#landing-page .lp3-foot-co button{min-height:44px}}
 #landing-page .lp3-legal{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:0 1rem;margin-top:1.4rem;padding-top:1rem}

@@ -147,6 +147,31 @@ function qsTryNext(f, iso){
   if(!d || isNaN(d)) return null;
   const land=qsLandRaw(d); return {real:d, land, days:frDaysTo(land), md, far, rolled:frIso(first)!==frIso(d), first, firstLand};
 }
+// The payday box's words for typed numbers: one place, used by lpTryUpdate (js/landing.js) and, for a saved plan, by the first-screen script in index.html.
+const LPT_K={w:52/12,'2w':26/12,sm:2,m:1};
+const LPT_FN={w:'every week','2w':'every 2 weeks',sm:'twice a month',m:'once a month'};
+function qsTrySum(f, iso){ try{ const N=qsTryNext(f, f==='sm'?'':iso); return N?`${LPT_FN[f].replace(/^./,c=>c.toUpperCase())}. Next pay ${qsShortDay(N.land)}.`:''; }catch(e){ return ''; } }
+function qsTryResult(f, iso, pay, bills, ownBtn){
+  const N=qsTryNext(f, iso); if(!N || !LPT_K[f]) return null;
+  const T=qsTryCalc(pay, bills, N.days), tag='<span class="lpt-tag mine">Your numbers</span>', day=`<span class="lpt-nw">${escHtml(qsShortDay(N.land))}</span>`;
+  if(pay*LPT_K[f]>200000) return {N, T, over:true, html:tag+'<strong class="lpt-big">Check the amount</strong><span class="lpt-why">That is more than most people take home in a year. Type the take-home pay for one cheque, like 1,600.</span>'};
+  let notes='';
+  try{ const typed=f!=='sm' && /^\d{4}-\d{2}-\d{2}$/.test(String(iso||'')) ? new Date(iso+'T12:00:00') : null;
+    const nm=`<span class="lpt-nw">${escHtml(qsShortDay(N.real))}</span>`;
+    if(N.far) notes+=`<small class="lpt-note">That date is more than one pay period away, so this uses your next payday, ${nm}.</small>`;
+    else if(typed && frDaysTo(typed)<0) notes+=`<small class="lpt-note">That payday has passed, so this runs to the next one, ${nm}.</small>`;
+    else if(N.rolled) notes+=`<small class="lpt-note">${frDaysTo(N.firstLand)===0?'Your pay lands today':`Your pay for ${escHtml(qsShortDay(N.first))} likely landed ${escHtml(qsShortDay(N.firstLand))}`}, so this runs to the payday after.</small>`;
+    const h=pdHolNote(N.real); if(h) notes+=`<small class="lpt-note">${escHtml(h)}</small>`; }catch(e){}
+  const head = T.spend>0
+    ? (T.daily>=1?`About <b>${obMoney(T.daily)}</b> a day until ${day}`:`Less than <b>$1</b> a day until ${day}`)
+    : (T.bills>T.per?`Your bills are <b>${obMoney(T.bills-T.per)}</b> more than this cheque`:'Your bills use up this cheque');
+  const why = T.spend>0
+    ? `That is ${obMoney(T.spend)} ${T.days===1?'for today':`for the next ${T.days} days`}, after ${obMoney(T.bills)} of bills${T.buf>0?` and a ${obMoney(T.buf)} buffer kept back`:''}.`
+    : `Nothing is left to spend until ${day}. A plan shows where the money goes.`;
+  // first in the hero, or a saved plan: the hero's green button saves it. Lower on the page (debt visitors): the box has its own button.
+  return {N, T, over:false, html:`${tag}<strong class="lpt-big">${head}</strong><span class="lpt-why">${why}</span>${T.spend>0?'<span class="lpt-carry">Anything you do not spend carries forward.</span>':''}${notes}`
+    + (ownBtn?`<button type="button" class="lpt-save" onclick="lpTrySave()">Save my payday plan free</button><span class="lpt-safe">Free. No card. No bank login.</span>`:'')};
+}
 function qsShortDay(d){ try{ return ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d.getDay()]+', '+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()]+' '+d.getDate(); }catch(e){ return ''; } }
 // A try-it plan from the home page, when it is the newest plan waiting in this browser
 function obTryPlan(){
@@ -173,6 +198,9 @@ function obRenewPlan(){
 }
 
 // Message match: someone arriving from the calculator sees their plan named in the first screen.
+// A visitor with a budget, home, renewal or date-page plan waiting gets this file before the first paint (QS_CORE_EARLY in index.html),
+// and the first-screen script there runs lpMatchCalc as the headline and the button are parsed, so nothing changes once the page shows.
+function lpMatchLog(p){ if(window._qsMatchLogged) return; window._qsMatchLogged=true; try{ QA.log('lp_match',p); }catch(e){} }
 function lpMatchCalc(){
   // a link like /?lookup=RY.TO from a tool page: name the company and open it in the demo, no sign-up
   try{ const lk=sessionStorage.getItem('qs_lookup');
@@ -181,12 +209,12 @@ function lpMatchCalc(){
       if(h&&sub&&setN>1){ h.innerHTML=`The Big Six banks: charts, earnings <span class="grad">and news.</span>`;
         sub.textContent='Open all six in the free demo, no sign-up. Tap between RBC, TD, Scotiabank, BMO, CIBC and National Bank. Make a free account later to save the ones you own.';
         if(btn){ btn.textContent='Open all six now'; btn.onclick=e=>{ e.preventDefault(); try{ QA.log('cta',{where:'lookup_set'}); }catch(_){} lpTryDemo(); }; }
-        try{ QA.log('lp_match',{src:'lookup_set',n:setN}); }catch(e){}
+        lpMatchLog({src:'lookup_set',n:setN});
         return; }
       if(h&&sub){ h.innerHTML=`${escHtml(lk)}: chart, earnings <span class="grad">and news.</span>`;
         sub.textContent='Open it now in the free demo, no sign-up. Make a free account later to save it to your holdings.';
         if(btn){ btn.textContent=`Open ${lk} now`; btn.onclick=e=>{ e.preventDefault(); try{ QA.log('cta',{where:'lookup'}); }catch(_){} lpTryDemo(); }; }
-        try{ QA.log('lp_match',{src:'lookup'}); }catch(e){}
+        lpMatchLog({src:'lookup'});
         return; } } }catch(e){}
   // A visit from the No-Spend page keeps its own campaign headline
   try{ if(/(^|_)nospend(_|$)/.test((new URLSearchParams(location.search).get('utm_campaign')||sessionStorage.getItem('qs_camp')||'').toLowerCase())) return; }catch(e){}
@@ -203,7 +231,7 @@ function lpMatchCalc(){
       else if(pp.src==='pay'){ h.innerHTML=pp.amt>0&&pp.bills>0&&pp.left>=0?`${obMoney(pp.left)} left from your ${escHtml(pp.name)} on ${payDay(pp.date).replace(/^\w+, /,'')}. <span class="grad">Give it a job.</span>`:`Your ${escHtml(pp.name)} lands ${payDay(pp.date).replace(/^\w+, /,'')}. <span class="grad">Give it a job.</span>`; sub.textContent='Split your income into coin jars so every payment goes somewhere on purpose. Budgeting is free forever. No bank login. No card.'; if(btn) btn.textContent='Plan my budget free'; }
       else if(pp.src==='rrspdl'){ h.innerHTML='Your RRSP goal for March 1. <span class="grad">Track it as you fill it.</span>'; sub.textContent='Pick a monthly amount, count down to the deadline and watch your RRSP grow with every deposit. Investment tracking is free for 14 days, then CA$12 a month. No bank login. No card to start.'; if(btn) btn.textContent='Track my RRSP room'; }
       else { h.innerHTML=(pp.saved>0?`You pay ${obMoney(pp.saved)} less tax in 2027.`:'Your 2027 budget.')+' <span class="grad">Give it a job.</span>'; sub.textContent='Turn your pay into coin jars so the money you keep goes somewhere on purpose. Budgeting is free forever. No bank login. No card.'; if(btn) btn.textContent='Plan my 2027 budget free'; }
-      try{ QA.log('lp_match',{src:pp.src}); }catch(e){}
+      lpMatchLog({src:pp.src});
       lpStormOff(pp.src);
     }
     return; }
@@ -212,7 +240,7 @@ function lpMatchCalc(){
     if(h&&sub){ h.innerHTML='Your renewal, planned. <span class="grad">Save it free.</span>';
       sub.textContent='Keep your new payment, the lump sum that holds it steady, and a countdown to your renewal date. Your renewal plan and road home are free forever, like budgeting and debt payoff. No bank login. No card.';
       if(btn) btn.textContent='Save my renewal plan';
-      try{ QA.log('lp_match',{src:'renew'}); }catch(e){} lpStormOff('renew'); }
+      lpMatchLog({src:'renew'}); lpStormOff('renew'); }
     return; }
   const plan=obCalcPlan();
   if(!plan){ const hp=obHomePlan();
@@ -222,7 +250,7 @@ function lpMatchCalc(){
     h.innerHTML='Your home plan is ready. <span class="grad">Save it free.</span>';
     sub.textContent=`Save your ${obMoney(hp.price)} home plan and watch your down payment date get closer every month. No bank login. No card.`;
     if(btn) btn.textContent='Save my plan free';
-    try{ QA.log('lp_match',{src:'home'}); }catch(e){}
+    lpMatchLog({src:'home'});
     lpStormOff('home');
     return; }
   const h=document.getElementById('lp-h1'), sub=document.getElementById('lp-sub'), btn=document.querySelector('.lp-hero-actions .lp-btn-primary'), n=plan.debts.length;
@@ -230,7 +258,7 @@ function lpMatchCalc(){
   h.innerHTML=plan.ex?'Start from the example debt plan. <span class="grad">Make it yours, free.</span>':'Your debt plan is ready. <span class="grad">Save it free.</span>';
   sub.textContent=plan.ex?'The calculator\'s example debts become your storm, and you change them to your own numbers. No bank login. No card.':`Save the ${n===1?'debt':n+' debts'} you typed in and watch the storm clear with every payment. No bank login. No card.`;
   if(btn) btn.textContent=plan.ex?'Start from the example':'Save my plan free';
-  try{ QA.log('lp_match',{src:'calc',n}); }catch(e){}
+  lpMatchLog({src:'calc',n});
 }
 // Someone who arrives with a budget, home, renewal or date-page plan sees their own headline without a sample debt storm under it
 function lpStormOff(src){
@@ -246,8 +274,8 @@ function lpBudgetMatch(bp){
   if(bp.chq){ const T=obTryNums(bp);
     h.innerHTML=T&&T.spend>0?`About ${obMoney(T.daily)} a day until ${escHtml(qsShortDay(T.land))}. <span class="grad">Save it free.</span>`:'Your payday plan. <span class="grad">Save it free.</span>';
     sub.textContent='Your numbers from the box below are saved on this device. Make a free account and the app opens on the same number, and you can add a payday reminder to your calendar. Budgeting is free forever. No bank login. No card.';
-    if(btn) btn.textContent='Save my plan free';
-    lpStormOff('budget'); try{ QA.log('lp_match',{src:'budget', v:bp.v, s:'lp_try'}); }catch(e){}
+    if(btn){ btn.textContent='Save my payday plan free'; btn.dataset.try='1'; }   // the one save button: it saves the box (heroPrimary)
+    lpStormOff('budget'); lpMatchLog({src:'budget', v:bp.v, s:'lp_try'});
     return true; }
   if(ex) h.innerHTML='Start from the example budget. <span class="grad">Make it yours, free.</span>';
   else if(bp.src==='biweekly' && nd) h.innerHTML=`Your next pay lands ${escHtml(frDayLabel(nd).replace(/^\w+, /,''))}. <span class="grad">Give it a job, free.</span>`;
@@ -260,7 +288,7 @@ function lpBudgetMatch(bp){
     : `Save your ${obMoney(bp.income)} a month budget as coin jars and watch what you keep fill a treasure chest. Budgeting is free forever. No bank login. No card.`;
   if(btn) btn.textContent=ex?'Start from the example':'Save my budget free';
   lpStormOff('budget');   // the sample debt storm is not about this budget, so it stays out of their first screen
-  try{ QA.log('lp_match',{src:'budget', v:bp.v, s:bp.src||''}); }catch(e){}
+  lpMatchLog({src:'budget', v:bp.v, s:bp.src||''});
   return true;
 }
 // Run fn once the page is parsed and every script file has run. Scripts loaded with "defer" run while readyState is
@@ -270,7 +298,7 @@ function qsDomReady(fn){
   if(!fired && document.readyState!=='loading'){ try{ fired=performance.getEntriesByType('navigation')[0].domContentLoadedEventStart>0; }catch(e){ fired=true; } }
   if(fired) fn(); else document.addEventListener('DOMContentLoaded',fn);
 }
-qsDomReady(()=>setTimeout(lpMatchCalc,0));
+qsDomReady(()=>setTimeout(()=>{ if(!window._qsMatchPre) lpMatchCalc(); },0));
 
 // Statutory holidays every province shares (New Year's Day, Good Friday, Canada Day, Christmas, Boxing Day): pay comes the business day before
 function qsGoodFriday(y){ const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mo=Math.floor((h+l-7*m+114)/31),da=((h+l-7*m+114)%31)+1;
@@ -885,10 +913,11 @@ const QA = (function(){
       demo:p.get('demo')||'', dev:mobile()?'mobile':'desktop', back:!!localStorage.getItem('qs_seen')});
     try{ localStorage.setItem('qs_seen','1'); }catch(e){}
   }
-  const lp=document.getElementById('landing-page');
-  const shown=()=>!!lp && !lp.classList.contains('hidden') && !document.documentElement.classList.contains('qs-returning') && getComputedStyle(lp).display!=='none';
+  let lp=document.getElementById('landing-page');   // not there yet when this file runs in the head (a visitor with a saved plan)
+  const shown=()=>{ if(!lp) lp=document.getElementById('landing-page'); return !!lp && !lp.classList.contains('hidden') && !document.documentElement.classList.contains('qs-returning') && getComputedStyle(lp).display!=='none'; };
   // Landing view: logged now and sent at once. events.js logs it later instead when the landing shows up later (a returning visitor).
-  if(shown()){ window._qsLpView=true; QA.log('lp_view',{dev:mobile()?'mobile':'desktop', hv:window.QS_HV||'', t:Math.round(performance.now())}); QA.flush(); }
+  const view=()=>{ if(!window._qsLpView && shown()){ window._qsLpView=true; QA.log('lp_view',{dev:mobile()?'mobile':'desktop', hv:window.QS_HV||'', t:Math.round(performance.now())}); QA.flush(); } };
+  if(lp) view(); else window._qsLpViewNow=view;   // run from the head: the first-screen script in index.html calls it once the hero is parsed
   // Engaged: the first hero input focus, chip tap, link or button tap, or scroll past 300px, once per page view. Never what was typed.
   let engaged=false, scrolled=false;
   const engage=how=>{ if(engaged || !shown()) return; engaged=true; QA.log('lp_engage',{how, secs:Math.round((Date.now()-QA.t0)/1000)}); };
@@ -896,7 +925,7 @@ const QA = (function(){
   document.addEventListener('click',e=>{ const t=e.target && e.target.closest && e.target.closest('#landing-page a,#landing-page button,#landing-page [role=button]'); if(!t) return;
     if(t.tagName==='A') return engage('link');
     engage(t.closest('.lpt-chips,.lpp-chips,.lp-mine-types,[role=group]') ? 'chip' : 'button'); },true);
-  const onScroll=()=>{ if(scrolled || !lp || lp.classList.contains('hidden')) return; const y=Math.max(lp.scrollTop||0, window.scrollY||0); if(y>300){ scrolled=true; QA.reach('scrolled'); engage('scroll'); } };
+  const onScroll=()=>{ if(scrolled) return; if(!lp) lp=document.getElementById('landing-page'); if(!lp || lp.classList.contains('hidden')) return; const y=Math.max(lp.scrollTop||0, window.scrollY||0); if(y>300){ scrolled=true; QA.reach('scrolled'); engage('scroll'); } };
   document.addEventListener('scroll',onScroll,{capture:true, passive:true});
   // leaving before events.js has loaded: send what is waiting
   document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='hidden') QA.flush(); });
@@ -937,11 +966,15 @@ function qsLoadApp(why){
   const one=o=>new Promise((res,rej)=>{
     const s=document.createElement('script'); s.src=addr(o); s.async=false; if(o.i) s.integrity=o.i;
     s.onload=()=>{ if(o.app) qsAppLoaded(); res(); };
-    s.onerror=()=>{ window._qsLoadTry=n+1; s.remove(); try{ document.querySelectorAll('link[data-qs-pre]').forEach(l=>l.remove()); }catch(e){} rej(new Error('load '+o.src)); };
+    s.onerror=()=>{ s.remove(); if(!o.opt){ window._qsLoadTry=n+1; try{ document.querySelectorAll('link[data-qs-pre]').forEach(l=>l.remove()); }catch(e){} } rej(new Error('load '+o.src)); };
     document.body.appendChild(s);
   });
   _qsLoadP=(async()=>{
-    for(const o of L){ if(window._qsLoadDone[o.src]) continue; await one(o); window._qsLoadDone[o.src]=1; }
+    for(const o of L){ if(window._qsLoadDone[o.src]) continue;
+      if(o.opt){   // an extra (hunt.js): the app starts without it, and it gets one more try a little later
+        one(o).then(()=>{ window._qsLoadDone[o.src]=1; }).catch(()=>{ setTimeout(()=>{ const s=document.createElement('script'); s.src=o.src+(o.src.indexOf('?')<0?'?':'&')+'retry=x'; s.onload=()=>{ window._qsLoadDone[o.src]=1; }; s.onerror=()=>s.remove(); document.body.appendChild(s); },5000); });
+        continue; }
+      await one(o); window._qsLoadDone[o.src]=1; }
     await qsWhenInit();
     try{ QA.log('app_load',{why:String(why||'').slice(0,20), ms:Math.round(performance.now()-t0), at:Math.round(performance.now())}); }catch(e){}
   })();
