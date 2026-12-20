@@ -957,6 +957,13 @@ function showToast(msg,o){
       if(Q && Date.now()<Q.until){ if(Q.n>=1){ try{ QA.log('bd_toast_dropped',{why:'first'}); }catch(e){} return; } Q.n++; } } }catch(e){}
   const it={msg:String(msg==null?'':msg), pri, min:o.min!=null?o.min:(pri>=2?6000:1800), dur:o.dur||(pri>=2?8000:7000)};
   const c=_tq.cur, el=document.getElementById('rollover-toast');
+  // An Undo is never pushed off screen by another Undo: the two (at most three) stack in one toast, each with its own button.
+  // The one case left alone is two Budget snapshot undos (bmUndo): only the latest snapshot exists, so an older button would be untrue.
+  try{ const U=/class="toast-undo"|Undo<\/button>/, S=/onclick="bmUndo\(\)"/;
+    if(c && el && el.classList.contains('show') && U.test(it.msg) && (c.parts||U.test(c.msg)) && !(S.test(it.msg) && S.test(c.msg))){
+      const live=[...el.querySelectorAll('.toast-part')].map(x=>x.innerHTML), prev=c.parts?live:[c.msg];
+      it.parts=prev.filter(m=>U.test(m)).slice(-2).concat([it.msg]); it.msg=it.parts.map(m=>`<div class="toast-part">${m}</div>`).join(''); it.pri=2; it.min=Math.max(it.min,6000); it.dur=Math.max(it.dur,9000);
+      toastShow(it); return; } }catch(e){}
   if(c && el && el.classList.contains('show') && Date.now()-c.at<c.min && (pri<c.pri || (pri===c.pri && pri<2))){ toastQueue(it); return; }
   if(c && el && el.classList.contains('show') && pri>c.pri && Date.now()-c.at<c.min) toastQueue(Object.assign({},c,{min:Math.min(c.min,2500)}));   // an interrupted message comes back after
   toastShow(it);
@@ -976,6 +983,10 @@ function dismissToast(){
   const el=document.getElementById('rollover-toast'); if(el) el.classList.remove('show');
   _tq.cur=null; clearTimeout(_tq.t1); clearTimeout(_tq.t2);
   if(_tq.q.length) setTimeout(()=>{ if(!_tq.cur){ const nx=toastNext(); if(nx) toastShow(nx); } }, 400);
+}
+// An Undo inside a stacked toast was used: take just that part away
+function toastPartDone(btn){
+  try{ const p=btn&&btn.closest&&btn.closest('.toast-part'); if(p){ const box=p.parentNode; p.remove(); if(box && !box.querySelector('.toast-part')) dismissToast(); } else dismissToast(); }catch(e){}
 }
 // The next waiting message. One that has waited more than 12 seconds is old news and is dropped (an Undo is always kept).
 function toastNext(){
@@ -4775,7 +4786,7 @@ function bmUndoOffer(msg,snap){
 function bmUndo(){
   if(!_bmUndo) return;
   if(bdSig()!==_bmUndoSig){ _bmUndo=null; try{ bdUndoRender(); }catch(e){} showToast('That can no longer be undone here, because something changed after it. Remove the item from its category instead.'); return; }
-  Object.assign(state,_bmUndo); _bmUndo=null; save(); renderMonthly(); try{ renderYearly(); renderDebt(); renderDashboard(); }catch(e){} try{ QA.log('bm_undo',{}); }catch(e){}
+  Object.assign(state,_bmUndo); _bmUndo=null; save(); renderMonthly(); try{ renderYearly(); renderDebt(); renderDashboard(); }catch(e){} try{ renderDashboardPlus(); }catch(e){} try{ QA.log('bm_undo',{}); }catch(e){}
   showToast('<strong>Undone.</strong> Everything is back the way it was.', {pri:2, min:2500});
   try{ document.getElementById('ql-in')?.focus({preventScroll:true}); }catch(e){}
 }
@@ -4797,10 +4808,11 @@ function bmAddBill(cat,name,amt){
 }
 function bmBillPaid(b){ return (state.expenses||[]).some(e=>e.billId===b.id); }
 // A bill marked paid by mistake goes back to still due (a debt payment it made is put back too, through removeExpense)
+function bmDayOk(id){ const b=(state.bills||[]).find(x=>x && x.id===id); if(!b) return; b.day=Math.max(1,Math.min(31,parseInt(b.day,10)||1)); b.dayOk=true; try{ QA.log('bm_bill_day',{}); }catch(e){} save(); renderMonthly(); try{ renderDashboardPlus(); }catch(e){} }
 function bmUnpayBill(id){ let i=-1; (state.expenses||[]).forEach((e,k)=>{ if(e.billId===id) i=k; }); if(i<0) return;
   try{ QA.log('bm_bill_unpaid',{pre:!!state.expenses[i].pre}); }catch(e){}
   try{ const F=state.bdFirst; if(F && F.pre && F.pre.bill===id && state.expenses[i].pre) delete F.pre; }catch(e){}
-  removeExpense(i); }
+  removeExpense(i); try{ renderDashboardPlus(); }catch(e){} }
 function bmPayBill(id){
   const b=(state.bills||[]).find(x=>x.id===id); if(!b || bmBillPaid(b)) return;
   bdPayBillAs(b, b.amt);
@@ -4815,7 +4827,19 @@ function bdPayBillAs(b, amt){
   try{ QA.log('bm_bill_paid',{}); QA.log('bd_log',{src:'bill', guessed:false}); }catch(e){}
   save(); renderMonthly(); try{ renderDashboard(); }catch(e){}
   const mo=new Date().toLocaleDateString('en-CA',{month:'long'});
-  bmUndoOffer(`<strong>${escHtml(b.name)} is paid for ${mo}.</strong> ${fmt(amt)} logged in ${escHtml(b.cat)}.`, snap);
+  _bmUndo=null; try{ bdUndoRender(); }catch(e){}
+  showToast(`<strong>${escHtml(b.name)} is paid for ${mo}.</strong> ${fmt(amt)} logged in ${escHtml(b.cat)}. <button type="button" class="toast-undo" onclick="bmBillUndo('${String(b.id).replace(/[^\w-]/g,'')}',this)">Undo</button>`, {pri:2, min:6000, dur:9000});
+}
+// Undo for one bill marked paid: its own entry comes back off (and a debt payment it made is put back), whatever else was logged since
+function bmBillUndo(id, btn){
+  try{ toastPartDone(btn); }catch(e){}
+  let i=-1; (state.expenses||[]).forEach((e,k)=>{ if(e && e.billId===id) i=k; }); if(i<0) return;
+  const r=state.expenses[i], b=(state.bills||[]).find(x=>x && x.id===id);
+  if(r.debtPay){ const d=(state.debts||[]).find(x=>x.name===r.debtPay.name); if(d) dtUndoPayAmt(d, r.debtPay.amt); }
+  state.expenses.splice(i,1); _bmUndo=null; try{ bdUndoRender(); }catch(e){}
+  try{ QA.log('bm_bill_unpaid',{pre:false}); }catch(e){}
+  save(); renderMonthly(); try{ renderDebt(); renderDashboard(); }catch(e){} try{ renderDashboardPlus(); }catch(e){}
+  showToast(`${escHtml(b?b.name:'That bill')} is back to not paid.`);
 }
 function bmPayBillCore(b,auto,amt){
   const a=amt>0?Math.round(amt*100)/100:b.amt;
@@ -5032,6 +5056,7 @@ function bmBillsRender(){
     <div class="bm-bills-sub">${due.length?`${fmtC(dueAmt)} still to pay`:'All paid this month'}</div></div>
     ${bills.map(b=>{ const paid=bmBillPaid(b), day=b.day||1; return `<div class="bm-bill${paid?' paid':''}"><div class="bm-bill-main"><div class="bm-bill-name">${escHtml(b.name)}</div>
       <div class="bm-bill-meta"><span>${escHtml(b.cat)}, due the</span><select aria-label="Day ${escHtml(b.name)} is due" onchange="bmSetDay('${b.id}',this.value)">${Array.from({length:31},(_,i)=>`<option value="${i+1}"${i+1===day?' selected':''}>${bmOrd(i+1)}</option>`).join('')}</select>
+      ${!b.dayOk&&!b.auto&&/^[\w-]+$/.test(String(b.id||''))?`<button type="button" class="bm-bill-dayok" onclick="bmDayOk('${b.id}')" aria-label="Yes, ${escHtml(b.name)} is due on the ${bmOrd(day)}">Yes, the ${bmOrd(day)}</button>`:''}
       <button type="button" class="bm-bill-auto ${b.auto?'on':''}" aria-pressed="${!!b.auto}" onclick="bmToggleAuto('${b.id}')" title="Log this bill by itself on its due day">${b.auto?'Logs itself: on':'Logs itself: off'}</button></div></div>
       <span class="bm-bill-amt">${fmt(b.amt)}</span>
       ${paid?`<span class="bm-bill-paid"><span aria-hidden="true">✓ </span>Paid</span><button type="button" class="bm-bill-unpay" onclick="bmUnpayBill('${b.id}')" aria-label="Mark ${escHtml(b.name)} unpaid">Mark unpaid</button>`:`<button type="button" class="bm-bill-pay" onclick="bmPayBill('${b.id}')" aria-label="Mark ${escHtml(b.name)} paid">Mark paid</button>`}
@@ -15446,7 +15471,9 @@ function trialBanState(){
   const days=getTrialDaysLeft(), end=trialEndDate(), dl=d=>d.toLocaleDateString('en-CA',{month:'long',day:'numeric'});
   const endTxt=end?dl(end):'';
   if(days>3) return null;
-  if(days>0) return {key:'tl'+(end?frIso(end):'')+'-'+days, html:`<b>${days} day${days!==1?'s':''} left</b> in your free trial of Investments and the Housing extras${endTxt?`. It runs until ${endTxt}`:''}. Your road home stays free either way.`};
+  if(days>0){ const n=end?Math.max(0,frDaysTo(end)):days, tm=end?end.toLocaleTimeString('en-CA',{hour:'numeric',minute:'2-digit'}):'';   // counted in calendar days, so the count and the date agree
+    const lead=n>=2?`<b>${n} days left</b> in your free trial of Investments and the Housing extras. It runs until ${endTxt}.`:n===1?`<b>Your free trial of Investments and the Housing extras ends tomorrow</b>, ${endTxt}.`:`<b>Your free trial of Investments and the Housing extras ends today</b> at ${tm.replace(/\.$/,'')}.`;
+    return {key:'tl'+(end?frIso(end):'')+'-'+n, html:`${lead} Your road home stays free either way.`}; }
   let T=null; try{ T=smDpEnding(); }catch(e){}
   if(T && T.n===0) return {key:T.key, html:`<b>Debt Pro and the AI coach are free ${T.txt}.</b> Your debt-free date and payment logging stay free after that.`};
   if(!end || -frDaysTo(end)>3) return null;
@@ -15561,7 +15588,7 @@ function pwOwnLine(){
   let v=0; try{ v=H.reduce((t,h)=>t+(hMV(h)||0),0); }catch(e){ v=0; }
   const sub=document.getElementById('paywall-sub'); if(!sub || !sub.parentNode) return;
   const p=document.createElement('p'); p.id='pw-own'; p.className='pw-own';
-  p.innerHTML=`You added ${n} holding${n===1?'':'s'}${v>0?`, worth about <b>${fmtW(v)}</b> at the last prices we saved`:''}. ${n===1?'It is':'They are'} still in your account. Premium opens ${n===1?'it':'them'} again and keeps the prices updated.`;
+  p.innerHTML=`You added ${n} holding${n===1?'':'s'}${v>0?`, worth about <b>${fmtW(v)}</b>${H.every(h=>!hNoPrice(h))?' at the last prices we saved':''}`:''}. ${n===1?'It is':'They are'} still in your account. Premium opens ${n===1?'it':'them'} again and keeps the prices updated.`;
   sub.parentNode.insertBefore(p, sub);
 }
 // Monthly or yearly. The button and the fine print always state exactly what is charged and when.
@@ -15754,7 +15781,7 @@ function renderHomeQuest(){
     </div>`;
     _hq.built=true;
     _hq.cv=mount.querySelector('canvas'); _hq.ctx=_hq.cv.getContext('2d');
-    const bind=(id,key)=>{ const el=document.getElementById(id); el.addEventListener('change',()=>{ const v=Math.max(0,parseFloat(el.value)||0); hqFund()[key]=v; if(!hqIsDemo()) save(); renderHomeQuest(); if(typeof renderJourney==='function') try{ renderJourney(); }catch(e){} }); el.addEventListener('input',()=>{ const v=Math.max(0,parseFloat(el.value)||0); hqFund()[key]=v; _hq.D=hqData(); hqText(_hq.D); }); };
+    const bind=(id,key)=>{ const el=document.getElementById(id); el.addEventListener('change',()=>{ const v=Math.max(0,parseFloat(el.value)||0); hqFund()[key]=v; if(key==='saved') hqStampSaved(); if(!hqIsDemo()) save(); renderHomeQuest(); if(typeof renderJourney==='function') try{ renderJourney(); }catch(e){} }); el.addEventListener('input',()=>{ const v=Math.max(0,parseFloat(el.value)||0); hqFund()[key]=v; _hq.D=hqData(); hqText(_hq.D); }); };
     bind('hq-price','price'); bind('hq-saved','saved'); bind('hq-monthly','monthly');
     const st=document.getElementById('hq-stage');
     if('ResizeObserver' in window){ _hq.ro&&_hq.ro.disconnect(); _hq.ro=new ResizeObserver(()=>{ hqSize(); hqDraw(0); }); _hq.ro.observe(st); }
@@ -15766,8 +15793,10 @@ function renderHomeQuest(){
   hqText(D);
   hqStart();
 }
+// The month the saved total was last typed or topped up, so the dashboard does not ask to add the same month's money again
+function hqStampSaved(){ try{ if(hqIsDemo() || window._lpSandbox) return; const d=new Date(); hqFund().editYm=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); }catch(e){} }
 function hqDeposit(n){
-  const hf=hqFund(); hf.saved=(hf.saved||0)+n;
+  const hf=hqFund(); hf.saved=(hf.saved||0)+n; hqStampSaved();
   _hq.floats.push({txt:`+${fmtW(n)}`,life:2,max:2});
   if(!hqIsDemo()) save();
   renderHomeQuest();
@@ -16157,7 +16186,9 @@ function smSeenBump(key){
 // A dashboard card that repeats (the Monday note offer, one coach note): shown on at most `max` days
 function smCardShow(key,max){ if(!smCapOk(key,max||3)) return false; smSeenBump(key); return true; }
 function smDismiss(key){
-  if(smQuiet() || !/^[\w:-]+$/.test(String(key||''))) return; smNx().x[key]=1; if(window._smAsk && window._smAsk.key===key) window._smAsk=null;
+  if(smQuiet() || !/^[\w:-]+$/.test(String(key||''))) return; const X=smNx().x; X[key]=bmToday();
+  const ks=Object.keys(X); if(ks.length>40) ks.sort((a,b)=>String(X[a]).localeCompare(String(X[b]))).slice(0,ks.length-40).forEach(k=>{ delete X[k]; });   // the oldest dismissals go first (dated keys cannot come back)
+  if(window._smAsk && window._smAsk.key===key) window._smAsk=null;
   try{ save(); }catch(e){} try{ updateTrialBanner(); }catch(e){} try{ renderDashboardPlus(); }catch(e){}
 }
 // A day of the month as a real date: the 31st means the last day of a shorter month. Only a date from 3 days back to tomorrow counts as "near".
@@ -16173,8 +16204,19 @@ function smDpEnding(){
     const end=new Date(Date.now()+ms), n=frDaysTo(end); if(n<0 || n>1) return null;
     return {key:'dp'+frIso(end), n, end, txt:`until ${end.toLocaleTimeString('en-CA',{hour:'numeric',minute:'2-digit'})} ${n?'tomorrow':'today'}, ${end.toLocaleDateString('en-CA',{month:'long',day:'numeric'})}`}; }catch(e){ return null; }
 }
+// How long ago the payday on the card landed, and whether it is already dealt with. Reads the payday sheet's own record when it exists
+// (state.fr.due = the landed payday, state.fr.paid = marked done, due.x = skipped), else the banner kept for this visit.
+function smPaydayAge(){
+  const S=state.fr||{}, D=S.due, B=window._pdBan, was=String((D&&D.was)||(B&&B.was)||'');
+  if(D && D.x) return {age:0, done:true};
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(was)) return {age:0, done:false};
+  if(S.paid && S.paid.was===was) return {age:0, done:true};
+  let l=new Date(was+'T12:00:00'); try{ l=qsLandRaw(l); }catch(e){}
+  return {age:isNaN(l)?0:Math.max(0,-frDaysTo(l)), done:false};
+}
 // The 1st to the 3rd of the month: the check-in ranks with the dated events. After that it steps below them.
 function smCheckinEarly(){
+  try{ if(typeof mcDueDays==='function'){ const n=mcDueDays(); if(n!=null && isFinite(n)) return n<3; } }catch(e){}
   try{ if(typeof mcDueSince==='function'){ const v=mcDueSince(), d=v instanceof Date?v:(v?new Date(String(v).length===7?v+'-01T12:00:00':String(v).slice(0,10)+'T12:00:00'):null); if(d && !isNaN(d)) return -frDaysTo(d)<3; } }catch(e){}
   return new Date().getDate()<=3;
 }
@@ -16206,13 +16248,36 @@ function smPayBill(id){ try{ bmPayBill(id); }catch(e){ console.warn('next bill',
 function smPayDebt(i){
   let r=null; try{ const P=dtMonthPlan(); r=P&&P.rows.find(x=>x.idx===i); }catch(e){}
   if(!r || r.done || !(r.left>0)){ try{ renderDashboardPlus(); }catch(e){} return; }
-  if(dtStale(r.d)){ showPage('debt'); window.scrollTo(0,0); setTimeout(()=>{ try{ dtQuickLog(i, r.left); }catch(e){} },350); return; }   // an out-of-date balance is asked about on the Debt page first
-  try{ dtQuickLog(i, r.left); }catch(e){ console.warn('next debt',e); } try{ renderDashboardPlus(); }catch(e){}
+  if(dtStale(r.d)){ showPage('debt'); window.scrollTo(0,0); setTimeout(()=>{ try{ dtQuickLog(i, r.left); }catch(e){} },350); return; }   // on the Debt page, so Debt Pro hears about it there   // an out-of-date balance is asked about on the Debt page first
+  const d=r.d, first=!(state.debts||[]).some(x=>(x.transactions||[]).some(t=>t && t.type==='payment'));
+  try{
+    if(first) dtQuickLog(i, r.left);   // the very first payment: the Debt page's own path, with its own message
+    else { const res=dtPay(d, r.left); if(res){ try{ QA.log('dt_quicklog',{n:1}); }catch(e){} dtAfterPay(d, res, true);
+      if(res.cleared) showToast(dtPayToast(d,res,0));
+      else { window._smDebtTx={i, tx:res.tx}; showToast(`${dtPayToast(d,res,(window._dtMoved&&window._dtMoved.n)||0)} <button type="button" class="toast-undo" onclick="smDebtUndo(this)">Undo</button>`, {pri:2, min:6000, dur:9000}); } } }
+  }catch(e){ console.warn('next debt',e); }
+  smDpTouch();
+  try{ renderDashboardPlus(); }catch(e){}
+}
+// The Debt page tells the server about a first logged payment when it redraws Debt Pro (that starts the 35 free days). The Debt page is not
+// on screen here, so the same request (dpFetch with the same inputs) is sent from the card.
+function smDpTouch(){
+  try{ if(smQuiet() || serverDebtClock || typeof sb==='undefined') return; const inp=dpInputs(); if(!inp.n || !inp.body.paid) return;
+    clearTimeout(_dp.t); const seq=++_dp.seq; _dp.key=''; dpFetch(seq, inp.body).then(()=>{ try{ updateTrialBanner(); }catch(e){} },()=>{}); }catch(e){ console.warn('next debt pro',e); }
+}
+function smDebtUndo(btn){
+  try{ toastPartDone(btn); }catch(e){}
+  const U=window._smDebtTx; window._smDebtTx=null; if(!U || smQuiet()) return; const d=(state.debts||[])[U.i]; if(!d) return;
+  let ok=false; try{ ok=dtRemoveTx(d, U.tx); }catch(e){}
+  if(!ok){ showToast('That payment can no longer be undone here. Open the debt and remove it from its history.'); return; }
+  try{ save(); }catch(e){} try{ renderDebt(); renderDashboard(); }catch(e){} try{ renderDashboardPlus(); }catch(e){}
+  showToast(`Taken back off. ${escHtml(String(d.name||'Your debt'))} is as it was.`);
 }
 // No-Spend January (Dec 26 to Jan 31): an invite for people who budget (on at most 3 days), then one tick a day once they are in
 function smNsjItem(){
   if(smQuiet()) return null; const W=bdNsjWindow(); if(!W || W.phase==='done') return null; const N=bdNsjOn();
-  if(!N){ if(!(pdHasBudget() || bdLogN()>0) || smNx().x.nsjJoin || !smCapOk('nsjJoin',3)) return null;
+  if(!N){ const td=new Date(); if(W.phase==='live' && td.getDate()>=31) return null;   // nothing left to join on the last day
+    if(!(pdHasBudget() || bdLogN()>0) || smNx().x.nsjJoin || !smCapOk('nsjJoin',3)) return null;
     return {kind:'nsj', rk:70, key:'nsjJoin', on:'smNsjJoin()', btn:'Join in', alt:['Not for me',"smDismiss('nsjJoin')"],
       t:W.phase==='pre'?'No-Spend January starts on January 1':'No-Spend January is on', s:'Spend only on rent and bills, and count each day you spend nothing else. No streak to break: every quiet day counts.'}; }
   if(W.phase!=='live') return null;
@@ -16229,7 +16294,7 @@ function smNsjJoin(){ try{ bdNsjJoin(bdNsjPending()?'page':undefined); }catch(e)
 // A home saver's monthly amount: offered from the month after the plan was made or last updated, cleared by one tap (with Undo)
 function smHomeItem(){
   if(smQuiet()) return null; const h=state.homeFund; if(!h || !(h.price>0) || !(+h.monthly>0)) return null;
-  const now=mcMonth(), M=state.mc||{}; if(h.addYm===now || M.last===now) return null;
+  const now=mcMonth(), M=state.mc||{}; if(h.addYm===now || h.editYm===now || M.last===now) return null;   // added, or the total was typed again this month (Housing or the check-in)
   const base=[String(M.since||''), String(M.last||''), String(h.addYm||'')].sort().pop(); if(!base || base>=now) return null;
   try{ if(hqFhsaLinked()) return null; }catch(e){}   // an FHSA read from Investments grows by itself: adding here could count it twice
   try{ const D=hqData(); if(D && D.stops && D.stops[7] && D.stops[7].done) return null; }catch(e){}
@@ -16243,26 +16308,27 @@ function smHomeAdd(){
   const amt=Math.round(+h.monthly*100)/100; h.saved=Math.round(((+h.saved||0)+amt)*100)/100; h.addYm=mcMonth(); h.addAmt=amt;
   try{ QA.log('home_month_add',{}); }catch(e){} try{ recordActivity(); }catch(e){} try{ save(); }catch(e){} try{ renderAll(); }catch(e){}
   let tot=h.saved; try{ tot=hqSavedAll(); }catch(e){}
-  showToast(`<strong>${fmtPlain(amt)} added to your home fund.</strong> You have ${fmtW(tot)} saved now. <button type="button" class="toast-undo" onclick="smHomeUndo()">Undo</button>`, {pri:2, min:6000, dur:9000});
+  showToast(`<strong>${fmtPlain(amt)} added to your home fund.</strong> You have ${fmtW(tot)} saved now. <button type="button" class="toast-undo" onclick="smHomeUndo(this)">Undo</button>`, {pri:2, min:6000, dur:9000});
 }
-function smHomeUndo(){
+function smHomeUndo(btn){
+  try{ toastPartDone(btn); }catch(e){}
   const h=state.homeFund; if(smQuiet() || !h || h.addYm!==mcMonth() || !(+h.addAmt>0)) return;
   h.saved=Math.max(0, Math.round(((+h.saved||0)-h.addAmt)*100)/100); delete h.addYm; delete h.addAmt;
-  try{ save(); }catch(e){} try{ renderAll(); }catch(e){} showToast('Taken back off. Your home fund is as it was.');
+  try{ save(); }catch(e){} try{ renderAll(); }catch(e){} try{ renderDashboardPlus(); }catch(e){} showToast('Taken back off. Your home fund is as it was.');
 }
-// No dates yet: ask for one, one item at a time, on at most 3 days each. A debt with no due day, or a bill whose day the app guessed.
+// No dates yet: ask for one, one item at a time. A debt with no due day (on at most 3 days), or a bill whose day was never confirmed (asked once).
 function smAskItem(){
   if(smQuiet()) return null; const N=smNx(), c=[];
   (state.debts||[]).forEach((d,i)=>{ if(d && (+d.balance||0)>0.01 && !d.due) c.push({key:'ad:'+smKey(d.name||'debt'), who:'d', i, name:String(d.name||'Debt'), v:0}); });
   (state.bills||[]).forEach(b=>{ if(b && !b.dayOk && !b.auto && /^[\w-]+$/.test(String(b.id||''))) c.push({key:'ab:'+b.id, who:'b', id:b.id, name:String(b.name||'Bill'), v:+b.day||0}); });
-  const a=c.find(x=>!N.x[x.key] && smCapOk(x.key,3)); if(!a) return null;
+  const a=c.find(x=>!N.x[x.key] && smCapOk(x.key,x.who==='b'?1:3)); if(!a) return null;   // a bill's day is asked about once; the Bills page keeps a one-tap confirm
   const S=(window._smAsk && window._smAsk.key===a.key) ? window._smAsk : (window._smAsk={key:a.key, v:a.v, who:a.who, i:a.i, id:a.id});
   const days=a.who==='d' ? Array.from({length:28},(_,k)=>k+1).concat([31]) : Array.from({length:31},(_,k)=>k+1);
   const opts='<option value="">Pick a day</option>'+days.map(n=>`<option value="${n}"${n===+S.v?' selected':''}>${a.who==='d'&&n===31?'Last day of the month':bmOrd(n)}</option>`).join('');
   const nm=escHtml(a.name);
   return {kind:'ask', rk:qsFirstWeek()?95:85, key:a.key, on:'smAskSave()', btn:'Save the day', alt:['Skip this',`smDismiss('${a.key}')`],
     t:a.who==='d'?`What day is your ${nm} payment due?`:`What day is ${nm} due?`,
-    s:a.who==='b'&&a.v?`Your bills list says the ${bmOrd(a.v)}, which was our guess. Set the right day and this card shows it the day before and on the day.`:'Pick the day of the month. This card then shows it the day before and on the day.',
+    s:a.who==='b'&&a.v?`Your bills list says the ${bmOrd(a.v)}. Is that right? Save it, or pick the right day, and this card shows it the day before and on the day.`:'Pick the day of the month. This card then shows it the day before and on the day.',
     html:`<label class="sm-ask"><span>Day of the month</span><select id="sm-ask-day" onchange="smAskPick(this.value)">${opts}</select></label><div class="sm-ask-err" id="sm-ask-err" role="alert"></div>`};
 }
 function smAskPick(v){ if(window._smAsk) window._smAsk.v=parseInt(v,10)||0; const er=document.getElementById('sm-ask-err'); if(er) er.textContent=''; }
@@ -16305,9 +16371,12 @@ function smNextItems(){
   const RK={payday:20, raise:60, fit:60, over:60, checkin:early?40:80, setup:90, reward:100, quest:100, move:110, journey:120};
   // a home saver with no debts who already added this month's amount has done the check-in's job: a late check-in steps aside
   let homeDone=false; try{ const h=state.homeFund; homeDone=!early && !!h && h.addYm===mcMonth() && !(state.debts||[]).some(d=>d && (+d.balance||0)>0.01); }catch(e){}
-  const list=out.filter(x=>!(homeDone && x.kind==='checkin'));
+  // Payday leads only while it is fresh: pay landed today or in the last 3 days, and it is not marked done or skipped. Older, it sits under the due items.
+  let PD={age:0, done:false}; try{ PD=smPaydayAge(); }catch(e){}
+  const list=out.filter(x=>!(homeDone && x.kind==='checkin') && !(x.kind==='payday' && PD.done));
   list.forEach((x,i)=>{ if(x.rk==null) x.rk=RK[x.kind]||105; x._i=i;
     // a late check-in and the monthly home amount each lead on at most 3 days in a month, then wait under "See all"
+    if(x.kind==='payday' && PD.age>3) x.rk=55;
     if(x.kind==='checkin' && !early) x.key='ci'+mcMonth(); if(x.kind==='home') x.key='hm'+mcMonth();
     if((x.kind==='home' || (x.kind==='checkin' && !early)) && !smCapOk(x.key,3)) x.rk=108; });
   list.sort((a,b)=>a.rk-b.rk || a._i-b._i);
