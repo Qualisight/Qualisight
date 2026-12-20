@@ -1717,9 +1717,22 @@ function mcReal(){ return typeof currentUser!=='undefined' && currentUser && !cu
 function mcLiveDebts(){ return (state.debts||[]).map((d,i)=>({d,i})).filter(x=>(x.d.balance||0)>0.01); }
 function mcHasPlan(){ return mcLiveDebts().length>0 || !!(state.homeFund&&state.homeFund.price>0); }
 function mcAbs(m){ if(!isFinite(m)) return null; const d=new Date(); d.setDate(1); d.setMonth(d.getMonth()+m); return d.getFullYear()*12+d.getMonth(); }
-function mcDebt(){ if(!mcLiveDebts().length) return null; try{ const P=pitSim(dtPlanExtra()); return P.canFinish?{m:P.months,t:monthsToDateLabel(P.months),a:mcAbs(P.months)}:{m:Infinity,t:null,a:null}; }catch(e){ return null; } }
-function mcHome(){ const h=state.homeFund; if(!h||!(h.price>0)) return null; const gap=minDownPayment(h.price)-(h.saved||0);
-  if(gap<=0) return {m:0,t:'reached',a:mcAbs(0)}; if(!(h.monthly>0)) return null; const m=Math.ceil(gap/h.monthly); return {m,t:monthsToDateLabel(m),a:mcAbs(m)}; }
+function mcDebt(){ if(!mcLiveDebts().length) return null; try{ const P=pitSim(dtPlanExtra()); return P.canFinish?{m:P.months,t:monthsToDateLabel(P.months),a:dtPlanYm(P.months)}:{m:Infinity,t:null,a:null}; }catch(e){ return null; } }   // the calendar month, by the date rule (dtShift)
+// The home numbers come from the Housing page (hqData): savings count the FHSA once, and the date follows hqMonthsTo.
+function mcHome(){ const h=state.homeFund; if(!h||!(h.price>0)) return null;
+  try{ const D=hqData(); if(D.saved>=D.minD-0.5) return {m:0,t:'reached',a:mcAbs(0)};
+    const m=hqMonthsTo(D.minD,D); if(m==null) return null; return {m,t:monthsFromNowLabel(m),a:mcAbs(m)}; }catch(e){ return null; } }
+// Words for the check-in by what the person tracks: debts, a home fund, or both.
+function mcCopy(){
+  const debt=mcLiveDebts().length>0, home=!!(state.homeFund&&state.homeFund.price>0);
+  if(debt && home) return {q:'30 seconds: update what you owe and what you have saved', p:mn=>`See where your debt-free date and your down payment date land for ${mn}. No typing every purchase, just a few numbers.`, s:'30 seconds: update what you owe and what you have saved, and see where your dates land this month.'};
+  if(home) return {q:'30 seconds: update what you have saved', p:mn=>`See where your down payment date lands for ${mn}. No typing every purchase, just what you have saved now.`, s:'30 seconds: update what you have saved and see where your down payment date lands this month.'};
+  return {q:'30 seconds: update your balances', p:mn=>`See where your debt-free date lands for ${mn}. No typing every purchase, just what you owe now.`, s:'30 seconds: update what you owe and see where your date lands this month.'};
+}
+// For the Next step ordering: the day this month's check-in became due ("YYYY-MM-01"), or null when none is due,
+// and how many whole days ago that was (0 on the 1st). The check-in itself stays reachable either way.
+function mcDueSince(){ try{ return mcDue() ? mcMonth()+'-01' : null; }catch(e){ return null; } }
+function mcDueDays(){ return mcDueSince() ? new Date().getDate()-1 : null; }
 function mcDue(){ const S=mcS(), now=mcMonth(); return mcHasPlan() && S.since && S.since<now && S.last!==now && S.later!==now; }
 function mcRender(fresh){
   const el=document.getElementById('mc-card'); if(!el) return;
@@ -1729,8 +1742,9 @@ function mcRender(fresh){
   mcParam(); mcRefresh();
   if(mcDue()){
     const mn=new Date().toLocaleDateString('en-CA',{month:'long'});
-    el.innerHTML=`<div class="mc-card"><div class="mc-k">New month check-in</div><div class="mc-q">30 seconds: update your balances</div>
-      <p class="mc-p">See where your debt-free date lands for ${mn}. No typing every purchase, just what you owe now.</p>
+    const W=mcCopy();
+    el.innerHTML=`<div class="mc-card"><div class="mc-k">New month check-in</div><div class="mc-q">${W.q}</div>
+      <p class="mc-p">${W.p(mn)}</p>
       <div class="mc-acts"><button type="button" class="mc-go" onclick="mcOpen('card')">Start my check-in</button><button type="button" class="mc-x" onclick="mcLater()">Not now</button></div></div>`; return;
   }
   const hasData=mcHasPlan() || (state.expenses||[]).length>0;
@@ -1754,10 +1768,15 @@ function mcOpen(from){
   try{ QA.log('mc_open',{from:from||''}); }catch(e){}
   document.getElementById('mc-ov')?.remove();
   const ds=mcLiveDebts(), h=state.homeFund&&state.homeFund.price>0?state.homeFund:null;
-  _mc={before:mcDebt(), beforeHome:mcHome(), from:from||''};
   const n2=v=>(Math.round((+v||0)*100)/100);
+  // The home box holds the whole total: money outside the FHSA plus the FHSA (from Investments when it has holdings, otherwise the typed amount; never both).
+  let fh=0, linked=false; try{ if(h){ fh=n2(hqFhsaBalance()); linked=hqFhsaLinked(); } }catch(e){}
+  const homeTot=h?n2((+h.saved||0)+fh):0;
+  _mc={before:mcDebt(), beforeHome:mcHome(), from:from||'', fhsa:fh, linked, homeWas:homeTot};
+  const homeNote=fh>0 ? `Everything set aside for the down payment. This already counts the ${fmtPlain(fh)} in your FHSA${linked?' from your Investments page':''}, so do not add it again.`
+    : 'Everything set aside for the down payment. Have an FHSA? Add it on the Housing page, not here.';
   const rows=ds.map(({d,i})=>`<div class="mc-row"><label for="mc-d${i}">${escHtml(d.name||'Debt')}</label><div class="mc-in"><span aria-hidden="true">$</span><input id="mc-d${i}" type="number" inputmode="decimal" min="0" step="0.01" value="${n2(d.balance)}"></div><small>Owed now. Check your app or statement. Type 0 if it is paid off.</small></div>`).join('')
-    + (h?`<div class="mc-row"><label for="mc-home">Saved for your home</label><div class="mc-in"><span aria-hidden="true">$</span><input id="mc-home" type="number" inputmode="decimal" min="0" step="1" value="${n2(h.saved)}"></div><small>Everything set aside for the down payment, FHSA included.</small></div>`:'');
+    + (h?`<div class="mc-row"><label for="mc-home">Saved for your home</label><div class="mc-in"><span aria-hidden="true">$</span><input id="mc-home" type="number" inputmode="decimal" min="0" step="1" value="${homeTot}"></div><small>${homeNote}</small></div>`:'');
   const ov=document.createElement('div'); ov.id='mc-ov'; ov.className='imp-ov';
   ov.innerHTML=`<div class="imp-box" role="dialog" aria-modal="true" aria-labelledby="mc-t">
     <div class="imp-head"><h3 id="mc-t">Your monthly check-in</h3><p>Change any number that moved since last time. Leave the rest.</p></div>
@@ -1778,14 +1797,20 @@ function mcSave(){
     vals.push({d,v:Math.round(v*100)/100});
   }
   let hv=null; const hi=document.getElementById('mc-home');
-  if(hi){ const v=parseFloat(String(hi.value).replace(/[, $]/g,'')); if(!isFinite(v)||v<0||v>10000000){ if(err) err.textContent='Check the home savings number.'; hi.focus(); return; } hv=Math.round(v*100)/100; }
+  if(hi){ const v=parseFloat(String(hi.value).replace(/[, $]/g,'')); if(!isFinite(v)||v<0||v>10000000){ if(err) err.textContent='Check the home savings number.'; hi.focus(); return; } hv=Math.round(v*100)/100;
+    // an FHSA read from Investments cannot be changed here, so the total cannot be lower than it
+    if(_mc.linked && hv<_mc.fhsa-0.005 && Math.abs(hv-_mc.homeWas)>=0.005){ if(err) err.textContent=`Your FHSA on the Investments page holds ${fmtPlain(_mc.fhsa)}, so your total cannot be less than that. If the FHSA changed, update it on the Investments page.`; hi.focus(); return; } }
   let changed=0, cleared=0;
-  vals.forEach(({d,v})=>{ const old=Math.round((d.balance||0)*100)/100, delta=Math.round((old-v)*100)/100; d.intYm=dtYm(); d.intAt=Date.now(); if(Math.abs(delta)<0.005) return; changed++;
-    d.balance=v; if(v<=0.01){ d.balance=0; cleared++; delete d.freed; }
-    if(!d.transactions) d.transactions=[];
-    d.transactions.unshift({type:delta>0?'payment':'charge', amount:Math.abs(delta), date:today, note:'Monthly check-in', balance:d.balance});
-    if(d.transactions.length>20) d.transactions=d.transactions.slice(0,20); });
-  if(hv!==null && state.homeFund && Math.abs(hv-(state.homeFund.saved||0))>=0.005){ state.homeFund.saved=hv; changed++; }
+  // A check-in sets the balance to the statement (the same "match my statement" the debt cards use). It is not a payment:
+  // nothing is added to this month's payment tally, and the Log buttons stay.
+  vals.forEach(({d,v})=>{ const old=Math.round((d.balance||0)*100)/100;
+    if(Math.abs(old-v)<0.005){ dtSeen(d); return; }      // confirmed as it is: nothing about the plan changes
+    changed++; dtSetBalance(d, v<=0.01?0:v, 'Monthly check-in', true); if(d.balance<=0) cleared++; });
+  // The typed home total includes the FHSA, so only the part outside it is stored (never below zero).
+  // A total below a typed FHSA lowers the typed FHSA instead.
+  if(hv!==null && state.homeFund && Math.abs(hv-_mc.homeWas)>=0.005){ const hf=state.homeFund, f=_mc.fhsa||0;
+    if(hv<f && !_mc.linked){ hf.fhsa=hv; hf.saved=0; } else hf.saved=Math.max(0, Math.round((hv-f)*100)/100);
+    changed++; }
   const S=mcS(), after=mcDebt(), afterHome=mcHome(), b=_mc.before;
   let sooner=0; if(b&&b.a!=null&&after&&after.a!=null) sooner=b.a-after.a;
   const hadDebt=!!b, nowClear=hadDebt&&!after;
@@ -1799,12 +1824,15 @@ function mcSave(){
   if(nowClear){ big='Debt-free'; line='Every debt is at $0. That is a huge milestone.'; }
   else if(after&&after.t){ big=after.t; line=sooner>0?`${sooner} month${sooner===1?'':'s'} sooner than before. Keep it going.`:sooner<0?`${-sooner} month${sooner===-1?'':'s'} later than before. One extra payment can pull it back.`:'Same date as before. Steady is good.'; }
   else if(after){ big='Not yet'; line='At the minimum payments the balance is not going down. Raise a payment on the Debt page to get a date.'; }
-  else { big=afterHome&&afterHome.t?afterHome.t:'Saved'; line=afterHome&&afterHome.t?'is when you could have the minimum down payment.':'Your numbers are up to date.'; }
+  else { const bh=_mc.beforeHome, hs=bh&&bh.a!=null&&bh.t!=='reached'&&afterHome&&afterHome.a!=null?bh.a-afterHome.a:0;
+    if(afterHome&&afterHome.t==='reached'){ big='Reached'; line='Your savings cover the minimum down payment.'; }
+    else if(afterHome&&afterHome.t){ big=afterHome.t; line=(hs>0?`${hs} month${hs===1?'':'s'} sooner than before. `:hs<0?`${-hs} month${hs===-1?'':'s'} later than before. A little more each month pulls it back. `:'')+'That is when you could have the minimum down payment.'; }
+    else { big='Saved'; line='Your numbers are up to date.'; } }
   const homeLine=after&&afterHome&&afterHome.t?`<p>Down payment: <b>${escHtml(afterHome.t==='reached'?'you have it':afterHome.t)}</b></p>`:'';
   const opt=mcReal()&&!S.email&&_mcReady?`<div class="mc-opt"><p>Want a short email each Monday with your streak and dates, plus this check-in on the 1st? No dollar amounts. Stop any time.</p>
     <div class="mc-acts"><button type="button" class="mc-go" onclick="mcEmail(true,'checkin')">Yes, email me</button></div><div class="mc-err" id="mc-opt-err" aria-live="polite"></div></div>`:'';
   const body=document.getElementById('mc-body'), foot=document.getElementById('mc-foot');
-  if(body) body.innerHTML=`<div class="mc-res"><span>${nowClear?'You are':(after?'Debt-free by':'Down payment by')}</span><b>${escHtml(big)}</b><p>${escHtml(line)}</p>${homeLine}</div>${opt}`;
+  if(body) body.innerHTML=`<div class="mc-res"><span>${nowClear?'You are':(after?'Debt-free by':(afterHome&&afterHome.t==='reached'?'Minimum down payment':afterHome&&afterHome.t?'Down payment by':'Home fund'))}</span><b>${escHtml(big)}</b><p>${escHtml(line)}</p>${homeLine}</div>${opt}`;
   if(foot) foot.innerHTML=`<button type="button" class="go" onclick="mcClose()">Done</button>`;
   _mc=null;
 }
@@ -2113,7 +2141,7 @@ function wrSlides(D){
   const t=WR_TYPES[wrType(D)], S=[];
   S.push({k:'intro', h:`<div class="wr-kicker">Your year in money</div><div class="wr-big wr-year">${D.Y}</div><p class="wr-p">A look back at your year. Tap to go on.</p>`});
   if(D.hasDebt){
-    const free=D.freeM!=null?`On track to be debt-free by <b>${obMonthOut(D.freeM)}</b>.`:(D.pct>=100?'Every debt is gone.':'');
+    const free=D.freeM!=null?`On track to be debt-free by <b>${monthsToDateLabel(D.freeM)}</b>.`:(D.pct>=100?'Every debt is gone.':'');
     S.push({k:'debt', h:`<div class="wr-kicker">The debt storm</div><div class="wr-big"><span data-count="${D.pct||0}">0</span>%</div><div class="wr-mid">of your debt paid off</div><p class="wr-p">${D.payments?`${D.payments} payment${D.payments===1?'':'s'} logged in ${D.Y}. `:''}${D.cleared?`${D.cleared} debt${D.cleared===1?'':'s'} cleared for good. `:''}${free}</p>`});
   }
   if(D.streak<2 && D.level){
@@ -2179,7 +2207,7 @@ async function wrShareImage(){
   x.fillStyle='#c4ccdb'; x.font=`500 34px ${body}`; wrWrap(x,t.line,pad,420,W-pad*2,46);
   const rows=[]; if(D.hasDebt) rows.push([`${D.pct||0}%`,'of my debt paid off']); if(D.streak>=2) rows.push([`${D.streak}`,`day best streak`]);
   if(D.level) rows.push([`Lv ${D.level}`,`budget game, ${D.badges} badge${D.badges===1?'':'s'}`]); if(D.trees) rows.push([`${D.trees}`,`tree${D.trees===1?'':'s'} in my money grove`]);
-  if(D.freeM!=null && rows.length<4) rows.push(['Calm',`by ${obMonthOut(D.freeM)}`]);
+  if(D.freeM!=null && rows.length<4) rows.push(['Calm',`by ${monthsToDateLabel(D.freeM)}`]);
   let y=560; rows.slice(0,4).forEach(([a,b])=>{ x.fillStyle='rgba(255,255,255,0.05)'; dsRR(x,pad,y,W-pad*2,150,26); x.fill(); x.strokeStyle='rgba(255,255,255,0.09)'; x.lineWidth=2; x.stroke();
     x.fillStyle='#ffffff'; x.font=`800 76px ${disp}`; x.fillText(a,pad+36,y+102); const aw=x.measureText(a).width; x.fillStyle='#aab4c6'; x.font=`500 34px ${body}`; x.fillText(b,pad+36+aw+28,y+96); y+=172; });
   x.fillStyle='#ffffff'; x.font=`800 38px ${disp}`; x.fillText('Get yours at qualisight.ca/wrapped',pad,H-70);
@@ -2215,7 +2243,7 @@ function wrEntryRender(fresh){
 // ══════════════════════════════════════════
 function chalUrl(){
   try{ const bal=(state.debts||[]).reduce((s,d)=>s+(+d.balance||0),0); if(bal<=0.01) return null; const P=pitSim(dtPlanExtra()); if(!P||!P.canFinish||!(P.months>0)) return null;
-    const d=new Date(); d.setDate(1); d.setMonth(d.getMonth()+P.months); return `https://qualisight.ca/?beat=${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`; }catch(e){ return null; }
+    const d=dtPlanDate(P.months); return `https://qualisight.ca/?beat=${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`; }catch(e){ return null; }
 }
 function chalButton(on){ const b=document.getElementById('gs-chal'); if(b) b.hidden=!(on && chalUrl()); }
 async function chalCopy(btn, url, label){
