@@ -238,7 +238,8 @@ function ivSourcesRender(T){
       : paidCad?['Currency','Part of price growth','You paid C$ for your US$ holdings, so exchange rate moves are part of price growth','']
       : ['Currency','After your answer','Tell us the currency you paid in and this fills in','']); }
   const note=miss?`<p class="ivs-note">${gs.unknown?`${gs.unknown} holding${gs.unknown===1?' needs':'s need'} a quick answer about the currency you paid in before ${gs.unknown===1?'it counts':'they count'} here. `:''}${gs.skip?`${gs.skip} holding${gs.skip===1?' has':'s have'} no market price yet, so ${gs.skip===1?'it is':'they are'} left out here.`:''}</p>`:'';
-  const html=`<div class="ivs-h">Where your money came from</div><div class="ivs-grid">${it.map(([l,v,s,c])=>`<div class="ivs-i"><span>${l}</span><b class="${c}">${v}</b><em>${s}</em></div>`).join('')}</div>${note}`;
+  const namedNote=gs.named?`<p class="ivs-note">${gs.named} holding${gs.named===1?' is':'s are'} tracked by name. ${gs.named===1?'It counts':'They count'} as put in at the amount you typed, with no price growth.</p>`:'';
+  const html=`<div class="ivs-h">Where your money came from</div><div class="ivs-grid">${it.map(([l,v,s,c])=>`<div class="ivs-i"><span>${l}</span><b class="${c}">${v}</b><em>${s}</em></div>`).join('')}</div>${note}${namedNote}`;
   if(el.dataset.h!==html){ el.innerHTML=html; el.dataset.h=html; }
 }
 function ivHeroValueHtml(v){ const s=ivM(v,{cur:''}); return `<span class="ivhd-cur">CA$</span>${s.replace(/\.(\d\d)$/,'<span class="cents">.$1</span>')}`; }
@@ -264,6 +265,7 @@ function ivPriceDetails(F){
   out.push('Prices update about every 20 minutes while markets are open, delayed at least 15 minutes. Prices from market data feeds.');
   if(F.stale.length) out.push(`Stale: ${F.stale.slice(0,4).map(h=>`${escHtml(String(h.ticker))} (last price ${escHtml(ivDayLabel(h.priceDay))})`).join(', ')}${F.stale.length>4?` and ${F.stale.length-4} more`:''}. ${n(F.stale.length,'It has','They have')} not updated in more than one trading day.`);
   if(F.manual.length) out.push(`${F.manual.length} ${n(F.manual.length,'holding uses','holdings use')} the price you entered.`);
+  if(F.named && F.named.length) out.push(`${F.named.length} ${n(F.named.length,'holding is','holdings are')} tracked by name, at the amount you typed. ${n(F.named.length,'It does','They do')} not move with the market.`);
   if(F.noPrice.length) out.push(`${F.noPrice.length} ${n(F.noPrice.length,'holding has','holdings have')} no price yet, so ${n(F.noPrice.length,'it counts','they count')} at what you paid.`);
   if(F.usd.length) out.push(F.rate?`US$ holdings are shown in CA$ at 1 US$ = ${F.rate.toFixed(4)} CA$${F.fx&&F.fx.day?` (${escHtml(ivDayLabel(F.fx.day))})`:''}.`:'No exchange rate yet, so US$ holdings count as if 1 US$ = 1 CA$. Tap Refresh prices to fix this.');
   if(F.other.length) out.push(`${F.other.length} ${n(F.other.length,'holding is','holdings are')} priced in another currency and counted without conversion.`);
@@ -427,8 +429,8 @@ function ivAnalysisRender(){
   const curs=group(h=>{ const c=hCur(h); return c==='USD'?'Priced in US$':c==='CAD'?'Priced in CA$':'Other currency'; }, k=>({'Priced in CA$':'#a78bfa','Priced in US$':'#60a5fa'})[k]||'#94a3b8');
   const rows=list=>{ const ps=qsPctSplit(list.map(g=>g.v)); return `<div class="iva-bar" aria-hidden="true">${list.map(g=>`<span style="width:${(g.v/total*100).toFixed(2)}%;background:${g.c}"></span>`).join('')}</div>`+list.map((g,i)=>`<div class="iva-row"><i class="iva-sw" style="background:${g.c}"></i><span>${escHtml(g.k)}</span><span class="v">${ivM(g.v)}</span><span class="p">${ps[i].toFixed(1)}%</span></div>`).join(''); };
   // movers, with the same ticker in two accounts counted once
-  const byT={}; H.forEach(h=>{ const k=String(h.ticker||h.name||'').toUpperCase(); const o=byT[k]||(byT[k]={t:h.ticker||h.name||'',v:0,b:0,prev:0,now:0,hasPrev:false}); o.v+=val(h); o.b+=hBV(h); if(!hGainShow(h)) o.unk=true;
-    const m=h.marks||[]; let pv=null; for(let i=m.length-1;i>=0;i--){ if(m[i][0]<day){ pv=m[i][1]; break; } } if(pv>0){ o.prev+=pv*(+h.shares)*hFx(h); o.now+=val(h); o.hasPrev=true; } });
+  const byT={}; H.forEach(h=>{ const k=String(h.ticker||h.name||'').toUpperCase(); const o=byT[k]||(byT[k]={t:h.ticker||h.name||'',v:0,b:0,prev:0,now:0,hasPrev:false}); o.v+=val(h); o.b+=hBV(h); if(!hGainShow(h) || h.byName) o.unk=true;   // tracked by name: no gain to rank
+    const m=h.marks||[]; let pv=null; for(let i=m.length-1;i>=0;i--){ if(m[i][0]<day){ pv=m[i][1]; break; } } if(pv>0 && !h.byName){ o.prev+=pv*(+h.shares)*hFx(h); o.now+=val(h); o.hasPrev=true; } });
   const T=Object.values(byT);
   const since=T.filter(o=>o.b>0 && !o.unk).map(o=>({t:o.t, r:(o.v-o.b)/o.b*100, d:o.v-o.b})).sort((a,b)=>b.r-a.r);
   const today=T.filter(o=>o.hasPrev && o.prev>0).map(o=>({t:o.t, r:(o.now-o.prev)/o.prev*100, d:o.now-o.prev})).sort((a,b)=>b.r-a.r);
