@@ -63,7 +63,9 @@ function obMonthOut(m){ const d=new Date(); d.setDate(1); d.setMonth(d.getMonth(
 function obCalcPlan(){
   try{ const p=JSON.parse(localStorage.getItem('qs_calc_plan')||'null');
     if(!p || !Array.isArray(p.debts) || Date.now()-(p.at||0) > 30*864e5) return null;
-    const d=p.debts.filter(x=>x && +x.b>0 && +x.m>0).slice(0,8); return d.length ? {debts:d, method:p.method==='ava'?'avalanche':'snowball', extra:dtCleanExtra(+p.extra||0), ex:p.ex===true, src:String(p.src||'').replace(/[^a-z_]/gi,'').slice(0,12), est:p.est===true, at:+p.at||0} : null;
+    const d=p.debts.filter(x=>x && +x.b>0 && +x.m>0).slice(0,8); return d.length ? {debts:d, method:p.method==='ava'?'avalanche':'snowball', extra:dtCleanExtra(+p.extra||0), ex:p.ex===true, src:String(p.src||'').replace(/[^a-z_]/gi,'').slice(0,12), est:p.est===true, at:+p.at||0,
+      // how many of the debts the visitor typed themselves: a single-debt box (home page, card page, comparison page) is theirs; on the calculator only rows they changed (e:1)
+      typed:/^(hero|card|compare)$/.test(String(p.src||''))?d.length:d.filter(x=>x.e===1||x.e===true).length} : null;
   }catch(e){ return null; }
 }
 function obHomePlan(){
@@ -191,6 +193,13 @@ function qsCarryOk(){ try{ return !window._lpSandbox && !window._qsHeld && !(typ
 function qsCalcKeep(){
   try{ const p=JSON.parse(localStorage.getItem('qs_calc_plan')||'null');
     return !!(p && p.src!=='hero' && p.src!=='card' && p.ex!==true && Array.isArray(p.debts) && Date.now()-(p.at||0)<=30*864e5 && p.debts.filter(x=>x && +x.b>0 && +x.m>0).length>=2);
+  }catch(e){ return false; }
+}
+// The same idea for budgets: the payday box never overwrites or removes a budget the visitor made on a calculator page
+// (their own numbers, in the last 30 days). It has more in it than two boxes can rebuild. A tap on the box's Save button still does.
+function qsBudgetKeep(){
+  try{ const p=JSON.parse(localStorage.getItem('qs_budget_plan')||'null');
+    return !!(p && p.src!=='lp_try' && p.edited===true && +p.income>=100 && +p.at>0 && Date.now()-(+p.at)<=30*864e5);
   }catch(e){ return false; }
 }
 function obTryNums(bp){ try{ const N=qsTryNext(bp.freq, bp.next); if(!N) return null; return Object.assign(qsTryCalc(bp.chq.per, bp.chq.bills, N.days), {land:N.land}); }catch(e){ return null; } }

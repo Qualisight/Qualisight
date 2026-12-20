@@ -193,14 +193,14 @@ table.sal{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}table.
     } else if(min.m!==null) h+='<p class="cmp">Paying only the minimum ('+(pct*100)+'% or '+money(fl)+') would take <b>'+dur(min.m)+'</b> and cost about <b>'+money(min.I)+'</b> in interest.</p>';
     if(p>0) h+='<p class="cmp">To be done in 2 years you would pay about <b>'+money(need(b,a,24))+'</b> a month. In 3 years, about <b>'+money(need(b,a,36))+'</b>.</p>';
     $('out').innerHTML=h;
-    if(edited && !qsIn() && !keep()) stash();   // the card waits for sign-up as it is typed (only their own numbers, never for someone signed in)
+    if(typed && !qsIn() && !keep()) stash();   // the card waits for sign-up as it is typed, once the balance or payment was typed (never the example, never for someone signed in)
   }
   function need(b,a,n){ var r=a/1200; return r>0? b*r/(1-Math.pow(1+r,-n)) : b/n; }
   var t; function changed(){ if(!edited){ edited=true; track('card_edit'); } clearTimeout(t); t=setTimeout(render,60); }
   function qsIn(){ try{ return !!localStorage.getItem('sb-bsjyqecneeptlfrsyesf-auth-token'); }catch(e){ return true; } }
   // typing here never replaces a plan of two or more debts made on the debt payoff calculator in the last 30 days (a tap on a save link still does)
   function keep(){ try{ var p=JSON.parse(localStorage.getItem('qs_calc_plan')||'null'); return !!(p && p.src!=='hero' && p.src!=='card' && p.ex!==true && Array.isArray(p.debts) && Date.now()-(p.at||0)<=30*864e5 && p.debts.filter(function(x){ return x && +x.b>0 && +x.m>0; }).length>=2); }catch(e){ return false; } }
-  ['bal','apr','pay','pct','floor'].forEach(function(id){ $(id).addEventListener('input',changed); });
+  var typed=false; ['bal','apr','pay','pct','floor'].forEach(function(id){ $(id).addEventListener('input',function(){ if(id==='bal'||id==='pay') typed=true; changed(); }); });
   $('achips').addEventListener('click',function(e){ var b=e.target.closest('button[data-v]'); if(!b) return; $('apr').value=b.getAttribute('data-v'); changed(); });
   // Sign-up handoff: same plan format as the debt payoff calculator, so the app can bring it in.
   function stash(){ try{ var b=num('bal',0), a=num('apr',0), p=num('pay',0); if(b>0&&p>0) localStorage.setItem('qs_calc_plan', JSON.stringify({debts:[{n:'Credit card', b:b, r:a, m:p}], extra:0, method:'snow', at:Date.now(), src:'card'})); }catch(e){} }

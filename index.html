@@ -241,8 +241,10 @@ window.QS_HP=(function(){
     // The example in the payday box: $1,600 every 2 weeks, $900 of bills, next payday by the same rules as qsTryNext and qsTryCalc in js/core.js
     // (a payday on a holiday or weekend lands the business day before). js/landing.js redraws it with those functions; both give the same words.
     ex:function(){ try{
-      var tp=window._qsTryPlan;   // their saved payday plan: the same numbers and words lpTryUpdate will show
-      if(tp && typeof qsTryResult==='function'){ var R=qsTryResult(tp.freq, tp.next, tp.chq.per, tp.chq.bills, false);
+      var tp=window._qsTryPlan, late=false;   // their saved payday plan: the same numbers and words lpTryUpdate will show
+      // a payday plan waiting behind a newer debt plan: the box sits lower with its own save button, and still shows their numbers
+      if(!tp && K!=='pay' && K!=='grove' && window.QS_CORE_EARLY && typeof obBudgetPlan==='function' && !de.classList.contains('qs-hv-nocard')){ var bp=obBudgetPlan(); if(bp && bp.chq){ tp=bp; late=true; } }
+      if(tp && typeof qsTryResult==='function'){ var R=qsTryResult(tp.freq, tp.next, tp.chq.per, tp.chq.bills, late);
         if(R){ el('lpt-pay').value=tp.chq.per.toLocaleString('en-CA'); if(tp.chq.bills>0) el('lpt-bills').value=tp.chq.bills.toLocaleString('en-CA');
           el('lpt-out').innerHTML=R.html; el('lpt-sum').textContent=qsTrySum(tp.freq, tp.next); return; } }
       var t=new Date(); t.setHours(12,0,0,0);
@@ -649,7 +651,7 @@ window.QS_HP=(function(){
         <button type="button" class="auth-eye" id="cr-eye" aria-label="Show password" onclick="const i=document.getElementById('cr-pass');const show=i.type==='password';i.type=show?'text':'password';this.setAttribute('aria-label',show?'Hide password':'Show password');this.textContent=show?'Hide':'Show'">Show</button>
       </div>
       <div class="cr-hint" id="cr-pass-hint">At least 8 characters</div>
-      <label class="auth-opt"><input type="checkbox" id="cr-mc"><span>Email me a Monday note and a monthly check-in</span></label>
+      <label class="auth-opt"><input type="checkbox" id="cr-mc"><span>Email me a Monday note and a monthly check-in. I can stop any time.</span></label>
       <div class="auth-error" id="cr-error" role="alert" aria-live="assertive"></div>
       <button class="auth-btn" id="cr-btn" onclick="validateAndShowTos()">Create my free account</button>
       <div class="auth-terms">By creating an account you agree to the <button type="button" class="auth-link auth-link-btn auth-inline" onclick="showTerms()">Terms of Service</button> and <button type="button" class="auth-link auth-link-btn auth-inline" onclick="showPrivacy()">Privacy Policy</button>. Qualisight is a tracking tool, not financial advice.</div>

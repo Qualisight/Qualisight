@@ -243,6 +243,8 @@ function authClearForms(){
 async function logout(){
   try{ authClearForms(); }catch(e){}
   try{ localStorage.removeItem('qs_next_page'); localStorage.removeItem('qs_next'); }catch(e){}
+  // numbers typed before sign-up never wait for the next person on a shared device
+  ['qs_budget_plan','qs_calc_plan','qs_home_plan','qs_page_plan','qs_renew_plan'].forEach(k=>{ try{ localStorage.removeItem(k); }catch(e){} });
   try{ document.getElementById('onboarding-overlay').classList.remove('open'); }catch(e){}   // never left over the landing page for the next person
   try{ pdReset(); }catch(e){}
   try{ fbReset(); }catch(e){}
@@ -724,7 +726,7 @@ function crPlanParts(){
       if(cp.ex) add(cp.at,true,'Start from the example debt plan','the example debt plan');
       else if(when) add(cp.at,false,`Save your debt-free date: <b>${escHtml(when)}</b>`,`your debt-free date: <b>${escHtml(when)}</b>`);
       else if(n===1 && (cp.src==='hero' || cp.src==='card')) add(cp.at,false,`Save the <b>${obMoney(cp.debts[0].b)}</b> debt you typed`,`the <b>${obMoney(cp.debts[0].b)}</b> debt you typed`);
-      else add(cp.at,false,'Save the debt plan you just made', n===1?'the debt plan you made':`the ${n} debts you typed`); } }catch(e){}
+      else add(cp.at,false,'Save the debt plan you just made', n===1||cp.typed<n?'the debt plan you made':`the ${n} debts you typed`); } }catch(e){}
   try{ const pp=obPagePlan(); if(pp){ const v=obPageLabel(pp); add(atOf('qs_page_plan'),false,v, pp.src==='brk27'?'your 2027 budget':v.replace(/^\w+ /,'')); } }catch(e){}
   try{ if(obRenewPlan()) add(atOf('qs_renew_plan'),false,'Save your mortgage renewal plan','your mortgage renewal plan'); }catch(e){}
   try{ const hp=obHomePlan(); if(hp) add(hp.at,false,`Save your <b>${obMoney(hp.price)}</b> home plan`,`your <b>${obMoney(hp.price)}</b> home plan`); }catch(e){}
@@ -1392,7 +1394,7 @@ function obCalcApplyNow(){
   const plan=obCalcPlan(); if(!plan) return null;
   if(!state.onb) state.onb={};
   const typeOf=n=>/card|visa|master|amex/i.test(n)?'credit_card':/line/i.test(n)?'loc':/student|osap/i.test(n)?'student_loan':/car|auto|truck/i.test(n)?'car_loan':'other';
-  dtFreshStart(); plan.debts.forEach(x=>{ const bal=Math.round(+x.b*100)/100; state.debts.push({name:String(x.n||'Debt').slice(0,40), type:typeOf(String(x.n||'')), balance:bal, origBalance:bal, min:Math.round(+x.m*100)/100, rate:Math.min(60,Math.max(0,+x.r||0))}); });
+  dtFreshStart(); plan.debts.forEach(x=>{ const bal=Math.round(+x.b*100)/100; state.debts.push({name:String(x.n||'Debt').slice(0,40), type:typeOf(String(x.n||'')), balance:bal, origBalance:bal, min:Math.round(+x.m*100)/100, rate:Math.min(60,Math.max(0,+x.r||0))}); if(plan.est) state.debts[state.debts.length-1].payEst=Math.round(+x.m*100)/100; });
   state.debtStrategy=plan.method;
   // the extra a month typed on the calculator is part of the plan, so the date here is the date the calculator showed
   if(plan.extra>0) state.debtExtra=plan.extra; else delete state.debtExtra;
@@ -1405,7 +1407,7 @@ function obCalcApplyNow(){
 }
 function obImportCalc(){
   const plan=obCalcApplyNow(); if(!plan) return;
-  _ob.quest='debt'; _fr.goal='debt'; _fr.calc=plan.ex?'ex':plan.src==='hero'?'hero':true; _fr.calcEst=!!plan.est;
+  _ob.quest='debt'; _fr.goal='debt'; _fr.calc=plan.ex?'ex':plan.src==='hero'?'hero':true; _fr.calcEst=!!plan.est; _fr.calcMixed=!plan.ex && plan.typed<plan.debts.length;
   frMark('debt',!!plan.est); save(); frResult();
 }
 // The same plan, used from the empty Debt page
@@ -1424,7 +1426,7 @@ function frCalcNote(){
   if(_fr.calc==='ex') return 'These are the calculator\'s example debts, not yours yet. Change them to your own on the Debt page.';
   if(_fr.calc==='hero'){ const d0=(state.debts||[])[0]||{};
     return _fr.calcEst?`This uses what you typed on the home page and a typical payment of ${obMoney(d0.min)} a month. Change the payment on the Debt page for your real date.`:'These are the numbers you typed on the home page. Change any of them on the Debt page.'; }
-  return 'These are the numbers you typed into the calculator. Change any of them on the Debt page.';
+  return _fr.calcMixed?'This is the plan you made on the calculator. Some of its debts are the calculator\'s examples, so change them to your own on the Debt page.':'These are the numbers you typed into the calculator. Change any of them on the Debt page.';
 }
 
 // ── Payday reminder: a repeating event in the person's own calendar, set when they first see their date ──
@@ -1876,6 +1878,9 @@ function frOffers(){
   const L=[];
   try{
     if(window._lpSandbox || typeof currentUser==='undefined' || !currentUser || currentUser.isDemo) return L;
+    // Only for the account that just signed up on this device: made in the last day, and its first screen was not finished before this load.
+    // An older account signing in here (a shared phone, a second person) is never shown what someone else typed.
+    const made=Date.parse(currentUser.createdAt||''); if(!(made>0) || Date.now()-made>864e5 || window._qsOnbAtLoad!==false) return L;
     const atOf=k=>{ try{ return +((JSON.parse(localStorage.getItem(k)||'null')||{}).at)||0; }catch(e){ return 0; } };
     const low=t=>t.charAt(0).toLowerCase()+t.slice(1);
     const noBudget=!(state.expenses||[]).length && !(state.income||[]).length && !(state.budgets||[]).some(b=>b&&b.goal>0);
@@ -1890,7 +1895,7 @@ function frOffers(){
     const rp=obRenewPlan(); if(rp && !((state.homeGuide||{}).own||{}).bal) L.push({k:'renew', imp:'renew', goal:'', at:atOf('qs_renew_plan'), ex:false, t:'Use my mortgage renewal plan', s:'', d:''});
     const cp=!(state.debts||[]).length && obCalcPlan();
     if(cp){ const n=cp.debts.length, tot=cp.debts.reduce((t,x)=>t+(+x.b||0),0), x=cp.debts[0];
-      L.push({k:'debt', imp:'calc', goal:'debt', at:cp.at, ex:cp.ex, t:cp.ex?'Start from the example debt plan':n===1?'Use the debt I typed':`Use the ${n} debts I typed`,
+      L.push({k:'debt', imp:'calc', goal:'debt', at:cp.at, ex:cp.ex, t:cp.ex?'Start from the example debt plan':cp.typed<n?'Use the debt plan I made':n===1?'Use the debt I typed':`Use the ${n} debts I typed`,
         s:cp.ex?'The calculator\'s example debts':`${obMoney(tot)} owed${n>1?' in all':''}`,
         d:cp.ex?'The calculator\'s example debts, to change to your own.':n===1?`${obMoney(tot)} owed, paying ${cp.est?'a typical ':''}${obMoney(+x.m)} a month.`:`${obMoney(tot)} owed across ${n} debts.`}); }
     const hp=!(state.homeFund&&state.homeFund.price) && obHomePlan();
@@ -1905,6 +1910,13 @@ function frOfferLog(L,at){ try{ const k=L.map(o=>o.k), sig=at+':'+k.join(','); i
 function frOfferOn(at){ try{ if(at!=='budget' && at!=='debt') return true; const ov=document.getElementById('onboarding-overlay'); if(ov && ov.classList.contains('open')) return false;
   const pg=document.getElementById(at==='budget'?'page-monthly':'page-debt'); return !!(pg && pg.classList.contains('active')); }catch(e){ return false; } }
 function frOfferBtn(o,fn){ return `<button type="button" class="ob2-go ob2-import fro-b" onclick="${fn||`frImport('${o.imp}')`}"><span>${o.t}</span>${o.s?`<small>${o.s}</small>`:''}</button>`; }
+// "No thanks" on a page offer: the plan is removed from this browser and not offered again
+function frOfferNo(k){
+  const key={payday:'qs_budget_plan', budget:'qs_budget_plan', debt:'qs_calc_plan', home:'qs_home_plan'}[k]; if(!key) return;
+  try{ localStorage.removeItem(key); }catch(e){}
+  frLog('fr_offer_no',{k});
+  try{ if(key==='qs_calc_plan') renderDebt(); else renderMonthly(); }catch(e){}
+}
 const FRO_H='Saved on this device before you signed up. Nothing is added until you tap.';
 // The first screen: up to two offers together, each applied only on its own tap
 function frImportBtns(){
@@ -1917,7 +1929,7 @@ function frOfferFor(goal, at){
   try{ const o=frOffers().find(x=>x.goal===goal); if(!o) return '';
     if(frOfferOn(at)) frOfferLog([o],at);
     const fn=at==='budget'?'bdFirstUsePlan()':at==='debt'?'dtUsePlan()':'';
-    return `<div class="fro fro-in" role="group" aria-label="Saved on this device before you signed up"><p class="fro-h">${FRO_H}</p>${o.d?`<p class="fro-d">${o.d}</p>`:''}${frOfferBtn(Object.assign({},o,{s:''}),fn)}<p class="fro-or">Or type new numbers below.</p></div>`;
+    return `<div class="fro fro-in" role="group" aria-label="Saved on this device before you signed up"><p class="fro-h">${FRO_H}</p>${o.d?`<p class="fro-d">${o.d}</p>`:''}${frOfferBtn(Object.assign({},o,{s:''}),fn)}<p class="fro-or">Or type new numbers below.${fn?` <button type="button" class="fro-no" onclick="frOfferNo('${o.k}')">No thanks, remove it</button>`:''}</p></div>`;
   }catch(e){ return ''; }
 }
 function frImport(k){
@@ -1927,7 +1939,7 @@ function frImport(k){
 
 function showOnboarding(){
   _ob.step=1; _ob.quest=null; _ob.v={};
-  _fr.step=1; _fr.goal=null; _fr.v={}; _fr.ex=false; _fr.noGoal=false; _fr.t0=Date.now(); _fr.imp=null; _fr.calc=false; _fr.short=false;
+  _fr.step=1; _fr.goal=null; _fr.v={}; _fr.ex=false; _fr.noGoal=false; _fr.t0=Date.now(); _fr.imp=null; _fr.calc=false; _fr.calcEst=false; _fr.calcMixed=false; _fr.short=false;
   let hint=''; try{ hint=sessionStorage.getItem('qs_fr_hint')||''; sessionStorage.removeItem('qs_fr_hint'); }catch(e){}
   _fr.hint=FR_GOALS.some(g=>g.id===hint)?hint:'';
   document.getElementById('onboarding-overlay').classList.add('open');
@@ -2688,6 +2700,7 @@ async function handleSignedInUser(user){
   checkPaymentReturn();
   updateTrialBanner();
 
+  window._qsOnbAtLoad=!!state.onboardingDone;   // frOffers: plans typed before sign-up are only offered to the account that just signed up
   if(isNewAccount()){
     // first session of a new account: offers wait for their own result, and the first-result question is armed
     try{ const A=fbAskS(); if(!A.fbArm) A.fbArm=Date.now(); }catch(e){}
@@ -8754,6 +8767,12 @@ function dtAssume(btn){
 function dtExSig(){ try{ return (state.debts||[]).map(d=>[d.name,+d.balance||0,+d.min||0,+d.rate||0].join('|')).join(';'); }catch(e){ return ''; } }
 function dtExNote(){ try{ const O=state.onb||{}; if(!O.exDebt || !O.exDebtSig || O.exDebtSig!==dtExSig()) return '';
     return '<p class="dt-ex-note" role="note">These are the example debts from the calculator, not yours yet. Tap a debt below to change it to your own numbers.</p>'; }catch(e){ return ''; } }
+// A payment we filled in (a typical one, because none was typed or the typed one was below the interest) is not "your current payment":
+// the Debt page says so until the person confirms it or changes it. payEst holds the amount we filled in.
+function dtEstDebt(){ try{ return (state.debts||[]).find(d=>d && d.payEst>0 && Math.abs((+d.min||0)-d.payEst)<0.005 && dtBal(d)>0)||null; }catch(e){ return null; } }
+function dtEstNote(){ const d=dtEstDebt(); if(!d || window._lpSandbox) return '';
+  return `<p class="dt-ex-note dt-est-note" role="note">We used a typical payment of ${fmtW(d.min)} a month for your ${escHtml(String(d.name||'debt').toLowerCase())}, so this date is an estimate. <button type="button" class="bd-link" onclick="dtEstOk()">That is what I pay</button> If not, tap the debt below and change the payment.</p>`; }
+function dtEstOk(){ (state.debts||[]).forEach(d=>{ if(d) delete d.payEst; }); try{ if(state.fr) state.fr.est=false; }catch(e){} save(); renderDebt(); }
 function dtHeroHtml(sim, order, totalDebt){
   const saved=dtPlanExtra(), x=dtCleanExtra(_pit.extra), canFinish=sim.canFinish, tooLong=!canFinish && sim.why==='long';
   const all=state.debts||[], cleared=all.filter(d=>!(dtBal(d)>0)).length, freedNow=dtFreed();
@@ -8762,7 +8781,7 @@ function dtHeroHtml(sim, order, totalDebt){
   if(canFinish){
     const b=saved>0?pitSim(0):null;
     date=monthsToDateLabel(sim.months);
-    sub = saved>0 ? `${dtDur(sim.months)} away with your extra ${fmtW(saved)} a month.${b&&b.canFinish?` On minimums alone: ${monthsToDateLabel(b.months)}.`:''}` : `${dtDur(sim.months)} away at your current payments.`;
+    sub = saved>0 ? `${dtDur(sim.months)} away with your extra ${fmtW(saved)} a month.${b&&b.canFinish?` On minimums alone: ${monthsToDateLabel(b.months)}.`:''}` : dtEstDebt() ? `${dtDur(sim.months)} away, using a typical payment.` : `${dtDur(sim.months)} away at your current payments.`;
   } else if(tooLong){
     date='More than 50 years';
     sub='Your payments only just cover the interest, so this would take more than 50 years. A little extra each month changes that a lot. Try an amount below.';
@@ -8779,7 +8798,7 @@ function dtHeroHtml(sim, order, totalDebt){
     <div class="dt-h2-main">
       <div class="dt-hero-eyebrow">Your debt-free date</div>
       <div class="dt-h2-daterow"><div class="dt-hero-date ${canFinish?'':'never'}" id="dt-hero-date">${date}</div>${moved}</div>
-      <div class="dt-hero-sub">${sub}</div>${dtExNote()}
+      <div class="dt-hero-sub">${sub}</div>${dtExNote()}${dtEstNote()}
       ${dtCareHtml(true)}
       <div class="dt-h2-owed"><span><b class="dt-hero-stat-val">${fmtW(totalDebt)}</b> owed on ${order.length} debt${order.length===1?'':'s'}</span>${canFinish?`<span>about <b class="dt-hero-stat-val amb">${fmtW(sim.totalInterest)}</b> interest on this plan</span>`:''}</div>
       <div class="dt-h2-prog"><i role="img" aria-label="${pct}% of your debt paid off"><u style="width:${Math.max(2,pct)}%"></u></i><span>${pct}% paid off${cleared>0?`, ${cleared} of ${all.length} debts cleared`:''}</span></div>

@@ -2385,7 +2385,7 @@ function lpTryPlanOf(X){
 // Save as they type: only numbers the visitor changed, only when the box shows a real result, never in a preview or when signed in.
 // If they clear or break what they typed on this visit, the plan this box wrote is taken back, so sign-up never names a number that is no longer on screen.
 function lpTryStash(){
-  try{ if(!_lpt.edited || !qsCarryOk()) return;
+  try{ if(!_lpt.edited || !qsCarryOk() || qsBudgetKeep()) return;
     let X=null; if(lpTryTyped() && !lpTryNeg()) X=lpTryState();
     const income=X?Math.round(X.pay*LPT_K[_lpt.f]):0;
     if(X && income>=100 && income<=200000){ localStorage.setItem('qs_budget_plan', JSON.stringify(lpTryPlanOf(X))); _lpt.wrote=true; return; }
@@ -2444,6 +2444,16 @@ function lpTrySave(){
 }
 // Where the box sits: first for visitors from a budget or payday campaign or with no campaign; after the debt storm's buttons
 // for debt campaigns (and other campaigns); out of the way when the visitor came back for a different saved plan.
+// Put a saved payday plan's numbers back in the box
+function lpTryFill(tp){
+  const set=(id,v)=>{ const el=document.getElementById(id); if(el) el.value=v; }, di=document.getElementById('lpt-date'), rent=document.getElementById('lpt-rent');
+  set('lpt-pay', tp.chq.per.toLocaleString('en-CA')); if(tp.chq.bills>0) set('lpt-bills', tp.chq.bills.toLocaleString('en-CA'));
+  _lpt.rent=(tp.lines||[]).some(l=>/rent/i.test(l.name)); rent?.setAttribute('aria-pressed',_lpt.rent?'true':'false');
+  if(tp.next && di){ di.value=tp.next; _lpt.dSet=true; }
+  _lpt.f=tp.freq; document.querySelectorAll('#lpt-freq button').forEach(b=>b.setAttribute('aria-pressed', b.dataset.f===tp.freq?'true':'false'));
+  const dl=document.getElementById('lpt-dl'), sm=document.getElementById('lpt-sm'); if(dl) dl.hidden=tp.freq==='sm'; if(sm) sm.hidden=tp.freq!=='sm';
+  _lpt.bp=tp.chq.billsPer==='month'?'month':'pay'; document.querySelectorAll('#lpt-bp button').forEach(b=>b.setAttribute('aria-pressed', b.dataset.b===_lpt.bp?'true':'false')); lpTryBpShow();
+}
 function lpTryInit(){
   const card=document.getElementById('lp-try'), hero=document.querySelector('.lp-hero'); if(!card || !hero) return;
   const di=document.getElementById('lpt-date');
@@ -2467,13 +2477,7 @@ function lpTryInit(){
   let at='first';
   if(tp && plan==='budget'){
     // their saved try-it plan: the same numbers, ready to save
-    const set=(id,v)=>{ const el=document.getElementById(id); if(el) el.value=v; };
-    set('lpt-pay', tp.chq.per.toLocaleString('en-CA')); if(tp.chq.bills>0) set('lpt-bills', tp.chq.bills.toLocaleString('en-CA'));
-    _lpt.rent=(tp.lines||[]).some(l=>/rent/i.test(l.name)); rent?.setAttribute('aria-pressed',_lpt.rent?'true':'false');
-    if(tp.next && di){ di.value=tp.next; _lpt.dSet=true; }
-    _lpt.f=tp.freq; document.querySelectorAll('#lpt-freq button').forEach(b=>b.setAttribute('aria-pressed', b.dataset.f===tp.freq?'true':'false'));
-    const dl=document.getElementById('lpt-dl'), sm=document.getElementById('lpt-sm'); if(dl) dl.hidden=tp.freq==='sm'; if(sm) sm.hidden=tp.freq!=='sm';
-    _lpt.bp=tp.chq.billsPer==='month'?'month':'pay'; document.querySelectorAll('#lpt-bp button').forEach(b=>b.setAttribute('aria-pressed', b.dataset.b===_lpt.bp?'true':'false')); lpTryBpShow();
+    lpTryFill(tp);
     _lpt.shown=true; _lpt.saved=true; _lpt.wrote=true; lpTryUpdate(); at='saved';
   }
   else if(plan || lookup){ card.hidden=true; at='hidden'; }
@@ -2481,7 +2485,10 @@ function lpTryInit(){
   else {
     // Where it sits was decided before the page painted (QS_HP in index.html): first for plain, AI and budget visitors, after the
     // debt storm and its button for debt visitors and other campaigns. CSS puts it there; nothing moves now.
-    if(lpHeroKind()!=='pay'){ card.classList.add('lpt-late'); at='late'; }
+    if(lpHeroKind()!=='pay'){ card.classList.add('lpt-late'); at='late';
+      // a payday plan they typed is still waiting behind a newer plan (a debt typed after it): the box shows their numbers, not the example
+      let bp=null; try{ bp=obBudgetPlan(); }catch(e){}
+      if(bp && bp.chq){ lpTryFill(bp); _lpt.shown=true; _lpt.wrote=true; } }
     else { hero.classList.add('lp-try-first'); const al=hero.querySelector('.lp-alt'); if(al) al.hidden=true; }
   }
   if(at!=='saved' && at!=='hidden') lpTryUpdate();
