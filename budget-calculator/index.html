@@ -191,6 +191,7 @@ footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);
     document.getElementById('payhint').innerHTML=f===12?'That is <b>'+money(inc)+'</b> a month.':'That is about <b>'+money(inc)+'</b> a month.'+(f===26?' Most months have two paydays. About two months a year have three, so you get two extra pays of '+money(per)+' a year.':f===52?' Most months have four paydays. Four months a year have five.':'');
     var sv=document.getElementById('stickyV'); sv.textContent=inc>0?money(Math.abs(left)):'n/a'; sv.className=left<0?'bad':'good'; document.getElementById('stickyL').textContent=left<0?'Short each month':'Left over each month';
     if(!(inc>0)){ out.innerHTML='<div class="warn">Type your take-home pay to see your budget.</div>'; last=null; return; }
+    if(edited && inc>=100 && !qsIn()) stash();   // the budget waits for sign-up as it is typed (only their own numbers, never for someone signed in)
     var pn=n/inc*100, pw=w/inc*100, ps=(s+Math.max(0,left))/inc*100;
     last={pn:Math.round(pn),pw:Math.round(pw),ps:Math.round(s/inc*100)};
     var seg=function(v,c){ return v>0?'<i style="width:'+Math.min(100,v/Math.max(inc,spent)*100).toFixed(2)+'%;background:'+c+'"></i>':''; };
@@ -215,6 +216,7 @@ footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);
   }
   function biggest(){ var b=['',-1]; K.forEach(function(k){ if(k==='save') return; G[k].rows.forEach(function(r){ if((+r[1]||0)>b[1]) b=[r[0],+r[1]||0]; }); }); return b[0]; }
   function edit(){ if(!edited){ edited=true; track('bud_edit'); } }
+  function qsIn(){ try{ return !!localStorage.getItem('sb-bsjyqecneeptlfrsyesf-auth-token'); }catch(e){ return true; } }
   var gw=document.getElementById('groups');
   gw.addEventListener('input',function(e){ var t=e.target, k=t.dataset.k; if(!k) return; edit(); var r=G[k].rows[+t.dataset.i]; if(t.dataset.f==='0') r[0]=t.value; else r[1]=Math.max(0,parseFloat(t.value)||0); render(); });
   gw.addEventListener('click',function(e){ var t=e.target; if(t.dataset.add){ var g=G[t.dataset.add]; if(g.rows.length>=12) return; g.rows.push(['New line',0]); edit(); build(); render(); var ins=gw.querySelectorAll('.'+t.dataset.add+' .line input[type=text]'); if(ins.length) ins[ins.length-1].select(); }

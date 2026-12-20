@@ -63,13 +63,13 @@ function obMonthOut(m){ const d=new Date(); d.setDate(1); d.setMonth(d.getMonth(
 function obCalcPlan(){
   try{ const p=JSON.parse(localStorage.getItem('qs_calc_plan')||'null');
     if(!p || !Array.isArray(p.debts) || Date.now()-(p.at||0) > 30*864e5) return null;
-    const d=p.debts.filter(x=>x && +x.b>0 && +x.m>0).slice(0,8); return d.length ? {debts:d, method:p.method==='ava'?'avalanche':'snowball', extra:dtCleanExtra(+p.extra||0), ex:p.ex===true} : null;
+    const d=p.debts.filter(x=>x && +x.b>0 && +x.m>0).slice(0,8); return d.length ? {debts:d, method:p.method==='ava'?'avalanche':'snowball', extra:dtCleanExtra(+p.extra||0), ex:p.ex===true, src:String(p.src||'').replace(/[^a-z_]/gi,'').slice(0,12), est:p.est===true, at:+p.at||0} : null;
   }catch(e){ return null; }
 }
 function obHomePlan(){
   try{ const p=JSON.parse(localStorage.getItem('qs_home_plan')||'null');
     if(!p || !(+p.price>=50000) || Date.now()-(p.at||0) > 30*864e5) return null;
-    return {price:Math.round(+p.price), saved:Math.max(0,Math.round(+p.saved||0)), monthly:Math.max(0,Math.round(+p.monthly||0))};
+    return {price:Math.round(+p.price), saved:Math.max(0,Math.round(+p.saved||0)), monthly:Math.max(0,Math.round(+p.monthly||0)), at:+p.at||0};
   }catch(e){ return null; }
 }
 // A plan started on a date page (TFSA 2027, RRSP deadline, tax brackets) waits in this browser until sign-up.
@@ -178,6 +178,20 @@ function obTryPlan(){
   try{ const bp=obBudgetPlan(); if(!bp || !bp.chq) return null;
     const atOf=k=>{ try{ return +((JSON.parse(localStorage.getItem(k)||'null')||{}).at)||0; }catch(e){ return 0; } };
     return ['qs_page_plan','qs_renew_plan','qs_calc_plan','qs_home_plan'].every(k=>atOf(k)<=bp.at) ? bp : null; }catch(e){ return null; }
+}
+// ── Numbers carry to sign-up as people type (friction round, Dec 2026) ──
+// A plan is written to this browser while the visitor types, not only on a Save tap, so every way into sign-up finds it.
+// Nothing is written in the demo, in a landing preview, or for someone who is signed in. Plans still expire after 30 days,
+// and the app only ever offers them: nothing is added to an account without a tap.
+function qsCarryOk(){ try{ return !window._lpSandbox && !window._qsHeld && !(typeof currentUser!=='undefined' && currentUser); }catch(e){ return false; } }
+// The rule for one debt typed in the hero box (or the credit card page) after a plan from the debt calculator:
+// a plan with two or more debts, typed by the visitor in the last 30 days, is never replaced by a single number typed later.
+// It is the richer plan and cannot be rebuilt from one box. Any other waiting plan (one debt, a page's example, an expired
+// plan, an earlier hero number) is replaced, so the newest single debt wins.
+function qsCalcKeep(){
+  try{ const p=JSON.parse(localStorage.getItem('qs_calc_plan')||'null');
+    return !!(p && p.src!=='hero' && p.src!=='card' && p.ex!==true && Array.isArray(p.debts) && Date.now()-(p.at||0)<=30*864e5 && p.debts.filter(x=>x && +x.b>0 && +x.m>0).length>=2);
+  }catch(e){ return false; }
 }
 function obTryNums(bp){ try{ const N=qsTryNext(bp.freq, bp.next); if(!N) return null; return Object.assign(qsTryCalc(bp.chq.per, bp.chq.bills, N.days), {land:N.land}); }catch(e){ return null; } }
 

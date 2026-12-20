@@ -237,6 +237,7 @@ footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);
     var diff=oth.ok?Math.round(oth.interest-cur.interest):0;
     // the one next step sits right under the result: the visitor's own date, or the example named as the example
     var own=edited||fromLink;
+    if(own && !qsIn()) stash();   // the plan waits for sign-up as it is typed, not only after a tap on Save (never for someone signed in)
     out.innerHTML='<div class="big"><div><span>Debt-free by</span><b>'+monthOut(cur.months)+'</b><em>'+dur(cur.months)+'</em></div>'
       +'<div><span>Total interest</span><b>'+money(cur.interest)+'</b>'+(ex>0&&saved>1?'<em>'+money(saved)+' less than paying no extra</em>':'')+'</div>'
       +'<div><span>Time saved by the extra</span><b>'+(ex>0&&sooner>0?dur(sooner):'None yet')+'</b>'+(ex>0?'':'<em>Move the slider to see</em>')+'</div></div>'
@@ -251,9 +252,12 @@ footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);
   tb.addEventListener('input',function(e){ if(!edited){ edited=true; track('calc_edit'); } var t=e.target, i=+t.dataset.i, k=t.dataset.k; if(k==null) return; debts[i][k]= k==='n' ? t.value : Math.max(0,parseFloat(t.value)||0); render(); });
   tb.addEventListener('click',function(e){ var d=e.target.dataset.del; if(d==null) return; debts.splice(+d,1); rows(); render(); });
   document.getElementById('add').onclick=function(){ if(debts.length>=8) return; debts.push({n:'Debt '+(debts.length+1),b:1000,r:19.99,m:50}); rows(); render(); };
-  extra.addEventListener('input',render);
-  document.getElementById('mSnow').onclick=function(){ method='snow'; render(); };
-  document.getElementById('mAva').onclick=function(){ method='ava'; render(); };
+  // the slider and the method buttons count as edits too: the plan is theirs once they change how it is paid
+  function touch(){ if(!edited){ edited=true; track('calc_edit'); } }
+  extra.addEventListener('input',function(){ touch(); render(); });
+  document.getElementById('mSnow').onclick=function(){ touch(); method='snow'; render(); };
+  document.getElementById('mAva').onclick=function(){ touch(); method='ava'; render(); };
+  function qsIn(){ try{ return !!localStorage.getItem('sb-bsjyqecneeptlfrsyesf-auth-token'); }catch(e){ return true; } }
   // Sign-up handoff: the plan waits in this browser so the app can offer to bring it in.
   // ex:true marks the page's own example, so the app names it as the example and not as numbers the visitor typed
   function stash(ex){ try{ var p={debts:debts.filter(function(d){return d.b>0;}), extra:+extra.value, method:method, at:Date.now()}; if(ex) p.ex=true; localStorage.setItem('qs_calc_plan', JSON.stringify(p)); }catch(e){} }

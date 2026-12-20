@@ -4,6 +4,7 @@
 // ── LANDING PAGE ──
 function lpShowSignup(){
   if(window._qsHeld && typeof qsOpenHeld==='function'){ qsOpenHeld('signup'); return; }   // already signed in: open the app instead
+  try{ lpCarryFlush(); }catch(e){}   // a number typed a moment ago is saved before the form names it
   document.getElementById('landing-page').classList.add('hidden');
   document.getElementById('auth-screen').style.display='flex';
   showCreate();
@@ -2309,15 +2310,20 @@ function lpMineUpdate(){
   const apply=(debts)=>{ _lpp.debts=debts; _lpp.extra=0; _lpp.base=lpPath(0,debts); _lpp.path=_lpp.base; _lpp.m=0; _lpp.prevBals=null; _lpp.tick=0;
     if(range){ range.max=_lpp.base.length-1; range.value=0; } if(!pitReduce) _lpp.auto=true; try{ lppUpdate(); if(pitReduce) lppStart(); }catch(e){} };
   const unstash=()=>{ try{ const p=JSON.parse(localStorage.getItem('qs_calc_plan')||'null'); if(p&&p.src==='hero') localStorage.removeItem('qs_calc_plan'); }catch(e){} };
-  if(!(owe>0)){ out.innerHTML=''; out.classList.remove('has'); document.querySelector('.lp-hero')?.classList.remove('mine-on'); if(_lpp.debts){ apply(null); if(title) title.textContent='Sample plan: $25,500 owed'; } unstash(); if(btn&&btn.dataset.mine){ btn.textContent=btn.dataset.base||'Start free'; delete btn.dataset.mine; } return; }
+  // The debt waits in this browser for sign-up as it is typed. It never replaces a plan of several debts from the calculator (qsCalcKeep in js/core.js).
+  const stash=(m,est)=>{ try{ if(!qsCarryOk() || qsCalcKeep()) return; const p={debts:[{n:T[1], b:owe, r:T[2], m}], extra:0, method:'snow', at:Date.now(), src:'hero'}; if(est) p.est=true; localStorage.setItem('qs_calc_plan', JSON.stringify(p)); }catch(e){} };
+  if(!(owe>0)){ _lpm.when=''; out.innerHTML=''; out.classList.remove('has'); document.querySelector('.lp-hero')?.classList.remove('mine-on'); if(_lpp.debts){ apply(null); if(title) title.textContent='Sample plan: $25,500 owed'; } unstash(); if(btn&&btn.dataset.mine){ btn.textContent=btn.dataset.base||'Start free'; delete btn.dataset.mine; } return; }
   const interest=owe*T[2]/1200, pay=payIn>0?payIn:Math.max(25,Math.round(owe*0.03));
-  if(pay<=interest+1){ out.innerHTML=`At about ${T[2]}% interest, ${obMoney(owe)} grows by ${obMoney(interest)} a month. Type a payment above that and the plan can finish.`; out.classList.remove('has'); document.querySelector('.lp-hero')?.classList.remove('mine-on'); unstash(); return; }
+  if(pay<=interest+1){ out.innerHTML=`At about ${T[2]}% interest, ${obMoney(owe)} grows by ${obMoney(interest)} a month. Type a payment above that and the plan can finish.`; out.classList.remove('has'); document.querySelector('.lp-hero')?.classList.remove('mine-on');
+    // the payment is too low for a date, but the debt they typed is kept (with a typical payment, marked as an estimate) so sign-up can still offer it
+    { let typ=Math.max(25,Math.round(owe*0.03)); if(typ<=interest+1) typ=Math.ceil(interest)+Math.max(25,Math.round(owe*0.01)); stash(typ,true); }
+    _lpm.when=''; if(btn){ btn.textContent='Save my plan free'; btn.dataset.mine='1'; } return; }
   const debts=[{name:T[1], type:T[0]==='car_loan'?'auto':T[0], balance:owe, origBalance:owe, min:pay, rate:T[2], transactions:[]}];
   apply(debts); if(title) title.textContent='Your storm';
   const months=_lpp.base.length-1, m50=lpPath(50,debts).length-1, capped=months>=240;
   out.innerHTML = capped ? `<strong>More than 20 years</strong>At ${obMoney(pay)} a month this takes a very long time. Try a bigger payment and watch the date move.`
     : `<strong class="lpm-date">Debt-free by <b>${obMonthOut(months)}</b></strong><span class="lpm-50">${months-m50>0?`Add $50 a month and it becomes <b>${obMonthOut(m50)}</b>, ${months-m50} month${months-m50===1?'':'s'} sooner.`:'You are on a fast plan already.'}</span><small>Estimate at about ${T[2]}% interest${payIn>0?'':`, paying ${obMoney(pay)} a month`}. Change it any time.</small>`;
-  try{ localStorage.setItem('qs_calc_plan', JSON.stringify({debts:[{n:T[1], b:owe, r:T[2], m:pay}], extra:0, method:'snow', at:Date.now(), src:'hero'})); }catch(e){}
+  stash(pay, !(payIn>0));
   try{ if(window._qsBeat) lpChalLine(out, months, debts, capped); }catch(e){ console.warn('challenge',e); }
   if(!capped){ out.insertAdjacentHTML('beforeend',`<button type="button" class="lpm-save" onclick="lpMineSave()">Save my ${obMonthOut(months)} plan free</button><span class="lpm-safe">No card. No bank login.</span>`);
     _lpm.when=obMonthOut(months); document.querySelector('.lp-hero')?.classList.add('mine-on'); if(!out.classList.contains('has')){ out.classList.add('has'); out.classList.remove('pop'); void out.offsetWidth; out.classList.add('pop'); } }
@@ -2332,7 +2338,7 @@ function lpMineUpdate(){
   const mineBox=document.getElementById('lp-mine');
   ['lpm-owe','lpm-pay'].forEach(id=>{ const i=document.getElementById(id); if(!i) return; let t;
     i.addEventListener('focus',()=>{ if(_lpm.focused) return; _lpm.focused=true; try{ QA.log('hero_mine_focus',{f:id==='lpm-owe'?'owe':'pay'}); }catch(e){} });
-    i.addEventListener('input',()=>{ try{ const o=document.getElementById('lpm-owe'), p=document.getElementById('lpm-pay'); mineBox&&mineBox.classList.toggle('typed', !!(o.value.trim()||p.value.trim())); }catch(e){} clearTimeout(t); t=setTimeout(lpMineUpdate,180); });
+    i.addEventListener('input',()=>{ try{ const o=document.getElementById('lpm-owe'), p=document.getElementById('lpm-pay'); mineBox&&mineBox.classList.toggle('typed', !!(o.value.trim()||p.value.trim())); }catch(e){} clearTimeout(t); _lpm.pend=true; t=setTimeout(()=>{ _lpm.pend=false; lpMineUpdate(); },180); });
     i.addEventListener('blur',()=>{ const v=parseFloat(String(i.value).replace(/[, $]/g,'')); if(v>0) i.value=Math.round(v).toLocaleString('en-CA'); }); });
 })();
 
@@ -2370,8 +2376,30 @@ function lpTryBtn(ok){
   if(ok){ if(b.dataset.try!=='1'){ b.dataset.try='1'; b.textContent='Save my payday plan free'; } }
   else if(b.dataset.try==='1'){ delete b.dataset.try; b.textContent=b.dataset.base||'Start free'; }
 }
+// The plan the box would save, from lpTryState's numbers. One builder: the Save button (lpTrySave) and save-as-you-type (lpTryStash) both use it.
+function lpTryPlanOf(X){
+  const income=Math.round(X.pay*LPT_K[_lpt.f]);
+  return {v:2, at:Date.now(), edited:true, src:'lp_try', income, freq:_lpt.f, perPay:X.pay, next:frIso(X.N.real), bills:X.bills, billsPer:_lpt.f==='m'?'month':_lpt.bp,
+    lines:X.bills>0?[{name:_lpt.rent?'Rent and bills':'Utilities and bills', amt:X.bills, group:'needs'}]:[], left:Math.round(income-X.bills), saveRate:0};
+}
+// Save as they type: only numbers the visitor changed, only when the box shows a real result, never in a preview or when signed in.
+// If they clear or break what they typed on this visit, the plan this box wrote is taken back, so sign-up never names a number that is no longer on screen.
+function lpTryStash(){
+  try{ if(!_lpt.edited || !qsCarryOk()) return;
+    let X=null; if(lpTryTyped() && !lpTryNeg()) X=lpTryState();
+    const income=X?Math.round(X.pay*LPT_K[_lpt.f]):0;
+    if(X && income>=100 && income<=200000){ localStorage.setItem('qs_budget_plan', JSON.stringify(lpTryPlanOf(X))); _lpt.wrote=true; return; }
+    if(_lpt.wrote){ const p=JSON.parse(localStorage.getItem('qs_budget_plan')||'null'); if(p && p.src==='lp_try') localStorage.removeItem('qs_budget_plan'); _lpt.wrote=false; }
+  }catch(e){}
+}
+// A tap on any sign-up button right after typing: finish the pending update first
+function lpCarryFlush(){
+  try{ if(_lpt.pend){ _lpt.pend=false; lpTryUpdate(); } }catch(e){}
+  try{ if(_lpm.pend){ _lpm.pend=false; lpMineUpdate(); } }catch(e){}
+}
 function lpTryUpdate(){
   const out=document.getElementById('lpt-out'); if(!out) return;
+  lpTryStash();
   const first=lpTryFirst(), di=document.getElementById('lpt-date'), sum=document.getElementById('lpt-sum');
   // the line above "Change": how often and the day pay lands, from the same rules as the result
   try{ const t=qsTrySum(_lpt.f, di&&di.value); if(sum && t && sum.textContent!==t) sum.textContent=t; }catch(e){}
@@ -2409,8 +2437,7 @@ function lpTrySave(){
   const income=X?Math.round(X.pay*LPT_K[_lpt.f]):0;
   if(X && income>200000){ if(out) out.insertAdjacentHTML('afterbegin','<small class="lpt-err" role="alert">That looks too big. Type the take-home pay for one cheque.</small>'); return; }
   if(!X || income<100){ try{ document.getElementById('lpt-pay').focus(); }catch(e){} if(out) out.insertAdjacentHTML('afterbegin','<small class="lpt-err" role="alert">Type your take-home pay for one cheque, like 1,600.</small>'); return; }
-  const plan={v:2, at:Date.now(), edited:true, src:'lp_try', income, freq:_lpt.f, perPay:X.pay, next:frIso(X.N.real), bills:X.bills, billsPer:_lpt.f==='m'?'month':_lpt.bp,
-    lines:X.bills>0?[{name:_lpt.rent?'Rent and bills':'Utilities and bills', amt:X.bills, group:'needs'}]:[], left:Math.round(income-X.bills), saveRate:0};
+  const plan=lpTryPlanOf(X);
   try{ localStorage.setItem('qs_budget_plan', JSON.stringify(plan)); }catch(e){}
   try{ QA.log('lp_try_save',{f:_lpt.f, rent:_lpt.rent, bills:X.bills>0, bp:plan.billsPer, short:!(X.T.spend>0)}); QA.log('cta',{where:'lp_try'}); }catch(e){}
   lpShowSignup();
@@ -2430,7 +2457,7 @@ function lpTryInit(){
   const rent=document.getElementById('lpt-rent');
   rent?.addEventListener('click',()=>{ _lpt.rent=!_lpt.rent; rent.setAttribute('aria-pressed',_lpt.rent?'true':'false'); lpTryEdit(); lpTryUpdate(); });
   ['lpt-pay','lpt-bills'].forEach(id=>{ const i=document.getElementById(id); if(!i) return; let t;
-    i.addEventListener('input',()=>{ lpTryEdit(); clearTimeout(t); t=setTimeout(lpTryUpdate,150); });
+    i.addEventListener('input',()=>{ lpTryEdit(); clearTimeout(t); _lpt.pend=true; t=setTimeout(()=>{ _lpt.pend=false; lpTryUpdate(); },150); });
     i.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); lpTryUpdate(); } });
     i.addEventListener('blur',()=>{ if(/-/.test(i.value)) return; const v=parseFloat(String(i.value).replace(/[^0-9.]/g,'')); if(v>0) i.value=Math.round(Math.min(v,1000000)).toLocaleString('en-CA'); }); });   // a minus sign stays, so the box can say what is wrong
   let camp=''; try{ camp=(new URLSearchParams(location.search).get('utm_campaign')||sessionStorage.getItem('qs_camp')||'').toLowerCase(); }catch(e){}
@@ -2447,7 +2474,7 @@ function lpTryInit(){
     _lpt.f=tp.freq; document.querySelectorAll('#lpt-freq button').forEach(b=>b.setAttribute('aria-pressed', b.dataset.f===tp.freq?'true':'false'));
     const dl=document.getElementById('lpt-dl'), sm=document.getElementById('lpt-sm'); if(dl) dl.hidden=tp.freq==='sm'; if(sm) sm.hidden=tp.freq!=='sm';
     _lpt.bp=tp.chq.billsPer==='month'?'month':'pay'; document.querySelectorAll('#lpt-bp button').forEach(b=>b.setAttribute('aria-pressed', b.dataset.b===_lpt.bp?'true':'false')); lpTryBpShow();
-    _lpt.shown=true; _lpt.saved=true; lpTryUpdate(); at='saved';
+    _lpt.shown=true; _lpt.saved=true; _lpt.wrote=true; lpTryUpdate(); at='saved';
   }
   else if(plan || lookup){ card.hidden=true; at='hidden'; }
   else if(/(^|_)nospend(_|$)/.test(camp) || /grove/.test(camp)){ card.hidden=true; at='hidden'; }
