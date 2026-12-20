@@ -1734,7 +1734,7 @@ function mcRender(fresh){
       <div class="mc-acts"><button type="button" class="mc-go" onclick="mcOpen('card')">Start my check-in</button><button type="button" class="mc-x" onclick="mcLater()">Not now</button></div></div>`; return;
   }
   const hasData=mcHasPlan() || (state.expenses||[]).length>0;
-  if(mcReal() && hasData && !S.email && !S.noRemind && _mcReady && !(typeof qsOffersHeld==='function' && qsOffersHeld())){
+  if(mcReal() && hasData && !S.email && !S.noRemind && _mcReady && !(typeof qsOffersHeld==='function' && qsOffersHeld()) && (typeof smCardShow!=='function' || smCardShow('mcOffer',3))){   // offered on at most 3 days; after that it lives in Settings, Monthly email check-in
     if(!window._mcCardLogged){ window._mcCardLogged=true; try{ QA.log('mc_offer',{from:'card'}); }catch(e){} }
     el.innerHTML=`<div class="mc-card"><div class="mc-k">Stay on track</div><div class="mc-q">Get a Monday money note?</div>
       <p class="mc-p">A short email each Monday with your streak, how your spending is pacing, and your dates, plus a check-in on the 1st. No dollar amounts. Stop any time.</p>
@@ -1958,14 +1958,17 @@ function dqSeen(page){ const D=dqState(); D.seen[page]=todayStr(); }
 function dqRand(salt){ return (bgSeed(todayStr()+'|'+((currentUser&&currentUser.id)||'demo')+'|'+salt)%100000)/100000; }
 function dqHasDebt(){ return (state.debts||[]).some(d=>(+d.balance||0)>0.01); }
 function dqPaidToday(){ const t=todayStr(); return (state.debts||[]).some(d=>(d.transactions||[]).some(x=>x&&x.type==='payment'&&x.date===t)); }
+// A quest is only offered when it can be done: no payment quest once this month's payments are all logged, no grove visit when Investments is locked
+function dqMonthPaid(){ try{ const P=dtMonthPlan(); if(!P) return false; const act=P.rows.filter(r=>r.pay>0); return act.length>0 && act.every(r=>r.done); }catch(e){ return false; } }
+function dqCanInvest(){ try{ return canAccessPremium(); }catch(e){ return true; } }
 function dqPool(){
   const t=todayStr(), D=dqState(), P=[
     {id:'log', w:3, name:'Log today', desc:'Log something you spent today, or mark it a no-spend day.', go:'log', done:()=>loggedToday()},
     {id:'jars', w:1, name:'Check your jars', desc:'Open the budget and see how full your coin jars are.', go:'monthly', done:()=>D.seen.monthly===t},
   ];
   if(dqHasDebt()){ P.push({id:'storm', w:1, name:'Check the storm', desc:'Open your debt storm and see your debt-free month.', go:'debt', done:()=>D.seen.debt===t});
-                   P.push({id:'pay', w:1, name:'Strike the storm', desc:'Log a payment on any debt today. Even a small one counts.', go:'debt', done:()=>dqPaidToday()}); }
-  if((state.accounts||[]).length) P.push({id:'grove', w:1, name:'Water the grove', desc:'Visit your money grove and see how your trees are doing.', go:'investments', done:()=>D.seen.investments===t});
+                   if(!dqMonthPaid()) P.push({id:'pay', w:1, name:'Strike the storm', desc:'Log a payment on any debt today. Even a small one counts.', go:'debt', done:()=>dqPaidToday()}); }
+  if((state.accounts||[]).length && dqCanInvest()) P.push({id:'grove', w:1, name:'Water the grove', desc:'Visit your money grove and see how your trees are doing.', go:'investments', done:()=>D.seen.investments===t});
   if(!loggedToday()) P.push({id:'quiet', w:1, name:'A quiet day', desc:'Try to spend nothing today, then mark it a no-spend day.', go:'quiet', done:()=>(typeof bdNsDays==='function'?bdNsDays(t.slice(0,7)):(state.noSpendDays||[])).includes(t)});
   return P;
 }
@@ -2036,7 +2039,10 @@ function dqSnow(){
   const pre=`${y}-12-`, days=new Set();
   (state.expenses||[]).forEach(e=>{ if(e&&e.d&&String(e.d).startsWith(pre)) days.add(e.d); });
   (typeof bdNsDays==='function'?bdNsDays(`${y}-12`):(state.noSpendDays||[])).forEach(d=>{ if(String(d).startsWith(pre)) days.add(d); }); // only no-spend days that really had no spending
-  return {live, n:days.size, days, y, today:live?now.getDate():0};
+  // someone who joined part way through December only sees a goal they can still reach
+  let max=31; try{ const c=typeof currentUser!=='undefined' && currentUser && !currentUser.isDemo ? Date.parse(currentUser.createdAt) : 0; if(c>0){ const cd=new Date(c); if(cd.getFullYear()===y && cd.getMonth()===11) max=31-cd.getDate()+1; } }catch(e){}
+  if(live && max<15) return null;
+  return {live, n:days.size, days, y, today:live?now.getDate():0, top:max>=25?25:15};
 }
 function dqSnowAwards(S){
   if(!S||!S.live) return; const D=dqState();
@@ -2063,9 +2069,9 @@ function dqRender(fresh){
   else body=`<div class="dq-row"><span class="dq-ic">!</span><div class="dq-txt"><b>${q.name}</b><small>${q.desc}</small></div><button type="button" class="dq-go" onclick="dqGo('${q.go}')">Go</button></div>`;
   const S=dqSnow(); let snow='';
   if(S && document.querySelector('.streak-mount')){ if(S.live) dqSnowAwards(S); }
-  else if(S){ if(S.live){ dqSnowAwards(S); const dim=31; snow=`<details class="dq-snow"><summary class="dq-snowh"><b>❄️ December Snow Streak</b><span>${S.n}/25 days</span></summary>
-      <div class="dq-cal">${Array.from({length:dim},(_,i)=>{ const d=`${S.y}-12-${String(i+1).padStart(2,'0')}`; return `<i class="${S.days.has(d)?'lit':''}${i+1===S.today?' now':''}${i+1===15||i+1===25?' goal':''}" title="December ${i+1}"></i>`; }).join('')}</div>
-      <small>Check in on any 15 days for the ${'❄️'} Snowflake charm, 25 for ${'🌌'} Northern Lights. ${S.n>=25?'You got both!':S.n>=15?'Snowflake earned. Keep going.':''}</small></details>`; }
+  else if(S){ if(S.live){ dqSnowAwards(S); const dim=31; snow=`<details class="dq-snow"><summary class="dq-snowh"><b>❄️ December Snow Streak</b><span>${S.n}/${S.top} days</span></summary>
+      <div class="dq-cal">${Array.from({length:dim},(_,i)=>{ const d=`${S.y}-12-${String(i+1).padStart(2,'0')}`; return `<i class="${S.days.has(d)?'lit':''}${i+1===S.today?' now':''}${i+1===15||(i+1===25&&S.top===25)?' goal':''}" title="December ${i+1}"></i>`; }).join('')}</div>
+      <small>Check in on any 15 days for the ${'❄️'} Snowflake charm${S.top===25?`, 25 for ${'🌌'} Northern Lights`:''}. ${S.n>=25&&S.top===25?'You got both!':S.n>=15?(S.top===25?'Snowflake earned. Keep going.':'Snowflake earned.'):''}</small></details>`; }
     else snow=`<div class="dq-snow soon"><b>❄️ December Snow Streak starts December 1</b><small>Log 15 days in December for a rare Snowflake charm, 25 for Northern Lights.</small></div>`; }
   const un=(D.unseen||[]).map(id=>DQ_CHARMS.find(x=>x.id===id)).filter(Boolean)[0];
   const newc=un?`<button type="button" class="dq-new" onclick="dqCharmOpen()"><span aria-hidden="true">${un.e}</span> New charm: ${un.n}. Tap to see it</button>`:'';
