@@ -7462,7 +7462,16 @@ function dtSeenClose(d){
   try{ const now=dtYmIdx(dtYm()), seen=dtYmIdx(d&&d.seenYm); if(seen==null || now!==seen || dtGap(d)<2) return;   // only in the month of the look: a later month with nothing logged is out of date
     const i=now-1; d.intYm=Math.floor(i/12)+'-'+String(i%12+1).padStart(2,'0'); delete d.intAt; }catch(e){}
 }
-function dtMarkBack(d, tx){ if(tx.intFrom) d.intYm=tx.intFrom; else delete d.intYm; if(tx.atFrom>0) d.intAt=tx.atFrom; else delete d.intAt; }
+function dtMarkBack(d, tx){ if(tx.intFrom) d.intYm=tx.intFrom; else delete d.intYm; if(tx.atFrom>0) d.intAt=tx.atFrom; else delete d.intAt;
+  if(tx.seenFrom!==undefined){ if(tx.seenFrom) d.seenYm=tx.seenFrom; else delete d.seenYm; } }   // a check-in row also puts back the month of the last look, so a closed month opens again
+// An older row that changed the month markers is taken out from under newer rows: the next newer row that changed them now
+// remembers what this row found, so removing that one later goes all the way back. With no such row the markers are still this
+// row's own, so they go back now. A skipped month is never closed by a check-in that is gone, and never charged twice.
+function dtMarkHand(d, L, k, tx){
+  const nI=L.slice(0,k).filter(t=>t && t.intFrom!==undefined).pop(), nS=L.slice(0,k).filter(t=>t && t.seenFrom!==undefined).pop();
+  if(tx.intFrom!==undefined){ if(nI){ nI.intFrom=tx.intFrom; nI.atFrom=tx.atFrom; } else { if(tx.intFrom) d.intYm=tx.intFrom; else delete d.intYm; if(tx.atFrom>0) d.intAt=tx.atFrom; else delete d.intAt; } }
+  if(tx.seenFrom!==undefined){ if(nS) nS.seenFrom=tx.seenFrom; else if(tx.seenFrom) d.seenYm=tx.seenFrom; else delete d.seenYm; }
+}
 // The one way a payment reaches a debt. Returns null when there is nothing to pay.
 // For a debt that is out of date (see dtStale) no interest is added and the month stays open: the pages ask the person first.
 function dtPay(d, amount, note){
@@ -7488,6 +7497,7 @@ function dtRemoveTx(d, tx){
   const L=d.transactions, k=L.indexOf(tx); if(k<0) return false;
   const amt=+tx.amount||0, isM=dtIsMatch(tx), pay=tx.type==='payment', bal=dtRaw(d);
   if(tx.paidOut){ if(k===0) dtMarkBack(d, tx); L.splice(k,1); return true; }     // already in the balance: only the row (and, if newest, the month) goes
+  if(k>0 && isM) dtMarkHand(d, L, k, tx);                // an older check-in: its month markers pass to the newer rows (see dtMarkHand)
   if(k===0){                                             // newest row: back to exactly what it was before
     if(isM && Number.isFinite(Number(tx.from))) d.balance=Math.max(0,Number(tx.from));
     else if(pay) d.balance=Math.max(0, dtR2(bal+amt-(+tx.int||0)));
@@ -7505,28 +7515,45 @@ function dtRemoveTx(d, tx){
 function dtUndoPay(d, tx){ dtRemoveTx(d, tx); }
 // "Already paid this month at your bank?" after a check-in: count this month's plan as logged for these debts. The amount is
 // already in the typed balance, so the balance does not change; this month is settled so no interest is added on top.
-function dtMarkPaidOut(d, amount){
+function dtMarkPaidOut(d, amount, B){
   if(!d || !(amount>0) || !(dtBal(d)>=0)) return null;
   const tx={type:'payment', amount:dtR2(amount), paidOut:true, int:0, date:dpTodayIso(), balance:dtRaw(d), note:'Paid at my bank (balance from check-in)'};
+  if(B && B.int>0) tx.bankInt=B.int;          // the interest estimate this count leaned on, so a later count this month uses the same one
+  if(B && B.part) tx.part=true;               // only part of the month's plan: the rest is still to log
   dtMark(d, tx); dtPushTx(d, tx); return tx;
 }
 // A check-in this month lowered this debt (by any amount: a statement is the payment less the month's interest) while this
 // month's plan for it is not fully logged: the payment was probably made at the bank, the same test as the check-in's own
 // "Mark it as logged" offer. Then "Count it" (dtBankCount) leads, so a Log tap never takes it off twice. A balance that went up never counts.
-// r is the debt's row from dtMonthPlan. Returns {amt, on} (how much the check-ins took off, and the day) or null.
+// r is the debt's row from dtMonthPlan. Returns {amt, on, cnt, int, part} or null: how much the check-ins took off and the day,
+// and what Count it may count. A statement is the payment less the month's interest, so the payment it shows is the drop plus
+// this month's interest estimate (on the balance before the drop), never more than what is left of the plan, less anything
+// already counted from a check-in this month, so nothing counts twice. part: less than the plan, the rest is still to log.
 function dtBankPaid(d, r){
   try{
     if(!d || !r || r.ghost || r.done || !(r.left>0) || !(dtBal(d)>0)) return null;
-    const ym=dtYm(); let amt=0, on='';
+    const ym=dtYm(); let amt=0, on='', base=null, done=0, bi=0;
     (d.transactions||[]).forEach(t=>{
-      if(!t || !dtIsMatch(t) || t.note!=='Monthly check-in' || !String(t.date||'').startsWith(ym)) return;
+      if(!t || !String(t.date||'').startsWith(ym)) return;
+      if(t.paidOut){ done+=+t.amount||0; bi+=+t.bankInt||0; return; }
+      if(!dtIsMatch(t) || t.note!=='Monthly check-in') return;
       const a=+t.amount||0, down=t.type==='payment' || (t.type==='match' && !t.up);
       amt+=down?a:-a; if(down && !on) on=String(t.date).slice(0,10);
+      if(down && Number.isFinite(Number(t.from)) && Number(t.from)>0) base=Number(t.from);   // newest first: this ends on the first drop's starting balance
     });
     amt=dtR2(amt);
-    return amt>=0.005 && on ? {amt, on} : null;
+    if(!(amt>=0.005 && on)) return null;
+    const int=dtIntOpen(d) ? dtR2((base!=null?base:dtBal(d))*dtRate(d)/1200) : dtR2(bi);
+    let cnt=dtR2(Math.min(r.left, amt+int-done));
+    if(!(cnt>=0.005)) return null;
+    if(r.left-cnt<Math.max(0.005, r.pay*0.02)) cnt=r.left;     // within the plan's own rounding (see dtMonthPlan): the whole month
+    return {amt, on, cnt, int, part:cnt<r.left-0.005};
   }catch(e){ return null; }
 }
+// What has been counted this month from check-ins (Count it, Mark it as logged) on this debt
+function dtBankDone(d){ try{ const ym=dtYm(); return dtR2((d.transactions||[]).filter(t=>t && t.paidOut && String(t.date||'').startsWith(ym)).reduce((s,t)=>s+(+t.amount||0),0)); }catch(e){ return 0; } }
+// The words for a partial count, shared by the Debt page and the dashboard
+function dtBankPartTxt(B, r){ return B && B.part ? ` Count it to log ${fmtPlain(B.cnt)} of this month's ${fmtPlain(r.pay)}: the ${fmtPlain(B.amt)} it went down${B.int>0?`, plus about ${fmtPlain(B.int)} of interest`:''}. The rest stays to log.` : ''; }
 // "January's" for a history row: the month it counts toward (its own date), never a minus amount (the balance did not change)
 function dtTxMonth(tx){ try{ const x=new Date(String(tx.date||'').slice(0,10)+'T12:00:00'); if(!isNaN(x)) return x.toLocaleDateString('en-CA',{month:'long'})+"'s"; }catch(e){} return "this month's"; }
 function dtBankDay(on){ try{ const x=new Date(on+'T12:00:00'); return isNaN(x)?'':x.toLocaleDateString('en-CA',{month:'short',day:'numeric'}); }catch(e){ return ''; } }
@@ -7541,7 +7568,8 @@ function dtBankCount(i){
   try{ const P=dtMonthPlan(); r=P&&P.rows.find(x=>x.idx===i); }catch(e){ r=null; }
   const B=d&&r?dtBankPaid(d, r):null;
   let was=null; try{ const sm=dtHeroSim(); if(sm.canFinish && orderedDebts().length) was=dtPlanYm(sm.months); }catch(e){}
-  if(!B || !dtMarkPaidOut(d, r.left)){ try{ renderDebt(); renderDashboard(); renderDashboardPlus(); }catch(e){} return; }
+  const pay=r?r.pay:0, left0=r?r.left:0;
+  if(!B || !dtMarkPaidOut(d, B.cnt, B)){ try{ renderDebt(); renderDashboard(); renderDashboardPlus(); }catch(e){} return; }
   // as Mark it as logged does: the date from before the check-in comes back as the last visit's date (kept by mcSave in
   // state.mc.wbWas), so the next welcome back compares the true date with it
   try{ const S=typeof mcS==='function'?mcS():null, W=S&&S.wbWas, o=state.wb; if(W && W.m===dtYm() && o && typeof o==='object'){ o.ym=W.ym; o.label=W.label; } }catch(e){}
@@ -7552,6 +7580,8 @@ function dtBankCount(i){
   const nm=escHtml(String(d.name||'your debt')), mon=new Date().toLocaleDateString('en-CA',{month:'long'});
   let dl=''; try{ const sm=dtHeroSim(); if(sm.canFinish && orderedDebts().length){ const now=dtPlanYm(sm.months), late=was!=null?now-was:0;
     dl=late>0?`<br>Your debt-free date is now <strong>${monthsToDateLabel(sm.months)}</strong>, ${dtMo(late)} later than it showed. The date had counted ${escHtml(mon)}'s payment as still to come, but it was already in the balance you typed.`:`<br>Debt-free date: ${monthsToDateLabel(sm.months)}.`; } }catch(e){}
+  if(B.part){ const rest=dtR2(left0-B.cnt);
+    showToast(`<strong>${fmtPlain(dtR2(pay-left0+B.cnt))} of ${fmtPlain(pay)} counted for ${escHtml(mon)} on ${nm}.</strong><br>Your check-in took off ${fmtPlain(B.amt)}${B.int>0?`, plus about ${fmtPlain(B.int)} of interest`:''}. Log the other ${fmtPlain(rest)} when you pay it. Your balance stays ${fmt(d.balance)}, the number you typed.${dl}`); return; }
   showToast(`<strong>Counted as your ${escHtml(mon)} payment on ${nm}.</strong><br>Your balance stays ${fmt(d.balance)}, the number you typed.${dl}`);
 }
 function dtUndoPayAmt(d, amt){
@@ -7564,7 +7594,7 @@ function dtUndoPayAmt(d, amt){
 function dtSetBalance(d, v, note, keepMonth){
   dtSync();
   const old=dtR2(dtRaw(d)), tx={type:v<old?'payment':'charge', match:true, amount:dtR2(Math.abs(v-old)), up:v>old, from:old, date:dpTodayIso(), balance:v, note:note||'Matched to statement'};
-  if(keepMonth){ tx.intFrom=d.intYm||''; tx.atFrom=Number(d.intAt)||0; dtSeen(d); } else dtMark(d, tx);
+  if(keepMonth){ tx.intFrom=d.intYm||''; tx.atFrom=Number(d.intAt)||0; tx.seenFrom=d.seenYm||''; dtSeen(d); } else dtMark(d, tx);
   d.balance=v;
   if(!d.origBalance || v>d.origBalance) d.origBalance=Math.max(v,old);
   if(v<=0){ d.balance=0; delete d.freed; }
@@ -9030,8 +9060,8 @@ function renderDebtMove(){
       <p>${how}</p>${wiNote}${stuck}</div>
       <div class="dt-move-prog" aria-label="${done} of ${act.length} payments logged this month"><b>${done}/${act.length}</b><span>logged</span></div></div>
     ${freedEd}${offer}
-    <div class="dt-move-rows">${P.rows.map(r=>{ const B=bank.get(r), nw=!r.done&&dtAddedNow(r.d); return `<div class="dt-move-row ${r.done?'done':''}${B?' bank':''}"><div class="dt-move-name"><b>${escHtml(String(r.d.name||'Debt'))}</b><span>${!r.done&&r.logged>0.004?`${fmtPlain(r.logged)} of ${fmtPlain(r.pay)} logged`:r.extra>0?`${r.d===est?'Typical payment':'Minimum'} ${fmtPlain(dtR2(r.pay-r.extra))} + ${fmtPlain(r.extra)} more`:(r.d===est?'Typical payment':'Minimum')}${dtDueTxt(r.d)&&!r.done?' · '+dtDueTxt(r.d):''}</span>${nw&&!B?`<span>Added this month, so its plan starts next month. A payment now is a head start.</span>`:''}</div>
-      ${B?`<div class="dt-move-bank"><p>Your check-in on ${dtBankDay(B.on)} already lowered this balance by ${fmtPlain(B.amt)}. Already paid ${escHtml(mon)} at your bank? Count it so it only comes off once.</p>
+    <div class="dt-move-rows">${P.rows.map(r=>{ const B=bank.get(r), nw=!r.done&&dtAddedNow(r.d); return `<div class="dt-move-row ${r.done?'done':''}${B?' bank':''}"><div class="dt-move-name"><b>${escHtml(String(r.d.name||'Debt'))}</b><span>${!r.done&&r.logged>0.004?`${fmtPlain(r.logged)} of ${fmtPlain(r.pay)} ${dtBankDone(r.d)>0?'counted':'logged'}`:r.extra>0?`${r.d===est?'Typical payment':'Minimum'} ${fmtPlain(dtR2(r.pay-r.extra))} + ${fmtPlain(r.extra)} more`:(r.d===est?'Typical payment':'Minimum')}${dtDueTxt(r.d)&&!r.done?' · '+dtDueTxt(r.d):''}</span>${nw&&!B?`<span>Added this month, so its plan starts next month. A payment now is a head start.</span>`:''}</div>
+      ${B?`<div class="dt-move-bank"><p>Your check-in on ${dtBankDay(B.on)} already lowered this balance by ${fmtPlain(B.amt)}. Already paid ${escHtml(mon)} at your bank? Count it so it only comes off once.${dtBankPartTxt(B, r)}</p>
         <div class="dt-move-bank-acts"><button type="button" class="dt-move-log" onclick="dtBankCount(${r.idx})">Count it</button><button type="button" class="dt-move-link" onclick="dtQuickLog(${r.idx},${r.left})">Log a new payment</button></div></div>`
       :r.done?`<span class="dt-move-ok">Paid ✓</span>`:r.pay>0?`<button type="button" class="dt-move-log" onclick="dtQuickLog(${r.idx},${r.left})">Log ${fmtPlain(r.left)}</button>`:''}</div>`; }).join('')}</div>
     ${toLog.length>1?`<button type="button" class="btn btn-primary dt-move-all" onclick="dtQuickLogAll()">${toLog.length<left.length?`I paid the other ${toLog.length}`:'I paid them all'}, log ${fmtPlain(dtR2(toLog.reduce((s,r)=>s+r.left,0)))}</button>`:''}
@@ -9650,7 +9680,7 @@ function renderDebt(){
             <span class="dt-txn-left">
               <span>${tx.type==='payment'?'':''}</span>
               <span class="dt-txn-date">${tx.date}</span>
-              <span class="dt-txn-note${tx.paidOut?' dt-txn-wrap':''}">${tx.paidOut?`Counted as ${dtTxMonth(tx)} payment (paid at your bank)`:`${dtIsMatch(tx)?'Statement match':tx.type==='payment'?'Payment':'Charge'}${tx.type==='payment'&&!dtIsMatch(tx)&&tx.int>0?' + '+fmtPlain(tx.int)+' interest':''}${tx.note&&!dtIsMatch(tx)?' · '+escHtml(tx.note):''}`}</span>
+              <span class="dt-txn-note${tx.paidOut?' dt-txn-wrap':''}">${tx.paidOut?(tx.part?`Counted ${fmtPlain(tx.amount)} toward ${dtTxMonth(tx)} payment (paid at your bank)`:`Counted as ${dtTxMonth(tx)} payment (paid at your bank)`):`${dtIsMatch(tx)?'Statement match':tx.type==='payment'?'Payment':'Charge'}${tx.type==='payment'&&!dtIsMatch(tx)&&tx.int>0?' + '+fmtPlain(tx.int)+' interest':''}${tx.note&&!dtIsMatch(tx)?' · '+escHtml(tx.note):''}`}</span>
             </span>
             <span class="dt-txn-right">
               ${tx.paidOut?'':`<span class="dt-txn-amt ${tx.type==='payment'||(tx.type==='match'&&!tx.up)?'pay':'charge'}">${tx.type==='payment'||(tx.type==='match'&&!tx.up)?'-':'+'}${fmt(tx.amount)}</span>`}
@@ -17036,7 +17066,7 @@ function smEventItems(){
     const tt=N.n===0?`Your ${nm} payment is due today`:N.n===1?`Your ${nm} payment is due tomorrow`:`Your ${nm} payment was due ${wd(N.d)}`;
     // a check-in already took it off: counting it leads, so a Log tap never takes it off twice
     if(B){ out.push({kind:'due', rk:rk(N.n)+1, on:`dtBankCount(${r.idx})`, btn:'Count it', alt:['Log a new payment',`smPayDebt(${r.idx})`], t:tt,
-      s:`Your check-in on ${dtBankDay(B.on)} already lowered this balance by ${fmtPlain(B.amt)}. Already paid at your bank? Count it so it only comes off once.`}); return; }
+      s:`Your check-in on ${dtBankDay(B.on)} already lowered this balance by ${fmtPlain(B.amt)}. Already paid at your bank? Count it so it only comes off once.${dtBankPartTxt(B, r)}`}); return; }
     // a debt added this month: the date counts its payments from next month, so one now is on top of the plan
     if(nw && N.n!==1){ out.push({kind:'due', rk:rk(N.n)+1, on:`smPayDebt(${r.idx})`, btn:`Log ${amt}`, t:tt,
       s:`It was added this month, so its plan starts next month. A payment now is a head start. ${N.n===0?'Log it once it is sent.':'If it is sent, log it.'}`+estS}); return; }

@@ -1859,8 +1859,10 @@ function mcMarkPaid(){
   const W=window._mcPaid; window._mcPaid=null; const pd=W&&W.rows; if(!pd || !pd.length) return;
   // What is left is read again now, so a payment logged since the result was drawn (or a second tap) is never counted twice.
   let P=null; try{ P=dtMonthPlan(dtPlanExtra()); }catch(e){ P=null; }
-  let n=0; pd.forEach(({d})=>{ if((state.debts||[]).indexOf(d)<0 || !(dtBal(d)>0)) return;
-    const r=P&&P.rows.find(x=>x.d===d), left=r?Math.max(0,+r.left||0):0; if(left>0 && dtMarkPaidOut(d,left)) n++; });
+  // only what the check-in shows was paid counts (the drop plus the month's interest, up to the plan: see dtBankPaid)
+  let n=0, part=[]; pd.forEach(({d})=>{ if((state.debts||[]).indexOf(d)<0 || !(dtBal(d)>0)) return;
+    const r=P&&P.rows.find(x=>x.d===d), B=r&&typeof dtBankPaid==='function'?dtBankPaid(d,r):null, amt=B?B.cnt:0;
+    if(amt>0 && dtMarkPaidOut(d,amt,B)){ n++; if(B.part) part.push({d, cnt:amt, pay:r.pay, rest:dtR2(r.left-amt)}); } });
   // The date in the result counted this month's payment as still to come. Now it is counted once, so show the date again.
   const S=mcS(), b=W.before, after=mcDebt(); let sooner=0; if(b&&b.a!=null&&after&&after.a!=null) sooner=b.a-after.a;
   // the date at the last visit comes back, so the next welcome back compares the true date with it
@@ -1870,7 +1872,8 @@ function mcMarkPaid(){
   try{ save(); }catch(e){} try{ renderAll(); }catch(e){}
   try{ const r=document.querySelector('#mc-body .mc-res'); if(r && after && after.t){ const bb=r.querySelector('b'), pp=r.querySelector('p'); if(bb) bb.textContent=after.t;
     if(pp) pp.textContent=sooner>0?`${sooner} month${sooner===1?'':'s'} sooner than before. Keep it going.`:sooner<0?`${-sooner} month${sooner===-1?'':'s'} later than before. One extra payment can pull it back.`:'Same date as before. Steady is good.'; } }catch(e){}
-  const el=document.getElementById('mc-paid'); if(el) el.innerHTML=n?`<p style="margin:0">Done. ${n===1?'That payment counts':'Those payments count'} as logged for ${escHtml(new Date().toLocaleDateString('en-CA',{month:'long'}))}.</p>`:`<p style="margin:0">This month's payment is already logged. Nothing more to add.</p>`;
+  const mnP=escHtml(new Date().toLocaleDateString('en-CA',{month:'long'})), partTxt=part.map(x=>` On ${escHtml(String(x.d.name||'your debt'))}, ${fmtPlain(x.cnt)} of ${fmtPlain(x.pay)} counts, what your balance went down plus about a month of interest. Log the other ${fmtPlain(x.rest)} when you pay it.`).join('');
+  const el=document.getElementById('mc-paid'); if(el) el.innerHTML=n?`<p style="margin:0">Done. ${part.length===n?`Counted for ${mnP}.`:`${n===1?'That payment counts':'Those payments count'} as logged for ${mnP}.`}${partTxt}</p>`:`<p style="margin:0">This month's payment is already logged. Nothing more to add.</p>`;
 }
 function mcSummary(){
   const d=mcDebt(), h=mcHome(), S=mcS();
