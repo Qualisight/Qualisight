@@ -6408,3 +6408,64 @@ html.qs-hv-pay #landing-page .lp-hero > .lp-try .lpt-h,html.qs-hv-pay #landing-p
 .dt-hero-main .fro{margin-top:0.8rem}
 .bdf-known{color:var(--text,#e8edf8)}
 /* /FR-CARRY */
+/* RT-PAYDAY: the payday sheet, and the dashboard's "last updated" line */
+html.pds-lock,html.pds-lock body{overflow:hidden}
+.pds-ov{position:fixed;inset:0;z-index:2500;display:flex;align-items:flex-end;justify-content:center;background:rgba(3,5,8,0.72);opacity:0;transition:opacity .18s ease}
+.pds-ov.show{opacity:1}
+.pds{position:relative;box-sizing:border-box;width:100%;max-width:480px;max-height:92vh;max-height:92dvh;overflow-y:auto;overscroll-behavior:contain;padding:1.25rem 1.15rem calc(1.1rem + env(safe-area-inset-bottom));background:#0d1016;border:1px solid rgba(74,222,128,0.35);border-bottom:0;border-radius:22px 22px 0 0;color:var(--text);transform:translateY(24px);transition:transform .22s ease}
+.pds-ov.show .pds{transform:none}
+.pds h2{margin:0 2.6rem 0.2rem 0;font-size:1.45rem;line-height:1.2;letter-spacing:-0.01em}
+.pds h2:focus{outline:none}
+.pds-when{margin:0 0 1rem;color:var(--muted);font-size:0.92rem;line-height:1.45}
+.pds-x{position:absolute;top:0.55rem;right:0.55rem;width:44px;height:44px;border:0;border-radius:12px;background:transparent;color:var(--muted);font-size:1.5rem;line-height:1;cursor:pointer}
+.pds-pay{display:flex;align-items:center;justify-content:space-between;gap:0.8rem}
+.pds-pay label{font-weight:700;font-size:1rem}
+.pds-pay .sn-in{min-height:48px;padding:0 0.8rem;border-radius:12px;font-size:1.15rem;font-weight:700}
+.pds-pay .sn-in input{width:7rem;text-align:right;font-weight:700}
+.pds-hint{margin:0.35rem 0 0;color:var(--muted);font-size:0.82rem;line-height:1.4}
+.pds-out{margin-top:1rem;padding-top:0.9rem;border-top:1px solid var(--border2)}
+.pds-out h3{margin:0 0 0.35rem;font-size:0.86rem;font-weight:600;color:var(--muted)}
+.pds-row{display:flex;justify-content:space-between;align-items:baseline;gap:0.8rem;padding:0.42rem 0;font-size:0.96rem}
+.pds-row span{min-width:0;overflow-wrap:anywhere}
+.pds-row small{color:var(--muted);font-size:0.82rem;margin-left:0.25rem}
+.pds-row b{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600}
+.pds-row.done b{color:#86efac}
+.pds-row.tot{margin-top:0.15rem;padding-top:0.55rem;border-top:1px dashed var(--border2);color:var(--muted)}
+.pds-row.tot b{color:var(--text)}
+.pds-none{margin:0.2rem 0 0;color:var(--muted);font-size:0.92rem;line-height:1.45}
+.pds-left{margin-top:1rem;padding:1rem 1rem 0.95rem;border-radius:16px;background:rgba(74,222,128,0.08);border:1px solid rgba(74,222,128,0.28)}
+.pds-k{font-size:0.86rem;font-weight:600;color:#86efac;line-height:1.35}
+.pds-big{margin:0.15rem 0 0.2rem;font-size:2.6rem;line-height:1.1;font-weight:800;letter-spacing:-0.02em;color:#4ade80;font-variant-numeric:tabular-nums}
+.pds-big>span{font-size:1.05rem;font-weight:600;letter-spacing:0;color:var(--text)}
+.pds-big.kind{font-size:1.7rem;color:var(--text)}
+.pds-left p{margin:0;font-size:0.94rem;line-height:1.45;color:var(--text)}
+.pds-left p b{font-weight:700}
+.pds-left p.pds-note{margin-top:0.5rem;color:var(--muted);font-size:0.82rem}
+.pds #pds-err{margin-top:0.6rem}
+.pds #pds-err:empty{display:none}
+.pds-acts{display:flex;flex-direction:column;gap:0.35rem;margin-top:1rem}
+.pds-go{min-height:52px;border:0;border-radius:14px;background:var(--green);color:#06140b;font:inherit;font-size:1.05rem;font-weight:800;cursor:pointer}
+.pds-skip{min-height:44px;border:0;background:transparent;color:var(--muted);font:inherit;font-size:0.92rem;font-weight:600;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.pds-go:focus-visible,.pds-skip:focus-visible,.pds-x:focus-visible{outline:2px solid #4ade80;outline-offset:2px}
+.pds-go:focus-visible{outline-color:#fff}
+.pds-mark{width:52px;height:52px;margin:0.3rem 0 0.8rem;border-radius:50%;display:grid;place-items:center;background:var(--green);color:#06140b;font-size:1.6rem;font-weight:800}
+.pds-done-n{margin:0.5rem 0 0.2rem;font-size:1.12rem;line-height:1.4}
+.pds-done-n b{color:#4ade80;font-variant-numeric:tabular-nums}
+.pds-done-s{margin:0 0 0.9rem;color:var(--muted);font-size:0.92rem;line-height:1.45}
+.pds-done-s b{color:var(--text)}
+@media(min-width:701px){
+  .pds-ov{align-items:center;padding:1.5rem}
+  .pds{border-bottom:1px solid rgba(74,222,128,0.35);border-radius:22px;padding:1.5rem 1.5rem 1.3rem;transform:translateY(10px)}
+}
+@media(prefers-reduced-motion:reduce){.pds-ov,.pds{transition:none}}
+.sm-paid{margin:0.6rem 0 0;color:#86efac;font-size:0.88rem;font-weight:600;line-height:1.4}
+.sm-age{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.3rem 0.8rem;margin-top:0.7rem;padding-top:0.6rem;border-top:1px solid var(--border2);color:var(--muted);font-size:0.88rem;line-height:1.4}
+.sm-age>button{min-height:44px;padding:0 0.9rem;border-radius:12px;border:1px solid rgba(74,222,128,0.45);background:transparent;color:#86efac;font:inherit;font-weight:700;cursor:pointer}
+.sm-age.open{display:block}
+.sm-age.open label{display:block;color:var(--text);margin-bottom:0.5rem}
+.sm-age-row{display:flex;flex-wrap:wrap;gap:0.5rem;align-items:center}
+.sm-age-row .sn-in{min-height:44px}
+.sm-age-row button{min-height:44px;padding:0 0.9rem;border-radius:12px;border:1px solid var(--border2);background:transparent;color:var(--text);font:inherit;font-weight:600;cursor:pointer}
+.sm-age-row button.pri{border:0;background:var(--green);color:#06140b;font-weight:700}
+.sm-age button:focus-visible{outline:2px solid #4ade80;outline-offset:2px}
+/* /RT-PAYDAY */
