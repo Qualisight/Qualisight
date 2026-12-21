@@ -2365,7 +2365,7 @@ function frCalHtml(){
   if(state.onb && (state.onb.payCal||state.onb.cal)) return `<div class="pay-cal done" id="pay-cal-fr">Open the downloaded file to add it to your calendar. See you then.</div>`;
   if(g==='payday' && S.next && pdKind(S)){
     const nd=frPayNext(S)||frToday(), land=pdLand(nd);   // the file repeats from the real payday; the label shows when pay likely lands
-    return `<div class="pay-cal" id="pay-cal-fr"><div class="pay-cal-t"><b>Come back on payday: ${frDayLabel(land)}</b><span>Add it to your own calendar. Two minutes each payday keeps you ahead of your money. No email.${pdHolNote(nd)?' '+pdHolNote(nd):''}</span></div>
+    return `<div class="pay-cal" id="pay-cal-fr"><div class="pay-cal-t"><b>Come back on payday: ${frDayLabel(land)}</b><span>Add it to your own calendar. One minute each payday keeps you ahead of your money. No email.${pdHolNote(nd)?' '+pdHolNote(nd):''}</span></div>
       <input type="hidden" id="pay-f-fr" value="${pdKind(S)}"><input type="hidden" id="pay-d-fr" value="${frIso(nd)}"><input type="hidden" id="pay-m-fr" value="${pdMday(S.mday)||''}">
       <div class="pay-cal-row"><button type="button" class="pay-cal-go" onclick="payCalAdd('fr')">Add payday to my calendar</button></div></div>`;
   }
@@ -4956,7 +4956,7 @@ function renderMonthly(){
   if(incList){
     incList.innerHTML=state.income.length
       ? state.income.map((r,i)=>`<div class="bm-inc-item">
-          <span class="bm-inc-name">${escHtml(r.name)}</span>
+          <span class="bm-inc-name">${escHtml(r.name)}${r.pdAdj && r.rec===false && +r.nextAmt ? `<small class="bm-inc-split">${+r.nextAmt>0?'The rest arrives in':'The rest comes off in'} ${new Date(new Date().getFullYear(),new Date().getMonth()+1,1).toLocaleDateString('en-CA',{month:'long'})}</small>` : ''}</span>
           <span class="bm-inc-right">
             <button type="button" class="bm-inc-rec ${r.rec===false?'':'on'}" onclick="toggleIncRec(${i})" aria-pressed="${r.rec!==false}" title="Carry this into next month">${r.rec===false?'This month only':'Every month'}</button>
             <span class="bm-inc-amt">${fmt(r.actual)}</span>
@@ -5092,7 +5092,7 @@ function bmUndo(){
   if(bdSig()!==_bmUndoSig){ _bmUndo=null; bmUndoGone(); try{ bdUndoRender(); }catch(e){} showToast('That can no longer be undone here, because something changed after it. Remove the item from its category instead.'); return; }
   Object.assign(state,_bmUndo); _bmUndo=null; save(); renderMonthly(); try{ renderYearly(); renderDebt(); renderDashboard(); }catch(e){} try{ renderDashboardPlus(); }catch(e){} try{ QA.log('bm_undo',{}); }catch(e){}
   bmUndoGone();
-  showToast('<strong>Undone.</strong> Everything is back the way it was.', {pri:2, min:2500});
+  showToast('<strong>Undone.</strong> Everything is back the way it was.');
   try{ document.getElementById('ql-in')?.focus({preventScroll:true}); }catch(e){}
 }
 // Undo stays reachable in the log box after the toast is gone
@@ -5555,7 +5555,8 @@ function bmPaceRender(ti,te,tg,fresh){
   const parts=[], short=bdShortfall();
   if(short>0) parts.push(`The monthly plan is ${fmtW(short)} more than the pay. Trim a jar or two to make it fit`);
   else if(S.avail<0) parts.push(S.chq?`${fmtW(-S.avail)} over this cheque until payday`:`${fmtW(-S.avail)} over the plan for ${S.month}, counting bills still due`);
-  else parts.push(`Safe to spend ${S.mode==='payday'?'until payday':'until month end'}: ${fmtW(S.safe)}, about ${fmtW(S.perDay)} a day, ${S.left} day${S.left===1?'':'s'} left in ${S.month}`);
+  else if(S.cross) parts.push(`Safe to spend until payday: ${fmtW(S.safe)}. ${String(bdPaceHtml(S)).replace(/<[^>]+>/g,'').replace(/\.$/,'')}`);   // a period that runs past the month end: each month at its own pace, never one blended figure
+  else parts.push(`Safe to spend ${S.mode==='payday'?'until payday':'until month end'}: ${fmtW(S.safe)}, about ${fmtW(S.perDay)} a day for ${S.days} day${S.days===1?'':'s'}${S.mode==='payday'?'':` left in ${S.month}`}`);
   if(S.dueAmt>0) parts.push(`Bills still to pay: ${fmtW(S.dueAmt)}`);
   if(S.overs.length) parts.push(`${S.overs.length} jar${S.overs.length===1?' is':'s are'} over: ${S.overs.map(o=>`${o.cat} by ${fmtW(o.by)}`).join(', ')}`);
   el.textContent=parts.join('\n');
@@ -17206,7 +17207,7 @@ function dbRenderWorlds(fresh){
   let dD=null; try{ dD=(state.debts||[]).length?pitData():null; }catch(e){}
   cards.push({id:'debt', page:'debt', title:'Debt storm', stat: !dD ? (fresh?'See your storm':'No debt') : dD.bal<=0 ? 'Calm waters' : `${Math.max(0,Math.min(99,Math.floor((1-dD.r)*100)))}% paid off`, sub: !dD ? (fresh?'Add a debt to start':'Clear skies') : dD.bal<=0 ? 'Every debt paid' : `Storm: ${dsLevel(dD.chaos)} · ${dD.plan.canFinish?`calm by ${pitShortDate(dD.plan.months)}`:'interest is winning'}`});
   const port=(state.portfolio||[]).reduce((s,h)=>s+hMV(h),0), g1=qsGainSums(state.portfolio||[]), cost=g1.bv;
-  cards.push({id:'grove', page:'investments', title:'Money grove', stat: port>0?fmtW(port):'Nothing planted', sub: port>0?`${cost>0?`${g1.mv>=cost?'+':''}${((g1.mv-cost)/cost*100).toFixed(1)}% return`:''}`:'Add your first holding'});
+  cards.push({id:'grove', page:'investments', title:'Money grove', stat: port>0?fmtW(port):'Nothing planted', sub: port>0?`${cost>0?`${g1.mv>=cost?'+':''}${((g1.mv-cost)/cost*100).toFixed(1)}% return${g1.named?' on priced holdings':''}`:g1.named&&!g1.unknown?'Amounts you typed':''}`:'Add your first holding'});
   let hD=null; try{ hD=hqData(); }catch(e){}
   cards.push({id:'home', page:'rental', title:'Road home', stat: !hD||!hD.price ? 'Pick a target' : hD.stops[7].done ? 'Keys ready' : `${Math.round(hD.prog*100)}% to the keys`, sub: !hD||!hD.price ? 'Set a home price' : hD.next ? `Next: ${hD.next.name}` : 'At the front door'});
   el.innerHTML = `<div class="db-h">${fresh?'What is inside':'Your money worlds'}</div><div class="db-worlds-grid">${cards.map(c=>`<button type="button" class="db-world" onclick="showPage('${c.page}')${c.id==='budget'&&!fresh?';smJars(true)':''}" aria-label="${c.title}: ${c.stat}. Open">

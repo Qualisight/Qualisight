@@ -235,7 +235,7 @@ function ivSourcesRender(T){
   const nV=gs.namedV||0, onlyNamed=!!gs.named && !gs.known && !miss;
   it.push(['You put in', (gs.known||onlyNamed)?ivM(gs.bv+nV):'After your answer', onlyNamed?'The amounts you typed':'Your estimate, from what you entered', '']);
   if(onlyNamed) it.push(['Price growth','Not tracked','These are amounts you typed, so there is no market price to follow','']);
-  if(gs.known) it.push(['Price growth', flat?'No change':`<i class="iv-ar" aria-hidden="true">${ivAr(growth)}</i> ${ivSM(growth)}`, flat?'Prices have not moved since you bought':`${ivSP(pct)} on what you put in${gs.named?' into priced holdings':''}. Real only when you sell.`, flat?'':ivUD(growth)]);
+  if(gs.known) it.push(['Price growth', flat?'No change':`<i class="iv-ar" aria-hidden="true">${ivAr(growth)}</i> ${ivSM(growth)}`, flat?'Prices have not moved since you bought':`${ivSP(pct)} on what you put ${gs.named?'into priced holdings':'in'}. Real only when you sell.`, flat?'':ivUD(growth)]);
   if(T.usd.length){ const paidCad=T.usd.some(h=>costCurOf(h)==='CAD');
     it.push(T.usdPaidUsd?['Currency','Not split out','What you paid in US$ is counted at today\'s rate, so exchange rate moves since you bought are left out','']
       : paidCad?['Currency','Part of price growth','You paid C$ for your US$ holdings, so exchange rate moves are part of price growth','']

@@ -6494,3 +6494,6 @@ html.pds-lock,html.pds-lock body{overflow:hidden}
   #trial-upgrade-btn{flex:none}
 }
 /* /RT-NEXT */
+/* RR-INT: integration polish */
+.bm-inc-split{display:block;margin-top:0.1rem;font-size:0.74rem;color:var(--muted);font-weight:500}
+/* /RR-INT */
