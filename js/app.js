@@ -1357,7 +1357,7 @@ function obImportCalc(){
   const plan=obCalcPlan(); if(!plan) return;
   if(!state.onb) state.onb={};
   const typeOf=n=>/card|visa|master|amex/i.test(n)?'credit_card':/line/i.test(n)?'loc':/student|osap/i.test(n)?'student_loan':/car|auto|truck/i.test(n)?'car_loan':'other';
-  dtFreshStart(); plan.debts.forEach(x=>{ const bal=Math.round(+x.b*100)/100; state.debts.push({name:String(x.n||'Debt').slice(0,40), type:typeOf(String(x.n||'')), balance:bal, origBalance:bal, min:Math.round(+x.m*100)/100, rate:Math.min(60,Math.max(0,+x.r||0))}); });
+  dtFreshStart(); plan.debts.forEach(x=>{ const bal=Math.round(+x.b*100)/100; state.debts.push({name:String(x.n||'Debt').slice(0,40), type:typeOf(String(x.n||'')), balance:bal, origBalance:bal, min:Math.round(+x.m*100)/100, rate:Math.min(60,Math.max(0,+x.r||0)), intYm:dtYm()}); });
   state.debtStrategy=plan.method;
   // the extra a month typed on the calculator is part of the plan, so the date here is the date the calculator showed
   if(plan.extra>0) state.debtExtra=plan.extra; else delete state.debtExtra;
@@ -1662,7 +1662,7 @@ function obSubmit(){
     const pick=document.querySelector('#ob-dtype button.on'), T=OB_DEBT_TYPES.find(x=>x[0]===(pick&&pick.dataset.v))||OB_DEBT_TYPES[0];
     const interest=a*T[2]/1200, min=b>0?b:Math.max(25,Math.round(a*0.03));
     if(min<=interest+1) return obErr(`At about ${T[2]}% interest, ${obMoney(a)} grows by ${obMoney(interest)} a month. Enter a payment above that so the plan can finish.`);
-    dtFreshStart(); state.debts.push({name:T[1], type:T[0], balance:a, origBalance:a, min, rate:T[2]});
+    dtFreshStart(); state.debts.push({name:T[1], type:T[0], balance:a, origBalance:a, min, rate:T[2], intYm:dtYm()});
     if(Array.isArray(state.budgets) && !state.budgets.some(x=>x.cat==='Debt Payment')) state.budgets.push({cat:'Debt Payment',goal:0});
     const p0=pitSim(0), p1=pitSim(100);
     const sooner=(p0.months-p1.months), saved=Math.max(0,p0.interest-p1.interest);
@@ -2005,7 +2005,7 @@ function frMark(goal,est){
 }
 function frCommitDebt(rate,pay,est){
   const T=OB_DEBT_TYPES.find(x=>x[0]===_fr.v.type)||OB_DEBT_TYPES[0];
-  dtFreshStart(); state.debts.push({name:T[1], type:T[0], balance:_fr.v.bal, origBalance:_fr.v.bal, min:pay, rate});
+  dtFreshStart(); state.debts.push({name:T[1], type:T[0], balance:_fr.v.bal, origBalance:_fr.v.bal, min:pay, rate, intYm:dtYm()});
   if(Array.isArray(state.budgets) && !state.budgets.some(x=>x.cat==='Debt Payment')) state.budgets.push({cat:'Debt Payment',goal:0});
   _fr.goal='debt'; frMark('debt',est); save(); frResult();
 }
@@ -3518,7 +3518,7 @@ function shotReview(){
 }
 function shotCount(){ const n=_shot.debts.filter(d=>d.on).length, b=document.getElementById('shot-add'); if(b){ b.textContent=n?`Add ${n===1?'this debt':n+' debts'}`:'Pick at least one'; b.disabled=!n; } }
 function shotAdd(){
-  const add=_shot.debts.filter(d=>d.on&&d.balance>0).map(d=>({name:(d.name||'Debt').trim().slice(0,40)||'Debt', type:d.type, balance:Math.round(d.balance*100)/100, origBalance:Math.round(d.balance*100)/100, min:Math.max(0,Math.round((+d.min||0)*100)/100), rate:Math.min(60,Math.max(0,+d.rate||0))}));
+  const add=_shot.debts.filter(d=>d.on&&d.balance>0).map(d=>({name:(d.name||'Debt').trim().slice(0,40)||'Debt', type:d.type, balance:Math.round(d.balance*100)/100, origBalance:Math.round(d.balance*100)/100, min:Math.max(0,Math.round((+d.min||0)*100)/100), rate:Math.min(60,Math.max(0,+d.rate||0)), intYm:dtYm()}));
   if(!add.length) return;
   dtFreshStart(); add.forEach(d=>state.debts.push(d));
   if(Array.isArray(state.budgets) && !state.budgets.some(x=>x.cat==='Debt Payment')) state.budgets.push({cat:'Debt Payment',goal:0});
@@ -6566,7 +6566,7 @@ function saveDebt(){
   const name=$('d-name').value.trim(), type=$('d-type').value, balance=num('d-balance'), min=num('d-min'), rate=num('d-rate');
   const b=dtR2(balance);
   dtFreshStart();
-  state.debts.push({name, type, balance:b, origBalance:b, min:dtR2(min||0), rate:rate||0});
+  state.debts.push({name, type, balance:b, origBalance:b, min:dtR2(min||0), rate:rate||0, intYm:dtYm()});   // a balance typed now already holds this month's interest, like a statement match
   dtFormClose();
   ['d-name','d-balance','d-min','d-rate'].forEach(id=>document.getElementById(id).value='');
   document.getElementById('d-type').value='credit_card';
@@ -7005,15 +7005,14 @@ function dtFreshStart(){ try{ if((state.debts||[]).some(d=>dtBal(d)>0)) return; 
 // d.intYm is the last month already settled: by a logged payment, or by matching a statement balance. ──
 // ── The payment ledger. Rules (one place):
 //  - d.balance is the person's own stored number. It is never replaced by a capped value (dtRaw). The plan reads it through dtBal (capped).
-//  - Interest is added once per calendar month with the first payment logged, never twice in the same calendar month or
-//    within about 36 hours, whatever the clock or time zone says (d.intAt is the moment a month was last settled).
+//  - Interest is added once per calendar month with the first payment logged, never twice in the same calendar month on the
+//    person's own clock (d.intAt is the moment a month was last settled; d.intYm is that month).
 //  - A debt not settled for 2 or more calendar months is "out of date": nothing is guessed silently. The person is asked
 //    for the statement balance, or can choose an estimate (interest for each missed month, shown as its own row).
 //  - A statement match is stored as a payment (balance went down) or a charge (balance went up) with match:true, so an
 //    older copy of the app still shows and undoes it sensibly.
 //  - Any row can be removed. The newest row is undone exactly. An older row has its difference applied, so later rows
 //    still count; a row that sits under a later statement match changes nothing, because the statement already set the balance. ──
-const DT_INT_GUARD_MS=36*3600e3;
 function dtIsMatch(t){ return !!(t && !t.paidOut && (t.match || t.type==='match' || t.note==='Monthly check-in')); }   // a check-in sets a balance; rows saved before Dec 2026 carry only the note
 function dtRaw(d){ const x=Number(d&&d.balance); return Number.isFinite(x)&&x>0 ? x : 0; }
 function dtOverCap(d){ return dtRaw(d)>DT_MAX_BAL; }
@@ -7021,11 +7020,11 @@ function dtYmIdx(ym){ const m=/^(\d{4})-(\d{2})/.exec(String(ym||'')); return m 
 function dtMonthName(ym){ const i=dtYmIdx(ym); return i==null ? '' : new Date(Math.floor(i/12), i%12, 1).toLocaleDateString('en-CA',{month:'long',year:'numeric'}); }
 // Calendar months not settled yet: 0 when this month is done, 1 in a normal month (also for a debt never settled), 2 or more when months were skipped.
 function dtGap(d){ const a=dtYmIdx(d&&d.intYm), b=dtYmIdx(dtYm()); return a==null ? 1 : Math.max(0,b-a); }
-// This month's interest was already added if it was added in this same calendar month on this clock, or under about 36 hours
-// ago (a time zone change or a payment logged a few minutes either side of midnight on the 1st). A normal payment logged early
-// next month is not guarded: that month's interest comes with it.
+// This month's interest was already added if it was added in this same calendar month on this clock (this also covers a time
+// zone change: the month is read on the clock in use now). A payment logged on the 1st, even minutes after one logged late on
+// the last day of the month before, adds the new month's interest.
 function dtGuard(d){ const t=Number(d&&d.intAt); if(!Number.isFinite(t) || !(t>0)) return false; const a=new Date(t), n=new Date();
-  return (a.getFullYear()===n.getFullYear() && a.getMonth()===n.getMonth()) || Math.abs(n.getTime()-t) < DT_INT_GUARD_MS; }
+  return a.getFullYear()===n.getFullYear() && a.getMonth()===n.getMonth(); }
 // The one test for "this month's interest is still to be added": dtPay, dtPendingInt and the date rule (dtShift) all use it.
 function dtIntOpen(d){ return dtGap(d)>=1 && !dtGuard(d); }
 function dtStale(d){ if(!d || !(dtBal(d)>0)) return 0; const g=dtGap(d); return g>=2 ? g : 0; }
@@ -7039,7 +7038,7 @@ function dtMark(d, tx){ tx.intFrom=d.intYm||''; tx.atFrom=Number(d.intAt)||0; d.
 // never does this: only a typed or confirmed balance closes a skipped month.
 function dtSeen(d){ try{ d.seenYm=dtYm(); dtSeenClose(d); }catch(e){} }
 function dtSeenClose(d){
-  try{ const now=dtYmIdx(dtYm()), seen=dtYmIdx(d&&d.seenYm); if(seen==null || now-seen>1 || dtGap(d)<2) return;
+  try{ const now=dtYmIdx(dtYm()), seen=dtYmIdx(d&&d.seenYm); if(seen==null || now!==seen || dtGap(d)<2) return;   // only in the month of the look: a later month with nothing logged is out of date
     const i=now-1; d.intYm=Math.floor(i/12)+'-'+String(i%12+1).padStart(2,'0'); delete d.intAt; }catch(e){}
 }
 function dtMarkBack(d, tx){ if(tx.intFrom) d.intYm=tx.intFrom; else delete d.intYm; if(tx.atFrom>0) d.intAt=tx.atFrom; else delete d.intAt; }
@@ -7153,7 +7152,7 @@ function dtCareHtml(brief){
   try{
     const stale=[], over=[]; (state.debts||[]).forEach((d,i)=>{ if(!d) return; const n=dtStale(d); if(n) stale.push({d,i,n}); if(dtOverCap(d)) over.push(d); });
     const nm=d=>`<b>${escHtml(String(d.name||'A debt'))}</b>`;
-    if(brief) return stale.length ? `<p class="dtq-care">${stale.length===1?`${nm(stale[0].d)} has`:`${stale.length} balances have`} not been updated for a while, so this date may be a little off. <button type="button" class="dt-move-link" onclick="dtStaleAsk(${stale[0].i})">Update ${stale.length===1?'this balance':'them'}</button></p>` : '';
+    if(brief) return stale.length ? `<p class="dtq-care">${stale.length===1?`${nm(stale[0].d)} has`:`${stale.length} balances have`} not been updated for a while, so this date may be off. <button type="button" class="dt-move-link" onclick="dtStaleAsk(${stale[0].i})">Update ${stale.length===1?'this balance':'them'}</button></p>` : '';
     return stale.map(s=>`<p class="dtq-care">${nm(s.d)} was last updated ${s.n} months ago, so its balance may be out of date. <button type="button" class="dt-move-link" onclick="dtStaleAsk(${s.i})">Update this balance</button></p>`).join('')
       + over.map(d=>`<p class="dtq-care">${nm(d)} is above $100,000,000, the largest balance the plan can work with, so the plan counts it as $100,000,000. Your own number is kept just as you typed it.</p>`).join('');
   }catch(e){ return ''; }
@@ -10363,7 +10362,7 @@ function aiLogApply(logs){
     else if(L.k==='debt'){ const name=String(L.p[0]||'').slice(0,40), bal=aiNum(L.p[1]), rate=aiNum(L.p[2]), min=aiNum(L.p[3]);
       if(!name || !(bal>0 && bal<10000000) || (state.debts||[]).some(d=>String(d.name).toLowerCase()===name.toLowerCase())){ skipped.push(L); return; }
       const typeOf=n=>/card|visa|master|amex/i.test(n)?'credit_card':/line/i.test(n)?'loc':/student|osap/i.test(n)?'student_loan':/car|auto|truck/i.test(n)?'car_loan':'other';
-      dtFreshStart(); const d={name, type:typeOf(name), balance:bal, origBalance:bal, min:min>0?min:0, rate:Math.min(60,Math.max(0,rate>0?rate:0)), ai:true}; state.debts.push(d);
+      dtFreshStart(); const d={name, type:typeOf(name), balance:bal, origBalance:bal, min:min>0?min:0, rate:Math.min(60,Math.max(0,rate>0?rate:0)), ai:true, intYm:dtYm()}; state.debts.push(d);
       done.push(`New debt: ${escHtml(name)}, ${fmt(bal)}${d.rate?` at ${d.rate}%`:''}`); undo.push(()=>{ const i=state.debts.indexOf(d); if(i>=0) state.debts.splice(i,1); }); }
     else skipped.push(L);
   }catch(e){ skipped.push(L); } });
