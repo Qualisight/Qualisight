@@ -230,21 +230,26 @@ body.embed header,body.embed h1,body.embed .lead,body.embed .answer,body.embed .
     if(per<=0) h='<p class="warn">Type what lands in your bank account each payday to see your months.</p>';
     $('out').innerHTML=h;
     var ms=$('ms'); if(ms) ms.onchange=function(){ view=+ms.value; track('biw_month',{m:view+1}); render(); };
+    if(payEd && !qsIn()) stash();   // the plan waits for sign-up as it is typed, once the pay box itself was changed (never the example, never for someone signed in)
     var ex=$('example'); if(ex && !edited) ex.innerHTML='Sam takes home '+money(per)+' every two weeks, and the first payday is '+nice(a)+', 2027. That is '+P.length+' paydays in 2027. Sam budgets a normal month on two cheques, '+money(monthly)+'. The bills above come to '+money(bills)+' a month, which leaves '+money(left)+' in a normal month. Sam&#39;s three-paycheque months are '+listTxt+', so the '+extra+' extra cheque'+(extra===1?' is':'s are')+' worth '+money(per*extra)+' on top, for an emergency fund, a debt or a TFSA. In '+MF[view]+', the first cheque pays '+(billsFor(mp[0]||a).map(function(x){ return x.n; }).join(', ')||'no bills')+'.';
     var c=$('cta-h'); if(c) c.textContent=per>0&&next?'Your next pay lands '+nice(next)+'. Give it a job.':'Get a nudge every payday.';
   }
-  function edit(){ if(!edited){ edited=true; track('biw_edit'); } }
+  var payEd=false; function edit(){ if(!edited){ edited=true; track('biw_edit'); } }
+  function qsIn(){ try{ return !!localStorage.getItem('sb-bsjyqecneeptlfrsyesf-auth-token'); }catch(e){ return true; } }
   var bw=$('bills');
   bw.addEventListener('input',function(e){ var t=e.target, i=t.dataset.i; if(i==null) return; edit(); var b=B[+i]; if(t.dataset.f==='0') b[0]=t.value; else if(t.dataset.f==='1') b[1]=Math.max(0,Math.min(1e6,parseFloat(t.value)||0)); render(); });
   bw.addEventListener('change',function(e){ var t=e.target; if(t.dataset.f==='2'){ edit(); B[+t.dataset.i][2]=+t.value; render(); } });
   bw.addEventListener('click',function(e){ var t=e.target.closest('[data-del]'); if(!t) return; B.splice(+t.dataset.del,1); edit(); buildBills(); render(); });
   $('addb').onclick=function(){ if(B.length>=12) return; B.push(['New bill',0,15]); edit(); buildBills(); render(); var el=$('bn'+(B.length-1)); if(el) el.select(); };
-  $('pay').addEventListener('input',function(){ edit(); render(); });
+  $('pay').addEventListener('input',function(){ payEd=true; edit(); render(); });
   $('first').addEventListener('change',function(){ edit(); view=null; track('biw_first',{d:anchor().getDate(), m:anchor().getMonth()+1}); render(); });
   // Sign-up handoff (qs_budget_plan v2): monthly take-home, the bills as lines, and the next payday, so the app opens on that payday.
-  function stash(){ try{ if(!last||!(last.per>0)) return;
+  // The page's example (pay box not typed) never replaces a budget the visitor typed somewhere else (the home page, another calculator) in the last 30 days.
+  function realWaiting(){ try{ var p=JSON.parse(localStorage.getItem('qs_budget_plan')||'null'); return !!(p && p.edited===true && +p.income>=100 && +p.at>0 && Date.now()-(+p.at)<=30*864e5); }catch(e){ return false; } }
+  // edited is true only when the pay box itself was typed: a changed bill or an added line alone keeps it the example
+  function stash(){ try{ if(!last||!(last.per>0)) return; if(!payEd && realWaiting()) return;
     var lines=B.filter(function(b){ return +b[1]>0; }).slice(0,40).map(function(b){ return {name:String(b[0]||'Bill').trim().slice(0,40)||'Bill', amt:Math.round(+b[1]*100)/100, group:'needs'}; });
-    localStorage.setItem('qs_budget_plan', JSON.stringify({v:2, at:Date.now(), edited:edited, src:'biweekly', income:Math.round(last.monthly), extra:last.extra, freq:'2w', perPay:Math.round(last.per*100)/100, next:iso(last.next), lines:lines, left:Math.round(last.left), saveRate:0}));
+    localStorage.setItem('qs_budget_plan', JSON.stringify({v:2, at:Date.now(), edited:payEd, src:'biweekly', income:Math.round(last.monthly), extra:last.extra, freq:'2w', perPay:Math.round(last.per*100)/100, next:iso(last.next), lines:lines, left:Math.round(last.left), saveRate:0}));
   }catch(e){} }
   [].forEach.call(document.querySelectorAll('a[href*="utm_campaign=biweekly_budget"]'),function(a){ a.addEventListener('click',function(){ var at=a.getAttribute('data-at'); if(at) stash(); track('biw_cta',{edited:edited, at:at||'header'}); }); });
   function card(){

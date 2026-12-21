@@ -5939,14 +5939,6 @@ details.dq-snow[open]>summary::after{content:'Hide'}
 @media(max-width:520px){#auth-screen{padding:0.75rem}#auth-screen .auth-box{padding:1.6rem 1.15rem 1.3rem}}
 .auth-input[aria-invalid="true"]{border-color:var(--red)}
 .cr-free{margin:0 0 0.35rem;font-size:0.92rem;font-weight:600;color:#4ade80;text-align:center}
-.cr-trial{width:100%;margin:0 0 1rem;text-align:left;font-size:0.82rem;color:var(--muted)}
-.cr-trial summary{display:flex;align-items:center;justify-content:center;gap:0.35rem;min-height:44px;cursor:pointer;text-decoration:underline;text-underline-offset:3px;list-style:none}
-.cr-trial summary::-webkit-details-marker{display:none}
-.cr-trial summary::after{content:'+';font-weight:700;text-decoration:none}
-.cr-trial[open] summary::after{content:'\2212'}
-.cr-trial summary:focus-visible{outline:2px solid #4ade80;outline-offset:2px;border-radius:6px}
-.cr-trial ul{margin:0.2rem 0 0;padding:0.75rem 0.9rem 0.75rem 1.9rem;border:1px solid var(--border);border-radius:10px;line-height:1.5}
-.cr-trial li{margin:0 0 0.35rem}.cr-trial li:last-child{margin:0}
 .cr-hint{width:100%;text-align:left;font-size:0.78rem;color:var(--muted);margin:-0.35rem 0 0.4rem}
 .cr-hint.ok{color:#4ade80}
 #cr-error{width:100%}
@@ -6393,3 +6385,26 @@ html.qs-hv-pay #landing-page .lp-hero > .lp-try .lpt-h,html.qs-hv-pay #landing-p
 .ivo-chip.held b,.ivo-chip.held span{overflow-wrap:anywhere;min-width:0}
 #alloc-accounts .ivh-named-note{display:block;text-align:right}
 /* /FR-APP */
+
+/* FR-CARRY */
+/* Sign-up form: one visible sentence about what is free, and a second line when two plans are waiting */
+#auth-create .cr-free{margin:0 0 0.95rem;font-size:0.86rem;font-weight:500;line-height:1.45;color:#c9d3e6;text-align:center}
+#auth-create .cr-free b{color:#4ade80;font-weight:700}
+.auth-plan .cr-plan2{display:block;margin-top:0.15rem;font-size:0.98rem;font-weight:700;color:#c9d3e6}
+#auth-create .auth-opt{align-items:center;min-height:44px;margin:0.5rem 0 0}
+/* with the phone keyboard up, focusing the password field scrolls far enough to show the Create button under it */
+#cr-pass{scroll-margin-bottom:176px}
+/* Plans typed before sign-up, offered on the first screen, above a goal's blank field, and on the empty Budget and Debt pages */
+.fro{width:100%;max-width:420px;margin:0 auto 0.7rem;padding:0.75rem 0.75rem 0.25rem;border:1px solid rgba(74,222,128,0.35);border-radius:14px;background:rgba(74,222,128,0.06);text-align:left;box-sizing:border-box}
+.fro-h{margin:0 0 0.6rem;font-size:0.84rem;line-height:1.4;color:var(--muted)}
+.fro-d{margin:0 0 0.6rem;font-size:0.95rem;font-weight:600;line-height:1.4;color:var(--text,#e8edf8)}
+.fro .fro-b{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0.1rem;width:100%;max-width:none;min-height:52px;margin:0 0 0.55rem;padding:0.5rem 0.8rem;line-height:1.25;text-align:center}
+.fro-b small{font-size:0.8rem;font-weight:600;opacity:0.85}
+.fro .fro-b+.fro-b{background:transparent;color:#4ade80;border:1.5px solid #4ade80}
+.fro-or{margin:0 0 0.5rem;font-size:0.82rem;color:var(--muted);text-align:center}
+.fro-no{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 0.4rem;background:none;border:0;color:var(--muted);font:inherit;font-size:0.82rem;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.dt-est-note .bd-link{text-decoration:underline;text-underline-offset:3px}
+.bdf .fro,.dt-hero-main .fro{margin-left:0;margin-right:0}
+.dt-hero-main .fro{margin-top:0.8rem}
+.bdf-known{color:var(--text,#e8edf8)}
+/* /FR-CARRY */

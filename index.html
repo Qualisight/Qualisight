@@ -231,6 +231,7 @@ window.QS_HP=(function(){
   return {
     kind:K, R:R,
     head:function(){ try{ var h=el('lp-h1'), sb=el('lp-sub'), kw=el('lp-kw'); if(R.h && h) h.innerHTML=R.h; if(R.s && sb) sb.textContent=R.s; if(R.kw && kw) kw.textContent=R.kw;
+      if(h) window._qsH0={h:h.innerHTML, s:sb?sb.textContent:''};   // the headline with no plan: lpHeadPlain puts it back when a saved payday box is cleared
       var hero=document.querySelector('.lp-hero'); if(hero) hero.dataset.hv=window.QS_HV; }catch(e){} this.plan('head'); de.classList.add('qs-hv-done'); },
     // A plan waiting in this browser (QS_CORE_EARLY in the head): js/core.js has run, so its lpMatchCalc names the plan now, once when the headline
     // is parsed and once when the button is. A saved payday-box plan keeps the box, filled in by ex(); any other plan hides the box, as lpTryInit does.
@@ -241,9 +242,11 @@ window.QS_HP=(function(){
     // The example in the payday box: $1,600 every 2 weeks, $900 of bills, next payday by the same rules as qsTryNext and qsTryCalc in js/core.js
     // (a payday on a holiday or weekend lands the business day before). js/landing.js redraws it with those functions; both give the same words.
     ex:function(){ try{
-      var tp=window._qsTryPlan;   // their saved payday plan: the same numbers and words lpTryUpdate will show
+      var tp=window._qsTryPlan, late=false;   // their saved payday plan: the same numbers and words lpTryUpdate will show
+      // a payday plan waiting behind a newer debt plan: the box sits lower and still shows their numbers. The hero button saves both (acts), so the box has no button of its own
+      if(!tp && K!=='pay' && K!=='grove' && window.QS_CORE_EARLY && typeof obBudgetPlan==='function' && !de.classList.contains('qs-hv-nocard')){ var bp=obBudgetPlan(); if(bp && bp.chq){ tp=bp; late=true; } }
       if(tp && typeof qsTryResult==='function'){ var R=qsTryResult(tp.freq, tp.next, tp.chq.per, tp.chq.bills, false);
-        if(R){ el('lpt-pay').value=tp.chq.per.toLocaleString('en-CA'); if(tp.chq.bills>0) el('lpt-bills').value=tp.chq.bills.toLocaleString('en-CA');
+        if(R){ window._qsTryLate=late; el('lpt-pay').value=tp.chq.per.toLocaleString('en-CA'); if(tp.chq.bills>0) el('lpt-bills').value=tp.chq.bills.toLocaleString('en-CA');
           el('lpt-out').innerHTML=R.html; el('lpt-sum').textContent=qsTrySum(tp.freq, tp.next); return; } }
       var t=new Date(); t.setHours(12,0,0,0);
       var gf=function(y){ var a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mo=Math.floor((h+l-7*m+114)/31),da=((h+l-7*m+114)%31)+1; var x=new Date(y,mo-1,da,12); x.setDate(x.getDate()-2); return x; };
@@ -261,7 +264,9 @@ window.QS_HP=(function(){
     acts:function(){ try{ var pb=el('lp-hero-primary'), sc=el('lp-hero-secondary'), tt=el('lpp-title');
       if(K!=='pay' && K!=='grove'){ var c=H[v]; if(sc){ sc.textContent=c.secondary; sc.dataset.base=c.secondary; } if(pb && !R.btn){ pb.textContent=c.primary; pb.dataset.base=c.primary; } }
       if(R.btn && pb){ pb.textContent=R.btn; if(!beat) pb.dataset.base='Start free'; else pb.dataset.base=R.btn; }
-      if(R.t && tt) tt.textContent=R.t; }catch(e){} this.plan('acts'); de.classList.add('qs-hv-acts'); },
+      if(R.t && tt) tt.textContent=R.t; }catch(e){} this.plan('acts');
+      try{ if(window._qsTryLate && pb && typeof qsOtherPlan==='function' && qsOtherPlan()){ pb.dataset.prev=pb.textContent; pb.dataset.plans='1'; pb.textContent='Save my plans free'; } }catch(e){}   // lpPlansBtn in js/landing.js keeps it
+      de.classList.add('qs-hv-acts'); },
     // Tab order follows the screen. CSS sets what shows where; this puts the box that comes second after the button and its lines in the page too:
     // the payday box for storm-first visitors, the storm (closed until asked for) for payday visitors. Neither is on screen where it moves from.
     order:function(){ try{ var a=el('lp-hero-debt'), m=el(K==='pay'?'lp-play':'lp-try'); if(a && m && m.parentNode===a.parentNode) a.after(m); }catch(e){} }
@@ -635,15 +640,7 @@ window.QS_HP=(function(){
       <div class="auth-logo">Qualisight</div>
       <div class="auth-plan" id="cr-plan" hidden></div>
       <div class="auth-tagline" id="cr-tag" style="margin-bottom:0.9rem">Create your free account. Takes about a minute.</div>
-      <p class="cr-free">Budgeting and debt payoff are free forever. Premium extras are free to try. No card.</p>
-      <details class="cr-trial"><summary>How the free trial works</summary>
-        <ul>
-          <li>Budgeting, debt payoff, the dashboard and your road home to a first home: free forever.</li>
-          <li>Investments and the Housing extras (closing costs, programs, rent or buy, practice run): free for 14 days from sign-up.</li>
-          <li>Debt Pro and the AI coach: free for 35 days, starting the day you log your first payment or do your first check-in.</li>
-          <li>After a trial, Premium is CA$12 a month or CA$99 a year, only if you choose it. You are never charged unless you subscribe, and a first payment is refunded if you email us within 7 days.</li>
-        </ul>
-      </details>
+      <p class="cr-free"><b>Budgeting and debt payoff are free forever.</b> Premium is optional at CA$12 a month. You are never charged unless you choose it. No card.</p>
       <label class="auth-label" for="cr-name">First name</label>
       <input class="auth-input" id="cr-name" type="text" placeholder="e.g. Alex" maxlength="32" autocomplete="name"
         onkeydown="if(event.key==='Enter')document.getElementById('cr-email').focus()">
@@ -657,7 +654,7 @@ window.QS_HP=(function(){
         <button type="button" class="auth-eye" id="cr-eye" aria-label="Show password" onclick="const i=document.getElementById('cr-pass');const show=i.type==='password';i.type=show?'text':'password';this.setAttribute('aria-label',show?'Hide password':'Show password');this.textContent=show?'Hide':'Show'">Show</button>
       </div>
       <div class="cr-hint" id="cr-pass-hint">At least 8 characters</div>
-      <label class="auth-opt"><input type="checkbox" id="cr-mc"><span>Email me a short note every Monday about my week (streak, spending pace, dates) and a check-in on the 1st of each month, with a link back. No dollar amounts. I can stop any time.</span></label>
+      <label class="auth-opt"><input type="checkbox" id="cr-mc"><span>Email me a Monday note and a monthly check-in. I can stop any time.</span></label>
       <div class="auth-error" id="cr-error" role="alert" aria-live="assertive"></div>
       <button class="auth-btn" id="cr-btn" onclick="validateAndShowTos()">Create my free account</button>
       <div class="auth-terms">By creating an account you agree to the <button type="button" class="auth-link auth-link-btn auth-inline" onclick="showTerms()">Terms of Service</button> and <button type="button" class="auth-link auth-link-btn auth-inline" onclick="showPrivacy()">Privacy Policy</button>. Qualisight is a tracking tool, not financial advice.</div>

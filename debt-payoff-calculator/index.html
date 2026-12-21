@@ -168,7 +168,7 @@ footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);
   // A link can carry a set of debts, for example from the Debt Payoff Race:
   //   ?d=Name,balance,rate,payment;Name,balance,rate,payment&b=monthly budget   (debts split by ; or |)
   // Every value is checked. If anything looks wrong the whole link is ignored and the page shows its usual example.
-  var fromLink=false, linkSrc='';
+  var fromLink=false, linkSrc='', linkSave=false;
   (function(){ try{
     var q=new URLSearchParams(location.search), raw=q.get('d');
     if(q.get('src')==='race') linkSrc='race';
@@ -180,7 +180,7 @@ footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);
       var n=f[0].replace(/[^A-Za-z0-9 .'&()\/-]/g,'').replace(/\s+/g,' ').trim().slice(0,30), b=num(f[1]), r=num(f[2]), m=num(f[3]);
       if(!n || !(b>0 && b<=10000000) || !(r>=0 && r<=60) || !(m>0 && m<=1000000)) return;
       if(linkSrc==='race') n=({Card:'Credit card',LOC:'Line of credit',Car:'Car loan',Student:'Student loan'})[n]||n;   // the race link uses short names to keep its QR code small
-      list.push({n:n,b:b,r:r,m:m});
+      list.push(linkSrc==='race'?{n:n,b:b,r:r,m:m,e:1}:{n:n,b:b,r:r,m:m});   // e:1 (typed by the visitor) only for the race, where they typed these numbers themselves
     }
     debts=list; fromLink=true;
     var bud=num(q.get('b')==null?'':q.get('b'));
@@ -237,6 +237,7 @@ footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);
     var diff=oth.ok?Math.round(oth.interest-cur.interest):0;
     // the one next step sits right under the result: the visitor's own date, or the example named as the example
     var own=edited||fromLink;
+    if((edited || linkSave) && !qsIn()) stash();   // the plan waits for sign-up as it is typed, not only after a tap on Save (never for someone signed in)
     out.innerHTML='<div class="big"><div><span>Debt-free by</span><b>'+monthOut(cur.months)+'</b><em>'+dur(cur.months)+'</em></div>'
       +'<div><span>Total interest</span><b>'+money(cur.interest)+'</b>'+(ex>0&&saved>1?'<em>'+money(saved)+' less than paying no extra</em>':'')+'</div>'
       +'<div><span>Time saved by the extra</span><b>'+(ex>0&&sooner>0?dur(sooner):'None yet')+'</b>'+(ex>0?'':'<em>Move the slider to see</em>')+'</div></div>'
@@ -248,15 +249,21 @@ footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);
         :(method==='snow'?'Avalanche':'Snowball')+' would finish in <b>'+monthOut(oth.months)+'</b> with <b>'+money(oth.interest)+'</b> of interest, '+(diff>0?money(diff)+' more':money(-diff)+' less')+' than this plan.')+'</p>'
       +'<h3 style="margin-top:1rem">The order your debts disappear</h3><ol class="order">'+cur.order.map(function(o){ return '<li><b>'+esc(o.n)+'</b> is gone in '+monthOut(o.at)+'</li>'; }).join('')+'</ol>';
   }
-  tb.addEventListener('input',function(e){ if(!edited){ edited=true; track('calc_edit'); } var t=e.target, i=+t.dataset.i, k=t.dataset.k; if(k==null) return; debts[i][k]= k==='n' ? t.value : Math.max(0,parseFloat(t.value)||0); render(); });
+  // The plan is the visitor's own only once they change a debt's own boxes (or it came from a link). e:1 marks each row they changed.
+  tb.addEventListener('input',function(e){ var t=e.target, i=+t.dataset.i, k=t.dataset.k; if(k==null) return; touch(); edited=true; debts[i][k]= k==='n' ? t.value : Math.max(0,parseFloat(t.value)||0); debts[i].e=1; render(); });
   tb.addEventListener('click',function(e){ var d=e.target.dataset.del; if(d==null) return; debts.splice(+d,1); rows(); render(); });
   document.getElementById('add').onclick=function(){ if(debts.length>=8) return; debts.push({n:'Debt '+(debts.length+1),b:1000,r:19.99,m:50}); rows(); render(); };
-  extra.addEventListener('input',render);
-  document.getElementById('mSnow').onclick=function(){ method='snow'; render(); };
-  document.getElementById('mAva').onclick=function(){ method='ava'; render(); };
+  // the slider and the method buttons are logged as use of the page, but the example debts stay the example: nothing is saved until a debt row is changed
+  var used=false; function touch(){ if(!used){ used=true; track('calc_edit'); } }
+  extra.addEventListener('input',function(){ touch(); render(); });
+  document.getElementById('mSnow').onclick=function(){ touch(); method='snow'; render(); };
+  document.getElementById('mAva').onclick=function(){ touch(); method='ava'; render(); };
+  function qsIn(){ try{ return !!localStorage.getItem('sb-bsjyqecneeptlfrsyesf-auth-token'); }catch(e){ return true; } }
   // Sign-up handoff: the plan waits in this browser so the app can offer to bring it in.
   // ex:true marks the page's own example, so the app names it as the example and not as numbers the visitor typed
-  function stash(ex){ try{ var p={debts:debts.filter(function(d){return d.b>0;}), extra:+extra.value, method:method, at:Date.now()}; if(ex) p.ex=true; localStorage.setItem('qs_calc_plan', JSON.stringify(p)); }catch(e){} }
+  // The page's example never replaces a debt the visitor typed somewhere else (the home page, another calculator) in the last 30 days.
+  function realWaiting(){ try{ var p=JSON.parse(localStorage.getItem('qs_calc_plan')||'null'); return !!(p && p.ex!==true && Array.isArray(p.debts) && Date.now()-(p.at||0)<=30*864e5 && p.debts.some(function(x){ return x && +x.b>0 && +x.m>0; })); }catch(e){ return false; } }
+  function stash(ex){ try{ if(ex && realWaiting()) return; var p={debts:debts.filter(function(d){return d.b>0;}), extra:+extra.value, method:method, at:Date.now()}; if(ex) p.ex=true; localStorage.setItem('qs_calc_plan', JSON.stringify(p)); }catch(e){} }
   var links=document.querySelectorAll('a[href*="utm_campaign=debt_calculator"]');
   for(var i=0;i<links.length;i++) links[i].addEventListener('click',function(){ var own=edited||fromLink; if(own) stash(); else if(this.closest('.cta')) stash(true); track('calc_cta',{edited:edited, at:'end'}); });
   out.addEventListener('click',function(e){ var a=e.target.closest&&e.target.closest('#save'); if(!a) return; var own=edited||fromLink; stash(!own); track('calc_cta',{edited:edited, at:'result'}); });
@@ -286,6 +293,8 @@ footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);
     if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(ta.value).then(done,function(){ try{ document.execCommand('copy'); done(); }catch(e){} }); else { try{ document.execCommand('copy'); done(); }catch(e){} } };
   var src=''; try{ src=(new URLSearchParams(location.search).get('utm_source')||'').slice(0,20); }catch(e){}
   if(!src && linkSrc) src=linkSrc;
+  // a link's debts are saved as the page opens only when no plan the visitor typed is already waiting; typing here, or a Save tap, still saves them
+  linkSave=fromLink && !realWaiting();
   rows(); render(); track('calc_view',{ref:(document.referrer||'').split('/')[2]||'', src:src, link:fromLink});
 })();
 </script>
