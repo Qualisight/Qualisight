@@ -98,6 +98,7 @@ footer{color:var(--muted);font-size:0.82rem;padding:2.4rem 0 3rem;line-height:1.
 </div>
 <div id="map" role="img" aria-label="S&amp;P/TSX 60 heatmap by sector"><div class="err">Loading the heatmap…</div></div>
 <div class="legend" aria-hidden="true"><span>-3%</span><i style="background:#f63538"></i><i style="background:#bf4045"></i><i style="background:#8b444e"></i><i style="background:#414554"></i><i style="background:#35764e"></i><i style="background:#2f9e4f"></i><i style="background:#30cc5a"></i><span>+3%</span><span style="margin-left:0.6rem">Box size = weight in the index. Tap a sector name to zoom in.</span></div>
+<p class="asof" style="margin:0.4rem 0 0;font-size:0.8rem;color:var(--muted)">Box sizes use index weights as of <span id="asof">the latest holdings file</span>.</p>
 <div id="card" aria-live="polite"></div>
 <div class="grid" id="stats"></div>
 
@@ -225,7 +226,7 @@ footer{color:var(--muted);font-size:0.82rem;padding:2.4rem 0 3rem;line-height:1.
       .then(function(r){ return r.json(); }).then(function(j){
         if(!j||!j[0]) throw new Error('none'); D=j[0].data; BY={};
         D.sectors.forEach(function(s){ s.stocks.forEach(function(x){ x.s=s.name; BY[x.t]=x; }); });
-        $('upd').textContent='Updated '+when(D.updated)+'. Prices may be delayed.'; $('asof').textContent=D.holdingsAsOf||$('asof').textContent;
+        $('upd').textContent='Updated '+when(D.updated)+'. Prices may be delayed.'; var ao=$('asof'); if(ao && D.holdingsAsOf) ao.textContent=D.holdingsAsOf;
         draw(); stats();
       }).catch(function(){ $('map').innerHTML='<div class="err">The heatmap could not load right now. Refresh in a minute.</div>'; $('upd').textContent=''; });
   }

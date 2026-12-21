@@ -72,7 +72,7 @@ table.t{width:100%;border-collapse:collapse;font-size:0.9rem}
 table.t th{text-align:left;font-size:0.76rem;color:var(--muted);font-weight:600;padding:0.5rem 0.4rem;border-bottom:1px solid var(--border);cursor:pointer;white-space:nowrap}
 table.t td{padding:0.45rem 0.4rem;border-bottom:1px solid var(--border)}
 table.t .num{text-align:right;font-variant-numeric:tabular-nums}
-#all td:first-child{font-weight:700}#all td:nth-child(n+4){text-align:right;font-variant-numeric:tabular-nums}
+#all td:first-child{font-weight:700}#all td:first-child b{font-weight:inherit}#all td:nth-child(n+4){text-align:right;font-variant-numeric:tabular-nums}
 .tw{max-height:560px;overflow:auto;background:var(--surface);border:1px solid var(--border);border-radius:14px}
 #q{width:100%;max-width:340px;background:#0e121a;border:1px solid var(--border);border-radius:10px;color:var(--text);font:inherit;padding:0.55rem 0.7rem;min-height:44px;margin-bottom:0.6rem}
 details{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:0.2rem 0.9rem;margin:0.5rem 0}
@@ -99,6 +99,7 @@ footer{color:var(--muted);font-size:0.82rem;padding:2.4rem 0 3rem;line-height:1.
 </div>
 <div id="map" role="img" aria-label="S&amp;P 500 heatmap by sector"><div class="err">Loading the heatmap…</div></div>
 <div class="legend" aria-hidden="true"><span>-3%</span><i style="background:#f63538"></i><i style="background:#bf4045"></i><i style="background:#8b444e"></i><i style="background:#414554"></i><i style="background:#35764e"></i><i style="background:#2f9e4f"></i><i style="background:#30cc5a"></i><span>+3%</span><span style="margin-left:0.6rem">Box size = weight in the index. Tap a sector name to zoom in.</span></div>
+<p class="asof" style="margin:0.4rem 0 0;font-size:0.8rem;color:var(--muted)">Box sizes use index weights as of <span id="asof">the latest holdings file</span>.</p>
 <div id="card" aria-live="polite"></div>
 <div class="grid" id="stats"></div>
 
@@ -226,7 +227,7 @@ footer{color:var(--muted);font-size:0.82rem;padding:2.4rem 0 3rem;line-height:1.
       .then(function(r){ return r.json(); }).then(function(j){
         if(!j||!j[0]) throw new Error('none'); D=j[0].data; BY={};
         D.sectors.forEach(function(s){ s.stocks.forEach(function(x){ x.s=s.name; BY[x.t]=x; }); });
-        $('upd').textContent='Updated '+when(D.updated)+'. Prices may be delayed.'; $('asof').textContent=D.holdingsAsOf||$('asof').textContent;
+        $('upd').textContent='Updated '+when(D.updated)+'. Prices may be delayed.'; var ao=$('asof'); if(ao && D.holdingsAsOf) ao.textContent=D.holdingsAsOf;
         draw(); stats();
       }).catch(function(){ $('map').innerHTML='<div class="err">The heatmap could not load right now. Refresh in a minute.</div>'; $('upd').textContent=''; });
   }

@@ -57,7 +57,7 @@ PAGES = {
   ],
   'gst-payment-dates-2027': [
     # Title lists all four 2027 dates since Dec 2026, so it no longer rolls.
-    ('gst', 'content="Next GST payment: {MDY}, up to'),
+    ('gst', 'Next GST payment: {MDY}, up to'),                         # the description and the JSON-LD description
     ('gst', '<meta property="og:title" content="GST payment dates 2027: next one {MD}">'),
     ('gst', '<h1>GST payment dates 2027: next one is {MD}</h1>'),
     ('gst', 'The next GST payment is {WMDY}.'),

@@ -1814,7 +1814,7 @@ function mcSave(){
     changed++; dtSetBalance(d, v<=0.01?0:v, 'Monthly check-in', true); if(d.balance<=0) cleared++; if(v<old) lower.push(d); });
   // Lowered a balance but this month's payment is not logged: maybe it was paid at the bank. Offer to count it, once.
   let paidOff=[]; try{ const P=lower.length?dtMonthPlan(dtPlanExtra()):null;
-    if(P) paidOff=P.rows.filter(r=>lower.indexOf(r.d)>=0 && r.left>0 && dtBal(r.d)>0).map(r=>({d:r.d, left:r.left})); }catch(e){ paidOff=[]; }
+    if(P) paidOff=P.rows.filter(r=>lower.indexOf(r.d)>=0 && r.left>0 && dtBal(r.d)>0 && !!dtBankPaid(r.d, r)).map(r=>({d:r.d, left:r.left})); }catch(e){ paidOff=[]; }   // only when the check-ins this month show a payment (dtBankPaid)
   window._mcPaid=paidOff.length?{rows:paidOff, before:_mc.before}:null;
   const ask=!!window._mcPaid;
   // The typed home total includes the FHSA, so only the part outside it is stored (never below zero).
@@ -1860,9 +1860,9 @@ function mcMarkPaid(){
   // What is left is read again now, so a payment logged since the result was drawn (or a second tap) is never counted twice.
   let P=null; try{ P=dtMonthPlan(dtPlanExtra()); }catch(e){ P=null; }
   // only what the check-in shows was paid counts (the drop plus the month's interest, up to the plan: see dtBankPaid)
-  let n=0, part=[]; pd.forEach(({d})=>{ if((state.debts||[]).indexOf(d)<0 || !(dtBal(d)>0)) return;
+  let n=0, part=[], open=[]; pd.forEach(({d})=>{ if((state.debts||[]).indexOf(d)<0 || !(dtBal(d)>0)) return;
     const r=P&&P.rows.find(x=>x.d===d), B=r&&typeof dtBankPaid==='function'?dtBankPaid(d,r):null, amt=B?B.cnt:0;
-    if(amt>0 && dtMarkPaidOut(d,amt,B)){ n++; if(B.part) part.push({d, cnt:amt, pay:r.pay, rest:dtR2(r.left-amt)}); } });
+    if(amt>0 && dtMarkPaidOut(d,amt,B)){ n++; if(B.part) part.push({d, done:dtR2(r.pay-r.left+amt), pay:r.pay, rest:dtR2(r.left-amt), int:B.int}); } else if(r && r.left>0) open.push(d); });
   // The date in the result counted this month's payment as still to come. Now it is counted once, so show the date again.
   const S=mcS(), b=W.before, after=mcDebt(); let sooner=0; if(b&&b.a!=null&&after&&after.a!=null) sooner=b.a-after.a;
   // the date at the last visit comes back, so the next welcome back compares the true date with it
@@ -1872,8 +1872,8 @@ function mcMarkPaid(){
   try{ save(); }catch(e){} try{ renderAll(); }catch(e){}
   try{ const r=document.querySelector('#mc-body .mc-res'); if(r && after && after.t){ const bb=r.querySelector('b'), pp=r.querySelector('p'); if(bb) bb.textContent=after.t;
     if(pp) pp.textContent=sooner>0?`${sooner} month${sooner===1?'':'s'} sooner than before. Keep it going.`:sooner<0?`${-sooner} month${sooner===-1?'':'s'} later than before. One extra payment can pull it back.`:'Same date as before. Steady is good.'; } }catch(e){}
-  const mnP=escHtml(new Date().toLocaleDateString('en-CA',{month:'long'})), partTxt=part.map(x=>` On ${escHtml(String(x.d.name||'your debt'))}, ${fmtPlain(x.cnt)} of ${fmtPlain(x.pay)} counts, what your balance went down plus about a month of interest. Log the other ${fmtPlain(x.rest)} when you pay it.`).join('');
-  const el=document.getElementById('mc-paid'); if(el) el.innerHTML=n?`<p style="margin:0">Done. ${part.length===n?`Counted for ${mnP}.`:`${n===1?'That payment counts':'Those payments count'} as logged for ${mnP}.`}${partTxt}</p>`:`<p style="margin:0">This month's payment is already logged. Nothing more to add.</p>`;
+  const mnP=escHtml(new Date().toLocaleDateString('en-CA',{month:'long'})), partTxt=part.map(x=>` On ${escHtml(String(x.d.name||'your debt'))}, ${fmtPlain(x.done)} of ${fmtPlain(x.pay)} is counted: what your balance went down${x.int>0?`, plus about ${fmtPlain(x.int)} of interest`:''}. Log the other ${fmtPlain(x.rest)} when you pay it.`).join('');
+  const el=document.getElementById('mc-paid'); if(el) el.innerHTML=n?`<p style="margin:0">Done. ${part.length===n?`Counted for ${mnP}.`:`${n===1?'That payment counts':'Those payments count'} as logged for ${mnP}.`}${partTxt}</p>`:open.length?`<p style="margin:0">Nothing was counted, because your check-in does not show a payment yet. Log ${mnP}'s payment when you make it.</p>`:`<p style="margin:0">This month's payment is already logged. Nothing more to add.</p>`;
 }
 function mcSummary(){
   const d=mcDebt(), h=mcHome(), S=mcS();

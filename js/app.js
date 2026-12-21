@@ -7448,7 +7448,11 @@ function dtGuard(d){ const t=Number(d&&d.intAt); if(!Number.isFinite(t) || !(t>0
   return a.getFullYear()===n.getFullYear() && a.getMonth()===n.getMonth(); }
 // The one test for "this month's interest is still to be added": dtPay, dtPendingInt and the date rule (dtShift) all use it.
 function dtIntOpen(d){ return dtGap(d)>=1 && !dtGuard(d); }
-function dtStale(d){ if(!d || !(dtBal(d)>0)) return 0; const g=dtGap(d); return g>=2 ? g : 0; }
+// d.intHole: months before d.intYm that were never charged interest (a check-in closed them, then was removed from under a newer
+// payment that settled the month after them). They make the debt out of date until a statement or an estimate covers them.
+function dtHole(d){ const n=Math.round(Number(d&&d.intHole)||0); return n>0 ? n : 0; }
+function dtStale(d){ if(!d || !(dtBal(d)>0)) return 0; const g=dtGap(d), h=dtHole(d); return h ? h+g : (g>=2 ? g : 0); }
+function dtHoleTake(d, tx){ if(d.intHole!==undefined){ tx.holeFrom=dtHole(d); delete d.intHole; } }   // a typed balance or an estimate covers the hole; the row remembers it
 function dtEstInt(d, months){ return dtR2(dtBal(d)*(Math.pow(1+dtRate(d)/1200, Math.max(0,months))-1)); }
 function dtPendingInt(d){ const b=dtBal(d); if(!(b>0) || !dtIntOpen(d)) return 0; return dtR2(b*dtRate(d)/1200); }
 function dtOwed(d){ return dtR2(dtBal(d)+dtPendingInt(d)); }
@@ -7463,13 +7467,18 @@ function dtSeenClose(d){
     const i=now-1; d.intYm=Math.floor(i/12)+'-'+String(i%12+1).padStart(2,'0'); delete d.intAt; }catch(e){}
 }
 function dtMarkBack(d, tx){ if(tx.intFrom) d.intYm=tx.intFrom; else delete d.intYm; if(tx.atFrom>0) d.intAt=tx.atFrom; else delete d.intAt;
-  if(tx.seenFrom!==undefined){ if(tx.seenFrom) d.seenYm=tx.seenFrom; else delete d.seenYm; } }   // a check-in row also puts back the month of the last look, so a closed month opens again
+  if(tx.seenFrom!==undefined){ if(tx.seenFrom) d.seenYm=tx.seenFrom; else delete d.seenYm; }
+  if(tx.holeFrom!==undefined){ if(tx.holeFrom>0) d.intHole=tx.holeFrom; else delete d.intHole; } }   // a check-in row also puts back the month of the last look, so a closed month opens again
 // An older row that changed the month markers is taken out from under newer rows: the next newer row that changed them now
 // remembers what this row found, so removing that one later goes all the way back. With no such row the markers are still this
 // row's own, so they go back now. A skipped month is never closed by a check-in that is gone, and never charged twice.
 function dtMarkHand(d, L, k, tx){
   const nI=L.slice(0,k).filter(t=>t && t.intFrom!==undefined).pop(), nS=L.slice(0,k).filter(t=>t && t.seenFrom!==undefined).pop();
-  if(tx.intFrom!==undefined){ if(nI){ nI.intFrom=tx.intFrom; nI.atFrom=tx.atFrom; } else { if(tx.intFrom) d.intYm=tx.intFrom; else delete d.intYm; if(tx.atFrom>0) d.intAt=tx.atFrom; else delete d.intAt; } }
+  if(tx.intFrom!==undefined){ if(nI){
+      // a newer payment settled the month after the months this check-in closed: those months were never charged, so they come back as a hole
+      const skip=nI.intFrom!==undefined && dtYmIdx(nI.intFrom)!=null && dtYmIdx(tx.intFrom)!=null ? dtYmIdx(nI.intFrom)-dtYmIdx(tx.intFrom) : 0;
+      if(skip>0 && !dtIsMatch(nI)){ if(nI.holeFrom===undefined) nI.holeFrom=dtHole(d); d.intHole=dtHole(d)+skip; }
+      nI.intFrom=tx.intFrom; nI.atFrom=tx.atFrom; } else { if(tx.intFrom) d.intYm=tx.intFrom; else delete d.intYm; if(tx.atFrom>0) d.intAt=tx.atFrom; else delete d.intAt; } }
   if(tx.seenFrom!==undefined){ if(nS) nS.seenFrom=tx.seenFrom; else if(tx.seenFrom) d.seenYm=tx.seenFrom; else delete d.seenYm; }
 }
 // The one way a payment reaches a debt. Returns null when there is nothing to pay.
@@ -7506,7 +7515,7 @@ function dtRemoveTx(d, tx){
   } else if(!L.slice(0,k).some(dtIsMatch)){              // an older row, with no statement match after it: apply the difference
     if(pay){
       d.balance=dtR2(bal+amt);                           // the interest that came with it stays: the month is still settled
-      if(!isM && tx.int!=null){ for(let j=k-1;j>=0;j--){ const nx=L[j]; if(nx && nx.type==='payment' && !dtIsMatch(nx) && nx.int==null){ nx.int=tx.int; nx.intFrom=tx.intFrom; nx.atFrom=tx.atFrom; break; } } }
+      if(!isM && tx.int!=null){ for(let j=k-1;j>=0;j--){ const nx=L[j]; if(nx && nx.type==='payment' && !dtIsMatch(nx) && nx.int==null){ nx.int=tx.int; nx.intFrom=tx.intFrom; nx.atFrom=tx.atFrom; if(tx.holeFrom!==undefined) nx.holeFrom=tx.holeFrom; break; } } }
     } else d.balance=Math.max(0, dtR2(bal-amt));
   }                                                      // under a later statement match: only the row goes
   L.splice(k,1);
@@ -7535,7 +7544,7 @@ function dtBankPaid(d, r){
     const ym=dtYm(); let amt=0, on='', base=null, done=0, bi=0;
     (d.transactions||[]).forEach(t=>{
       if(!t || !String(t.date||'').startsWith(ym)) return;
-      if(t.paidOut){ done+=+t.amount||0; bi+=+t.bankInt||0; return; }
+      if(t.paidOut){ done+=+t.amount||0; bi=Math.max(bi, +t.bankInt||0); return; }   // the month's interest is counted once, however many counts
       if(!dtIsMatch(t) || t.note!=='Monthly check-in') return;
       const a=+t.amount||0, down=t.type==='payment' || (t.type==='match' && !t.up);
       amt+=down?a:-a; if(down && !on) on=String(t.date).slice(0,10);
@@ -7553,7 +7562,7 @@ function dtBankPaid(d, r){
 // What has been counted this month from check-ins (Count it, Mark it as logged) on this debt
 function dtBankDone(d){ try{ const ym=dtYm(); return dtR2((d.transactions||[]).filter(t=>t && t.paidOut && String(t.date||'').startsWith(ym)).reduce((s,t)=>s+(+t.amount||0),0)); }catch(e){ return 0; } }
 // The words for a partial count, shared by the Debt page and the dashboard
-function dtBankPartTxt(B, r){ return B && B.part ? ` Count it to log ${fmtPlain(B.cnt)} of this month's ${fmtPlain(r.pay)}: the ${fmtPlain(B.amt)} it went down${B.int>0?`, plus about ${fmtPlain(B.int)} of interest`:''}. The rest stays to log.` : ''; }
+function dtBankPartTxt(B, r){ return B && B.part ? ` Count it and ${fmtPlain(dtR2(r.pay-r.left+B.cnt))} of this month's ${fmtPlain(r.pay)} is counted: what it went down${B.int>0?`, plus about ${fmtPlain(B.int)} of interest`:''}. The rest stays to log.` : ''; }
 // "January's" for a history row: the month it counts toward (its own date), never a minus amount (the balance did not change)
 function dtTxMonth(tx){ try{ const x=new Date(String(tx.date||'').slice(0,10)+'T12:00:00'); if(!isNaN(x)) return x.toLocaleDateString('en-CA',{month:'long'})+"'s"; }catch(e){} return "this month's"; }
 function dtBankDay(on){ try{ const x=new Date(on+'T12:00:00'); return isNaN(x)?'':x.toLocaleDateString('en-CA',{month:'short',day:'numeric'}); }catch(e){ return ''; } }
@@ -7594,6 +7603,7 @@ function dtUndoPayAmt(d, amt){
 function dtSetBalance(d, v, note, keepMonth){
   dtSync();
   const old=dtR2(dtRaw(d)), tx={type:v<old?'payment':'charge', match:true, amount:dtR2(Math.abs(v-old)), up:v>old, from:old, date:dpTodayIso(), balance:v, note:note||'Matched to statement'};
+  dtHoleTake(d, tx);
   if(keepMonth){ tx.intFrom=d.intYm||''; tx.atFrom=Number(d.intAt)||0; tx.seenFrom=d.seenYm||''; dtSeen(d); } else dtMark(d, tx);
   d.balance=v;
   if(!d.origBalance || v>d.origBalance) d.origBalance=Math.max(v,old);
@@ -7606,7 +7616,7 @@ function dtAddEstimate(d){
   dtSync();
   const n=dtStale(d); if(!n) return null;
   const est=dtEstInt(d,n), tx={type:'charge', est:true, amount:est, int:est, intMonths:n, date:dpTodayIso(), note:`Estimated interest for ${n} months`};
-  dtMark(d, tx);
+  dtHoleTake(d, tx); dtMark(d, tx);
   d.balance=dtR2(dtRaw(d)+est);
   if(!d.origBalance || d.balance>d.origBalance) d.origBalance=d.balance;
   tx.balance=d.balance; dtPushTx(d, tx);
