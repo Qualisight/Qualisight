@@ -4783,11 +4783,14 @@ function bmUndoOffer(msg,snap){
   showToast(`${msg} <button type="button" class="toast-undo" onclick="bmUndo()">Undo</button>`, {pri:2, min:6000, dur:9000});
   try{ bdUndoRender(); }catch(e){}
 }
+// The Budget snapshot Undo is gone or used: its button leaves the toast (only its own part when the toast is stacked)
+function bmUndoGone(){ try{ const b=document.querySelector('#rollover-toast .toast-undo[onclick="bmUndo()"]'); if(b) toastPartDone(b); }catch(e){} }
 function bmUndo(){
-  if(!_bmUndo) return;
-  if(bdSig()!==_bmUndoSig){ _bmUndo=null; try{ bdUndoRender(); }catch(e){} showToast('That can no longer be undone here, because something changed after it. Remove the item from its category instead.'); return; }
+  if(!_bmUndo){ bmUndoGone(); showToast('That can no longer be undone here.'); return; }
+  if(bdSig()!==_bmUndoSig){ _bmUndo=null; bmUndoGone(); try{ bdUndoRender(); }catch(e){} showToast('That can no longer be undone here, because something changed after it. Remove the item from its category instead.'); return; }
   Object.assign(state,_bmUndo); _bmUndo=null; save(); renderMonthly(); try{ renderYearly(); renderDebt(); renderDashboard(); }catch(e){} try{ renderDashboardPlus(); }catch(e){} try{ QA.log('bm_undo',{}); }catch(e){}
-  showToast('<strong>Undone.</strong> Everything is back the way it was.', {pri:2, min:2500});
+  bmUndoGone();
+  showToast('<strong>Undone.</strong> Everything is back the way it was.');
   try{ document.getElementById('ql-in')?.focus({preventScroll:true}); }catch(e){}
 }
 // Undo stays reachable in the log box after the toast is gone
@@ -4809,7 +4812,10 @@ function bmAddBill(cat,name,amt){
 function bmBillPaid(b){ return (state.expenses||[]).some(e=>e.billId===b.id); }
 // A bill marked paid by mistake goes back to still due (a debt payment it made is put back too, through removeExpense)
 function bmDayOk(id){ const b=(state.bills||[]).find(x=>x && x.id===id); if(!b) return; b.day=Math.max(1,Math.min(31,parseInt(b.day,10)||1)); b.dayOk=true; try{ QA.log('bm_bill_day',{}); }catch(e){} save(); renderMonthly(); try{ renderDashboardPlus(); }catch(e){} }
+// A bill's own Undo leaves the toast once the bill is unpaid some other way (no dead button)
+function bmBillUndoGone(id){ try{ const k=String(id).replace(/[^\w-]/g,''); document.querySelectorAll('#rollover-toast .toast-undo').forEach(b=>{ if((b.getAttribute('onclick')||'').indexOf("bmBillUndo('"+k+"'")===0) toastPartDone(b); }); }catch(e){} }
 function bmUnpayBill(id){ let i=-1; (state.expenses||[]).forEach((e,k)=>{ if(e.billId===id) i=k; }); if(i<0) return;
+  bmBillUndoGone(id);
   try{ QA.log('bm_bill_unpaid',{pre:!!state.expenses[i].pre}); }catch(e){}
   try{ const F=state.bdFirst; if(F && F.pre && F.pre.bill===id && state.expenses[i].pre) delete F.pre; }catch(e){}
   removeExpense(i); try{ renderDashboardPlus(); }catch(e){} }
@@ -4827,16 +4833,16 @@ function bdPayBillAs(b, amt){
   try{ QA.log('bm_bill_paid',{}); QA.log('bd_log',{src:'bill', guessed:false}); }catch(e){}
   save(); renderMonthly(); try{ renderDashboard(); }catch(e){}
   const mo=new Date().toLocaleDateString('en-CA',{month:'long'});
-  _bmUndo=null; try{ bdUndoRender(); }catch(e){}
+  _bmUndo=null; bmUndoGone(); try{ bdUndoRender(); }catch(e){}
   showToast(`<strong>${escHtml(b.name)} is paid for ${mo}.</strong> ${fmt(amt)} logged in ${escHtml(b.cat)}. <button type="button" class="toast-undo" onclick="bmBillUndo('${String(b.id).replace(/[^\w-]/g,'')}',this)">Undo</button>`, {pri:2, min:6000, dur:9000});
 }
 // Undo for one bill marked paid: its own entry comes back off (and a debt payment it made is put back), whatever else was logged since
 function bmBillUndo(id, btn){
   try{ toastPartDone(btn); }catch(e){}
-  let i=-1; (state.expenses||[]).forEach((e,k)=>{ if(e && e.billId===id) i=k; }); if(i<0) return;
+  let i=-1; (state.expenses||[]).forEach((e,k)=>{ if(e && e.billId===id) i=k; }); if(i<0){ bmBillUndoGone(id); showToast('That bill is already back to not paid.'); return; }
   const r=state.expenses[i], b=(state.bills||[]).find(x=>x && x.id===id);
   if(r.debtPay){ const d=(state.debts||[]).find(x=>x.name===r.debtPay.name); if(d) dtUndoPayAmt(d, r.debtPay.amt); }
-  state.expenses.splice(i,1); _bmUndo=null; try{ bdUndoRender(); }catch(e){}
+  state.expenses.splice(i,1); _bmUndo=null; bmUndoGone(); try{ bdUndoRender(); }catch(e){}
   try{ QA.log('bm_bill_unpaid',{pre:false}); }catch(e){}
   save(); renderMonthly(); try{ renderDebt(); renderDashboard(); }catch(e){} try{ renderDashboardPlus(); }catch(e){}
   showToast(`${escHtml(b?b.name:'That bill')} is back to not paid.`);
@@ -16187,7 +16193,8 @@ function smSeenBump(key){
 function smCardShow(key,max){ if(!smCapOk(key,max||3)) return false; smSeenBump(key); return true; }
 function smDismiss(key){
   if(smQuiet() || !/^[\w:-]+$/.test(String(key||''))) return; const X=smNx().x; X[key]=bmToday();
-  const ks=Object.keys(X); if(ks.length>40) ks.sort((a,b)=>String(X[a]).localeCompare(String(X[b]))).slice(0,ks.length-40).forEach(k=>{ delete X[k]; });   // the oldest dismissals go first (dated keys cannot come back)
+  // only dated notes (trial and Debt Pro ones) are ever pruned: a 'not for me' or a skipped date ask is kept for good
+  const ks=Object.keys(X).filter(k=>/^(tl|te|dp)\d/.test(k)); if(ks.length>12) ks.sort((a,b)=>String(X[a]).localeCompare(String(X[b]))).slice(0,ks.length-12).forEach(k=>{ delete X[k]; });
   if(window._smAsk && window._smAsk.key===key) window._smAsk=null;
   try{ save(); }catch(e){} try{ updateTrialBanner(); }catch(e){} try{ renderDashboardPlus(); }catch(e){}
 }
