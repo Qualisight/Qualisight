@@ -1860,13 +1860,13 @@ function wbRender(){
 function wbGo(){ try{ QA.log('wb_click',{}); }catch(e){} const W=window._wb; const el=document.getElementById('wb-card'); if(el) el.remove(); window._wb=null; if(W && W.fn==='goals'){ try{ showQuickSetup(); bdGoalsInView(); }catch(e){} return; } showPage((W&&W.page)||(W&&W.debt?'debt':'monthly')); }
 
 // A monthly check-in that lives in the person's own calendar. No email system needed.
-function nudgeCheckin(what){
+function nudgeCheckin(what, more){
   try{
     if(!currentUser || currentUser.isDemo) return false;
     if(!state.onb) state.onb={};
     if(state.onb.cal || state.onb.calAsked) return false;
     state.onb.calAsked=true; save();
-    setTimeout(()=>{ if(typeof showToast==='function') showToast(`<strong>${what} That is how it starts.</strong><br>Want a nudge to come back?<br>${_mcReady?`<button type="button" class="toast-btn" onclick="mcEmail(true,'toast')">Email me Mondays</button> `:''}<button type="button" class="toast-btn" onclick="calCheckin()">${_mcReady?'Use my calendar':'Add a monthly reminder'}</button>`); try{ QA.log('cal_nudge',{}); }catch(e){} }, 1200);
+    setTimeout(()=>{ if(typeof showToast==='function') showToast(`<strong>${what}${more?'':' That is how it starts.'}</strong>${more?' '+more:''}<br>Want a nudge to come back?<br>${_mcReady?`<button type="button" class="toast-btn" onclick="mcEmail(true,'toast')">Email me Mondays</button> `:''}<button type="button" class="toast-btn" onclick="calCheckin()">${_mcReady?'Use my calendar':'Add a monthly reminder'}</button>`); try{ QA.log('cal_nudge',{}); }catch(e){} }, 1200);
     return true;
   }catch(e){ return false; }
 }
@@ -7505,6 +7505,46 @@ function dtMarkPaidOut(d, amount){
   const tx={type:'payment', amount:dtR2(amount), paidOut:true, int:0, date:dpTodayIso(), balance:dtRaw(d), note:'Paid at my bank (balance from check-in)'};
   dtMark(d, tx); dtPushTx(d, tx); return tx;
 }
+// A check-in this month already lowered this debt by at least what is left of this month's plan, and the month is not logged:
+// the payment was probably made at the bank. Then "Count it" (dtBankCount) leads, so a Log tap never takes it off twice.
+// r is the debt's row from dtMonthPlan. Returns {amt, on} (how much the check-ins took off, and the day) or null.
+function dtBankPaid(d, r){
+  try{
+    if(!d || !r || r.ghost || r.done || !(r.left>0) || !(dtBal(d)>0)) return null;
+    const ym=dtYm(); let amt=0, on='';
+    (d.transactions||[]).forEach(t=>{
+      if(!t || !dtIsMatch(t) || t.note!=='Monthly check-in' || !String(t.date||'').startsWith(ym)) return;
+      const a=+t.amount||0, down=t.type==='payment' || (t.type==='match' && !t.up);
+      amt+=down?a:-a; if(down && !on) on=String(t.date).slice(0,10);
+    });
+    amt=dtR2(amt);
+    return amt>0 && amt>=r.left-0.005 ? {amt, on} : null;
+  }catch(e){ return null; }
+}
+// "January's" for a history row: the month it counts toward (its own date), never a minus amount (the balance did not change)
+function dtTxMonth(tx){ try{ const x=new Date(String(tx.date||'').slice(0,10)+'T12:00:00'); if(!isNaN(x)) return x.toLocaleDateString('en-CA',{month:'long'})+"'s"; }catch(e){} return "this month's"; }
+function dtBankDay(on){ try{ const x=new Date(on+'T12:00:00'); return isNaN(x)?'':x.toLocaleDateString('en-CA',{month:'short',day:'numeric'}); }catch(e){ return ''; } }
+// The rows of this month's plan that a check-in already paid down (see dtBankPaid), each with {r, amt, on}.
+function dtBankRows(P){
+  try{ P=P||dtMonthPlan(); if(!P) return []; return P.rows.map(r=>{ const B=dtBankPaid(r.d, r); return B?Object.assign({r},B):null; }).filter(Boolean); }catch(e){ return []; }
+}
+// "Already paid at your bank? Count it": the same as the check-in's Mark it as logged, for one debt. It counts toward this month
+// and the balance does not change.
+function dtBankCount(i){
+  const d=(state.debts||[])[i]; let r=null;
+  try{ const P=dtMonthPlan(); r=P&&P.rows.find(x=>x.idx===i); }catch(e){ r=null; }
+  const B=d&&r?dtBankPaid(d, r):null;
+  if(!B || !dtMarkPaidOut(d, r.left)){ try{ renderDebt(); renderDashboard(); renderDashboardPlus(); }catch(e){} return; }
+  // the date now counts this month's payment once: the next welcome back and the check-in record start from this date
+  try{ const w=wbSnap(), o=state.wb; if(w && o && typeof o==='object'){ o.ym=w.ym; o.label=w.label; } }catch(e){}
+  try{ if(typeof mcS==='function' && typeof mcDebt==='function' && typeof mcMonth==='function'){ const S=mcS(), a=mcDebt(); if(a && S.last===mcMonth()) S.hist=(S.hist||[]).filter(x=>x.m!==S.last).concat([{m:S.last, a:a.a}]).slice(-24); } }catch(e){}
+  try{ QA.log('dt_bank_count',{}); }catch(e){}
+  try{ save(); }catch(e){}
+  try{ renderDebt(); renderDashboard(); renderDashboardPlus(); }catch(e){}
+  const nm=escHtml(String(d.name||'your debt')), mon=new Date().toLocaleDateString('en-CA',{month:'long'});
+  let dl=''; try{ const sm=dtHeroSim(); if(sm.canFinish && orderedDebts().length) dl=`<br>Debt-free date: ${monthsToDateLabel(sm.months)}.`; }catch(e){}
+  showToast(`<strong>Counted as your ${escHtml(mon)} payment on ${nm}.</strong><br>Your balance stays ${fmt(d.balance)}, the number you typed.${dl}`);
+}
 function dtUndoPayAmt(d, amt){
   const tx=(d.transactions||[]).find(t=>t&&t.type==='payment' && !dtIsMatch(t) && !t.paidOut && Math.abs((+t.amount||0)-amt)<0.005);
   if(tx) dtRemoveTx(d,tx); else d.balance=dtR2(dtRaw(d)+amt);
@@ -8947,7 +8987,8 @@ function renderDebtMove(){
   const el=document.getElementById('dt-move-mount'); if(!el) return;
   if(!(state.debts||[]).some(d=>d && dtBal(d)>0)){ el.innerHTML=''; return; }   // every debt is paid off: nothing left to pay, and no next debt for a payment to move to
   const P=dtMonthPlan(); if(!P||!P.rows.length){ el.innerHTML=''; return; }
-  const mon=new Date().toLocaleDateString('en-CA',{month:'long'}), act=P.rows.filter(r=>r.pay>0), done=act.filter(r=>r.done).length, left=act.filter(r=>!r.done);
+  const mon=new Date().toLocaleDateString('en-CA',{month:'long'}), act=P.rows.filter(r=>r.pay>0), done=act.filter(r=>r.done).length;
+  const left=act.filter(r=>!r.done), bank=new Map(dtBankRows(P).map(x=>[x.r,x])), toLog=left.filter(r=>!bank.has(r));   // a debt a check-in already paid down is never in the "I paid them all" button
   const strat=state.debtStrategy==='avalanche'?'highest rate':'smallest balance';
   const many=P.rows.length>1, more=P.extra>0||P.freed>0, allDone=act.length>0&&!left.length;
   const paidOff=(state.debts||[]).filter(d=>d&&!(dtBal(d)>0)), couldFree=Math.max(paidOff.reduce((s,d)=>s+dtMin(d),0), dtClamp(state.debtFreedWas,0,DT_MAX_MIN));
@@ -8980,9 +9021,11 @@ function renderDebtMove(){
       <p>${how}</p>${wiNote}${stuck}</div>
       <div class="dt-move-prog" aria-label="${done} of ${act.length} payments logged this month"><b>${done}/${act.length}</b><span>logged</span></div></div>
     ${freedEd}${offer}
-    <div class="dt-move-rows">${P.rows.map(r=>`<div class="dt-move-row ${r.done?'done':''}"><div class="dt-move-name"><b>${escHtml(String(r.d.name||'Debt'))}</b><span>${!r.done&&r.logged>0.004?`${fmtPlain(r.logged)} of ${fmtPlain(r.pay)} logged`:r.extra>0?`${r.d===est?'Typical payment':'Minimum'} ${fmtPlain(dtR2(r.pay-r.extra))} + ${fmtPlain(r.extra)} more`:(r.d===est?'Typical payment':'Minimum')}${dtDueTxt(r.d)&&!r.done?' · '+dtDueTxt(r.d):''}</span></div>
-      ${r.done?`<span class="dt-move-ok">Paid ✓</span>`:r.pay>0?`<button type="button" class="dt-move-log" onclick="dtQuickLog(${r.idx},${r.left})">Log ${fmtPlain(r.left)}</button>`:''}</div>`).join('')}</div>
-    ${left.length>1?`<button type="button" class="btn btn-primary dt-move-all" onclick="dtQuickLogAll()">I paid them all, log ${fmtPlain(dtR2(left.reduce((s,r)=>s+r.left,0)))}</button>`:''}
+    <div class="dt-move-rows">${P.rows.map(r=>{ const B=bank.get(r), nw=!r.done&&dtAddedNow(r.d); return `<div class="dt-move-row ${r.done?'done':''}${B?' bank':''}"><div class="dt-move-name"><b>${escHtml(String(r.d.name||'Debt'))}</b><span>${!r.done&&r.logged>0.004?`${fmtPlain(r.logged)} of ${fmtPlain(r.pay)} logged`:r.extra>0?`${r.d===est?'Typical payment':'Minimum'} ${fmtPlain(dtR2(r.pay-r.extra))} + ${fmtPlain(r.extra)} more`:(r.d===est?'Typical payment':'Minimum')}${dtDueTxt(r.d)&&!r.done?' · '+dtDueTxt(r.d):''}</span>${nw&&!B?`<span>Added this month, so its plan starts next month. A payment now is a head start.</span>`:''}</div>
+      ${B?`<div class="dt-move-bank"><p>Your check-in on ${dtBankDay(B.on)} already lowered this balance by ${fmtPlain(B.amt)}. Already paid ${escHtml(mon)} at your bank? Count it so it only comes off once.</p>
+        <div class="dt-move-bank-acts"><button type="button" class="dt-move-log" onclick="dtBankCount(${r.idx})">Count it</button><button type="button" class="dt-move-link" onclick="dtQuickLog(${r.idx},${r.left})">Log a new payment</button></div></div>`
+      :r.done?`<span class="dt-move-ok">Paid ✓</span>`:r.pay>0?`<button type="button" class="dt-move-log" onclick="dtQuickLog(${r.idx},${r.left})">Log ${fmtPlain(r.left)}</button>`:''}</div>`; }).join('')}</div>
+    ${toLog.length>1?`<button type="button" class="btn btn-primary dt-move-all" onclick="dtQuickLogAll()">I paid them all, log ${fmtPlain(dtR2(toLog.reduce((s,r)=>s+r.left,0)))}</button>`:''}
     ${allDone?`<p class="dt-move-fine"><b>All done for ${mon}.</b> Your date holds when you do this each month. Anything extra moves it closer.${canRemind&&!pdSetLabel()?' <button type="button" class="dt-linkbtn" onclick="pdSetGo(\'debt_move\')">Set your payday</button>':''}</p>`:`<p class="dt-move-fine">Paid a different amount? Tap the debt below and type it in.</p>`}
     ${intLine}
   </section>${dtJumpHtml()}`;
@@ -9019,7 +9062,8 @@ function dtAfterPay(d, res, quiet){
   if(res.cleared) dtCelebrate(d);
   if(!quiet){
     const firstPay = (state.debts||[]).reduce((n,x)=>n+(x.transactions||[]).filter(t=>t.type==='payment').length,0)===1;
-    if(res.cleared || !(firstPay && nudgeCheckin(`${fmtPlain(res.pay)} logged on ${escHtml(String(d.name||'your debt'))}.`))) showToast(dtPayToast(d,res,moved));
+    const nmP=escHtml(String(d.name||'your debt')), added=dtAddedNow(d)?`${nmP} was added this month, so its plan starts next month. This payment is a head start.`:'';
+    if(res.cleared || !(firstPay && nudgeCheckin(`${fmtPlain(res.pay)} logged on ${nmP}.`, added))) showToast(dtPayToast(d,res,moved));
   }
   // A debt payment counts as activity (streak) and may complete the debt-free stage
   try{ recordActivity(); checkJourneyMilestone(); }catch(e){}
@@ -9034,7 +9078,7 @@ function dtQuickLog(i, amt, quiet){
   return true;
 }
 function dtQuickLogAll(){
-  const P=dtMonthPlan(); if(!P) return; const left=P.rows.filter(r=>!r.done&&r.pay>0&&r.left>0); let n=0, t=0, int=0;
+  const P=dtMonthPlan(); if(!P) return; const bank=dtBankRows(P).map(x=>x.r), left=P.rows.filter(r=>!r.done&&r.pay>0&&r.left>0&&bank.indexOf(r)<0); let n=0, t=0, int=0;
   const old=left.find(r=>dtStale(r.d)); if(old){ dtStaleAsk(old.idx, old.left); return; }
   let gone=null, added=false;
   left.forEach(r=>{ const res=dtPay(r.d, r.left); if(res){ n++; t+=res.pay; int+=res.int; if(res.cleared) gone=r.d; if(dtAddedNow(r.d)) added=true; } });
@@ -9597,10 +9641,10 @@ function renderDebt(){
             <span class="dt-txn-left">
               <span>${tx.type==='payment'?'':''}</span>
               <span class="dt-txn-date">${tx.date}</span>
-              <span class="dt-txn-note">${dtIsMatch(tx)?'Statement match':tx.type==='payment'?'Payment':'Charge'}${tx.type==='payment'&&!dtIsMatch(tx)&&tx.int>0?' + '+fmtPlain(tx.int)+' interest':''}${tx.note&&!dtIsMatch(tx)?' · '+escHtml(tx.note):''}</span>
+              <span class="dt-txn-note${tx.paidOut?' dt-txn-wrap':''}">${tx.paidOut?`Counted as ${dtTxMonth(tx)} payment (paid at your bank)`:`${dtIsMatch(tx)?'Statement match':tx.type==='payment'?'Payment':'Charge'}${tx.type==='payment'&&!dtIsMatch(tx)&&tx.int>0?' + '+fmtPlain(tx.int)+' interest':''}${tx.note&&!dtIsMatch(tx)?' · '+escHtml(tx.note):''}`}</span>
             </span>
             <span class="dt-txn-right">
-              <span class="dt-txn-amt ${tx.type==='payment'||(tx.type==='match'&&!tx.up)?'pay':'charge'}">${tx.type==='payment'||(tx.type==='match'&&!tx.up)?'-':'+'}${fmt(tx.amount)}</span>
+              ${tx.paidOut?'':`<span class="dt-txn-amt ${tx.type==='payment'||(tx.type==='match'&&!tx.up)?'pay':'charge'}">${tx.type==='payment'||(tx.type==='match'&&!tx.up)?'-':'+'}${fmt(tx.amount)}</span>`}
               <button class="dt-txn-del" onclick="deleteDebtTransaction(${i},${ti})" title="Remove" aria-label="Remove this entry">✕</button>
             </span>
           </div>`).join('')}
@@ -16845,7 +16889,10 @@ function smMainRender(fresh){
     let D=null; try{ D=frDebtFacts(); }catch(e){}
     const owed=(state.debts||[]).reduce((t,d)=>t+Math.max(0,+d.balance||0),0);
     k='Debt-free by';
-    if(D && D.ok){ big=D.label; sub=`${fmtW(owed)} left to pay.${dtEstDebt()?' This date is an estimate, using a typical payment. Change it on the Debt page to what you really pay.':''} Each month's payment keeps this date. Anything extra moves it closer.`; }
+    // a check-in already lowered a balance by this month's payment, not yet counted: the date still counts that payment as to come
+    let bk=null; try{ bk=dtBankRows().find(x=>!dtNewThisMonth(x.r.d)); }catch(e){ bk=null; }
+    const mon=new Date().toLocaleDateString('en-CA',{month:'long'});
+    if(D && D.ok){ big=D.label; sub=`${fmtW(owed)} left to pay.${dtEstDebt()?' This date is an estimate, using a typical payment. Change it on the Debt page to what you really pay.':''} ${bk?`This date uses the balance you typed on ${dtBankDay(bk.on)} and still counts ${mon}'s payment as to come. Already paid ${mon} at your bank? Count it on the Debt page so the date is right.`:"Each month's payment keeps this date. Anything extra moves it closer."}`; }
     else { k='Your debt-free date'; cls=' kind'; big='One step away'; sub=`Your payments do not cover the interest yet, so no date shows. Raise your payment a little and a date appears.`; }   // the Next step card below holds the button
     extra=smSafeLine(S);
   } else if(g==='payday'){
@@ -16976,7 +17023,14 @@ function smEventItems(){
     const d=r.d; if(!d || !d.due || r.done || !(r.left>0) || !(r.pay>0)) return;
     const N=smDueNear(d.due===31?31:d.due); if(!N || N.d.getMonth()!==mon) return;
     const nm=escHtml(String(d.name||'Debt')), amt=fmtPlain(r.left), est=+d.payEst>0 && Math.abs((+d.min||0)-d.payEst)<0.005;   // a typical payment we filled in (dtEstDebt), never called theirs
-    const estS=est?' This amount is an estimate, using a typical payment.':'';
+    const estS=est?' This amount is an estimate, using a typical payment.':'', nw=dtAddedNow(d), B=dtBankPaid(d, r);
+    const tt=N.n===0?`Your ${nm} payment is due today`:N.n===1?`Your ${nm} payment is due tomorrow`:`Your ${nm} payment was due ${wd(N.d)}`;
+    // a check-in already took it off: counting it leads, so a Log tap never takes it off twice
+    if(B){ out.push({kind:'due', rk:rk(N.n)+1, on:`dtBankCount(${r.idx})`, btn:'Count it', alt:['Log a new payment',`smPayDebt(${r.idx})`], t:tt,
+      s:`Your check-in on ${dtBankDay(B.on)} already lowered this balance by ${fmtPlain(B.amt)}. Already paid at your bank? Count it so it only comes off once.`}); return; }
+    // a debt added this month: the date counts its payments from next month, so one now is on top of the plan
+    if(nw && N.n!==1){ out.push({kind:'due', rk:rk(N.n)+1, on:`smPayDebt(${r.idx})`, btn:`Log ${amt}`, t:tt,
+      s:`It was added this month, so its plan starts next month. A payment now is a head start. ${N.n===0?'Log it once it is sent.':'If it is sent, log it.'}`+estS}); return; }
     out.push({kind:'due', rk:rk(N.n)+1, on:`smPayDebt(${r.idx})`, btn:`Log ${amt}`,
       t:N.n===0?`Your ${nm} payment is due today`:N.n===1?`Your ${nm} payment is due tomorrow`:`Your ${nm} payment was due ${wd(N.d)}`,
       s:(N.n===0?`Your plan has ${amt} for it this month. Log it once it is sent.`:N.n===1?`${amt}, on ${md(N.d)}. Sent it early? Log it now.`:`Your plan has ${amt} for it. If it is sent, log it. If not, today is a good day for it.`)+estS}); }); }catch(e){ console.warn('next debts',e); }

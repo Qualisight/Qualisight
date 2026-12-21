@@ -822,6 +822,7 @@ header{
 .dt-txn-note{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .dt-txn-right{display:flex;align-items:center;gap:0.6rem;flex-shrink:0;}
 .dt-txn-amt{font-variant-numeric:tabular-nums;font-weight:600;}
+.dt-txn-note.dt-txn-wrap{white-space:normal;overflow:visible;line-height:1.35}
 .dt-txn-amt.pay{color:var(--accent);}
 .dt-txn-amt.charge{color:var(--red);}
 .dt-txn-del{background:transparent;border:none;color:var(--muted);cursor:pointer;font-size:0.72rem;padding:0.1rem 0.3rem;border-radius:5px;transition:color 0.15s,background 0.15s;}
@@ -4665,6 +4666,8 @@ body.wr-lock{overflow:hidden}
 .dt-move-log{flex:none;min-height:40px;padding:0 0.85rem;border-radius:10px;border:1px solid rgba(74,222,128,0.5);background:rgba(74,222,128,0.12);color:#4ade80;font:inherit;font-weight:800;font-size:0.86rem;cursor:pointer;font-variant-numeric:tabular-nums}
 .dt-move-log:hover,.dt-move-log:focus-visible{background:rgba(74,222,128,0.22)}
 .dt-move-ok{flex:none;font-size:0.84rem;font-weight:800;color:#4ade80}
+.dt-move-row.bank{flex-wrap:wrap}.dt-move-bank{flex-basis:100%}.dt-move-bank p{margin:0 0 0.5rem;font-size:0.82rem;line-height:1.45;color:var(--text)}
+.dt-move-bank-acts{display:flex;flex-wrap:wrap;align-items:center;gap:0.4rem 1rem}.dt-move-bank-acts .dt-move-link{min-height:44px;display:inline-flex;align-items:center}
 .dt-move-all{width:100%;margin-top:0.75rem;min-height:46px}
 .dt-move-fine{margin:0.6rem 0 0;font-size:0.78rem;color:var(--muted)}.dt-move-fine b{color:var(--text)}
 .dt-err{font-size:0.8rem;color:var(--red);margin-top:0.35rem;flex-basis:100%}.dt-err:empty{display:none}
