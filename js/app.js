@@ -305,7 +305,7 @@ function siWrong(){
 function qsEmailHash(e){ let h=2166136261; const s=String(e||'').trim().toLowerCase(); for(let i=0;i<s.length;i++){ h^=s.charCodeAt(i); h=Math.imul(h,16777619); } return (h>>>0).toString(36); }
 function siNextPageKeep(email){
   try{ const o=qsNextGet(); if(o){ o.h=qsEmailHash(email); localStorage.setItem('qs_next', JSON.stringify(o)); } }catch(e){}   // a pending email screen belongs to this address now
-  try{ const p=(new URLSearchParams(location.search).get('page')||'').toLowerCase(); if(SI_PAGE_OK.includes(p)) localStorage.setItem('qs_next_page', JSON.stringify({p, at:Date.now(), h:qsEmailHash(email)})); }catch(e){}
+  try{ const p=qsLinkPage(); if(SI_PAGE_OK.includes(p)) localStorage.setItem('qs_next_page', JSON.stringify({p, at:Date.now(), h:qsEmailHash(email)})); }catch(e){}
 }
 // A new email in the sign-in box starts the wrong-password count again, and puts the buttons back
 function siFailReset(){
@@ -322,7 +322,7 @@ function siLinkTarget(){
   const base='https://qualisight.ca/';
   try{ const o=JSON.parse(localStorage.getItem('qs_next')||'null');
     if(o && SI_NEXT_OK.includes(o.n) && Date.now()-(+o.at||0)<6*36e5) return base+'?next='+encodeURIComponent(o.n); }catch(e){}
-  try{ const p=(new URLSearchParams(location.search).get('page')||'').toLowerCase(); if(SI_PAGE_OK.includes(p)) return base+'?page='+encodeURIComponent(p); }catch(e){}
+  try{ const p=qsLinkPage(); if(SI_PAGE_OK.includes(p)) return base+'?page='+encodeURIComponent(p); }catch(e){}
   return base;
 }
 function siEmailInput(){ if(_siFails>0){ siFailReset(); const er=document.getElementById('si-error'); if(er) er.textContent=''; } siMagicLabel(); }
@@ -357,10 +357,11 @@ function qsWelcomeBack(from){
 }
 // Links that must show the page they were made for (a campaign, a tool page, a company lookup). Read once, before the URL is tidied.
 function qsLandingQuery(){
-  const o={camp:false, demo:false, signup:false};
+  const o={camp:false, demo:false, signup:false, cal:false};
   try{ const q=new URLSearchParams(location.search), src=q.get('src')||'';
     o.camp=!!(q.get('utm_campaign') || (src && src!=='payday_ics') || q.has('lookup') || q.has('hero') || q.has('embed'));
     if(q.get('utm_source')==='email' || window._qsNextFresh) o.camp=false;   // an email link opens the app, not a campaign page
+    if(q.get('utm_source')==='calendar'){ o.camp=false; o.cal=true; }   // a reminder in the person's own calendar opens the app (sign-in first when signed out)
     o.demo=!!(q.get('demo') || q.get('wrapped')==='1'); o.signup=q.get('signup')==='1'; }catch(e){}
   return o;
 }
@@ -436,6 +437,12 @@ function qsNextGet(){
     },1500);   // events.js loads after this file
   }catch(e){}
 })();
+// The page a link asks for: ?page=, or the Debt page for a payment reminder from the person's own calendar (those links carry no page)
+function qsLinkPage(q){
+  try{ q=q||new URLSearchParams(location.search); const p=String(q.get('page')||'').toLowerCase(); if(p) return p;
+    if(q.get('utm_source')==='calendar' && q.get('utm_campaign')==='debt_due') return 'debt'; }catch(e){}
+  return '';
+}
 function qsNextRun(){
   const o=qsNextGet(); if(!o || typeof currentUser==='undefined' || !currentUser || currentUser.isDemo || window._lpSandbox) return;
   try{ localStorage.removeItem('qs_next'); }catch(e){}
@@ -456,7 +463,9 @@ function qsNextOpen(n){
   if(typeof currentUser==='undefined' || !currentUser || currentUser.isDemo) return;
   const focus=(id,d)=>setTimeout(()=>{ const i=document.getElementById(id); if(i){ try{ i.scrollIntoView({block:'center'}); i.focus({preventScroll:true}); }catch(e){} } },d||250);
   if(n==='debt-add'){ showPage('debt'); window.scrollTo(0,0); setTimeout(()=>{ try{ addDebt(); }catch(e){} focus('d-name',100); },150); }
-  else if(n==='budget-setup'){ showPage('monthly'); window.scrollTo(0,0); if(bdFirstStep()==='pay') focus('bm-qs-pay'); else showQuickSetup(); }
+  else if(n==='budget-setup'){ showPage('monthly'); window.scrollTo(0,0); if(bdFirstStep()==='pay') focus('bm-qs-pay');
+    else if(!bdFirstStep() && pdHasBudget()){ try{ bdSec('bills',true); }catch(e){} focus('bd-bill-name',300); }   // a plan is already set up: the email's next ask is a bill, so open Bills
+    else showQuickSetup(); }
   else if(n==='home'){ showPage('rental'); window.scrollTo(0,0); }
   else if(n==='nospend'){ showPage('monthly'); window.scrollTo(0,0);
     // outside the No-Spend January window (or with no card yet) this opens the log box, where "I spent nothing today" also lives
@@ -465,7 +474,7 @@ function qsNextOpen(n){
 }
 // ?page=debt (or budget, home, investments, dashboard) opens that page after sign-in
 function qsPageParam(){
-  try{ const u=new URL(location.href); let p=(u.searchParams.get('page')||'').toLowerCase();
+  try{ const u=new URL(location.href); let p=qsLinkPage(u.searchParams);
     let kept=null; try{ kept=JSON.parse(localStorage.getItem('qs_next_page')||'null'); localStorage.removeItem('qs_next_page'); }catch(e){}
     if(!p && kept && kept.p && Date.now()-(+kept.at||0)<36e5 && currentUser && kept.h && kept.h===qsEmailHash(currentUser.email)) p=String(kept.p);
     if(!p) return;
@@ -952,25 +961,41 @@ function showToast(msg,o){
       if(Q && Date.now()<Q.until){ if(Q.n>=1){ try{ QA.log('bd_toast_dropped',{why:'first'}); }catch(e){} return; } Q.n++; } } }catch(e){}
   const it={msg:String(msg==null?'':msg), pri, min:o.min!=null?o.min:(pri>=2?6000:1800), dur:o.dur||(pri>=2?8000:7000)};
   const c=_tq.cur, el=document.getElementById('rollover-toast');
+  // An Undo is never pushed off screen by another Undo: the two (at most three) stack in one toast, each with its own button.
+  // The one case left alone is two Budget snapshot undos (bmUndo): only the latest snapshot exists, so an older button would be untrue.
+  try{ const U=/class="toast-undo"|Undo<\/button>/, S=/onclick="bmUndo\(\)"/;
+    if(c && el && el.classList.contains('show') && U.test(it.msg) && (c.parts||U.test(c.msg)) && !(S.test(it.msg) && S.test(c.msg))){
+      const live=[...el.querySelectorAll('.toast-part')].map(x=>x.innerHTML), prev=c.parts?live:[c.msg];
+      it.parts=prev.filter(m=>U.test(m)).slice(-2).concat([it.msg]); it.msg=it.parts.map(m=>`<div class="toast-part">${m}</div>`).join(''); it.pri=2; it.min=Math.max(it.min,6000); it.dur=Math.max(it.dur,9000);
+      toastShow(it); return; } }catch(e){}
   if(c && el && el.classList.contains('show') && Date.now()-c.at<c.min && (pri<c.pri || (pri===c.pri && pri<2))){ toastQueue(it); return; }
   if(c && el && el.classList.contains('show') && pri>c.pri && Date.now()-c.at<c.min) toastQueue(Object.assign({},c,{min:Math.min(c.min,2500)}));   // an interrupted message comes back after
   toastShow(it);
 }
 function toastQueue(it){
-  _tq.q.push(it); _tq.q.sort((a,b)=>b.pri-a.pri);
-  while(_tq.q.length>3){ const lo=Math.min(..._tq.q.map(x=>x.pri)), i=_tq.q.findIndex(x=>x.pri===lo), gone=_tq.q.splice(i,1)[0]; try{ QA.log('bd_toast_dropped',{pri:gone.pri}); }catch(e){} }
+  it.qAt=Date.now(); _tq.q.push(it); _tq.q.sort((a,b)=>b.pri-a.pri);
+  while(_tq.q.length>2){ const lo=Math.min(..._tq.q.map(x=>x.pri)), i=_tq.q.findIndex(x=>x.pri===lo), gone=_tq.q.splice(i,1)[0]; try{ QA.log('bd_toast_dropped',{pri:gone.pri}); }catch(e){} }
 }
 function toastShow(it){
   const el=document.getElementById('rollover-toast'), tx=document.getElementById('rollover-toast-text'); if(!el||!tx) return;
   tx.innerHTML=it.msg; el.classList.add('show'); it.at=Date.now(); _tq.cur=it;
   clearTimeout(_tq.t1); clearTimeout(_tq.t2); clearTimeout(window._toastTimer);
-  _tq.t1=setTimeout(()=>{ if(_tq.cur===it && _tq.q.length) toastShow(_tq.q.shift()); }, it.min);
-  _tq.t2=setTimeout(()=>{ if(_tq.cur===it) dismissToast(); }, it.dur);
+  _tq.t1=setTimeout(()=>{ if(_tq.cur===it){ const nx=toastNext(); if(nx) toastShow(nx); } }, it.min);
+  _tq.t2=setTimeout(()=>{ if(_tq.cur===it) dismissToast(); }, it.qAt&&it.pri<2?Math.min(it.dur,5000):it.dur);   // a message that had to wait stays up a shorter time
 }
 function dismissToast(){
   const el=document.getElementById('rollover-toast'); if(el) el.classList.remove('show');
   _tq.cur=null; clearTimeout(_tq.t1); clearTimeout(_tq.t2);
-  if(_tq.q.length) setTimeout(()=>{ if(!_tq.cur && _tq.q.length) toastShow(_tq.q.shift()); }, 400);
+  if(_tq.q.length) setTimeout(()=>{ if(!_tq.cur){ const nx=toastNext(); if(nx) toastShow(nx); } }, 400);
+}
+// An Undo inside a stacked toast was used: take just that part away
+function toastPartDone(btn){
+  try{ const p=btn&&btn.closest&&btn.closest('.toast-part'); if(p){ const box=p.parentNode; p.remove(); if(box && !box.querySelector('.toast-part')) dismissToast(); } else dismissToast(); }catch(e){}
+}
+// The next waiting message. One that has waited more than 12 seconds is old news and is dropped (an Undo is always kept).
+function toastNext(){
+  while(_tq.q.length){ const it=_tq.q.shift(); if(it.pri>=2 || Date.now()-(it.qAt||0)<12000) return it; try{ QA.log('bd_toast_dropped',{why:'stale'}); }catch(e){} }
+  return null;
 }
 
 function checkAndRollover(){
@@ -3548,7 +3573,7 @@ function renderStreak(){
   // the one streak people see: days you logged (a purchase or a no-spend day). Visits, weeks, rewards and the grove keep their own records quietly.
   const s=currentStreak(), best=Math.max(+state.longestStreak||0, s), sh=+state.shields||0;
   const logged=loggedToday();
-  let snow=''; try{ const S=typeof dqSnow==='function'?dqSnow():null; if(S&&S.live){ try{ dqSnowAwards(S); }catch(e){} snow=`<div class="streak-ev">December snow: <b>${S.n} of 25</b> days logged. ${S.n>=25?'Both charms earned.':S.n>=15?'Snowflake charm earned. 25 days adds Northern Lights.':'15 days earns the Snowflake charm.'}</div>`; } }catch(e){}
+  let snow=''; try{ const S=typeof dqSnow==='function'?dqSnow():null; if(S&&S.live){ try{ dqSnowAwards(S); }catch(e){} snow=`<div class="streak-ev">December snow: <b>${S.n} of ${S.top||25}</b> days logged. ${S.n>=25&&S.top!==15?'Both charms earned.':S.n>=15?(S.top===15?'Snowflake charm earned.':'Snowflake charm earned. 25 days adds Northern Lights.'):'15 days earns the Snowflake charm.'}</div>`; } }catch(e){}
   document.querySelectorAll('.streak-mount').forEach(el=>{
     el.innerHTML=`
       <div class="streak-flame ${s>0?'active':''}"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12.6 2.2c.4 3-1 4.7-2.5 6.4C8.6 10.3 7 12 7 14.8 7 18 9.3 21 12.2 21c3.2 0 5.3-2.6 5.3-5.8 0-2.4-1.1-4-2.2-5.3-.2 1.2-.8 2.2-1.7 2.8.5-3.6-.3-7.3-1-9.5z"/></svg></div>
@@ -5060,11 +5085,13 @@ function bmUndoOffer(msg,snap){
   showToast(`${msg} <button type="button" class="toast-undo" onclick="bmUndo()">Undo</button>`, {pri:2, min:6000, dur:9000});
   try{ bdUndoRender(); }catch(e){}
 }
+// The Budget snapshot Undo is gone or used: its button leaves the toast (only its own part when the toast is stacked)
+function bmUndoGone(){ try{ const b=document.querySelector('#rollover-toast .toast-undo[onclick="bmUndo()"]'); if(b) toastPartDone(b); }catch(e){} }
 function bmUndo(){
-  if(!_bmUndo) return;
-  if(bdSig()!==_bmUndoSig){ _bmUndo=null; try{ bdUndoRender(); }catch(e){} showToast('That can no longer be undone here, because something changed after it. Remove the item from its category instead.'); return; }
-  Object.assign(state,_bmUndo); _bmUndo=null; save(); renderMonthly(); try{ renderYearly(); renderDebt(); renderDashboard(); }catch(e){} try{ QA.log('bm_undo',{}); }catch(e){}
-  try{ renderDashboardPlus(); }catch(e){}
+  if(!_bmUndo){ bmUndoGone(); showToast('That can no longer be undone here.'); return; }
+  if(bdSig()!==_bmUndoSig){ _bmUndo=null; bmUndoGone(); try{ bdUndoRender(); }catch(e){} showToast('That can no longer be undone here, because something changed after it. Remove the item from its category instead.'); return; }
+  Object.assign(state,_bmUndo); _bmUndo=null; save(); renderMonthly(); try{ renderYearly(); renderDebt(); renderDashboard(); }catch(e){} try{ renderDashboardPlus(); }catch(e){} try{ QA.log('bm_undo',{}); }catch(e){}
+  bmUndoGone();
   showToast('<strong>Undone.</strong> Everything is back the way it was.', {pri:2, min:2500});
   try{ document.getElementById('ql-in')?.focus({preventScroll:true}); }catch(e){}
 }
@@ -5086,10 +5113,14 @@ function bmAddBill(cat,name,amt){
 }
 function bmBillPaid(b){ return (state.expenses||[]).some(e=>e.billId===b.id); }
 // A bill marked paid by mistake goes back to still due (a debt payment it made is put back too, through removeExpense)
+function bmDayOk(id){ const b=(state.bills||[]).find(x=>x && x.id===id); if(!b) return; b.day=Math.max(1,Math.min(31,parseInt(b.day,10)||1)); b.dayOk=true; try{ QA.log('bm_bill_day',{}); }catch(e){} save(); renderMonthly(); try{ renderDashboardPlus(); }catch(e){} }
+// A bill's own Undo leaves the toast once the bill is unpaid some other way (no dead button)
+function bmBillUndoGone(id){ try{ const k=String(id).replace(/[^\w-]/g,''); document.querySelectorAll('#rollover-toast .toast-undo').forEach(b=>{ if((b.getAttribute('onclick')||'').indexOf("bmBillUndo('"+k+"'")===0) toastPartDone(b); }); }catch(e){} }
 function bmUnpayBill(id){ let i=-1; (state.expenses||[]).forEach((e,k)=>{ if(e.billId===id) i=k; }); if(i<0) return;
+  bmBillUndoGone(id);
   try{ QA.log('bm_bill_unpaid',{pre:!!state.expenses[i].pre}); }catch(e){}
   try{ const F=state.bdFirst; if(F && F.pre && F.pre.bill===id && state.expenses[i].pre) delete F.pre; }catch(e){}
-  removeExpense(i); }
+  removeExpense(i); try{ renderDashboardPlus(); }catch(e){} }
 function bmPayBill(id){
   const b=(state.bills||[]).find(x=>x.id===id); if(!b || bmBillPaid(b)) return;
   bdPayBillAs(b, b.amt);
@@ -5104,7 +5135,19 @@ function bdPayBillAs(b, amt){
   try{ QA.log('bm_bill_paid',{}); QA.log('bd_log',{src:'bill', guessed:false}); }catch(e){}
   save(); renderMonthly(); try{ renderDashboard(); }catch(e){}
   const mo=new Date().toLocaleDateString('en-CA',{month:'long'});
-  bmUndoOffer(`<strong>${escHtml(b.name)} is paid for ${mo}.</strong> ${fmt(amt)} logged in ${escHtml(b.cat)}.`, snap);
+  _bmUndo=null; bmUndoGone(); try{ bdUndoRender(); }catch(e){}
+  showToast(`<strong>${escHtml(b.name)} is paid for ${mo}.</strong> ${fmt(amt)} logged in ${escHtml(b.cat)}. <button type="button" class="toast-undo" onclick="bmBillUndo('${String(b.id).replace(/[^\w-]/g,'')}',this)">Undo</button>`, {pri:2, min:6000, dur:9000});
+}
+// Undo for one bill marked paid: its own entry comes back off (and a debt payment it made is put back), whatever else was logged since
+function bmBillUndo(id, btn){
+  try{ toastPartDone(btn); }catch(e){}
+  let i=-1; (state.expenses||[]).forEach((e,k)=>{ if(e && e.billId===id) i=k; }); if(i<0){ bmBillUndoGone(id); showToast('That bill is already back to not paid.'); return; }
+  const r=state.expenses[i], b=(state.bills||[]).find(x=>x && x.id===id);
+  if(r.debtPay){ const d=(state.debts||[]).find(x=>x.name===r.debtPay.name); if(d) dtUndoPayAmt(d, r.debtPay.amt); }
+  state.expenses.splice(i,1); _bmUndo=null; bmUndoGone(); try{ bdUndoRender(); }catch(e){}
+  try{ QA.log('bm_bill_unpaid',{pre:false}); }catch(e){}
+  save(); renderMonthly(); try{ renderDebt(); renderDashboard(); }catch(e){} try{ renderDashboardPlus(); }catch(e){}
+  showToast(`${escHtml(b?b.name:'That bill')} is back to not paid.`);
 }
 function bmPayBillCore(b,auto,amt){
   const a=amt>0?Math.round(amt*100)/100:b.amt;
@@ -5128,7 +5171,7 @@ function bmAutoBills(){
 }
 function bmToggleAuto(id){ const b=(state.bills||[]).find(x=>x.id===id); if(!b) return; b.auto=!b.auto; if(!b.day) b.day=new Date().getDate(); try{ QA.log('bm_bill_autoset',{on:b.auto}); }catch(e){} save(); renderMonthly();
   showToast(b.auto?`<strong>${escHtml(b.name)}</strong> will log itself on the ${bmOrd(b.day)} of each month.`:`<strong>${escHtml(b.name)}</strong> will wait for you to mark it paid.`); }
-function bmSetDay(id,v){ const b=(state.bills||[]).find(x=>x.id===id); if(!b) return; b.day=Math.max(1,Math.min(31,parseInt(v,10)||1)); save(); renderMonthly(); }
+function bmSetDay(id,v){ const b=(state.bills||[]).find(x=>x.id===id); if(!b) return; b.day=Math.max(1,Math.min(31,parseInt(v,10)||1)); b.dayOk=true; save(); renderMonthly(); }
 function bmOrd(n){ const s=['th','st','nd','rd'], v=n%100; return n+(s[(v-20)%10]||s[v]||s[0]); }
 function bmRemoveBill(id){
   const b=(state.bills||[]).find(x=>x.id===id); if(!b) return;
@@ -5321,6 +5364,7 @@ function bmBillsRender(){
     <div class="bm-bills-sub">${due.length?`${fmtC(dueAmt)} still to pay`:'All paid this month'}</div></div>
     ${bills.map(b=>{ const paid=bmBillPaid(b), day=b.day||1; return `<div class="bm-bill${paid?' paid':''}"><div class="bm-bill-main"><div class="bm-bill-name">${escHtml(b.name)}</div>
       <div class="bm-bill-meta"><span>${escHtml(b.cat)}, due the</span><select aria-label="Day ${escHtml(b.name)} is due" onchange="bmSetDay('${b.id}',this.value)">${Array.from({length:31},(_,i)=>`<option value="${i+1}"${i+1===day?' selected':''}>${bmOrd(i+1)}</option>`).join('')}</select>
+      ${!b.dayOk&&!b.auto&&/^[\w-]+$/.test(String(b.id||''))?`<button type="button" class="bm-bill-dayok" onclick="bmDayOk('${b.id}')" aria-label="Yes, ${escHtml(b.name)} is due on the ${bmOrd(day)}">Yes, the ${bmOrd(day)}</button>`:''}
       <button type="button" class="bm-bill-auto ${b.auto?'on':''}" aria-pressed="${!!b.auto}" onclick="bmToggleAuto('${b.id}')" title="Log this bill by itself on its due day">${b.auto?'Logs itself: on':'Logs itself: off'}</button></div></div>
       <span class="bm-bill-amt">${fmt(b.amt)}</span>
       ${paid?`<span class="bm-bill-paid"><span aria-hidden="true">✓ </span>Paid</span><button type="button" class="bm-bill-unpay" onclick="bmUnpayBill('${b.id}')" aria-label="Mark ${escHtml(b.name)} unpaid">Mark unpaid</button>`:`<button type="button" class="bm-bill-pay" onclick="bmPayBill('${b.id}')" aria-label="Mark ${escHtml(b.name)} paid">Mark paid</button>`}
@@ -10822,7 +10866,7 @@ function cnRender(fresh){
   const N=state.coachNote||null;
   if(!N || !N.at || Date.now()-N.at>7*864e5) cnFetch();
   if(!N || !N.text){ el.innerHTML=_cnBusy?'<div class="mc-card cn-card"><div class="mc-k">From your coach</div><p class="mc-p">Reading your numbers...</p></div>':''; return; }
-  if(N.hidden){ el.innerHTML=''; return; }
+  if(N.hidden || !smCardShow('cn'+(+N.at||0),3)){ el.innerHTML=''; return; }   // each note takes a slot on at most 3 days; the coach itself is always one tap away
   const {text,act}=aiAction(N.text);
   const when=new Date(N.at).toLocaleDateString('en-CA',{month:'long',day:'numeric'});
   el.innerHTML=`<div class="mc-card cn-card"><div class="mc-k">From your coach, ${escHtml(when)}</div><div class="cn-t">${parseMarkdownFull(text)}</div>
@@ -16080,25 +16124,46 @@ function canAccessPremium(){
   return isPremium() || isTrialActive();
 }
 
+// The trial note at the top of every page. Quiet for the first 11 days; the last 3 days say the end date; after the trial it shows for
+// 3 days and can be closed; the day before Debt Pro's free time ends it says so. After that the plan is one line in Settings.
+function trialEndDate(){ try{ const t=new Date(currentUser.createdAt).getTime()+TRIAL_DAYS*864e5; return isNaN(t)?null:new Date(t); }catch(e){ return null; } }
+function trialBanState(){
+  if(!currentUser || currentUser.isDemo || isPremium()) return null;
+  const days=getTrialDaysLeft(), end=trialEndDate(), dl=d=>d.toLocaleDateString('en-CA',{month:'long',day:'numeric'});
+  const endTxt=end?dl(end):'';
+  if(days>3) return null;
+  if(days>0){ const n=end?Math.max(0,frDaysTo(end)):days, tm=end?end.toLocaleTimeString('en-CA',{hour:'numeric',minute:'2-digit'}):'';   // counted in calendar days, so the count and the date agree
+    const lead=n>=2?`<b>${n} days left</b> in your free trial of Investments and the Housing extras. It runs until ${endTxt}.`:n===1?`<b>Your free trial of Investments and the Housing extras ends tomorrow</b>, ${endTxt}.`:`<b>Your free trial of Investments and the Housing extras ends today</b> at ${tm.replace(/\.$/,'')}.`;
+    return {key:'tl'+(end?frIso(end):'')+'-'+n, html:`${lead} Your road home stays free either way.`}; }
+  let T=null; try{ T=smDpEnding(); }catch(e){}
+  if(T && T.n===0) return {key:T.key, html:`<b>Debt Pro and the AI coach are free ${T.txt}.</b> Your debt-free date and payment logging stay free after that.`};
+  if(!end || -frDaysTo(end)>3) return null;
+  let hasDebt=false; try{ hasDebt=(state.debts||[]).some(d=>d && (+d.balance||0)>0.01); }catch(e){}
+  let more=' Your dashboard, budget and road home stay free.';
+  try{ const ms=typeof debtProMsLeft==='function'?debtProMsLeft():0;
+    if(hasDebt && ms>0) more=` Debt Pro and the AI coach stay free for you until ${dl(new Date(Date.now()+ms))}.`;
+    else if(hasDebt && typeof serverDebtClock!=='undefined' && !serverDebtClock) more=` Debt Pro and the AI coach are free for ${DP_TRIAL_DAYS} days, starting the day you log your first payment or do your first check-in.`; }catch(e){}
+  return {key:'te'+frIso(end), html:`<b>Your free trial of Investments and the Housing extras ended on ${endTxt}.</b>${more}`};
+}
 function updateTrialBanner(){
+  try{ trialSetLine(); }catch(e){}
   const banner = document.getElementById('trial-banner');
   if(!banner) return;
-  if(!currentUser || currentUser.isDemo || isPremium()){
-    banner.style.display='none';
-    return;
-  }
-  const days = getTrialDaysLeft();
-  const textEl = document.getElementById('trial-banner-text');
-  if(days <= 0){
-    banner.style.display='flex';
-    textEl.innerHTML = `<span class="trial-urgent">Your 14 free days of Investments and the Housing extras have ended.</span> Your road home stays free. ${(typeof canUseCoach==='function' && canUseCoach()) ? 'Debt Pro and the AI coach are still free for you.' : (typeof serverDebtClock!=='undefined' && !serverDebtClock) ? 'Debt Pro and the AI coach are free for 35 days, starting the day you log your first payment or do your first check-in.' : ''}`;
-  } else if(days <= 3){
-    banner.style.display='flex';
-    textEl.innerHTML = `<span class="trial-urgent">${days} day${days!==1?'s':''} left in your free trial of Investments and the Housing extras.</span> Your road home stays free either way.`;
-  } else {
-    // First 11 days: no payment banner. Day one is about their own numbers, not pricing.
-    banner.style.display='none';
-  }
+  let B=null; try{ B=trialBanState(); }catch(e){ B=null; }
+  try{ if(B && state.nx && state.nx.x && state.nx.x[B.key]) B=null; }catch(e){}
+  if(!B){ banner.style.display='none'; return; }
+  banner.style.display='flex'; banner.dataset.key=B.key;
+  document.getElementById('trial-banner-text').innerHTML=B.html;
+}
+function trialBanX(){ const b=document.getElementById('trial-banner'), k=b&&b.dataset.key; try{ QA.log('trial_banner_close',{}); }catch(e){} if(b) b.style.display='none'; if(k) smDismiss(k); }
+// Settings: one line that always says which plan this is and until when
+function trialSetLine(){
+  const el=document.getElementById('set-plan'); if(!el) return;
+  if(!currentUser || currentUser.isDemo || isPremium()){ el.style.display='none'; return; }
+  const days=getTrialDaysLeft(), end=trialEndDate(), dl=d=>d.toLocaleDateString('en-CA',{month:'short',day:'numeric'});
+  let t=days>0 ? `Free trial until ${end?dl(end):'day 14'}` : 'Free plan';
+  try{ const ms=debtProMsLeft(); if(days<=0 && ms>0 && (state.debts||[]).some(d=>d && (+d.balance||0)>0.01)) t=`Free plan. Debt Pro free until ${dl(new Date(Date.now()+ms))}`; }catch(e){}
+  el.style.display='flex'; el.textContent=t+'. See Premium';
 }
 
 function showPaywall(src){
@@ -16154,6 +16219,7 @@ function showPaywall(src){
   window._pwCtx={deferred,endTxt};
   pwRender();
   try{ QA.log('paywall_view',{trial:inTrial,days,src:src||'other',dtrial:debtOnly,debt:hasDebt,home:homeGoal}); }catch(e){}
+  try{ pwOwnLine(); }catch(e){}
   const ov=document.getElementById('paywall-overlay');
   try{ window._pwBack = document.activeElement; }catch(e){}
   ov.classList.add('open'); ov.scrollTop=0;
@@ -16174,6 +16240,17 @@ function showPaywall(src){
       else if(!e.shiftKey && a===last){ e.preventDefault(); first.focus(); }
     }); }
   }catch(e){}
+}
+// Opened by tapping Investments after the trial: one read-only line about the holdings the person added, so they know nothing was lost
+function pwOwnLine(){
+  const g=window._pwGate; window._pwGate=''; const old=document.getElementById('pw-own'); if(old) old.remove();
+  if(g!=='investments' || smQuiet()) return;
+  const H=(state.portfolio||[]).filter(h=>h && hNum(h.shares)>0), n=H.length; if(!n) return;
+  let v=0; try{ v=H.reduce((t,h)=>t+(hMV(h)||0),0); }catch(e){ v=0; }
+  const sub=document.getElementById('paywall-sub'); if(!sub || !sub.parentNode) return;
+  const p=document.createElement('p'); p.id='pw-own'; p.className='pw-own';
+  p.innerHTML=`You added ${n} holding${n===1?'':'s'}${v>0?`, worth about <b>${fmtW(v)}</b>${H.every(h=>!hNoPrice(h))?' at the last prices we saved':''}`:''}. ${n===1?'It is':'They are'} still in your account. Premium opens ${n===1?'it':'them'} again and keeps the prices updated.`;
+  sub.parentNode.insertBefore(p, sub);
 }
 // Monthly or yearly. The button and the fine print always state exactly what is charged and when.
 let _pwPlan='month';
@@ -16197,6 +16274,7 @@ function closePaywall(){
 function gateCheck(page){
   if(!PREMIUM_PAGES.has(page)) return true; // free page
   if(canAccessPremium()) return true;        // has access
+  window._pwGate=page;
   showPaywall();
   return false;
 }
@@ -16380,7 +16458,7 @@ function renderHomeQuest(){
     </div>`;
     _hq.built=true;
     _hq.cv=mount.querySelector('canvas'); _hq.ctx=_hq.cv.getContext('2d');
-    const bind=(id,key)=>{ const el=document.getElementById(id); el.addEventListener('change',()=>{ const v=Math.max(0,parseFloat(el.value)||0); hqFund()[key]=v; if(!hqIsDemo()) save(); renderHomeQuest(); if(typeof renderJourney==='function') try{ renderJourney(); }catch(e){} }); el.addEventListener('input',()=>{ const v=Math.max(0,parseFloat(el.value)||0); hqFund()[key]=v; _hq.D=hqData(); hqText(_hq.D); }); };
+    const bind=(id,key)=>{ const el=document.getElementById(id); el.addEventListener('change',()=>{ const v=Math.max(0,parseFloat(el.value)||0); hqFund()[key]=v; if(key==='saved') hqStampSaved(); if(!hqIsDemo()) save(); renderHomeQuest(); if(typeof renderJourney==='function') try{ renderJourney(); }catch(e){} }); el.addEventListener('input',()=>{ const v=Math.max(0,parseFloat(el.value)||0); hqFund()[key]=v; _hq.D=hqData(); hqText(_hq.D); }); };
     bind('hq-price','price'); bind('hq-saved','saved'); bind('hq-monthly','monthly');
     const st=document.getElementById('hq-stage');
     if('ResizeObserver' in window){ _hq.ro&&_hq.ro.disconnect(); _hq.ro=new ResizeObserver(()=>{ hqSize(); hqDraw(0); }); _hq.ro.observe(st); }
@@ -16392,8 +16470,10 @@ function renderHomeQuest(){
   hqText(D);
   hqStart();
 }
+// The month the saved total was last typed or topped up, so the dashboard does not ask to add the same month's money again
+function hqStampSaved(){ try{ if(hqIsDemo() || window._lpSandbox) return; const d=new Date(); hqFund().editYm=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); }catch(e){} }
 function hqDeposit(n){
-  const hf=hqFund(); hf.saved=(hf.saved||0)+n;
+  const hf=hqFund(); hf.saved=(hf.saved||0)+n; hqStampSaved();
   _hq.floats.push({txt:`+${fmtW(n)}`,life:2,max:2});
   if(!hqIsDemo()) save();
   renderHomeQuest();
@@ -16663,7 +16743,7 @@ function dbMoves(){
   try{ const H=hqData(); if(!H.price) moves.push({ic:'home', t:'Plan your road home', s:'Set a target home price and see every stop to the keys', on:go('rental'), c:'#4ade80'});
     else if(H.next && !H.stops[7].done) moves.push({ic:'home', t:`Next stop: ${H.next.name}`, s: H.next.kind==='money' ? `${fmtW(Math.max(0,H.next.amt-H.saved))} to go` : H.next.desc, on:go('rental'), c:'#4ade80'}); }catch(e){}
   try{ const E=snEf(); if(E.base>0 && E.have<E.target) moves.splice(Math.min(1,moves.length),0,{ic:'jar', t:E.have>0?'Grow your safety net':'Start your safety net', s:E.have>0?`${E.cov.toFixed(1)} of ${E.months} months of expenses saved`:`Aim for ${fmtW(E.target)}, ${E.months} months of expenses`, on:"showPage('monthly');setTimeout(()=>{const e=document.getElementById('bm-safety');if(e)e.scrollIntoView({block:'start',behavior:'smooth'})},250)", c:'#22c55e'}); }catch(e){}
-  if(!(state.portfolio||[]).length) moves.push({ic:'tree', t:'Plant your money grove', s:'Add a TFSA, RRSP or FHSA holding', on:go('investments'), c:'#4ade80'});
+  if(!(state.portfolio||[]).length && canAccessPremium()) moves.push({ic:'tree', t:'Plant your money grove', s:'Add a TFSA, RRSP or FHSA holding', on:go('investments'), c:'#4ade80'});
   return moves.slice(0,3);
 }
 const DB_IC={
@@ -16803,36 +16883,233 @@ function smCatch(step){
   try{ renderDashboardPlus(); }catch(e){}
 }
 // Every candidate next step, most useful first. The card shows the first; "See all" shows the rest.
+// ── Next step helpers ──
+// Seen counts: an ask or an offer leads the card (or takes a dashboard slot) on at most a few days, then steps back. Kept in state.nx; the demo and previews write nothing.
+function smQuiet(){ return typeof currentUser==='undefined' || !currentUser || currentUser.isDemo || !!window._lpSandbox; }
+function smNx(){ if(!state.nx||typeof state.nx!=='object') state.nx={}; const N=state.nx; if(!N.seen||typeof N.seen!=='object') N.seen={}; if(!N.x||typeof N.x!=='object') N.x={}; return N; }
+function smKey(t){ return String(t||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,24)||'x'; }
+function smCapOk(key,max){ if(smQuiet()) return true; const s=smNx().seen[key]; return !s || (+s.n||0)<max || s.d===bmToday(); }
+function smSeenBump(key){
+  if(smQuiet() || !key) return; const N=smNx(), t=bmToday(), s=N.seen[key]||(N.seen[key]={n:0,d:''}); if(s.d===t) return;
+  s.n=(+s.n||0)+1; s.d=t;
+  const ks=Object.keys(N.seen); if(ks.length>40) ks.sort((a,b)=>String(N.seen[a].d).localeCompare(String(N.seen[b].d))).slice(0,ks.length-40).forEach(k=>{ delete N.seen[k]; });
+  clearTimeout(window._smSeenT); window._smSeenT=setTimeout(()=>{ try{ save(); }catch(e){} },400);
+}
+// A dashboard card that repeats (the Monday note offer, one coach note): shown on at most `max` days
+function smCardShow(key,max){ if(!smCapOk(key,max||3)) return false; smSeenBump(key); return true; }
+function smDismiss(key){
+  if(smQuiet() || !/^[\w:-]+$/.test(String(key||''))) return; const X=smNx().x; X[key]=bmToday();
+  // only dated notes (trial and Debt Pro ones) are ever pruned: a 'not for me' or a skipped date ask is kept for good
+  const ks=Object.keys(X).filter(k=>/^(tl|te|dp)\d/.test(k)); if(ks.length>12) ks.sort((a,b)=>String(X[a]).localeCompare(String(X[b]))).slice(0,ks.length-12).forEach(k=>{ delete X[k]; });
+  if(window._smAsk && window._smAsk.key===key) window._smAsk=null;
+  try{ save(); }catch(e){} try{ updateTrialBanner(); }catch(e){} try{ renderDashboardPlus(); }catch(e){}
+}
+// A day of the month as a real date: the 31st means the last day of a shorter month. Only a date from 3 days back to tomorrow counts as "near".
+function smDueNear(day){
+  day=parseInt(day,10)||0; if(!(day>=1 && day<=31)) return null; const t=frToday(), y=t.getFullYear(), m=t.getMonth();
+  for(const k of [0,1,-1]){ const last=new Date(y,m+k+1,0).getDate(), d=new Date(y,m+k,Math.min(day,last),12), n=frDaysTo(d); if(n>=-3 && n<=1) return {d,n}; }
+  return null;
+}
+// Debt Pro's free time ending today or tomorrow, for someone it matters to (their sign-up trial is over and they still owe)
+function smDpEnding(){
+  try{ if(smQuiet() || isPremium() || getTrialDaysLeft()>0) return null; const ms=debtProMsLeft(); if(!(ms>0)) return null;
+    if(!(state.debts||[]).some(d=>d && (+d.balance||0)>0.01)) return null;
+    const end=new Date(Date.now()+ms), n=frDaysTo(end); if(n<0 || n>1) return null;
+    return {key:'dp'+frIso(end), n, end, txt:`until ${end.toLocaleTimeString('en-CA',{hour:'numeric',minute:'2-digit'})} ${n?'tomorrow':'today'}, ${end.toLocaleDateString('en-CA',{month:'long',day:'numeric'})}`}; }catch(e){ return null; }
+}
+// How long ago the payday on the card landed, and whether it is already dealt with. Reads the payday sheet's own record when it exists
+// (state.fr.due = the landed payday, state.fr.paid = marked done, due.x = skipped), else the banner kept for this visit.
+function smPaydayAge(){
+  const S=state.fr||{}, D=S.due, B=window._pdBan, was=String((D&&D.was)||(B&&B.was)||'');
+  if(D && D.x) return {age:0, done:true};
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(was)) return {age:0, done:false};
+  if(S.paid && S.paid.was===was) return {age:0, done:true};
+  let l=new Date(was+'T12:00:00'); try{ l=qsLandRaw(l); }catch(e){}
+  return {age:isNaN(l)?0:Math.max(0,-frDaysTo(l)), done:false};
+}
+// The 1st to the 3rd of the month: the check-in ranks with the dated events. After that it steps below them.
+function smCheckinEarly(){
+  try{ if(typeof mcDueDays==='function'){ const n=mcDueDays(); if(n!=null && isFinite(n)) return n<3; } }catch(e){}
+  try{ if(typeof mcDueSince==='function'){ const v=mcDueSince(), d=v instanceof Date?v:(v?new Date(String(v).length===7?v+'-01T12:00:00':String(v).slice(0,10)+'T12:00:00'):null); if(d && !isNaN(d)) return -frDaysTo(d)<3; } }catch(e){}
+  return new Date().getDate()<=3;
+}
+// Dated money events from the person's own dates: a bill or a debt payment due today or tomorrow (or up to 3 days late), and Debt Pro's last free day.
+// A bill counts only once the person has set its day (dayOk); a debt only with a due day. No date, no event.
+function smEventItems(){
+  if(smQuiet()) return [];
+  const out=[], mon=frToday().getMonth(), rk=n=>n===0?10:n===1?30:50;
+  const wd=d=>d.toLocaleDateString('en-CA',{weekday:'long'}), md=d=>d.toLocaleDateString('en-CA',{weekday:'short',month:'short',day:'numeric'});
+  try{ (state.bills||[]).forEach(b=>{
+    if(!b || !b.dayOk || b.auto || !(+b.amt>0) || !/^[\w-]+$/.test(String(b.id||'')) || bmBillPaid(b)) return;
+    const N=smDueNear(b.day); if(!N || N.d.getMonth()!==mon) return;   // this month's bill only, so Mark paid always works
+    const nm=escHtml(String(b.name||'Bill')), amt=fmt(+b.amt);
+    out.push({kind:'bill', rk:rk(N.n), on:`smPayBill('${b.id}')`, btn:'Mark paid',
+      t:N.n===0?`${nm} is due today`:N.n===1?`${nm} is due tomorrow`:`${nm} was due ${wd(N.d)}`,
+      s:N.n===0?`${amt} this month. Mark it paid once it has gone out.`:N.n===1?`${amt}, on ${md(N.d)}. Sent it early? Mark it paid.`:`${amt}. If it has gone out, mark it paid. If not, today is a good day for it.`}); }); }catch(e){ console.warn('next bills',e); }
+  try{ const P=dtMonthPlan(); if(P) P.rows.forEach(r=>{
+    const d=r.d; if(!d || !d.due || r.done || !(r.left>0) || !(r.pay>0)) return;
+    const N=smDueNear(d.due===31?31:d.due); if(!N || N.d.getMonth()!==mon) return;
+    const nm=escHtml(String(d.name||'Debt')), amt=fmtPlain(r.left);
+    out.push({kind:'due', rk:rk(N.n)+1, on:`smPayDebt(${r.idx})`, btn:`Log ${amt}`,
+      t:N.n===0?`Your ${nm} payment is due today`:N.n===1?`Your ${nm} payment is due tomorrow`:`Your ${nm} payment was due ${wd(N.d)}`,
+      s:N.n===0?`Your plan has ${amt} for it this month. Log it once it is sent.`:N.n===1?`${amt}, on ${md(N.d)}. Sent it early? Log it now.`:`Your plan has ${amt} for it. If it is sent, log it. If not, today is a good day for it.`}); }); }catch(e){ console.warn('next debts',e); }
+  try{ const T=smDpEnding(); if(T && !smNx().x[T.key]) out.push({kind:'trial', rk:45, on:`smDismiss('${T.key}')`, btn:'Got it', alt:['See Premium',"showPaywall('debt_trial_end')"],
+    t:`Debt Pro and the AI coach are free ${T.txt}`, s:'Your debt-free date, payment logging and budget stay free after that. Premium keeps the monthly re-plan and the coach.'}); }catch(e){}
+  return out;
+}
+function smPayBill(id){ try{ bmPayBill(id); }catch(e){ console.warn('next bill',e); } try{ renderDashboardPlus(); }catch(e){} }
+function smPayDebt(i){
+  let r=null; try{ const P=dtMonthPlan(); r=P&&P.rows.find(x=>x.idx===i); }catch(e){}
+  if(!r || r.done || !(r.left>0)){ try{ renderDashboardPlus(); }catch(e){} return; }
+  if(dtStale(r.d)){ showPage('debt'); window.scrollTo(0,0); setTimeout(()=>{ try{ dtQuickLog(i, r.left); }catch(e){} },350); return; }   // on the Debt page, so Debt Pro hears about it there   // an out-of-date balance is asked about on the Debt page first
+  const d=r.d, first=!(state.debts||[]).some(x=>(x.transactions||[]).some(t=>t && t.type==='payment'));
+  try{
+    if(first) dtQuickLog(i, r.left);   // the very first payment: the Debt page's own path, with its own message
+    else { const res=dtPay(d, r.left); if(res){ try{ QA.log('dt_quicklog',{n:1}); }catch(e){} dtAfterPay(d, res, true);
+      if(res.cleared) showToast(dtPayToast(d,res,0));
+      else { window._smDebtTx={i, tx:res.tx}; showToast(`${dtPayToast(d,res,(window._dtMoved&&window._dtMoved.n)||0)} <button type="button" class="toast-undo" onclick="smDebtUndo(this)">Undo</button>`, {pri:2, min:6000, dur:9000}); } } }
+  }catch(e){ console.warn('next debt',e); }
+  smDpTouch();
+  try{ renderDashboardPlus(); }catch(e){}
+}
+// The Debt page tells the server about a first logged payment when it redraws Debt Pro (that starts the 35 free days). The Debt page is not
+// on screen here, so the same request (dpFetch with the same inputs) is sent from the card.
+function smDpTouch(){
+  try{ if(smQuiet() || serverDebtClock || typeof sb==='undefined') return; const inp=dpInputs(); if(!inp.n || !inp.body.paid) return;
+    clearTimeout(_dp.t); const seq=++_dp.seq; _dp.key=''; dpFetch(seq, inp.body).then(()=>{ try{ updateTrialBanner(); }catch(e){} },()=>{}); }catch(e){ console.warn('next debt pro',e); }
+}
+function smDebtUndo(btn){
+  try{ toastPartDone(btn); }catch(e){}
+  const U=window._smDebtTx; window._smDebtTx=null; if(!U || smQuiet()) return; const d=(state.debts||[])[U.i]; if(!d) return;
+  let ok=false; try{ ok=dtRemoveTx(d, U.tx); }catch(e){}
+  if(!ok){ showToast('That payment can no longer be undone here. Open the debt and remove it from its history.'); return; }
+  try{ save(); }catch(e){} try{ renderDebt(); renderDashboard(); }catch(e){} try{ renderDashboardPlus(); }catch(e){}
+  showToast(`Taken back off. ${escHtml(String(d.name||'Your debt'))} is as it was.`);
+}
+// No-Spend January (Dec 26 to Jan 31): an invite for people who budget (on at most 3 days), then one tick a day once they are in
+function smNsjItem(){
+  if(smQuiet()) return null; const W=bdNsjWindow(); if(!W || W.phase==='done') return null; const N=bdNsjOn();
+  if(!N){ const td=new Date(); if(W.phase==='live' && td.getDate()>=31) return null;   // nothing left to join on the last day
+    if(!(pdHasBudget() || bdLogN()>0) || smNx().x.nsjJoin || !smCapOk('nsjJoin',3)) return null;
+    return {kind:'nsj', rk:70, key:'nsjJoin', on:'smNsjJoin()', btn:'Join in', alt:['Not for me',"smDismiss('nsjJoin')"],
+      t:W.phase==='pre'?'No-Spend January starts on January 1':'No-Spend January is on', s:'Spend only on rent and bills, and count each day you spend nothing else. No streak to break: every quiet day counts.'}; }
+  if(W.phase!=='live') return null;
+  const days=bdNsjDays(N), ok=days.filter(x=>x.st==='ok').length, t=days.find(x=>x.iso===bmToday()), y=days.find(x=>x.iso===bmYesterday()), dn=new Date().getDate();
+  if(y && y.st==='open' && y.iso>=String(N.joined||''))
+    return {kind:'nsj', rk:70, on:"bmNoSpend('yesterday');renderDashboardPlus()", btn:'Nothing yesterday', alt:['I spent something',"dqGo('log')"],
+      t:'Did you spend anything yesterday?', s:`No-Spend January, day ${dn} of 31. Yesterday counts as a quiet day once you tick it.`};
+  if(t && t.st==='today')
+    return {kind:'nsj', rk:70, on:'bmNoSpend()', btn:'I spent nothing today', alt:['Log spending',"dqGo('log')"],
+      t:`No-Spend January, day ${dn} of 31`, s:`${ok} quiet day${ok===1?'':'s'} so far. Tick today if nothing went out besides bills. Buy something later and it comes off by itself.`};
+  return null;
+}
+function smNsjJoin(){ try{ bdNsjJoin(bdNsjPending()?'page':undefined); }catch(e){ console.warn('nsj join',e); } try{ renderDashboardPlus(); }catch(e){} }
+// A home saver's monthly amount: offered from the month after the plan was made or last updated, cleared by one tap (with Undo)
+function smHomeItem(){
+  if(smQuiet()) return null; const h=state.homeFund; if(!h || !(h.price>0) || !(+h.monthly>0)) return null;
+  const now=mcMonth(), M=state.mc||{}; if(h.addYm===now || h.editYm===now || M.last===now) return null;   // added, or the total was typed again this month (Housing or the check-in)
+  const base=[String(M.since||''), String(M.last||''), String(h.addYm||'')].sort().pop(); if(!base || base>=now) return null;
+  try{ if(hqFhsaLinked()) return null; }catch(e){}   // an FHSA read from Investments grows by itself: adding here could count it twice
+  try{ const D=hqData(); if(D && D.stops && D.stops[7] && D.stops[7].done) return null; }catch(e){}
+  let due=false; try{ due=typeof mcDue==='function' && mcDue() && smCheckinEarly(); }catch(e){} if(due) return null;   // on the 1st to 3rd the check-in asks for the same number
+  const amt=fmtPlain(Math.round(+h.monthly*100)/100), mn=new Date().toLocaleDateString('en-CA',{month:'long'});
+  return {kind:'home', rk:75, on:'smHomeAdd()', btn:`Add ${amt}`, alt:['A different amount',"showPage('rental');window.scrollTo(0,0)"],
+    t:`Add ${mn}'s ${amt} to your home fund`, s:`You planned ${amt} a month. Tap once it is set aside, and your saved total moves up.`};
+}
+function smHomeAdd(){
+  if(smQuiet()) return; const h=state.homeFund; if(!h || !(+h.monthly>0) || h.addYm===mcMonth()) return;
+  const amt=Math.round(+h.monthly*100)/100; h.saved=Math.round(((+h.saved||0)+amt)*100)/100; h.addYm=mcMonth(); h.addAmt=amt;
+  try{ QA.log('home_month_add',{}); }catch(e){} try{ recordActivity(); }catch(e){} try{ save(); }catch(e){} try{ renderAll(); }catch(e){}
+  let tot=h.saved; try{ tot=hqSavedAll(); }catch(e){}
+  showToast(`<strong>${fmtPlain(amt)} added to your home fund.</strong> You have ${fmtW(tot)} saved now. <button type="button" class="toast-undo" onclick="smHomeUndo(this)">Undo</button>`, {pri:2, min:6000, dur:9000});
+}
+function smHomeUndo(btn){
+  try{ toastPartDone(btn); }catch(e){}
+  const h=state.homeFund; if(smQuiet() || !h || h.addYm!==mcMonth() || !(+h.addAmt>0)) return;
+  h.saved=Math.max(0, Math.round(((+h.saved||0)-h.addAmt)*100)/100); delete h.addYm; delete h.addAmt;
+  try{ save(); }catch(e){} try{ renderAll(); }catch(e){} try{ renderDashboardPlus(); }catch(e){} showToast('Taken back off. Your home fund is as it was.');
+}
+// No dates yet: ask for one, one item at a time. A debt with no due day (on at most 3 days), or a bill whose day was never confirmed (asked once).
+function smAskItem(){
+  if(smQuiet()) return null; const N=smNx(), c=[];
+  (state.debts||[]).forEach((d,i)=>{ if(d && (+d.balance||0)>0.01 && !d.due) c.push({key:'ad:'+smKey(d.name||'debt'), who:'d', i, name:String(d.name||'Debt'), v:0}); });
+  (state.bills||[]).forEach(b=>{ if(b && !b.dayOk && !b.auto && /^[\w-]+$/.test(String(b.id||''))) c.push({key:'ab:'+b.id, who:'b', id:b.id, name:String(b.name||'Bill'), v:+b.day||0}); });
+  const a=c.find(x=>!N.x[x.key] && smCapOk(x.key,x.who==='b'?1:3)); if(!a) return null;   // a bill's day is asked about once; the Bills page keeps a one-tap confirm
+  const S=(window._smAsk && window._smAsk.key===a.key) ? window._smAsk : (window._smAsk={key:a.key, v:a.v, who:a.who, i:a.i, id:a.id});
+  const days=a.who==='d' ? Array.from({length:28},(_,k)=>k+1).concat([31]) : Array.from({length:31},(_,k)=>k+1);
+  const opts='<option value="">Pick a day</option>'+days.map(n=>`<option value="${n}"${n===+S.v?' selected':''}>${a.who==='d'&&n===31?'Last day of the month':bmOrd(n)}</option>`).join('');
+  const nm=escHtml(a.name);
+  return {kind:'ask', rk:qsFirstWeek()?95:85, key:a.key, on:'smAskSave()', btn:'Save the day', alt:['Skip this',`smDismiss('${a.key}')`],
+    t:a.who==='d'?`What day is your ${nm} payment due?`:`What day is ${nm} due?`,
+    s:a.who==='b'&&a.v?`Your bills list says the ${bmOrd(a.v)}. Is that right? Save it, or pick the right day, and this card shows it the day before and on the day.`:'Pick the day of the month. This card then shows it the day before and on the day.',
+    html:`<label class="sm-ask"><span>Day of the month</span><select id="sm-ask-day" onchange="smAskPick(this.value)">${opts}</select></label><div class="sm-ask-err" id="sm-ask-err" role="alert"></div>`};
+}
+function smAskPick(v){ if(window._smAsk) window._smAsk.v=parseInt(v,10)||0; const er=document.getElementById('sm-ask-err'); if(er) er.textContent=''; }
+function smAskSave(){
+  const S=window._smAsk; if(!S || smQuiet()) return;
+  const sel=document.getElementById('sm-ask-day'), er=document.getElementById('sm-ask-err'), n=parseInt(sel?sel.value:S.v,10)||0;
+  const bad=()=>{ if(er) er.textContent='Pick the day of the month first.'; try{ sel.focus(); }catch(e){} };
+  let nm='', txt='';
+  if(S.who==='d'){ const d=(state.debts||[])[S.i]; if(!d || 'ad:'+smKey(d.name||'debt')!==S.key){ window._smAsk=null; renderDashboardPlus(); return; }
+    if(!(n>=1 && (n<=28 || n===31))) return bad(); d.due=n; nm=d.name||'Debt'; txt=n===31?'last day':bmOrd(n); try{ QA.log('dp_due_set',{set:true}); }catch(e){} }
+  else { const b=(state.bills||[]).find(x=>x && x.id===S.id); if(!b){ window._smAsk=null; renderDashboardPlus(); return; }
+    if(!(n>=1 && n<=31)) return bad(); b.day=n; b.dayOk=true; nm=b.name||'Bill'; txt=bmOrd(n); try{ QA.log('bm_bill_day',{}); }catch(e){} }
+  window._smAsk=null; try{ save(); }catch(e){}
+  showToast(`<strong>Saved.</strong> ${escHtml(String(nm))} is due on the ${txt} of each month.`);
+  try{ renderDashboardPlus(); }catch(e){}
+}
+// Every candidate next step. A dated money event from the person's own dates always leads; then plan fixes, the monthly things,
+// setup and date asks (each leads on at most 3 days), and only then quests and ideas. The card shows the first; "See all" shows the rest.
 function smNextItems(){
-  const out=[], add=(kind,t,s,on,btn)=>{ if(t && on) out.push({kind,t,s:s||'',on,btn:btn||'Go'}); };
+  const out=[], add=(kind,t,s,on,btn,x)=>{ if(t && on) out.push(Object.assign({kind,t,s:s||'',on,btn:btn||'Go'},x||{})); };
   const demo=typeof currentUser!=='undefined'&&currentUser&&currentUser.isDemo;
   try{ const B=window._pdBan; if(B && !pdOff() && B.uid===currentUser.id) add('payday',pdBanHead(B).t,pdBanHead(B).s,'pdBanGo()','Open my payday'); }catch(e){}
+  try{ smEventItems().forEach(x=>out.push(x)); }catch(e){ console.warn('next events',e); }
   try{ if(smGoal()==='debt'){ const D=frDebtFacts(); if(D && !D.ok) add('raise','Raise your payment','A little more each month covers the interest, and your debt-free date appears.',"showPage('debt');setTimeout(()=>dtJump('slider'),350)",'Raise my payment'); } }catch(e){}
   try{ const S=bdSafe(), short=bdShortfall(); if(S.plan>0){
     if(short>0) add('fit','Make your plan fit your pay','Lower one or two jar goals until they fit what you take home.','showQuickSetup();bdGoalsInView()','Adjust my goals');
     else if(S.avail<0) add('over','Look at where it went','See which jars went over, and raise a goal if the plan was too tight.',"showPage('monthly');window.scrollTo(0,0)",'See my budget'); } }catch(e){}
   try{ if(!demo && typeof mcDue==='function' && mcDue()) add('checkin','Your monthly check-in',mcCopy().s,"mcOpen('card')",'Start my check-in'); }catch(e){}
-  try{ const o=state.onb; if(o && !o.hidden && !demo){ const items=obChecklist(), n=items.length, done=items.filter(i=>i.done).length, nx=items.find(i=>!i.done&&i.go);
-    if(nx) add('setup',nx.t,`Setup list: ${done} of ${n} done.`,nx.go,'Do it'); } }catch(e){}
+  try{ [smNsjItem(), smHomeItem()].forEach(x=>{ if(x) out.push(x); }); }catch(e){ console.warn('next monthly',e); }
+  try{ const o=state.onb; if(o && !o.hidden && !demo){ const items=obChecklist(), n=items.length, done=items.filter(i=>i.done).length, nx=items.find(i=>!i.done&&i.go&&smCapOk('su:'+smKey(i.t),3));
+    if(nx){ const key='su:'+smKey(nx.t);
+      if(nx.alt && /noDebt/.test(String(nx.alt[1]||''))) add('setup','Do you owe anything?','A credit card, a loan or a line of credit. If you owe nothing, say so and this step is done.',"showPage('debt');setTimeout(()=>{try{addDebt()}catch(e){}},150)",'Add a debt',{key, alt:['I have no debt',"obMark('noDebt')"]});
+      else add('setup',nx.t,`Setup list: ${done} of ${n} done.`,nx.go,'Do it',{key}); } } }catch(e){}
+  try{ const a=smAskItem(); if(a) out.push(a); }catch(e){ console.warn('next ask',e); }
   try{ const D=dqState(), q=dqToday(); if(D.od!==todayStr()){ if(q.done()) add('reward','Your daily reward is ready',`${q.name}: done. Open it for XP and a charm.`,'dqOpen()','Open it');
     else add('quest',`Today's quest: ${q.name}`,q.desc,`dqGo('${q.go}')`,'Go'); } }catch(e){}
   try{ const hasDaily=out.some(x=>x.kind==='quest'||x.kind==='reward'); dbMoves().forEach(m=>{ if(m.ic==='flame' && hasDaily) return; add('move',m.t,m.s,m.on,'Go'); }); }catch(e){}
   try{ if(!JOURNEY_STAGES.every(s=>s.done())){ const cur=computeJourneyStage(), st=JOURNEY_STAGES[cur]; add('journey',`Step ${cur+1} of 4: ${st.title}`,st.next(),`showPage('${st.page}')`,'Go'); } }catch(e){}
-  const seen={}; return out.filter(x=>{ const key=x.on; if(seen[key]) return false; seen[key]=1; return true; });
+  let early=true; try{ early=smCheckinEarly(); }catch(e){}
+  const RK={payday:20, raise:60, fit:60, over:60, checkin:early?40:80, setup:90, reward:100, quest:100, move:110, journey:120};
+  // a home saver with no debts who already added this month's amount has done the check-in's job: a late check-in steps aside
+  let homeDone=false; try{ const h=state.homeFund; homeDone=!early && !!h && h.addYm===mcMonth() && !(state.debts||[]).some(d=>d && (+d.balance||0)>0.01); }catch(e){}
+  // Payday leads only while it is fresh: pay landed today or in the last 3 days, and it is not marked done or skipped. Older, it sits under the due items.
+  let PD={age:0, done:false}; try{ PD=smPaydayAge(); }catch(e){}
+  const list=out.filter(x=>!(homeDone && x.kind==='checkin') && !(x.kind==='payday' && PD.done));
+  list.forEach((x,i)=>{ if(x.rk==null) x.rk=RK[x.kind]||105; x._i=i;
+    // a late check-in and the monthly home amount each lead on at most 3 days in a month, then wait under "See all"
+    if(x.kind==='payday' && PD.age>3) x.rk=55;
+    if(x.kind==='checkin' && !early) x.key='ci'+mcMonth(); if(x.kind==='home') x.key='hm'+mcMonth();
+    if((x.kind==='home' || (x.kind==='checkin' && !early)) && !smCapOk(x.key,3)) x.rk=108; });
+  list.sort((a,b)=>a.rk-b.rk || a._i-b._i);
+  const seen={}; return list.filter(x=>{ const key=x.on; if(seen[key]) return false; seen[key]=1; return true; });
 }
 function smNextLog(kind){ try{ QA.log('dash_next_tap',{kind}); }catch(e){} }
 function smNextRender(fresh){
   const el=document.getElementById('sm-next'), all=document.getElementById('sm-all'), more=document.getElementById('sm-more'); if(!el) return;
   if(fresh){ el.innerHTML=''; if(all) all.hidden=true; if(more) more.innerHTML=''; return; }
-  const it=smNextItems(), first=it[0], rest=it.slice(1).filter(x=>!['setup','quest','reward'].includes(x.kind));
+  const it=smNextItems(), first=it[0], rest=it.slice(1).filter(x=>!['setup','quest','reward','ask'].includes(x.kind));
   const open=!!window._smAll;
   if(all) all.hidden=!open;
   if(more) more.innerHTML=rest.length?`<h3 class="sm-all-h">More next steps</h3><ul class="sm-more">${rest.map(x=>`<li><span><b>${x.t}</b><small>${x.s}</small></span><button type="button" onclick="smNextLog('${x.kind}');${x.on}">${x.btn}</button></li>`).join('')}</ul>`:'';
   const extra=document.querySelectorAll('#sm-all .obc, #sm-all .dq-card').length, n=rest.length+extra;
   if(!first){ el.innerHTML=''; return; }
+  try{ if(first.key) smSeenBump(first.key); }catch(e){}
+  const alt=first.alt?`<button type="button" class="sm-next-alt" onclick="smNextLog('${first.kind}_alt');${first.alt[1]}">${first.alt[0]}</button>`:'';
   el.innerHTML=`<section class="sm-next" aria-labelledby="sm-next-k"><div class="sm-next-k" id="sm-next-k">Next step</div>
-    <div class="sm-next-t"><b>${first.t}</b>${first.s?`<span>${first.s}</span>`:''}</div>
-    <div class="sm-next-acts"><button type="button" class="sm-next-go" onclick="smNextLog('${first.kind}');${first.on}">${first.btn}</button>${n?`<button type="button" class="sm-next-all" aria-expanded="${open}" aria-controls="sm-all" onclick="smSeeAll(this)">${open?'Hide':'See all'}</button>`:''}</div></section>`;
+    <div class="sm-next-t"><b>${first.t}</b>${first.s?`<span>${first.s}</span>`:''}</div>${first.html||''}
+    <div class="sm-next-acts"><button type="button" class="sm-next-go" onclick="smNextLog('${first.kind}');${first.on}">${first.btn}</button>${alt}${n?`<button type="button" class="sm-next-all" aria-expanded="${open}" aria-controls="sm-all" onclick="smSeeAll(this)">${open?'Hide':'See all'}</button>`:''}</div></section>`;
 }
 function smSeeAll(btn){
   window._smAll=!window._smAll; const all=document.getElementById('sm-all'); if(all) all.hidden=!window._smAll;
@@ -17063,7 +17340,7 @@ function renderAll(){
         try{ lpWbShow(); }catch(e){}
         // A tool page's "Save" button sends ?signup=1: open account creation straight away
         // Links in our emails send ?signin=1: a signed-out person lands on sign-in (with the email-link option), not the sales page
-        let iq=null; try{ iq=new URLSearchParams(location.search).get('signin'); if(!iq && window._qsNextFresh) iq='1'; }catch(e){}   // only the load that came from the link opens sign-in
+        let iq=null; try{ iq=new URLSearchParams(location.search).get('signin'); if(!iq && (window._qsNextFresh || LQ.cal)) iq='1'; }catch(e){}   // only the load that came from the link opens sign-in
         // A sign-in link that was already used or is too old comes back with an error in the address: say so and offer a fresh one
         try{ if(hashParams.get('error_code') || hashParams.get('error')){ history.replaceState(null,'',location.pathname+location.search); showSignIn(); document.getElementById('si-error').textContent='That sign-in link was already used or has expired. Type your email and tap "Email me a sign-in link" for a new one.'; iq='x'; } }catch(e){}
         if(iq==='1'){

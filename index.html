@@ -35,7 +35,7 @@ window.QS_CORE='/js/core.js?v=2';   // js/core.js: bump ?v= here (and in service
 window.QS_EAGER=true;
 try{(function(){ var q=location.search, ls=localStorage, ss=sessionStorage;
   var e=!!ls.getItem('sb-bsjyqecneeptlfrsyesf-auth-token') || ls.getItem('qs_was_in')==='1' || !!ls.getItem('qs_next') || !!ls.getItem('qs_next_page') || !!ss.getItem('qs_lookup')
-    || /[?&](demo|wrapped|signup|signin|next|page|insights|setup|lookup|payment|billing|upgrade|ref|code|checkin)(=|&|$)/.test(q) || /[?&]src=payday_ics(&|$)/.test(q) || /[?&]utm_source=email(&|$)/.test(q) || /[?&]utm_campaign=[^&]*grove/i.test(q)
+    || /[?&](demo|wrapped|signup|signin|next|page|insights|setup|lookup|payment|billing|upgrade|ref|code|checkin)(=|&|$)/.test(q) || /[?&]src=payday_ics(&|$)/.test(q) || /[?&]utm_source=(email|calendar)(&|$)/.test(q) || /[?&]utm_campaign=[^&]*grove/i.test(q)
     || location.hash.length>1 || navigator.onLine===false || !('IntersectionObserver' in window) || !('Promise' in window);
   window.QS_EAGER=e;
   if(e) QS_APP.slice(0,2).forEach(function(o){ var l=document.createElement('link'); l.rel='preload'; l.as='script'; l.href=o.src; if(o.i) l.integrity=o.i; document.head.appendChild(l); });
@@ -58,7 +58,7 @@ try{(function(){ var ls=localStorage, plan=['qs_budget_plan','qs_page_plan','qs_
    Campaign and tool-page links still show their page; demo and sign-up links run as before. */
 try{(function(){ var q=location.search, ls=localStorage, tok=ls.getItem('sb-bsjyqecneeptlfrsyesf-auth-token'), was=ls.getItem('qs_was_in')==='1';
   if(/type=recovery|error_code=|(^#|&)error=/.test(location.hash)) return;
-  if(/[?&]utm_campaign=[^&]/.test(q) || /[?&](lookup|hero|embed)(=|&|$)/.test(q) || (/[?&]src=[^&]/.test(q) && !/[?&]src=payday_ics(&|$)/.test(q))) return;
+  if((/[?&]utm_campaign=[^&]/.test(q) && !/[?&]utm_source=calendar(&|$)/.test(q)) || /[?&](lookup|hero|embed)(=|&|$)/.test(q) || (/[?&]src=[^&]/.test(q) && !/[?&]src=payday_ics(&|$)/.test(q))) return;
   var flow=/[?&](demo|signup|wrapped)=/.test(q);
   if(tok || (!flow && (was || /[?&]signin=1(&|$)/.test(q)))){ document.documentElement.classList.add('qs-returning'); setTimeout(function(){ document.documentElement.classList.remove('qs-returning'); },13000); }
 })(); }catch(e){}</script>
@@ -697,6 +697,7 @@ window.QS_HP=(function(){
     <button class="logout-btn" onclick="toggleSettingsMenu()" title="Settings" aria-label="Settings" id="settings-gear-btn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
     <div id="settings-dropdown" style="display:none;position:absolute;top:calc(100% + 8px);right:0;background:var(--card);border:1px solid var(--border2);border-radius:10px;box-shadow:0 8px 32px rgba(0,0,0,0.5);min-width:190px;z-index:400;overflow:hidden">
       <button id="qi-menu-btn" onclick="toggleSettingsMenu();qiOpen()" style="display:none;align-items:center;gap:0.6rem;width:100%;background:transparent;border:none;color:var(--accent);font-family:var(--font-body);font-size:0.82rem;font-weight:600;padding:0.7rem 1rem;cursor:pointer;text-align:left">Site insights</button>
+      <button type="button" id="set-plan" onclick="toggleSettingsMenu();showPaywall('settings')" style="display:none;align-items:center;gap:0.6rem;width:100%;background:transparent;border:none;border-bottom:1px solid var(--border);color:var(--muted);font-family:var(--font-body);font-size:0.82rem;padding:0.7rem 1rem;cursor:pointer;text-align:left"></button>
       <button onclick="settingsChangePassword()" style="display:flex;align-items:center;gap:0.6rem;width:100%;background:transparent;border:none;color:var(--text);font-family:var(--font-body);font-size:0.82rem;padding:0.7rem 1rem;cursor:pointer;text-align:left;transition:background 0.12s" onmouseover="this.style.background='rgba(255,255,255,0.05)'" onmouseout="this.style.background='transparent'">
          Change Password
       </button>
@@ -750,6 +751,7 @@ window.QS_HP=(function(){
 <div id="trial-banner" style="display:none">
   <div id="trial-banner-text"></div>
   <button onclick="showPaywall()" id="trial-upgrade-btn">Upgrade</button>
+  <button type="button" id="trial-x" aria-label="Hide this note" onclick="trialBanX()">×</button>
 </div>
 
 <!-- PAYWALL MODAL -->
