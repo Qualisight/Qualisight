@@ -8,7 +8,7 @@ const ASSETS = [
   '/vendor/supabase-2.119.0.js',
   '/js/core.js?v=3',
   '/js/app.js?v=31',
-  '/js/landing.js?v=21',
+  '/js/landing.js?v=22',
   '/js/hunt.js?v=2',
   '/js/events.js?v=8',
   '/fonts/bricolage-grotesque-latin-opsz-normal.woff2',

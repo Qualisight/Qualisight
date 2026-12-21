@@ -1832,7 +1832,7 @@ function mcSave(){
   // The welcome back compares with the date at the last visit. With the paid offer open, the date counts this month's payment
   // as still to come although the typed balance may already include it, so take the date as it stands now: Done without
   // marking never shows up later as "moved closer".
-  if(ask){ try{ const w=wbSnap(), o=state.wb; if(w && o && typeof o==='object'){ window._mcPaid.wb={ym:o.ym, label:o.label}; o.ym=w.ym; o.label=w.label; } }catch(e){} }
+  if(ask){ try{ const w=wbSnap(), o=state.wb; if(w && o && typeof o==='object'){ window._mcPaid.wb={ym:o.ym, label:o.label}; const S0=mcS(); if(!(S0.wbWas && S0.wbWas.m===mcMonth())) S0.wbWas={m:mcMonth(), ym:o.ym, label:o.label}; o.ym=w.ym; o.label=w.label; } }catch(e){} }
   try{ save(); }catch(e){}
   try{ renderAll(); }catch(e){}
   let big, line;
