@@ -1816,6 +1816,7 @@ function mcSave(){
   let paidOff=[]; try{ const P=lower.length?dtMonthPlan(dtPlanExtra()):null;
     if(P) paidOff=P.rows.filter(r=>lower.indexOf(r.d)>=0 && r.left>0 && dtBal(r.d)>0).map(r=>({d:r.d, left:r.left})); }catch(e){ paidOff=[]; }
   window._mcPaid=paidOff.length?{rows:paidOff, before:_mc.before}:null;
+  const ask=!!window._mcPaid;
   // The typed home total includes the FHSA, so only the part outside it is stored (never below zero).
   // A total below a typed FHSA lowers the typed FHSA instead.
   if(hv!==null && state.homeFund && Math.abs(hv-_mc.homeWas)>=0.005){ const hf=state.homeFund, f=_mc.fhsa||0;
@@ -1824,14 +1825,19 @@ function mcSave(){
   const S=mcS(), after=mcDebt(), afterHome=mcHome(), b=_mc.before;
   let sooner=0; if(b&&b.a!=null&&after&&after.a!=null) sooner=b.a-after.a;
   const hadDebt=!!b, nowClear=hadDebt&&!after;
-  S.last=mcMonth(); S.sooner=nowClear?0:sooner; S.cleared=nowClear; if(!S.since) S.since=S.last;
+  S.last=mcMonth(); S.sooner=nowClear||ask?0:sooner; S.cleared=nowClear; if(!S.since) S.since=S.last;
   S.hist=(S.hist||[]).filter(x=>x.m!==S.last).concat([{m:S.last, a:after?after.a:null}]).slice(-24);
   try{ recordActivity(); }catch(e){}
   try{ QA.log('mc_done',{from:_mc.from, changed, sooner, cleared:nowClear}); }catch(e){}
+  // The welcome back compares with the date at the last visit. With the paid offer open, the date counts this month's payment
+  // as still to come although the typed balance may already include it, so take the date as it stands now: Done without
+  // marking never shows up later as "moved closer".
+  if(ask){ try{ const w=wbSnap(), o=state.wb; if(w && o && typeof o==='object'){ window._mcPaid.wb={ym:o.ym, label:o.label}; o.ym=w.ym; o.label=w.label; } }catch(e){} }
   try{ save(); }catch(e){}
   try{ renderAll(); }catch(e){}
   let big, line;
   if(nowClear){ big='Debt-free'; line='Every debt is at $0. That is a huge milestone.'; }
+  else if(after&&after.t&&ask){ big=after.t; line=`Paid ${new Date().toLocaleDateString('en-CA',{month:'long'})} at your bank? Tap Mark it as logged so your date counts it.`; }
   else if(after&&after.t){ big=after.t; line=sooner>0?`${sooner} month${sooner===1?'':'s'} sooner than before. Keep it going.`:sooner<0?`${-sooner} month${sooner===-1?'':'s'} later than before. One extra payment can pull it back.`:'Same date as before. Steady is good.'; }
   else if(after){ big='Not yet'; line='At the minimum payments the balance is not going down. Raise a payment on the Debt page to get a date.'; }
   else { const bh=_mc.beforeHome, hs=bh&&bh.a!=null&&bh.t!=='reached'&&afterHome&&afterHome.a!=null?bh.a-afterHome.a:0;
@@ -1857,6 +1863,8 @@ function mcMarkPaid(){
     const r=P&&P.rows.find(x=>x.d===d), left=r?Math.max(0,+r.left||0):0; if(left>0 && dtMarkPaidOut(d,left)) n++; });
   // The date in the result counted this month's payment as still to come. Now it is counted once, so show the date again.
   const S=mcS(), b=W.before, after=mcDebt(); let sooner=0; if(b&&b.a!=null&&after&&after.a!=null) sooner=b.a-after.a;
+  // the date at the last visit comes back, so the next welcome back compares the true date with it
+  try{ const o=state.wb; if(W.wb && o && typeof o==='object'){ o.ym=W.wb.ym; o.label=W.wb.label; } }catch(e){}
   if(after){ S.sooner=sooner; S.hist=(S.hist||[]).filter(x=>x.m!==S.last).concat([{m:S.last||mcMonth(), a:after.a}]).slice(-24); }
   try{ QA.log('mc_paid_mark',{n}); }catch(e){}
   try{ save(); }catch(e){} try{ renderAll(); }catch(e){}

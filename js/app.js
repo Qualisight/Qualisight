@@ -1693,7 +1693,7 @@ function pdSheetOpen(){
     <button type="button" class="pds-x" aria-label="Close" onclick="pdSheetClose()">×</button>
     <h2 id="pds-t">${X.late?`Your pay landed ${pdShort(X.land)}`:'It is payday'}</h2>
     <p class="pds-when">${X.next?`Your next payday is ${pdShort(X.next)}, ${frInDays(X.days)}.`:'Here is where this pay stands.'}</p>
-    <div class="pds-pay"><label for="pds-pay">This pay</label><span class="sn-in"><em>$</em><input id="pds-pay" inputmode="decimal" autocomplete="off" placeholder="1,600" value="${X.usual>0?X.usual.toLocaleString('en-CA'):''}" oninput="pdSheetUpd()" onkeydown="if(event.key==='Enter')this.blur()"></span></div>
+    <div class="pds-pay"><label for="pds-pay">This pay</label><label class="sn-in" for="pds-pay"><em aria-hidden="true">$</em><input id="pds-pay" inputmode="decimal" autocomplete="off" placeholder="1,600" value="${X.usual>0?X.usual.toLocaleString('en-CA'):''}" oninput="pdSheetUpd()" onkeydown="if(event.key==='Enter')this.blur()"></label></div>
     <p class="pds-hint">${X.usual>0?'Your usual take-home. Change it if this cheque is different.':'Your take-home for this one cheque.'}</p>
     <div id="pds-body">${pdSheetBodyHtml(X)}</div>
     <div class="sn-err" id="pds-err" role="alert"></div>
@@ -2872,6 +2872,7 @@ async function handleSignedInUser(user){
     if(mine && old) localStorage.removeItem('qs_carry_uid');
     else if(!mine && (!C.id || C.stale) && !state.onboardingDone && !old && madeMs>0) localStorage.setItem('qs_carry_uid', String(user.id)+'|'+madeMs); } }catch(e){}
   try{ window._qsLoadedFor = user.id; }catch(e){}   // the account's own data is in place: events.js waits for this before judging new vs returning
+  dtStampBorn(user.id);   // before app_open below writes today into state.lastOpen
   // Retention: one app_open per tab session for a signed-in user. Counts and day gaps only, no amounts.
   try{
     const k='qs_open_'+user.id, ss='qs_opened_'+user.id;
@@ -5432,7 +5433,8 @@ function bdSafe(){
 }
 // The sentence under the number: a daily figure with the days stated, or what "today" means when one day is left
 function bdPaceHtml(S){
-  if(S.cross){ const dn=n=>n===1?'1 day':n+' days';
+  if(S.cross){ const dn=n=>n===1?'1 day':n+' days', head=fmtW(S.left>1?S.perDay:S.avail);
+    if(S.cross.parts.every(p=>fmtW(p.perDay)===head)) return `About <b>${head} a day</b> for the next ${S.days} days.`;
     const first=S.left>1?`About <b>${fmtW(S.perDay)} a day</b> for the last ${S.left} days of ${S.month}`:`<b>${fmtW(S.avail)}</b> for today, the last day of ${S.month}`;
     const rest=S.cross.parts.map(p=>`about <b>${fmtW(p.perDay)} a day</b> ${p.full?`for all of ${p.month}`:`for ${dn(p.days)} in ${p.month}`}`);
     return `${first}, then ${rest.join(', then ')}. What is left of ${S.month} does not carry over.`; }
@@ -7122,6 +7124,28 @@ function setDebtStrategy(s){
 //  - Due days do not change the month a payment counts for: a payment counts for the calendar month it is logged in.
 // So across the 1st nothing moves when nothing changed. A month that ends with part of its plan not logged makes the date
 // later by that missed step. Paying more than the plan, or saving a bigger extra, is the only thing that makes it closer.
+// Debts and home funds saved before the date rule have no d.at / hf.at. They are stamped with the day of the last open
+// (state.lastOpen, or this device's qs_open_<uid>, whichever is later), not the first open after this release, so a first
+// open in a new month gives the same date as for someone who opened the app last month. Today only when neither is known.
+// Never before the first day of the month this rule shipped (DT_RULE_FROM): someone last seen in November still gets the
+// same date as before on the day it ships. Set it to the month this ships in, if that is not December 2026.
+const DT_RULE_FROM='2026-12-01';
+function dtStampBorn(uid){
+  try{
+    if(window._lpSandbox || !state || typeof currentUser==='undefined' || !currentUser || currentUser.isDemo) return;
+    const now=Date.now(); let prev=Date.parse(state.lastOpen||'')||0;
+    try{ const ls=Number(localStorage.getItem('qs_open_'+(uid||currentUser.id)))||0; if(ls>prev && ls<now) prev=ls; }catch(e){}
+    let born=prev>0 && prev<now ? frIso(new Date(prev)) : dpTodayIso();
+    if(born<DT_RULE_FROM) born=DT_RULE_FROM;
+    let n=0;
+    (state.debts||[]).forEach(d=>{ if(d && typeof d==='object' && !d.at){ d.at=born; n++; } });
+    const hf=state.homeFund; if(hf && typeof hf==='object' && hf.price>0 && !hf.at){ hf.at=born; n++; }
+    if(n && !_dtStampSave){ _dtStampSave=setTimeout(()=>{ _dtStampSave=0; try{ if(currentUser && !currentUser.isDemo) save(); }catch(e){} },1500); }
+  }catch(e){}
+}
+// A debt the person added this calendar month (the date rule plans its first payment for next month), for the words only:
+// unlike dtNewThisMonth, a debt with no stamp (the demo) does not count.
+function dtAddedNow(d){ return !!(d && d.at && String(d.at).slice(0,7)===dtYm()); }
 function dtNewThisMonth(d, ym){ return !d.at || String(d.at).slice(0,7)===(ym||dtYm()); }
 let _dtStampSave=0;
 function dtStampNew(){
@@ -8982,7 +9006,7 @@ function dtPayToast(d, res, moved){
     return `<strong>${nm} is paid off.</strong><br>One less debt.${f>0&&next?` From next month its ${fmtPlain(f)} a month goes to ${escHtml(String(next.d.name||'your next debt'))}, so your date holds.`:''}`;
   }
   const now=dtHeroSim(), on=now.canFinish && orderedDebts().length;
-  const dateLine = on && moved>0 ? `<br>Your debt-free date moved <strong>${dtMo(moved)} closer</strong>: ${monthsToDateLabel(now.months)}.` : on ? `<br>Debt-free date: ${monthsToDateLabel(now.months)}.` : '';
+  const dateLine = on && moved>0 ? `<br>Your debt-free date moved <strong>${dtMo(moved)} closer</strong>: ${monthsToDateLabel(now.months)}.${dtAddedNow(d)?` ${nm} was added in ${mon}, so its plan starts next month. This payment is on top of it.`:''}` : on ? `<br>Debt-free date: ${monthsToDateLabel(now.months)}.` : '';
   return `<strong>${fmt(res.pay)} logged on ${nm}.</strong> ${fmt(d.balance)} left.${res.int>0?` That counts about ${fmt(res.int)} of estimated interest for ${mon}.`:''}${dateLine}`;
 }
 // How far the date on the hero moved since it was last drawn (0 when it did not, or when the page has not been drawn yet).
@@ -9012,8 +9036,8 @@ function dtQuickLog(i, amt, quiet){
 function dtQuickLogAll(){
   const P=dtMonthPlan(); if(!P) return; const left=P.rows.filter(r=>!r.done&&r.pay>0&&r.left>0); let n=0, t=0, int=0;
   const old=left.find(r=>dtStale(r.d)); if(old){ dtStaleAsk(old.idx, old.left); return; }
-  let gone=null;
-  left.forEach(r=>{ const res=dtPay(r.d, r.left); if(res){ n++; t+=res.pay; int+=res.int; if(res.cleared) gone=r.d; } });
+  let gone=null, added=false;
+  left.forEach(r=>{ const res=dtPay(r.d, r.left); if(res){ n++; t+=res.pay; int+=res.int; if(res.cleared) gone=r.d; if(dtAddedNow(r.d)) added=true; } });
   if(!n) return;
   const moved=dtMovedBy(), nowSim=dtHeroSim();
   if(moved>0) window._dtMoved={n:moved, until:Date.now()+6000};
@@ -9021,7 +9045,7 @@ function dtQuickLogAll(){
   try{ QA.log('dt_quicklog_all',{n}); }catch(e){}
   try{ recordActivity(); checkJourneyMilestone(); }catch(e){}
   save(); renderDebt(); renderDashboard();
-  showToast(`<strong>${fmtPlain(dtR2(t))} logged across ${n} payment${n===1?'':'s'}.</strong>${int>0?` That counts about ${fmtPlain(dtR2(int))} of estimated interest for this month.`:''}${moved>0&&nowSim.canFinish&&orderedDebts().length?`<br>Your debt-free date moved <strong>${dtMo(moved)} closer</strong>: ${monthsToDateLabel(nowSim.months)}.`:''}`);
+  showToast(`<strong>${fmtPlain(dtR2(t))} logged across ${n} payment${n===1?'':'s'}.</strong>${int>0?` That counts about ${fmtPlain(dtR2(int))} of estimated interest for this month.`:''}${moved>0&&nowSim.canFinish&&orderedDebts().length?`<br>Your debt-free date moved <strong>${dtMo(moved)} closer</strong>: ${monthsToDateLabel(nowSim.months)}.${added?' A debt added this month starts its plan next month, so its payment is on top of it.':''}`:''}`);
 }
 // The "Payoff" chip on a debt card: when the plan clears it (the slider counts), or its own minimum if the plan cannot finish.
 function dtPayoffChip(d, idx){
@@ -10074,10 +10098,10 @@ function renderAllocator(){
           <button type="button" class="iv-act-btn" onclick="ivSetCostCur(${jsq(acc.id)},${jsq(tk)},'USD')">US dollars</button>
           <button type="button" class="iv-act-btn" onclick="ivSetCostCur(${jsq(acc.id)},${jsq(tk)},'CAD')">Canadian dollars</button>
         </div>`}
-        <div class="ivh-alloc" aria-hidden="${targetPct?'false':'true'}">
+        ${named?'':`<div class="ivh-alloc" aria-hidden="${targetPct?'false':'true'}">
           <div class="ivh-track"><div class="ivh-fill" style="width:${Math.min(100,actualPct)}%"></div>${targetPct?`<div class="iv-alloc-target" style="left:${Math.min(100,targetPct)}%"></div>`:''}</div>
           <div class="ivh-meta"><span>${actualPct.toFixed(1)}% of this account</span>${target}</div>
-        </div>
+        </div>`}
         ${ckOn?'<div id="ck-mount" class="ck-inline"></div>':''}
       </div>`;
     }).join('');
@@ -10340,6 +10364,7 @@ async function toggleAI(src){
     const row = await loadUserData();
     if(row && row.data && Object.keys(row.data).length > 0){
       state = { ...JSON.parse(JSON.stringify(EMPTY_STATE)), ...row.data };
+      dtStampBorn();
       renderAll();
     }
     aiDataReady = true;
@@ -16870,7 +16895,7 @@ function smAgeHtml(){
   if(window._smCatch) return `<div class="sm-age open"><label for="sm-catch">About how much have you spent since ${A.since}? One rough number is fine.</label>
     <div class="sm-age-row"><span class="sn-in"><em>$</em><input id="sm-catch" inputmode="decimal" autocomplete="off" placeholder="120" oninput="const e=document.getElementById('sm-catch-err');if(e)e.textContent=''" onkeydown="if(event.key==='Enter')smCatch('add')"></span><button type="button" class="pri" onclick="smCatch('add')">Add it</button><button type="button" onclick="smCatch('back')">Cancel</button></div>
     <div class="sn-err" id="sm-catch-err" role="alert"></div></div>`;
-  return `<div class="sm-age"><span>${A.never?`Nothing logged since ${A.label}.`:`Last updated ${A.label}.`}</span><button type="button" onclick="smCatch('open')">Add a rough total</button></div>`;
+  return `<div class="sm-age"><span>${A.never?`No spending logged since ${A.label}.`:`Spending last updated ${A.label}.`}</span><button type="button" onclick="smCatch('open')">Add a rough total</button></div>`;
 }
 function smCatch(step){
   if(pdOff()) return;

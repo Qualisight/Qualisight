@@ -6421,7 +6421,8 @@ html.pds-lock,html.pds-lock body{overflow:hidden}
 .pds-pay{display:flex;align-items:center;justify-content:space-between;gap:0.8rem}
 .pds-pay label{font-weight:700;font-size:1rem}
 .pds-pay .sn-in{min-height:48px;padding:0 0.8rem;border-radius:12px;font-size:1.15rem;font-weight:700}
-.pds-pay .sn-in input{width:7rem;text-align:right;font-weight:700}
+.pds-pay .sn-in{cursor:text}
+.pds-pay .sn-in input{width:7rem;min-height:44px;text-align:right;font-weight:700}
 .pds-hint{margin:0.35rem 0 0;color:var(--muted);font-size:0.82rem;line-height:1.4}
 .pds-out{margin-top:1rem;padding-top:0.9rem;border-top:1px solid var(--border2)}
 .pds-out h3{margin:0 0 0.35rem;font-size:0.86rem;font-weight:600;color:var(--muted)}
