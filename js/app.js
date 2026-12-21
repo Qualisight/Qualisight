@@ -1874,13 +1874,16 @@ function frS(){ if(!state.fr||typeof state.fr!=='object') state.fr={v:1}; return
 // Plans typed before sign-up (the home page's boxes, a calculator page) wait in this browser. They are only ever offered:
 // nothing is added to an account without a tap, and a plan older than 30 days is never read. The first screen shows up to two
 // together (the person's own numbers before a page's example, then the newest first). k is the kind logged in fr_offer.
+// The account that may be offered plans typed on this device before sign-up: 'id|createdMs'. Stale once that account is over a day old.
+function qsCarryGet(){ let v=''; try{ v=localStorage.getItem('qs_carry_uid')||''; }catch(e){} const k=v.indexOf('|'); const id=k>0?v.slice(0,k):v, t=k>0?+v.slice(k+1):0;
+  return {id:id, made:t, stale:!(t>0) || Date.now()-t>864e5}; }
 function frOffers(){
   const L=[];
   try{
     if(window._lpSandbox || typeof currentUser==='undefined' || !currentUser || currentUser.isDemo) return L;
     // Only for the account that signed up on this device: made in the last day, and brand new (first screen not finished) when it first
     // opened here (qs_carry_uid, set in handleSignedInUser). An older account or another person signing in here is never shown what someone else typed.
-    const made=Date.parse(currentUser.createdAt||''); let uid=''; try{ uid=localStorage.getItem('qs_carry_uid')||''; }catch(e){}
+    const made=Date.parse(currentUser.createdAt||''); const uid=qsCarryGet().id;
     if(!(made>0) || Date.now()-made>864e5 || !uid || uid!==String(currentUser.id)) return L;
     // nothing left to offer: the id is not kept
     try{ if(!['qs_budget_plan','qs_calc_plan','qs_home_plan','qs_page_plan','qs_renew_plan'].some(k=>localStorage.getItem(k))){ localStorage.removeItem('qs_carry_uid'); return L; } }catch(e){}
@@ -2659,11 +2662,12 @@ async function handleSignedInUser(user){
     : JSON.parse(JSON.stringify(EMPTY_STATE));
   // frOffers: plans typed before sign-up are offered only to the account that was brand new (first screen not finished) on this device.
   // The id is kept across reloads, so an unused plan is still offered later the same day; logout and account deletion clear it.
-  // An id already kept for another account is not replaced (a second person on this device gets nothing), and it is dropped once
-  // its own account is more than a day old, when its offers have ended.
-  try{ if(!me.isDemo){ const cu=localStorage.getItem('qs_carry_uid'), old=Date.now()-(Date.parse(user.created_at||'')||0)>864e5;
-    if(cu===String(user.id) && old) localStorage.removeItem('qs_carry_uid');
-    else if(!cu && !state.onboardingDone && !old) localStorage.setItem('qs_carry_uid', String(user.id)); } }catch(e){}
+  // The id is stored with its account's creation time. An id kept for another account inside that account's first day is not replaced
+  // (a second person on this device gets nothing); once that first day is over (or the session ended without a logout, such as a
+  // password reset or an expired session), the old entry no longer counts and a new brand-new account may take its place.
+  try{ if(!me.isDemo){ const C=qsCarryGet(), mine=C.id===String(user.id), madeMs=Date.parse(user.created_at||'')||0, old=Date.now()-madeMs>864e5;
+    if(mine && old) localStorage.removeItem('qs_carry_uid');
+    else if(!mine && (!C.id || C.stale) && !state.onboardingDone && !old && madeMs>0) localStorage.setItem('qs_carry_uid', String(user.id)+'|'+madeMs); } }catch(e){}
   try{ window._qsLoadedFor = user.id; }catch(e){}   // the account's own data is in place: events.js waits for this before judging new vs returning
   // Retention: one app_open per tab session for a signed-in user. Counts and day gaps only, no amounts.
   try{
