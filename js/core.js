@@ -415,7 +415,8 @@ const _pit = { built:false, extra:0, r:1, rT:1, c:1, cT:1, drops:[], parts:[], f
 const pitReduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const DS_FONT = 'Geist,Inter,system-ui,sans-serif';
 function pitRand(n){ let t=(n*2654435761)>>>0; t^=t>>>15; t=Math.imul(t,2246822519)>>>0; t^=t>>>13; return (t>>>0)/4294967296; }
-function pitShortDate(m){ const d=new Date(); d.setDate(1); d.setMonth(d.getMonth()+m+(window._lpMonthOff||0)); return d.toLocaleDateString('en-CA',{month:'short',year:'numeric'}); }
+function pitShortDate(m){ const d=new Date(); d.setDate(1); d.setMonth(d.getMonth()+m+(window._lpMonthOff||0)+(typeof dtShift==='function'?dtShift():0));   // dtShift: the date rule in app.js (0 on the landing page)
+  return d.toLocaleDateString('en-CA',{month:'short',year:'numeric'}); }
 function dsMix(a,b,t){ t=Math.max(0,Math.min(1,t)); const pa=parseInt(a.slice(1),16), pb=parseInt(b.slice(1),16); const c=s=>Math.round(((pa>>s)&255)+(((pb>>s)&255)-((pa>>s)&255))*t); return `rgb(${c(16)},${c(8)},${c(0)})`; }
 function dsRR(ctx,x,y,w,h,r){ ctx.beginPath(); if(ctx.roundRect) ctx.roundRect(x,y,w,h,r); else ctx.rect(x,y,w,h); }
 
