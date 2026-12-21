@@ -1565,7 +1565,7 @@ function wbCheck(){
     if(sameDay) return;
     const days=Math.max(1,Math.round((Date.now()-prev.t)/864e5));
     // paid down = payments logged since the last visit, so deleting a debt never reads as paying it off
-    let paid=0; try{ const since=new Date(prev.t).toLocaleDateString('en-CA'); (state.debts||[]).forEach(d=>(d.transactions||[]).forEach(t=>{ if(t && t.type==='payment' && String(t.date||'')>=since) paid+=(+t.amount||0); })); paid=Math.min(paid, Math.max(0,(prev.owed||0)-(cur.owed||0))); }catch(e){ paid=0; }
+    let paid=0; try{ const since=new Date(prev.t).toLocaleDateString('en-CA'); (state.debts||[]).forEach(d=>(d.transactions||[]).forEach(t=>{ if(t && t.type==='payment' && !dtIsMatch(t) && String(t.date||'')>=since) paid+=(+t.amount||0); })); paid=Math.min(paid, Math.max(0,(prev.owed||0)-(cur.owed||0))); }catch(e){ paid=0; }
     const moved=(prev.ym!=null && cur.ym!=null)? prev.ym-cur.ym : 0;
     const when=days===1?'since yesterday':`in the last ${days} days`;
     let head, sub, kind='none', page=cur.label?'debt':'monthly', btn=cur.label?'Log a payment':'Log spending';
@@ -2042,11 +2042,12 @@ function frPayFacts(){
 }
 function frHomeFacts(){
   const h=state.homeFund; if(!h||!(h.price>0)) return {ok:false};
-  const need=minDownPayment(h.price), gap=Math.max(0,need-(h.saved||0)), M=mcHome();
-  const m50=gap>0?Math.ceil(gap/((h.monthly||0)+50)):0;
+  let D=null; try{ D=hqData(); }catch(e){}
+  const saved=D?D.saved:(h.saved||0), need=minDownPayment(h.price), gap=Math.max(0,need-saved), M=mcHome();
+  let m50=0; if(gap>0){ try{ m50=D?hqMonthsTo(need,D,50):Math.ceil(gap/((h.monthly||0)+50)); }catch(e){ m50=Math.ceil(gap/((h.monthly||0)+50)); } }
   // a month more than 30 years out is not a plan, so no date is shown for it
   const far=m=>!(m>=0) || m>360;
-  return {ok:true, need, gap, price:h.price, saved:h.saved||0, monthly:h.monthly||0, months:M&&!far(M.m)?M.m:null, label:M&&M.t!=='reached'&&!far(M.m)?M.t:null, m50, label50:gap>0&&!far(m50)?monthsFromNowLabel(m50):null, twenty:Math.abs(need-h.price*0.20)<0.5};
+  return {ok:true, need, gap, price:h.price, saved, monthly:h.monthly||0, months:M&&!far(M.m)?M.m:null, label:M&&M.t!=='reached'&&!far(M.m)?M.t:null, m50, label50:gap>0&&!far(m50)?monthsFromNowLabel(m50):null, twenty:Math.abs(need-h.price*0.20)<0.5};
 }
 function frCalHtml(){
   if(typeof currentUser==='undefined' || !currentUser || currentUser.isDemo) return '';
@@ -2083,10 +2084,10 @@ function frResult(){
   if(g==='debt'){
     const D=frDebtFacts(), n=(state.debts||[]).length;
     if(!D.ok){ head=`Your ${n===1?'debt is':n+' debts are'} in. <span>Let us find a plan that finishes</span>`; extra='Right now the payment does not cover the interest, so there is no end date yet. Raise the payment on the Debt page and your date appears.'; }
-    else if(D.extra>0){ head=`You could be debt-free by <span id="fr-date">${D.label}</span>`; big=monthsToDuration(D.months); bigL=`from today, paying ${obMoney(D.extra)} extra each month`;
+    else if(D.extra>0){ head=`You could be debt-free by <span id="fr-date">${D.label}</span>`; big=monthsToDuration(Math.max(0,D.months+dtShift())); bigL=`from today, paying ${obMoney(D.extra)} extra each month`;
       extra=`That is the date with your <b>${obMoney(D.extra)} extra a month</b>.${D.baseLabel&&D.baseMonths>D.months?` Without the extra you finish in ${D.baseLabel}.`:''}`;
       note=_fr.calc==='ex'?'These are the calculator\'s example debts, not yours yet. Change them to your own on the Debt page.':_fr.calc?'These are the numbers you typed into the calculator. Change any of them on the Debt page.':'This is an estimate from the numbers you gave. It assumes the same payments each month and no new borrowing.'; }
-    else { head=`You could be debt-free by <span id="fr-date">${D.label}</span>`; big=monthsToDuration(D.months); bigL='from today, if you keep paying the same';
+    else { head=`You could be debt-free by <span id="fr-date">${D.label}</span>`; big=monthsToDuration(Math.max(0,D.months+dtShift())); bigL='from today, if you keep paying the same';
       extra=D.sooner>0?`Add <b>$50 a month</b> and you finish <b>${D.sooner} month${D.sooner===1?'':'s'} sooner</b>, in ${D.label50}, and keep about <b>${obMoney(D.saved)}</b> that would have gone to interest.`:D.saved>=1?`Add <b>$50 a month</b> and you keep about <b>${obMoney(D.saved)}</b> that would have gone to interest.`:'You are already on a fast plan. Every extra dollar finishes it sooner.';
       const d0=(state.debts||[])[0]||{};
       note=_fr.calc==='ex'?'These are the calculator\'s example debts, not yours yet. Change them to your own on the Debt page.':_fr.calc?'These are the numbers you typed into the calculator. Change any of them on the Debt page.':n>1?'This is an estimate from the numbers you gave. It assumes the same payments each month and no new borrowing.':`This is an estimate. It assumes ${d0.rate}% interest, a payment of ${obMoney(d0.min)} a month and no new borrowing.${est?' We used typical numbers where you skipped, so fix them on the Debt page for an exact date.':''}`; }
@@ -6626,7 +6627,14 @@ function removeDebt(i){
   const d=state.debts[i]; if(!d) return;
   if(dtBal(d)>0){ dtRemoveAsk(i); return; }     // still owes money: ask "Did you pay this off?" first, and say what happens to the date
   const f=dtFreedOf(d);
-  if(f>0 && state.debts.some((x,k)=>k!==i && dtBal(x)>0)) state.debtFreed=dtR2(dtClamp(state.debtFreed,0,DT_MAX_MIN)+f);
+  if(f>0 && state.debts.some((x,k)=>k!==i && dtBal(x)>0)){
+    state.debtFreed=dtR2(dtClamp(state.debtFreed,0,DT_MAX_MIN)+f);
+    // Paid off this month, so this month's plan still has a row for it. Its row is kept (as numbers only) for the rest of this
+    // month, so the plan for the other debts stays as it was; its payment moves to the next debt from next month, as the page says.
+    try{ const P=dtMonthPlan(dtPlanExtra()), r=P&&P.rows.find(x=>x.d===d);
+      if(r){ const ym=dtYm(), L0=state.debtFreedLate&&state.debtFreedLate.ym===ym?state.debtFreedLate:null;
+        state.debtFreedLate={ym, amt:dtR2((L0?+L0.amt||0:0)+f), rows:((L0&&L0.rows)||[]).concat([{bal:r.bal, due:r.due, min:r.min, rate:r.rate}]).slice(-8)}; } }catch(e){}
+  }
   state.debts.splice(i,1); save(); renderDebt(); renderDashboard();
 }
 
@@ -6744,12 +6752,12 @@ function dtShift(){
       if(!d) return d; const now=dtBal(d); if(!(now>0) || dtNewThisMonth(d,ym)) return d;
       const r=row[i], left=r?Math.max(0,+r.left||0):0; if(!(left>0)) return d;
       open=true;
-      const int=dtGap(d)>=1 ? dtR2(now*dtRate(d)/1200) : 0;      // this month's interest, if it has not been added yet
+      const int=dtPendingInt(d);      // this month's interest, if it has not been added yet (the same test dtPay uses)
       return Object.assign({}, d, {balance:Math.max(0, dtR2(now+int-left))});
     });
     if(!open) return 0;
     const after=dtWithState({debts:end}, ()=>pitSim(ex)); if(!after.canFinish) return 0;
-    return Math.min(0, after.months-base.months);
+    return after.months-base.months;     // not clamped: a month whose interest is more than its payment shows the true later date
   }catch(e){ return 0; }
 }
 // The calendar month a plan of this many months ends in, as a Date on day 1.
@@ -6997,31 +7005,38 @@ function dtFreshStart(){ try{ if((state.debts||[]).some(d=>dtBal(d)>0)) return; 
 // d.intYm is the last month already settled: by a logged payment, or by matching a statement balance. ──
 // ── The payment ledger. Rules (one place):
 //  - d.balance is the person's own stored number. It is never replaced by a capped value (dtRaw). The plan reads it through dtBal (capped).
-//  - Interest is added once per calendar month with the first payment logged, never twice within DT_INT_GAP_DAYS days
-//    whatever the clock or time zone says (d.intAt is the moment a month was last settled).
+//  - Interest is added once per calendar month with the first payment logged, never twice in the same calendar month or
+//    within about 36 hours, whatever the clock or time zone says (d.intAt is the moment a month was last settled).
 //  - A debt not settled for 2 or more calendar months is "out of date": nothing is guessed silently. The person is asked
 //    for the statement balance, or can choose an estimate (interest for each missed month, shown as its own row).
 //  - A statement match is stored as a payment (balance went down) or a charge (balance went up) with match:true, so an
 //    older copy of the app still shows and undoes it sensibly.
 //  - Any row can be removed. The newest row is undone exactly. An older row has its difference applied, so later rows
 //    still count; a row that sits under a later statement match changes nothing, because the statement already set the balance. ──
-const DT_INT_GAP_DAYS=20;
-function dtIsMatch(t){ return !!(t && (t.match || t.type==='match' || t.note==='Monthly check-in')); }   // a check-in sets a balance; rows saved before Dec 2026 carry only the note
+const DT_INT_GUARD_MS=36*3600e3;
+function dtIsMatch(t){ return !!(t && !t.paidOut && (t.match || t.type==='match' || t.note==='Monthly check-in')); }   // a check-in sets a balance; rows saved before Dec 2026 carry only the note
 function dtRaw(d){ const x=Number(d&&d.balance); return Number.isFinite(x)&&x>0 ? x : 0; }
 function dtOverCap(d){ return dtRaw(d)>DT_MAX_BAL; }
 function dtYmIdx(ym){ const m=/^(\d{4})-(\d{2})/.exec(String(ym||'')); return m ? (+m[1])*12+(+m[2])-1 : null; }
 function dtMonthName(ym){ const i=dtYmIdx(ym); return i==null ? '' : new Date(Math.floor(i/12), i%12, 1).toLocaleDateString('en-CA',{month:'long',year:'numeric'}); }
 // Calendar months not settled yet: 0 when this month is done, 1 in a normal month (also for a debt never settled), 2 or more when months were skipped.
 function dtGap(d){ const a=dtYmIdx(d&&d.intYm), b=dtYmIdx(dtYm()); return a==null ? 1 : Math.max(0,b-a); }
-function dtGuard(d){ const t=Number(d&&d.intAt); return Number.isFinite(t) && t>0 && Math.abs(Date.now()-t) < DT_INT_GAP_DAYS*864e5; }
+// This month's interest was already added if it was added in this same calendar month on this clock, or under about 36 hours
+// ago (a time zone change or a payment logged a few minutes either side of midnight on the 1st). A normal payment logged early
+// next month is not guarded: that month's interest comes with it.
+function dtGuard(d){ const t=Number(d&&d.intAt); if(!Number.isFinite(t) || !(t>0)) return false; const a=new Date(t), n=new Date();
+  return (a.getFullYear()===n.getFullYear() && a.getMonth()===n.getMonth()) || Math.abs(n.getTime()-t) < DT_INT_GUARD_MS; }
+// The one test for "this month's interest is still to be added": dtPay, dtPendingInt and the date rule (dtShift) all use it.
+function dtIntOpen(d){ return dtGap(d)>=1 && !dtGuard(d); }
 function dtStale(d){ if(!d || !(dtBal(d)>0)) return 0; const g=dtGap(d); return g>=2 ? g : 0; }
 function dtEstInt(d, months){ return dtR2(dtBal(d)*(Math.pow(1+dtRate(d)/1200, Math.max(0,months))-1)); }
-function dtPendingInt(d){ const b=dtBal(d); if(!(b>0)) return 0; if(dtGap(d)<1 || dtGuard(d)) return 0; return dtR2(b*dtRate(d)/1200); }
+function dtPendingInt(d){ const b=dtBal(d); if(!(b>0) || !dtIntOpen(d)) return 0; return dtR2(b*dtRate(d)/1200); }
 function dtOwed(d){ return dtR2(dtBal(d)+dtPendingInt(d)); }
 function dtPushTx(d, tx){ if(!Array.isArray(d.transactions)) d.transactions=[]; d.transactions.unshift(tx); if(d.transactions.length>20) d.transactions=d.transactions.slice(0,20); }
 function dtMark(d, tx){ tx.intFrom=d.intYm||''; tx.atFrom=Number(d.intAt)||0; d.intYm=dtYm(); d.intAt=Date.now(); }       // settle this month, remembering what to put back
-// A balance the person just looked at (a monthly check-in, a logged payment) is not "out of date": d.seenYm is the month of
-// that look. Months skipped before it are closed without guessing interest, and the current month stays open.
+// A balance the person just typed or confirmed (a monthly check-in, either one) is not "out of date": d.seenYm is the month of
+// that look. Months skipped before it are closed without guessing interest, and the current month stays open. A logged payment
+// never does this: only a typed or confirmed balance closes a skipped month.
 function dtSeen(d){ try{ d.seenYm=dtYm(); dtSeenClose(d); }catch(e){} }
 function dtSeenClose(d){
   try{ const now=dtYmIdx(dtYm()), seen=dtYmIdx(d&&d.seenYm); if(seen==null || now-seen>1 || dtGap(d)<2) return;
@@ -7033,7 +7048,7 @@ function dtMarkBack(d, tx){ if(tx.intFrom) d.intYm=tx.intFrom; else delete d.int
 function dtPay(d, amount, note){
   if(!d) return null;
   dtSync();   // a payment can arrive before the Debt page has drawn (an automatic bill, the coach): older debts are marked settled first
-  const settle = dtGap(d)===1 && !dtGuard(d), int = settle ? dtPendingInt(d) : 0;
+  const settle = dtGap(d)===1 && dtIntOpen(d), int = settle ? dtPendingInt(d) : 0;
   const owed=dtR2(dtRaw(d)+int), pay=Math.min(dtR2(Number(amount)||0), owed);
   if(!(pay>0)) return null;
   const before={balance:d.balance, origBalance:d.origBalance, intYm:d.intYm, freed:d.freed};
@@ -7044,7 +7059,6 @@ function dtPay(d, amount, note){
   if(d.balance>d.origBalance) d.origBalance=d.balance;
   if(d.balance<=0){ d.balance=0; delete d.freed; }       // just paid off: its payment keeps going to the next debt
   tx.balance=d.balance; if(note) tx.note=note;
-  d.seenYm=dtYm();
   dtPushTx(d, tx);
   return {tx, pay, int:tx.int||0, before, cleared:d.balance===0};
 }
@@ -7053,6 +7067,7 @@ function dtRemoveTx(d, tx){
   if(!d || !tx || !Array.isArray(d.transactions)) return false;
   const L=d.transactions, k=L.indexOf(tx); if(k<0) return false;
   const amt=+tx.amount||0, isM=dtIsMatch(tx), pay=tx.type==='payment', bal=dtRaw(d);
+  if(tx.paidOut){ if(k===0) dtMarkBack(d, tx); L.splice(k,1); return true; }     // already in the balance: only the row (and, if newest, the month) goes
   if(k===0){                                             // newest row: back to exactly what it was before
     if(isM && Number.isFinite(Number(tx.from))) d.balance=Math.max(0,Number(tx.from));
     else if(pay) d.balance=Math.max(0, dtR2(bal+amt-(+tx.int||0)));
@@ -7068,8 +7083,15 @@ function dtRemoveTx(d, tx){
   return true;
 }
 function dtUndoPay(d, tx){ dtRemoveTx(d, tx); }
+// "Already paid this month at your bank?" after a check-in: count this month's plan as logged for these debts. The amount is
+// already in the typed balance, so the balance does not change; this month is settled so no interest is added on top.
+function dtMarkPaidOut(d, amount){
+  if(!d || !(amount>0) || !(dtBal(d)>=0)) return null;
+  const tx={type:'payment', amount:dtR2(amount), paidOut:true, int:0, date:dpTodayIso(), balance:dtRaw(d), note:'Paid at my bank (balance from check-in)'};
+  dtMark(d, tx); dtPushTx(d, tx); return tx;
+}
 function dtUndoPayAmt(d, amt){
-  const tx=(d.transactions||[]).find(t=>t&&t.type==='payment' && !dtIsMatch(t) && Math.abs((+t.amount||0)-amt)<0.005);
+  const tx=(d.transactions||[]).find(t=>t&&t.type==='payment' && !dtIsMatch(t) && !t.paidOut && Math.abs((+t.amount||0)-amt)<0.005);
   if(tx) dtRemoveTx(d,tx); else d.balance=dtR2(dtRaw(d)+amt);
 }
 // The statement is the real number. Set the balance to it and count this month as settled, so interest is never added twice.
@@ -7649,7 +7671,7 @@ function dpDraw(){
     const p = P[k], mine = k===strat;
     const big = p.canFinish ? dpMonth(p.months) : p.long ? 'Over 50 years' : 'Not finishing';
     const lines = p.canFinish
-      ? `<div class="dp-kv"><span>Time</span><b>${monthsToDuration(p.months)}</b></div><div class="dp-kv"><span>Interest</span><b>${fmtW(p.interest)}</b></div>${p.first?`<div class="dp-kv"><span>First debt gone</span><b>${escHtml(p.first.name)}, ${dpMonth(p.first.months)}</b></div>`:''}`
+      ? `<div class="dp-kv"><span>Time</span><b>${monthsToDuration(Math.max(0,p.months+dtShift()))}</b></div><div class="dp-kv"><span>Interest</span><b>${fmtW(p.interest)}</b></div>${p.first?`<div class="dp-kv"><span>First debt gone</span><b>${escHtml(p.first.name)}, ${dpMonth(p.first.months)}</b></div>`:''}`
       : `<div class="dp-kv dp-kv-wide"><span>${p.long?'At these payments it takes more than 50 years. Add an extra amount in the top card.':'The payments do not cover the interest yet. Add an extra amount in the top card.'}</span></div>`;
     const badge = one ? '' : mine ? '<em class="dp-badge">Your plan</em>' : (D.best===k ? '<em class="dp-badge alt">Least interest</em>' : '');
     const act = k==='min' ? '' : mine ? '' : `<button type="button" class="dp-use" onclick="dpUse('${k}')">Use ${title.toLowerCase()}</button>`;
@@ -7902,7 +7924,9 @@ async function dpCkConfirm(){
     set.push([d, dtR2(v)]);
   }
   let changed=0;
-  set.forEach(([d,v])=>{ if(Math.abs(v-dtR2(dtBal(d)))>=0.005) changed++; dtSetBalance(d, v, 'Monthly check-in'); });
+  // The same rule as the monthly check-in (mcSave): a balance confirmed as it is changes nothing about the plan, and a typed
+  // balance is never a payment and never settles this month's interest (it still comes with the first payment logged).
+  set.forEach(([d,v])=>{ if(Math.abs(v-dtR2(dtRaw(d)))<0.005){ dtSeen(d); return; } changed++; dtSetBalance(d, v<=0.01?0:v, 'Monthly check-in', true); });
   _dp.ck={step:2,busy:true,changed};
   try{ save(); renderDebt(); renderDashboard(); }catch(e){}
   dpDraw();
@@ -8391,13 +8415,21 @@ async function dpCsv(){
   const b=document.querySelector('.dp-csv'); if(b){ b.disabled=true; b.textContent='Making your spreadsheet…'; }
   const inp=dpInputs(); const { d, status } = await dpCall({ ...inp.body, action:'csv' });
   if(status===200 && d && d.csv){
-    try{ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(['﻿'+d.csv],{type:'text/csv;charset=utf-8'})); a.download='qualisight-debt-plan.csv';
+    try{ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(['﻿'+dpCsvShift(d.csv)],{type:'text/csv;charset=utf-8'})); a.download='qualisight-debt-plan.csv';
       document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },1500);
       dpLog('dp_csv',{m:d.months}); showToast(`<strong>Your plan is downloaded.</strong> ${d.months} months, ready for Excel, Numbers or Google Sheets.`); }
     catch(e){ showToast('<strong>That did not download.</strong> Please try again.'); }
   } else if(status===402){ _dp.data=null; _dp.lock=d||{}; _dp.st='locked'; dpDraw(); return; }
   else showToast('<strong>We could not make your spreadsheet just now.</strong> Please try again in a minute.');
   if(b){ b.disabled=false; b.textContent='Download my whole plan (spreadsheet)'; }
+}
+// The server labels month 1 as next month. The app's date rule (dtShift) can start the plan this month, so the Month column is
+// moved by the same amount the on-page table and the hero use. Only "Mon YYYY" at the start of a plan row changes.
+function dpCsvShift(csv){
+  try{ const sh=dtShift(); if(!sh) return csv; const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    return String(csv).split('\r\n').map((ln,k)=>{ if(!k) return ln; const m=/^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{4}),/.exec(ln); if(!m) return ln;
+      const i=(+m[2])*12+MON.indexOf(m[1])+sh; return MON[((i%12)+12)%12]+' '+Math.floor(i/12)+ln.slice(m[0].length-1); }).join('\r\n');
+  }catch(e){ return csv; }
 }
 function dpToSlider(){ const r=document.getElementById('dt-x')||document.getElementById('pit-extra'); if(r){ r.scrollIntoView({behavior:'smooth',block:'center'}); setTimeout(()=>{ try{ r.focus({preventScroll:true}); }catch(e){} },400); } }
 function dpSeen(st){ if(_dp.seen===st || !dpOnDebtPage()) return; _dp.seen=st; dpLog('dp_view',{ st, n:(state.debts||[]).filter(d=>d.balance>0).length }); }
@@ -8464,6 +8496,8 @@ function dtMonthPlan(exIn){
   const all=state.debts||[], strat=state.debtStrategy==='avalanche'?'avalanche':'snowball';
   const extra=dtCleanExtra(exIn!=null ? exIn : (_pit&&_pit.extra));   // the date rule asks with the saved extra; the page with the amount on screen
   let freed=dtClamp(state.debtFreed,0,DT_MAX_MIN);
+  const late=state.debtFreedLate&&state.debtFreedLate.ym===dtYm()?state.debtFreedLate:null;   // debts removed after being paid off this month (see removeDebt)
+  if(late) freed=Math.max(0, freed-dtClamp(late.amt,0,DT_MAX_MIN));    // their payment moves to the next debt from next month
   const rows=[];
   all.forEach((d,idx)=>{
     if(!d) return;
@@ -8476,11 +8510,14 @@ function dtMonthPlan(exIn){
     rows.push({idx, d, bal, rate:dtRate(d), due, min, pay:Math.min(min,due), extra:0, logged:dtR2(logged), owedNow:dtR2(now+pend), pend, intAdded:dtR2(intSince)});
   });
   if(!rows.length) return null;
+  if(late && Array.isArray(late.rows)) late.rows.forEach(x=>{ const due=dtClamp(x.due,0,DT_MAX_BAL), min=dtClamp(x.min,0,DT_MAX_MIN);   // their rows, as numbers only, so the split is the same as before
+    if(due>0) rows.push({ghost:true, bal:dtClamp(x.bal,0,DT_MAX_BAL), rate:+x.rate||0, due, min, pay:Math.min(min,due), extra:0}); });
   freed=dtR2(freed);
   let pool=extra+freed;
   rows.forEach(r=>{ pool+=r.min-r.pay; });
   const order=rows.slice().sort(dtCmp(strat));
   for(const r of order){ if(pool<=0.004) break; const add=Math.min(Math.max(0,r.due-r.pay),pool); r.pay+=add; r.extra+=add; pool-=add; }
+  for(let k=order.length-1;k>=0;k--) if(order[k].ghost) order.splice(k,1);
   order.forEach((r,k)=>{
     r.pay=dtR2(r.pay); r.extra=dtR2(r.extra); r.first=k===0;
     r.left=Math.max(0, Math.min(dtR2(r.pay-r.logged), r.owedNow)); if(r.left<Math.max(0.005,r.pay*0.02)) r.left=0;
@@ -8598,7 +8635,7 @@ function dtQuickLogAll(){
 function dtPayoffChip(d, idx){
   if(!(dtBal(d)>0)) return '✓ Paid off';
   const planM = (window._dtPlan && window._dtPlan.canFinish) ? window._dtPlan.clearAt[idx] : null;
-  if(planM) return monthsToDuration(planM);
+  if(planM){ const n=planM+dtShift(); return n>0 ? monthsToDuration(n) : 'This month'; }      // counted like the date beside it
   const pf = calcPayoffFull(d.balance, d.min, d.rate);
   return pf.canPayOff ? monthsToDuration(pf.months) : 'no end yet';
 }
@@ -10032,14 +10069,14 @@ function buildContext(){
     if(state.debts.some(d=>d.balance>0)){
       const P0=pitSim(0);
       if(P0 && P0.canFinish!==false){
-        const line=(x)=>{ const P=pitSim(x); return `  Paying $${x} extra a month: debt-free ${monthsToDateLabel(P.months)} (${P.months} months), total interest $${Math.round(P.interest)}${x?`, ${P0.months-P.months} months sooner and $${Math.round(Math.max(0,P0.interest-P.interest))} less interest`:''}`; };
+        const sh=dtShift(), line=(x)=>{ const P=pitSim(x); return `  Paying $${x} extra a month: debt-free ${monthsToDateLabel(P.months)} (${Math.max(0,P.months+sh)} months from this month), total interest $${Math.round(P.interest)}${x?`, ${P0.months-P.months} months sooner and $${Math.round(Math.max(0,P0.interest-P.interest))} less interest`:''}`; };
         planStr=[0,50,100,200].map(line).join('\n');
       } else planStr='  At the current payments the debt never finishes: at least one payment does not cover its monthly interest. Raising that payment is the first fix.';
     }
   }catch(e){ planStr='  Not available.'; }
   let homeStr='  No home goal set.';
   try{ const hf=state.homeFund; if(hf && hf.price>0){ const sv=hqSavedAll(), need=minDownPayment(hf.price), gap=Math.max(0,need-sv);
-    homeStr=`  Target price $${Math.round(hf.price)} | saved $${Math.round(sv)} (counts the FHSA) | saving $${Math.round(hf.monthly||0)} a month\n  Minimum down payment (Canadian rules): $${Math.round(need)} | still needed: $${Math.round(gap)}${hf.monthly>0&&gap>0?` | about ${Math.ceil(gap/hf.monthly)} months at this pace`:''}`; } }catch(e){}
+    homeStr=`  Target price $${Math.round(hf.price)} | saved $${Math.round(sv)} (counts the FHSA) | saving $${Math.round(hf.monthly||0)} a month\n  Minimum down payment (Canadian rules): $${Math.round(need)} | still needed: $${Math.round(gap)}${(()=>{ try{ const D=hqData(), m=hf.monthly>0&&gap>0?hqMonthsTo(need,D):null; return m>0?` | about ${m} months from this month at this pace (${monthsFromNowLabel(m)})`:''; }catch(e){ return ''; } })()}`; } }catch(e){}
   let habitStr=''; try{ habitStr=`Logging streak: ${typeof currentStreak==='function'?currentStreak():0} days. First goal picked at sign-up: ${(state.onb&&state.onb.quest)||'none'}.`; }catch(e){}
   const entered = totalIncome>0 || state.expenses.length || state.debts.length || state.portfolio.length;
 
@@ -15756,10 +15793,10 @@ function hqData(){
 // when the month began), so the date holds across the 1st. A fund typed in this calendar month (hf.at) is taken as it is.
 // A month that ends without its saving makes the date one month later; saving more than the plan makes it closer.
 let _hqStampSave=0;
-function hqLeft(D){
+function hqLeft(D, add){     // add: an extra amount a month for a what-if (+$50), so its date follows the same rule
   try{
     if(window._lpSandbox || hqIsDemo() || !D || !D.hf || !(D.price>0)) return 0;
-    const hf=D.hf, ym=dtYm(), m=+hf.monthly||0; let n=0;
+    const hf=D.hf, ym=dtYm(), m=(+hf.monthly||0)+(+add||0); let n=0;
     if(!hf.at){ hf.at=dpTodayIso(); n++; }
     if(!hf.mo || hf.mo.ym!==ym){ hf.mo={ym, v:dtR2(D.saved)}; n++; }
     if(n && !_hqStampSave){ _hqStampSave=setTimeout(()=>{ _hqStampSave=0; try{ if(!hqIsDemo() && currentUser) save(); }catch(e){} },1500); }
@@ -15767,7 +15804,7 @@ function hqLeft(D){
     return Math.max(0, dtR2(m-Math.max(0, D.saved-(+hf.mo.v||0))));
   }catch(e){ return 0; }
 }
-function hqMonthsTo(amt,D){ const m=D.hf.monthly||0; const need=amt-D.saved; if(need<=0) return 0; if(m<=0) return null; return Math.ceil(Math.max(0,need-hqLeft(D))/m); }
+function hqMonthsTo(amt,D,add){ const m=(D.hf.monthly||0)+(+add||0); const need=amt-D.saved; if(need<=0) return 0; if(m<=0) return null; return Math.ceil(Math.max(0,need-hqLeft(D,add))/m); }
 function hqDateIn(m){ const d=new Date(); d.setDate(1); d.setMonth(d.getMonth()+m); return d.toLocaleDateString('en-CA',{month:'short',year:'numeric'}); }
 
 function renderHomeQuest(){

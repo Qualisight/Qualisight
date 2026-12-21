@@ -1803,9 +1803,14 @@ function mcSave(){
   let changed=0, cleared=0;
   // A check-in sets the balance to the statement (the same "match my statement" the debt cards use). It is not a payment:
   // nothing is added to this month's payment tally, and the Log buttons stay.
+  const lower=[];
   vals.forEach(({d,v})=>{ const old=Math.round((d.balance||0)*100)/100;
     if(Math.abs(old-v)<0.005){ dtSeen(d); return; }      // confirmed as it is: nothing about the plan changes
-    changed++; dtSetBalance(d, v<=0.01?0:v, 'Monthly check-in', true); if(d.balance<=0) cleared++; });
+    changed++; dtSetBalance(d, v<=0.01?0:v, 'Monthly check-in', true); if(d.balance<=0) cleared++; if(v<old) lower.push(d); });
+  // Lowered a balance but this month's payment is not logged: maybe it was paid at the bank. Offer to count it, once.
+  let paidOff=[]; try{ const P=lower.length?dtMonthPlan(dtPlanExtra()):null;
+    if(P) paidOff=P.rows.filter(r=>lower.indexOf(r.d)>=0 && r.left>0 && dtBal(r.d)>0).map(r=>({d:r.d, left:r.left})); }catch(e){ paidOff=[]; }
+  window._mcPaid=paidOff.length?{rows:paidOff, before:_mc.before}:null;
   // The typed home total includes the FHSA, so only the part outside it is stored (never below zero).
   // A total below a typed FHSA lowers the typed FHSA instead.
   if(hv!==null && state.homeFund && Math.abs(hv-_mc.homeWas)>=0.005){ const hf=state.homeFund, f=_mc.fhsa||0;
@@ -1828,13 +1833,28 @@ function mcSave(){
     if(afterHome&&afterHome.t==='reached'){ big='Reached'; line='Your savings cover the minimum down payment.'; }
     else if(afterHome&&afterHome.t){ big=afterHome.t; line=(hs>0?`${hs} month${hs===1?'':'s'} sooner than before. `:hs<0?`${-hs} month${hs===-1?'':'s'} later than before. A little more each month pulls it back. `:'')+'That is when you could have the minimum down payment.'; }
     else { big='Saved'; line='Your numbers are up to date.'; } }
+  const mnNow=new Date().toLocaleDateString('en-CA',{month:'long'}), pd=window._mcPaid&&window._mcPaid.rows;
+  const paidLine=pd?`<div class="mc-opt mc-paid" id="mc-paid"><p>Already paid ${escHtml(mnNow)} at your bank? We can count ${pd.length===1?`your ${escHtml(String(pd[0].d.name||'debt'))} payment`:'those payments'} as logged. Your balance${pd.length===1?' stays':'s stay'} as you typed ${pd.length===1?'it':'them'}.</p>
+    <div class="mc-acts"><button type="button" class="mc-go" onclick="mcMarkPaid()">Mark it as logged</button></div></div>`:'';
   const homeLine=after&&afterHome&&afterHome.t?`<p>Down payment: <b>${escHtml(afterHome.t==='reached'?'you have it':afterHome.t)}</b></p>`:'';
   const opt=mcReal()&&!S.email&&_mcReady?`<div class="mc-opt"><p>Want a short email each Monday with your streak and dates, plus this check-in on the 1st? No dollar amounts. Stop any time.</p>
     <div class="mc-acts"><button type="button" class="mc-go" onclick="mcEmail(true,'checkin')">Yes, email me</button></div><div class="mc-err" id="mc-opt-err" aria-live="polite"></div></div>`:'';
   const body=document.getElementById('mc-body'), foot=document.getElementById('mc-foot');
-  if(body) body.innerHTML=`<div class="mc-res"><span>${nowClear?'You are':(after?'Debt-free by':(afterHome&&afterHome.t==='reached'?'Minimum down payment':afterHome&&afterHome.t?'Down payment by':'Home fund'))}</span><b>${escHtml(big)}</b><p>${escHtml(line)}</p>${homeLine}</div>${opt}`;
+  if(body) body.innerHTML=`<div class="mc-res"><span>${nowClear?'You are':(after?'Debt-free by':(afterHome&&afterHome.t==='reached'?'Minimum down payment':afterHome&&afterHome.t?'Down payment by':'Home fund'))}</span><b>${escHtml(big)}</b><p>${escHtml(line)}</p>${homeLine}</div>${paidLine}${opt}`;
   if(foot) foot.innerHTML=`<button type="button" class="go" onclick="mcClose()">Done</button>`;
   _mc=null;
+}
+function mcMarkPaid(){
+  const W=window._mcPaid; window._mcPaid=null; const pd=W&&W.rows; if(!pd || !pd.length) return;
+  let n=0; pd.forEach(({d,left})=>{ if((state.debts||[]).indexOf(d)>=0 && dtMarkPaidOut(d,left)) n++; });
+  // The date in the result counted this month's payment as still to come. Now it is counted once, so show the date again.
+  const S=mcS(), b=W.before, after=mcDebt(); let sooner=0; if(b&&b.a!=null&&after&&after.a!=null) sooner=b.a-after.a;
+  if(after){ S.sooner=sooner; S.hist=(S.hist||[]).filter(x=>x.m!==S.last).concat([{m:S.last||mcMonth(), a:after.a}]).slice(-24); }
+  try{ QA.log('mc_paid_mark',{n}); }catch(e){}
+  try{ save(); }catch(e){} try{ renderAll(); }catch(e){}
+  try{ const r=document.querySelector('#mc-body .mc-res'); if(r && after && after.t){ const bb=r.querySelector('b'), pp=r.querySelector('p'); if(bb) bb.textContent=after.t;
+    if(pp) pp.textContent=sooner>0?`${sooner} month${sooner===1?'':'s'} sooner than before. Keep it going.`:sooner<0?`${-sooner} month${sooner===-1?'':'s'} later than before. One extra payment can pull it back.`:'Same date as before. Steady is good.'; } }catch(e){}
+  const el=document.getElementById('mc-paid'); if(el) el.innerHTML=`<p style="margin:0">Done. ${n===1?'That payment counts':'Those payments count'} as logged for ${escHtml(new Date().toLocaleDateString('en-CA',{month:'long'}))}.</p>`;
 }
 function mcSummary(){
   const d=mcDebt(), h=mcHome(), S=mcS();
