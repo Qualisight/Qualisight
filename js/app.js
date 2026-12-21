@@ -1636,7 +1636,7 @@ function pdDebtPlan(){
 // left to pay this month, and the planned payment on a due date next month). A debt with no due day counts only what is left this month.
 function pdDebtsBefore(land){
   const out=[]; try{ const P=pdDebtPlan(); if(!P) return out; const t=frToday(), y=t.getFullYear(), m=t.getMonth();
-    P.rows.forEach(r=>{ const nm=String((r.d&&r.d.name)||'Debt')+' payment', due=+(r.d&&r.d.due)||0;
+    P.rows.forEach(r=>{ const est=!!(r.d && +r.d.payEst>0 && Math.abs((+r.d.min||0)-r.d.payEst)<0.005), nm=String((r.d&&r.d.name)||'Debt')+(est?' payment (estimate)':' payment'), due=+(r.d&&r.d.due)||0;
       if(!due){ if(r.left>0.004) out.push({name:nm, amt:r.left, on:null, tag:'left for '+t.toLocaleDateString('en-CA',{month:'long'})}); return; }
       const at=k=>new Date(y,m+k,Math.min(due,pdLast(y,m+k)),12), a=at(0);
       if(r.left>0.004 && a<land) out.push({name:nm, amt:r.left, on:a, late:a<t});
@@ -16950,10 +16950,11 @@ function smEventItems(){
   try{ const P=dtMonthPlan(); if(P) P.rows.forEach(r=>{
     const d=r.d; if(!d || !d.due || r.done || !(r.left>0) || !(r.pay>0)) return;
     const N=smDueNear(d.due===31?31:d.due); if(!N || N.d.getMonth()!==mon) return;
-    const nm=escHtml(String(d.name||'Debt')), amt=fmtPlain(r.left);
+    const nm=escHtml(String(d.name||'Debt')), amt=fmtPlain(r.left), est=+d.payEst>0 && Math.abs((+d.min||0)-d.payEst)<0.005;   // a typical payment we filled in (dtEstDebt), never called theirs
+    const estS=est?' This amount is an estimate, using a typical payment.':'';
     out.push({kind:'due', rk:rk(N.n)+1, on:`smPayDebt(${r.idx})`, btn:`Log ${amt}`,
       t:N.n===0?`Your ${nm} payment is due today`:N.n===1?`Your ${nm} payment is due tomorrow`:`Your ${nm} payment was due ${wd(N.d)}`,
-      s:N.n===0?`Your plan has ${amt} for it this month. Log it once it is sent.`:N.n===1?`${amt}, on ${md(N.d)}. Sent it early? Log it now.`:`Your plan has ${amt} for it. If it is sent, log it. If not, today is a good day for it.`}); }); }catch(e){ console.warn('next debts',e); }
+      s:(N.n===0?`Your plan has ${amt} for it this month. Log it once it is sent.`:N.n===1?`${amt}, on ${md(N.d)}. Sent it early? Log it now.`:`Your plan has ${amt} for it. If it is sent, log it. If not, today is a good day for it.`)+estS}); }); }catch(e){ console.warn('next debts',e); }
   try{ const T=smDpEnding(); if(T && !smNx().x[T.key]) out.push({kind:'trial', rk:45, on:`smDismiss('${T.key}')`, btn:'Got it', alt:['See Premium',"showPaywall('debt_trial_end')"],
     t:`Debt Pro and the AI coach are free ${T.txt}`, s:'Your debt-free date, payment logging and budget stay free after that. Premium keeps the monthly re-plan and the coach.'}); }catch(e){}
   return out;
@@ -17085,12 +17086,12 @@ function smNextItems(){
   const RK={payday:20, raise:60, fit:60, over:60, checkin:early?40:80, setup:90, reward:100, quest:100, move:110, journey:120};
   // a home saver with no debts who already added this month's amount has done the check-in's job: a late check-in steps aside
   let homeDone=false; try{ const h=state.homeFund; homeDone=!early && !!h && h.addYm===mcMonth() && !(state.debts||[]).some(d=>d && (+d.balance||0)>0.01); }catch(e){}
-  // Payday leads only while it is fresh: pay landed today or in the last 3 days, and it is not marked done or skipped. Older, it sits under the due items.
+  // Payday leads only while it is fresh: pay landed today or in the last 3 days, and it is not marked done or skipped. Older, it sits under the due and monthly items.
   let PD={age:0, done:false}; try{ PD=smPaydayAge(); }catch(e){}
   const list=out.filter(x=>!(homeDone && x.kind==='checkin') && !(x.kind==='payday' && PD.done));
   list.forEach((x,i)=>{ if(x.rk==null) x.rk=RK[x.kind]||105; x._i=i;
     // a late check-in and the monthly home amount each lead on at most 3 days in a month, then wait under "See all"
-    if(x.kind==='payday' && PD.age>3) x.rk=55;
+    if(x.kind==='payday' && PD.age>3) x.rk=85;   // an older payday no longer leads: it waits under the dated and monthly items (No-Spend tick, home amount, a late check-in)
     if(x.kind==='checkin' && !early) x.key='ci'+mcMonth(); if(x.kind==='home') x.key='hm'+mcMonth();
     if((x.kind==='home' || (x.kind==='checkin' && !early)) && !smCapOk(x.key,3)) x.rk=108; });
   list.sort((a,b)=>a.rk-b.rk || a._i-b._i);
