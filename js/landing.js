@@ -2312,12 +2312,12 @@ function lpMineUpdate(){
   const unstash=()=>{ try{ const p=JSON.parse(localStorage.getItem('qs_calc_plan')||'null'); if(p&&p.src==='hero') localStorage.removeItem('qs_calc_plan'); }catch(e){} };
   // The debt waits in this browser for sign-up as it is typed. It never replaces a plan of several debts from the calculator (qsCalcKeep in js/core.js).
   const stash=(m,est)=>{ try{ if(!qsCarryOk() || qsCalcKeep()) return; const p={debts:[{n:T[1], b:owe, r:T[2], m}], extra:0, method:'snow', at:Date.now(), src:'hero'}; if(est) p.est=true; localStorage.setItem('qs_calc_plan', JSON.stringify(p)); }catch(e){} };
-  if(!(owe>0)){ _lpm.when=''; out.innerHTML=''; out.classList.remove('has'); document.querySelector('.lp-hero')?.classList.remove('mine-on'); if(_lpp.debts){ apply(null); if(title) title.textContent='Sample plan: $25,500 owed'; } unstash(); if(btn&&btn.dataset.mine){ btn.textContent=btn.dataset.base||'Start free'; delete btn.dataset.mine; } return; }
+  if(!(owe>0)){ _lpm.when=''; out.innerHTML=''; out.classList.remove('has'); document.querySelector('.lp-hero')?.classList.remove('mine-on'); if(_lpp.debts){ apply(null); if(title) title.textContent='Sample plan: $25,500 owed'; } unstash(); if(btn&&btn.dataset.mine){ btn.textContent=btn.dataset.base||'Start free'; delete btn.dataset.mine; try{ if(_lpt.wrote && lpTryFirst()) lpTryBtn(true); lpPlansBtn(); }catch(e){} } return; }
   const interest=owe*T[2]/1200, pay=payIn>0?payIn:Math.max(25,Math.round(owe*0.03));
   if(pay<=interest+1){ out.innerHTML=`At about ${T[2]}% interest, ${obMoney(owe)} grows by ${obMoney(interest)} a month. Type a payment above that and the plan can finish.`; out.classList.remove('has'); document.querySelector('.lp-hero')?.classList.remove('mine-on');
     // the payment is too low for a date, but the debt they typed is kept (with a typical payment, marked as an estimate) so sign-up can still offer it
     { let typ=Math.max(25,Math.round(owe*0.03)); if(typ<=interest+1) typ=Math.ceil(interest)+Math.max(25,Math.round(owe*0.01)); stash(typ,true); }
-    _lpm.when=''; if(btn){ btn.textContent='Save my plan free'; btn.dataset.mine='1'; } return; }
+    _lpm.when=''; if(btn){ btn.textContent='Save my plan free'; btn.dataset.mine='1'; delete btn.dataset.try; } return; }
   const debts=[{name:T[1], type:T[0]==='car_loan'?'auto':T[0], balance:owe, origBalance:owe, min:pay, rate:T[2], transactions:[]}];
   apply(debts); if(title) title.textContent='Your storm';
   const months=_lpp.base.length-1, m50=lpPath(50,debts).length-1, capped=months>=240;
@@ -2328,7 +2328,7 @@ function lpMineUpdate(){
   if(!capped){ out.insertAdjacentHTML('beforeend',`<button type="button" class="lpm-save" onclick="lpMineSave()">Save my ${obMonthOut(months)} plan free</button><span class="lpm-safe">No card. No bank login.</span>`);
     _lpm.when=obMonthOut(months); document.querySelector('.lp-hero')?.classList.add('mine-on'); if(!out.classList.contains('has')){ out.classList.add('has'); out.classList.remove('pop'); void out.offsetWidth; out.classList.add('pop'); } }
   else document.querySelector('.lp-hero')?.classList.remove('mine-on');
-  if(btn){ btn.textContent=capped?'Save my plan free':`Save my ${obMonthOut(months)} plan`; btn.dataset.mine='1'; }
+  if(btn){ btn.textContent=capped?'Save my plan free':`Save my ${obMonthOut(months)} plan`; btn.dataset.mine='1'; delete btn.dataset.try; }   // the button now opens sign-up, which names both plans (heroPrimary saves the box only while dataset.try is set)
   if(!_lpm.logged){ _lpm.logged=true; try{ QA.log('hero_mine',{type:T[0]}); QA.reach('tapped'); }catch(e){} }
 }
 (function(){
@@ -2388,8 +2388,20 @@ function lpTryStash(){
   try{ if(!_lpt.edited || !qsCarryOk() || qsBudgetKeep()) return;
     let X=null; if(lpTryTyped() && !lpTryNeg()) X=lpTryState();
     const income=X?Math.round(X.pay*LPT_K[_lpt.f]):0;
-    if(X && income>=100 && income<=200000){ localStorage.setItem('qs_budget_plan', JSON.stringify(lpTryPlanOf(X))); _lpt.wrote=true; return; }
-    if(_lpt.wrote){ const p=JSON.parse(localStorage.getItem('qs_budget_plan')||'null'); if(p && p.src==='lp_try') localStorage.removeItem('qs_budget_plan'); _lpt.wrote=false; }
+    if(X && income>=100 && income<=200000){ localStorage.setItem('qs_budget_plan', JSON.stringify(lpTryPlanOf(X))); _lpt.wrote=true; if(_lpt.filled) lpPlansBtn(); return; }
+    if(_lpt.wrote){ const p=JSON.parse(localStorage.getItem('qs_budget_plan')||'null'); if(p && p.src==='lp_try') localStorage.removeItem('qs_budget_plan'); _lpt.wrote=false;
+      if(_lpt.saved) lpHeadPlain(); lpPlansBtn(); }
+  }catch(e){}
+}
+// A saved payday box cleared: the headline that named it goes back to the one with no plan (kept by QS_HP.head in index.html)
+function lpHeadPlain(){ try{ const H=window._qsH0, h=document.getElementById('lp-h1'), s=document.getElementById('lp-sub'); if(!H || !h) return; h.innerHTML=H.h; if(s) s.textContent=H.s; }catch(e){} }
+// A returning visitor whose payday box was filled from a saved plan, lower on the page behind a newer plan: one save button,
+// the hero's, labelled for both, and sign-up names both. Back to its own label when the box is cleared.
+function lpPlansBtn(){
+  try{ const b=document.getElementById('lp-hero-primary'); if(!b) return;
+    const on=!!_lpt.filled && !b.dataset.mine && !!obBudgetPlan() && qsOtherPlan();
+    if(on){ if(b.dataset.plans!=='1'){ b.dataset.prev=b.textContent; b.dataset.plans='1'; } delete b.dataset.try; if(b.textContent!=='Save my plans free') b.textContent='Save my plans free'; }
+    else if(b.dataset.plans==='1'){ if(!b.dataset.mine) b.textContent=b.dataset.prev||b.dataset.base||'Start free'; delete b.dataset.plans; delete b.dataset.prev; }
   }catch(e){}
 }
 // A tap on any sign-up button right after typing: finish the pending update first
@@ -2416,7 +2428,7 @@ function lpTryUpdate(){
   let X=null; try{ X=lpTryState(); }catch(e){ console.warn('try',e); }
   if(!X){ out.innerHTML=tag(1)+'<strong class="lpt-big">Type your take-home pay</strong><span class="lpt-why">The amount from one cheque, like 1,600. Your number shows here.</span>'; out.classList.add('has'); lpTryBtn(true); return; }
   // the words come from qsTryResult (js/core.js), the same ones the first-screen script shows for a saved plan
-  const R=qsTryResult(_lpt.f, di&&di.value, X.pay, X.bills, !first), T=R?R.T:X.T;
+  const R=qsTryResult(_lpt.f, di&&di.value, X.pay, X.bills, !first && !_lpt.filled), T=R?R.T:X.T;   // filled from a saved plan: the hero button saves it (lpPlansBtn)
   if(!R) return;
   if(out.innerHTML!==R.html) out.innerHTML=R.html;
   if(R.over){ out.classList.add('has'); lpTryBtn(true); return; }
@@ -2488,7 +2500,7 @@ function lpTryInit(){
     if(lpHeroKind()!=='pay'){ card.classList.add('lpt-late'); at='late';
       // a payday plan they typed is still waiting behind a newer plan (a debt typed after it): the box shows their numbers, not the example
       let bp=null; try{ bp=obBudgetPlan(); }catch(e){}
-      if(bp && bp.chq){ lpTryFill(bp); _lpt.shown=true; _lpt.wrote=true; } }
+      if(bp && bp.chq){ lpTryFill(bp); _lpt.shown=true; _lpt.wrote=true; _lpt.filled=true; lpPlansBtn(); } }
     else { hero.classList.add('lp-try-first'); const al=hero.querySelector('.lp-alt'); if(al) al.hidden=true; }
   }
   if(at!=='saved' && at!=='hidden') lpTryUpdate();

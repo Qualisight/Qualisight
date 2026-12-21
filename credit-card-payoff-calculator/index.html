@@ -198,8 +198,8 @@ table.sal{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}table.
   function need(b,a,n){ var r=a/1200; return r>0? b*r/(1-Math.pow(1+r,-n)) : b/n; }
   var t; function changed(){ if(!edited){ edited=true; track('card_edit'); } clearTimeout(t); t=setTimeout(render,60); }
   function qsIn(){ try{ return !!localStorage.getItem('sb-bsjyqecneeptlfrsyesf-auth-token'); }catch(e){ return true; } }
-  // typing here never replaces a plan of two or more debts made on the debt payoff calculator in the last 30 days (a tap on a save link still does)
-  function keep(){ try{ var p=JSON.parse(localStorage.getItem('qs_calc_plan')||'null'); return !!(p && p.src!=='hero' && p.src!=='card' && p.ex!==true && Array.isArray(p.debts) && Date.now()-(p.at||0)<=30*864e5 && p.debts.filter(function(x){ return x && +x.b>0 && +x.m>0; }).length>=2); }catch(e){ return false; } }
+  // typing here never replaces a plan on the debt payoff calculator with two or more debts the visitor changed (e:1) in the last 30 days (a tap on a save link still does)
+  function keep(){ try{ var p=JSON.parse(localStorage.getItem('qs_calc_plan')||'null'); return !!(p && p.src!=='hero' && p.src!=='card' && p.ex!==true && Array.isArray(p.debts) && Date.now()-(p.at||0)<=30*864e5 && p.debts.filter(function(x){ return x && +x.b>0 && +x.m>0 && (x.e===1||x.e===true); }).length>=2); }catch(e){ return false; } }
   var typed=false; ['bal','apr','pay','pct','floor'].forEach(function(id){ $(id).addEventListener('input',function(){ if(id==='bal'||id==='pay') typed=true; changed(); }); });
   $('achips').addEventListener('click',function(e){ var b=e.target.closest('button[data-v]'); if(!b) return; $('apr').value=b.getAttribute('data-v'); changed(); });
   // Sign-up handoff: same plan format as the debt payoff calculator, so the app can bring it in.

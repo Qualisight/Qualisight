@@ -244,9 +244,12 @@ body.embed header,body.embed h1,body.embed .lead,body.embed .answer,body.embed .
   $('pay').addEventListener('input',function(){ payEd=true; edit(); render(); });
   $('first').addEventListener('change',function(){ edit(); view=null; track('biw_first',{d:anchor().getDate(), m:anchor().getMonth()+1}); render(); });
   // Sign-up handoff (qs_budget_plan v2): monthly take-home, the bills as lines, and the next payday, so the app opens on that payday.
-  function stash(){ try{ if(!last||!(last.per>0)) return;
+  // The page's example (pay box not typed) never replaces a budget the visitor typed somewhere else (the home page, another calculator) in the last 30 days.
+  function realWaiting(){ try{ var p=JSON.parse(localStorage.getItem('qs_budget_plan')||'null'); return !!(p && p.edited===true && +p.income>=100 && +p.at>0 && Date.now()-(+p.at)<=30*864e5); }catch(e){ return false; } }
+  // edited is true only when the pay box itself was typed: a changed bill or an added line alone keeps it the example
+  function stash(){ try{ if(!last||!(last.per>0)) return; if(!payEd && realWaiting()) return;
     var lines=B.filter(function(b){ return +b[1]>0; }).slice(0,40).map(function(b){ return {name:String(b[0]||'Bill').trim().slice(0,40)||'Bill', amt:Math.round(+b[1]*100)/100, group:'needs'}; });
-    localStorage.setItem('qs_budget_plan', JSON.stringify({v:2, at:Date.now(), edited:edited, src:'biweekly', income:Math.round(last.monthly), extra:last.extra, freq:'2w', perPay:Math.round(last.per*100)/100, next:iso(last.next), lines:lines, left:Math.round(last.left), saveRate:0}));
+    localStorage.setItem('qs_budget_plan', JSON.stringify({v:2, at:Date.now(), edited:payEd, src:'biweekly', income:Math.round(last.monthly), extra:last.extra, freq:'2w', perPay:Math.round(last.per*100)/100, next:iso(last.next), lines:lines, left:Math.round(last.left), saveRate:0}));
   }catch(e){} }
   [].forEach.call(document.querySelectorAll('a[href*="utm_campaign=biweekly_budget"]'),function(a){ a.addEventListener('click',function(){ var at=a.getAttribute('data-at'); if(at) stash(); track('biw_cta',{edited:edited, at:at||'header'}); }); });
   function card(){

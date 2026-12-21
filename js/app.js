@@ -244,7 +244,7 @@ async function logout(){
   try{ authClearForms(); }catch(e){}
   try{ localStorage.removeItem('qs_next_page'); localStorage.removeItem('qs_next'); }catch(e){}
   // numbers typed before sign-up never wait for the next person on a shared device
-  ['qs_budget_plan','qs_calc_plan','qs_home_plan','qs_page_plan','qs_renew_plan'].forEach(k=>{ try{ localStorage.removeItem(k); }catch(e){} });
+  ['qs_budget_plan','qs_calc_plan','qs_home_plan','qs_page_plan','qs_renew_plan','qs_carry_uid'].forEach(k=>{ try{ localStorage.removeItem(k); }catch(e){} });
   try{ document.getElementById('onboarding-overlay').classList.remove('open'); }catch(e){}   // never left over the landing page for the next person
   try{ pdReset(); }catch(e){}
   try{ fbReset(); }catch(e){}
@@ -1878,9 +1878,12 @@ function frOffers(){
   const L=[];
   try{
     if(window._lpSandbox || typeof currentUser==='undefined' || !currentUser || currentUser.isDemo) return L;
-    // Only for the account that just signed up on this device: made in the last day, and its first screen was not finished before this load.
-    // An older account signing in here (a shared phone, a second person) is never shown what someone else typed.
-    const made=Date.parse(currentUser.createdAt||''); if(!(made>0) || Date.now()-made>864e5 || window._qsOnbAtLoad!==false) return L;
+    // Only for the account that signed up on this device: made in the last day, and brand new (first screen not finished) when it first
+    // opened here (qs_carry_uid, set in handleSignedInUser). An older account or another person signing in here is never shown what someone else typed.
+    const made=Date.parse(currentUser.createdAt||''); let uid=''; try{ uid=localStorage.getItem('qs_carry_uid')||''; }catch(e){}
+    if(!(made>0) || Date.now()-made>864e5 || !uid || uid!==String(currentUser.id)) return L;
+    // nothing left to offer: the id is not kept
+    try{ if(!['qs_budget_plan','qs_calc_plan','qs_home_plan','qs_page_plan','qs_renew_plan'].some(k=>localStorage.getItem(k))){ localStorage.removeItem('qs_carry_uid'); return L; } }catch(e){}
     const atOf=k=>{ try{ return +((JSON.parse(localStorage.getItem(k)||'null')||{}).at)||0; }catch(e){ return 0; } };
     const low=t=>t.charAt(0).toLowerCase()+t.slice(1);
     const noBudget=!(state.expenses||[]).length && !(state.income||[]).length && !(state.budgets||[]).some(b=>b&&b.goal>0);
@@ -2654,6 +2657,13 @@ async function handleSignedInUser(user){
   state = (row && row.data && Object.keys(row.data).length > 0)
     ? { ...JSON.parse(JSON.stringify(EMPTY_STATE)), ...row.data }
     : JSON.parse(JSON.stringify(EMPTY_STATE));
+  // frOffers: plans typed before sign-up are offered only to the account that was brand new (first screen not finished) on this device.
+  // The id is kept across reloads, so an unused plan is still offered later the same day; logout and account deletion clear it.
+  // An id already kept for another account is not replaced (a second person on this device gets nothing), and it is dropped once
+  // its own account is more than a day old, when its offers have ended.
+  try{ if(!me.isDemo){ const cu=localStorage.getItem('qs_carry_uid'), old=Date.now()-(Date.parse(user.created_at||'')||0)>864e5;
+    if(cu===String(user.id) && old) localStorage.removeItem('qs_carry_uid');
+    else if(!cu && !state.onboardingDone && !old) localStorage.setItem('qs_carry_uid', String(user.id)); } }catch(e){}
   try{ window._qsLoadedFor = user.id; }catch(e){}   // the account's own data is in place: events.js waits for this before judging new vs returning
   // Retention: one app_open per tab session for a signed-in user. Counts and day gaps only, no amounts.
   try{
@@ -2700,7 +2710,6 @@ async function handleSignedInUser(user){
   checkPaymentReturn();
   updateTrialBanner();
 
-  window._qsOnbAtLoad=!!state.onboardingDone;   // frOffers: plans typed before sign-up are only offered to the account that just signed up
   if(isNewAccount()){
     // first session of a new account: offers wait for their own result, and the first-result question is armed
     try{ const A=fbAskS(); if(!A.fbArm) A.fbArm=Date.now(); }catch(e){}
@@ -2934,6 +2943,7 @@ async function confirmDeleteAccount(){
     if(!res.ok) throw new Error(out.error || 'The server could not delete your account.');
     await sb.auth.signOut().catch(()=>{});
     try{ localStorage.removeItem('qs_was_in'); }catch(e){}
+    ['qs_budget_plan','qs_calc_plan','qs_home_plan','qs_page_plan','qs_renew_plan','qs_carry_uid'].forEach(k=>{ try{ localStorage.removeItem(k); }catch(e){} });   // nothing typed before sign-up waits for the next person
     try{ fbReset(); }catch(e){}
     // Reset local state
     currentUser = null; window._qsLoadedFor=null;
@@ -8539,7 +8549,8 @@ function renderDebtMove(){
   const change=`<button type="button" class="dt-move-link" onclick="dtFreedEdit()">Change</button>`;
   const freedAll=dtFreed(), soon=dtR2(Math.max(0,freedAll-P.freed));   // soon: freed by a debt paid off this month, so it starts next month
   const head = allDone ? `All paid for ${mon}. ${fmtPlain(P.logged)} logged.` : P.logged>0.004 ? `${fmtPlain(P.left)} left to pay this month` : `Pay ${fmtW(P.total)} this month`;
-  const how = (many?'Your minimums':'Your minimum payment')
+  const est=dtEstDebt();   // a payment we filled in is not called theirs until they confirm it ("That is what I pay")
+  const how = (many?(est?'Your minimums, with a typical payment we filled in for one debt':'Your minimums'):(est?'A typical payment we filled in':'Your minimum payment'))
     + (P.freed>0?`, plus <b>${fmtPlain(P.freed)}</b> a month freed up by debts you paid off`:'')
     + (P.extra>0?`, plus <b>${fmtW(P.extra)}</b> extra`:'')
     + (more&&many?`, aimed at <b>${escHtml(String(P.target.name||'Debt'))}</b> (${strat} first).`:many?`. Any extra goes to <b>${escHtml(String(P.target.name||'Debt'))}</b> first (${strat}).`:'.')
@@ -8564,7 +8575,7 @@ function renderDebtMove(){
       <p>${how}</p>${wiNote}${stuck}</div>
       <div class="dt-move-prog" aria-label="${done} of ${act.length} payments logged this month"><b>${done}/${act.length}</b><span>logged</span></div></div>
     ${freedEd}${offer}
-    <div class="dt-move-rows">${P.rows.map(r=>`<div class="dt-move-row ${r.done?'done':''}"><div class="dt-move-name"><b>${escHtml(String(r.d.name||'Debt'))}</b><span>${!r.done&&r.logged>0.004?`${fmtPlain(r.logged)} of ${fmtPlain(r.pay)} logged`:r.extra>0?`Minimum ${fmtPlain(dtR2(r.pay-r.extra))} + ${fmtPlain(r.extra)} more`:'Minimum'}${dtDueTxt(r.d)&&!r.done?' · '+dtDueTxt(r.d):''}</span></div>
+    <div class="dt-move-rows">${P.rows.map(r=>`<div class="dt-move-row ${r.done?'done':''}"><div class="dt-move-name"><b>${escHtml(String(r.d.name||'Debt'))}</b><span>${!r.done&&r.logged>0.004?`${fmtPlain(r.logged)} of ${fmtPlain(r.pay)} logged`:r.extra>0?`${r.d===est?'Typical payment':'Minimum'} ${fmtPlain(dtR2(r.pay-r.extra))} + ${fmtPlain(r.extra)} more`:(r.d===est?'Typical payment':'Minimum')}${dtDueTxt(r.d)&&!r.done?' · '+dtDueTxt(r.d):''}</span></div>
       ${r.done?`<span class="dt-move-ok">Paid ✓</span>`:r.pay>0?`<button type="button" class="dt-move-log" onclick="dtQuickLog(${r.idx},${r.left})">Log ${fmtPlain(r.left)}</button>`:''}</div>`).join('')}</div>
     ${left.length>1?`<button type="button" class="btn btn-primary dt-move-all" onclick="dtQuickLogAll()">I paid them all, log ${fmtPlain(dtR2(left.reduce((s,r)=>s+r.left,0)))}</button>`:''}
     ${allDone?`<p class="dt-move-fine"><b>All done for ${mon}.</b> Your date moves closer every month you do this.${canRemind&&!pdSetLabel()?' <button type="button" class="dt-linkbtn" onclick="pdSetGo(\'debt_move\')">Set your payday</button>':''}</p>`:`<p class="dt-move-fine">Paid a different amount? Tap the debt below and type it in.</p>`}
@@ -8983,13 +8994,14 @@ function renderDebt(){
   const heroEl=document.getElementById('dt-hero');
   if(heroEl){
     if(!allDebts.length){
+      const offer=frOfferFor('debt','debt');   // a debt typed before sign-up: its button is the one primary action, and "Add a debt" steps back
       heroEl.innerHTML=`<div class="dt-hero-grid" style="grid-template-columns:1fr">
         <div class="dt-hero-main">
           <div class="dt-hero-eyebrow">Debt-free date</div>
           <div class="dt-hero-date dt-empty-q">When will your debt be gone?</div>
           <div class="dt-hero-sub">Add your debts to see the month you could be done, what to pay this month, and what an extra $50 a month changes.</div>
-          ${frOfferFor('debt','debt')}
-          <div class="dt-empty-acts"><button class="btn btn-primary dt-empty-btn" onclick="addDebt('empty')">Add a debt</button>
+          ${offer}
+          <div class="dt-empty-acts"><button class="btn ${offer?'dt-empty-alt':'btn-primary'} dt-empty-btn" onclick="addDebt('empty')">Add a debt</button>
           <button class="btn dt-empty-btn dt-empty-alt" onclick="shotOpen('debt_empty')">Fill it in from a screenshot</button></div>
           <div class="dt-empty-art"><canvas id="dt-empty-cv" aria-hidden="true"></canvas><span>Example</span></div>
           <div class="dt-empty-steps"><div><b>1</b>Add each debt: balance, rate and minimum payment</div><div><b>2</b>See your date and this month's move</div><div><b>3</b>Log payments and watch your date move closer</div></div>
@@ -9094,7 +9106,7 @@ function renderDebt(){
             <div class="dt-mini-bar dt-mile-bar"><div class="dt-mini-fill" style="width:${paidPct}%"></div>${[25,50,75].map(m=>`<span class="dt-tick ${paidPct>=m?'on':''}" style="left:${m}%" title="${m}% paid"></span>`).join('')}</div>
             <div class="dt-card-metarow">
               ${!isPaid&&paidPct>=25?`<span class="dt-mile-chip">${Math.floor(paidPct)}% paid</span>`:''}<span class="chip">${d.rate}% APR</span>
-              <span class="chip">Min <strong>${fmt(d.min||0)}/mo</strong></span>
+              <span class="chip">${d.payEst>0&&Math.abs((+d.min||0)-d.payEst)<0.005?'Typical payment':'Min'} <strong>${fmt(d.min||0)}/mo</strong></span>
               <span class="chip ${tooLow?'warn':''}">Payoff <strong data-payoff="${i}">${payoffChip}</strong></span>
               ${origBalance!==d.balance&&!isPaid?`<span class="chip">${fmtW(origBalance-d.balance)} paid down</span>`:''}
             </div>
@@ -9113,7 +9125,7 @@ function renderDebt(){
 
         const scenarios = `<div class="dt-scenarios">
           <div class="dt-scenario ${pf.canPayOff?'':'bad'}">
-            <div class="dt-scenario-label">At ${fmt(d.min||0)}/mo (minimum)</div>
+            <div class="dt-scenario-label">At ${fmt(d.min||0)}/mo (${d.payEst>0&&Math.abs((+d.min||0)-d.payEst)<0.005?'using a typical payment':'minimum'})</div>
             <div class="dt-scenario-time">${minSceneTime}</div>
             <div class="dt-scenario-int">${minSceneInt}</div>
           </div>
@@ -16191,7 +16203,7 @@ function smMainRender(fresh){
     let D=null; try{ D=frDebtFacts(); }catch(e){}
     const owed=(state.debts||[]).reduce((t,d)=>t+Math.max(0,+d.balance||0),0);
     k='Debt-free by';
-    if(D && D.ok){ big=D.label; sub=`${fmtW(owed)} left to pay. Every payment you log moves this date closer.`; }
+    if(D && D.ok){ big=D.label; sub=`${fmtW(owed)} left to pay.${dtEstDebt()?' This date is an estimate, using a typical payment. Change it on the Debt page to what you really pay.':''} Every payment you log moves this date closer.`; }
     else { k='Your debt-free date'; cls=' kind'; big='One step away'; sub=`Your payments do not cover the interest yet, so no date shows. Raise your payment a little and a date appears.`; }   // the Next step card below holds the button
     extra=smSafeLine(S);
   } else if(g==='payday'){

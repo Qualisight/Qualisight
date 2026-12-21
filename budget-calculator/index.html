@@ -224,10 +224,13 @@ footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);
   amt.addEventListener('input',function(){ payEd=true; edit(); render(); }); freq.addEventListener('change',function(){ edit(); track('bud_freq',{n:+freq.value}); render(); });
   // Sign-up handoff: the whole plan waits in this browser so the app can fill the coin jars with the same lines.
   // v2 shape: {v:2, at, edited, src, income (monthly), freq, perPay, lines:[{name, amt, group}], left, saveRate}
-  function stash(){ try{
+  // The page's example (pay box not typed) never replaces a budget the visitor typed somewhere else (the home page, another calculator) in the last 30 days.
+  function realWaiting(){ try{ var p=JSON.parse(localStorage.getItem('qs_budget_plan')||'null'); return !!(p && p.edited===true && +p.income>=100 && +p.at>0 && Date.now()-(+p.at)<=30*864e5); }catch(e){ return false; } }
+  // edited is true only when the pay box itself was typed: a changed bill or an added line alone keeps it the example
+  function stash(){ try{ if(!payEd && realWaiting()) return;
     var inc=income(), F={'12':'m','24':'sm','26':'2w','52':'w'}, GR={need:'needs',want:'wants',save:'savings'}, lines=[], tot=0;
     K.forEach(function(k){ G[k].rows.forEach(function(r){ var a=Math.round((+r[1]||0)*100)/100; tot+=a; if(a>0 && lines.length<40) lines.push({name:String(r[0]||'').trim().slice(0,40)||'Other', amt:a, group:GR[k]}); }); });
-    localStorage.setItem('qs_budget_plan', JSON.stringify({v:2, at:Date.now(), edited:edited, src:'budget_calculator', income:Math.round(inc), freq:F[freq.value]||'m', perPay:Math.round((parseFloat(amt.value)||0)*100)/100, lines:lines, left:Math.round(inc-tot), saveRate:inc>0?Math.round(sum('save')/inc*100):0}));
+    localStorage.setItem('qs_budget_plan', JSON.stringify({v:2, at:Date.now(), edited:payEd, src:'budget_calculator', income:Math.round(inc), freq:F[freq.value]||'m', perPay:Math.round((parseFloat(amt.value)||0)*100)/100, lines:lines, left:Math.round(inc-tot), saveRate:inc>0?Math.round(sum('save')/inc*100):0}));
   }catch(e){} }
   var links=document.querySelectorAll('a[href*="utm_campaign=budget_calculator"]');
   for(var i=0;i<links.length;i++) links[i].addEventListener('click',function(){ var at=this.getAttribute('data-at'); if(at) stash(); track('bud_cta',{edited:edited,at:at||'header'}); });   // the header link opens the app without the example plan
