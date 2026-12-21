@@ -6376,3 +6376,20 @@ html.qs-hv-pay #landing-page .lp-hero > .lp-try .lpt-h,html.qs-hv-pay #landing-p
   #landing-page .lp3-tools{grid-template-columns:repeat(6,minmax(0,1fr))}
 }
 /* /LP-PAGE */
+/* FR-APP */
+/* Add-a-holding search: shortcuts, the zero-result message and "add by name" */
+.ivo-al-h{font-size:0.72rem;font-weight:700;letter-spacing:0.02em;color:var(--muted);padding:0.35rem 0.2rem 0.05rem}
+.ivo-opt.ivo-al{border-style:dashed}
+.ivo-opt span{min-width:0}
+.ivo-msg.ivo-zero{color:var(--text);padding:0.5rem 0.2rem 0.2rem}
+.ivo-msg.ivo-zero b{display:block;margin-bottom:0.15rem;overflow-wrap:anywhere}
+.ivo-byname{display:block;width:100%;min-height:52px;margin-top:0.35rem;padding:0.5rem 0.9rem;border:0;border-radius:14px;background:linear-gradient(180deg,#5ee891,#3fd273);color:#06140b;font:inherit;font-weight:800;font-size:0.98rem;line-height:1.3;cursor:pointer;overflow-wrap:anywhere}
+.ivo-byname:hover{filter:brightness(1.05)}
+.ivo-byname:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.ivo-link.ivo-byname-sm{display:block;width:100%;margin-top:0.2rem;overflow-wrap:anywhere}
+#ivo-astk,#ivo-toname{display:block;width:100%;overflow-wrap:anywhere}
+.ivo-pick b{overflow-wrap:anywhere;min-width:0}
+.ivo-chip.held{max-width:100%;min-width:0;flex-wrap:wrap;padding-top:0.3rem;padding-bottom:0.3rem;text-align:left}
+.ivo-chip.held b,.ivo-chip.held span{overflow-wrap:anywhere;min-width:0}
+#alloc-accounts .ivh-named-note{display:block;text-align:right}
+/* /FR-APP */
