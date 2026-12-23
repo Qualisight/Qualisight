@@ -69,7 +69,6 @@ PAGES = {
     # Since Dec 23, 2026 the title, social titles and intro list all four 2027 dates, so they no longer roll.
     ('gst', 'Next GST payment: {WMDY}, up to'),                        # the description and the JSON-LD description
     ('gst', '<h1>GST payment dates 2027: next one is {MD}</h1>'),
-    ('gst', "el.textContent='{W}, '+left(daysTo('{ISO}'))"),           # the countdown under the first status box
   ],
 }
 # Text that names amounts only valid up to a date. Past it, a person must update the page.
