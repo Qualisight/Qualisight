@@ -181,7 +181,7 @@ window.QS_HERO={
 window.QS_HERO_DEFAULT='a';
 window.QS_HERO_SPLIT=null;
 /* The first screen is chosen here, before the page first paints, so the headline and the order of the boxes never change once it shows.
-   pay (the HTML as written): the payday box with a worked example. debt: a debt campaign, a debt plan from the calculator, a chosen debt
+   pay (the HTML as written): budget and payday campaigns, or a saved budget plan; the payday box with a worked example. debt: a plain visit, a debt campaign, a debt plan from the calculator, a chosen debt
    headline (?hero=) or a friend's challenge (?beat=); the storm leads. other: any other campaign; the storm leads, without the live badge.
    The class on <html> (qs-hv-pay, qs-hv-debt, qs-hv-other, qs-hv-grove) sets the order in CSS. js/landing.js reads it and does not move boxes. */
 window.QS_HP=(function(){
@@ -219,9 +219,10 @@ window.QS_HP=(function(){
   else if(pick) K='debt';
   else if(V && V.k) K=V.k;
   else if(camp || lookup) K='other';
+  else if(!others) K='debt';   // a plain visit (no campaign, no saved budget, home or renewal plan): the storm leads, as it did before Dec 19, 2026
   if(V && K!=='grove' && !beat && !(calc && R.h)){ if(V.h){ R.h=V.h; R.s=V.s; } if(V.t) R.t=V.t; }
   if((K==='debt' || K==='other') && !R.h){ R.h=H[v].h; R.s=H[v].s; }
-  if(K==='pay' && !V){ var A=null, u=qg('utm_source').toLowerCase(), r=''; try{ r=(document.referrer||'').toLowerCase().replace(/^https?:\/\/[^/]*qualisight\.ca.*/,''); }catch(e){}
+  if((K==='pay' || (K==='debt' && !pick && !calc && !beat)) && !V){ var A=null, u=qg('utm_source').toLowerCase(), r=''; try{ r=(document.referrer||'').toLowerCase().replace(/^https?:\/\/[^/]*qualisight\.ca.*/,''); }catch(e){}
     if(/chatgpt|openai|perplexity|copilot|bing\.com\/chat|gemini|bard\.google|claude\.ai|anthropic/.test(u+' '+r)) R.kw='Free Canadian budget and debt app'; }
   window.QS_HV = K==='pay' ? 'pay' : v; window.QS_HV_KIND=K;
   de.classList.add('qs-hv-'+K);
