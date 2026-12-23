@@ -2567,7 +2567,7 @@ function lpTryInit(){
   else if(plan || lookup){ card.hidden=true; at='hidden'; }
   else if(/(^|_)nospend(_|$)/.test(camp) || /grove/.test(camp)){ card.hidden=true; at='hidden'; }
   else {
-    // Where it sits was decided before the page painted (QS_HP in index.html): first for plain, AI and budget visitors, after the
+    // Where it sits was decided before the page painted (QS_HP in index.html): first for budget and payday campaigns and saved budget plans (plain visits get the storm first), after the
     // debt storm and its button for debt visitors and other campaigns. CSS puts it there; nothing moves now.
     if(lpHeroKind()!=='pay'){ card.classList.add('lpt-late'); at='late';
       // a payday plan they typed is still waiting behind a newer plan (a debt typed after it): the box shows their numbers, not the example

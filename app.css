@@ -6183,7 +6183,7 @@ details.dq-snow[open]>summary::after{content:'Hide'}
 
 /* LP-HERO */
 /* Landing first screen (Dec 19 2026). The kind is set on <html> before the first paint by QS_HP in index.html:
-   qs-hv-pay (plain, AI, budget visitors; the HTML as written), qs-hv-debt (debt campaigns, calculator plans, ?hero=, ?beat=),
+   qs-hv-pay (budget and payday campaigns, saved budget plans; the HTML as written), qs-hv-debt (debt campaigns, calculator plans, ?hero=, ?beat=),
    qs-hv-other (other campaigns), qs-hv-grove. Order comes from these classes, so no box moves after the page shows. */
 html.qs-hv-pre:not(.qs-hv-done) #landing-page .lp-hero h1,html.qs-hv-pre:not(.qs-hv-done) #landing-page .lp-hero-sub{visibility:hidden}
 html.qs-hv-grove #landing-page .lp-try,html.qs-hv-nocard #landing-page .lp-try{display:none}
