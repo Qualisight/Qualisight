@@ -6,7 +6,7 @@
 <title>CCB Payment Dates 2027: Next One Is January 20 | Qualisight</title>
 <meta name="description" content="The next Canada child benefit payment is Wednesday, January 20, 2027. All 2027 CCB payment dates, plus GST and Ontario Trillium dates.">
 <link rel="canonical" href="https://qualisight.ca/ccb-payment-dates-2027/">
-<meta name="twitter:title" content="CCB payment dates 2027: next one December 11">
+<meta name="twitter:title" content="CCB payment dates 2027: next one January 20">
 <meta name="twitter:description" content="Every 2027 Canada child benefit payment date, with a calendar button.">
 <meta name="twitter:image" content="https://qualisight.ca/og-image.png">
 <meta property="og:type" content="website">
@@ -89,7 +89,7 @@ input[type=date]{color-scheme:dark}
 <p class="src">Every payment and deadline next month: <a href="/january-2027-payment-dates/">January 2027 payment dates</a>.</p>
 
 <div class="status">
-  <div class="ok"><span>Next CCB payment</span><b>Dec 11, 2026</b><em id="g1">Friday</em></div>
+  <div class="ok"><span>Next CCB payment</span><b>Jan 20, 2027</b><em id="g1">Wednesday</em></div>
   <div><span>First CCB of 2027</span><b>Jan 20, 2027</b><em>Wednesday</em></div>
   <div><span>Next GST payment</span><b>Jan 5, 2027</b><em><a href="/gst-payment-dates-2027/">all GST dates</a></em></div>
 </div>
@@ -235,7 +235,7 @@ input[type=date]{color-scheme:dark}
       return '<li><span>'+e[1]+'<em>'+e[2]+'</em></span><b>'+dt+'<em>'+left(d)+'</em></b></li>'; }).join('') : '<li><span>Tick a benefit above to see its next date.</span></li>';
     document.getElementById('cal').disabled=!cur.length; }
   cks.forEach(function(c){ c.addEventListener('change',function(){ if(!edited){ edited=true; track('ccb_edit'); } render(); }); }); render();
-  try{ var el=document.getElementById('g1'); if(el) el.textContent='Friday, '+left(daysTo('2026-12-11')); }catch(e){}
+  try{ var el=document.getElementById('g1'); if(el) el.textContent='Wednesday, '+left(daysTo('2027-01-20')); }catch(e){}
   document.getElementById('cal').addEventListener('click',function(){ if(cur.length){ ics(cur,'ccb-payment-dates-2027'); track('ccb_ics',{n:cur.length}); } });
 
   var c=document.getElementById('cta'); if(c) c.addEventListener('click',function(){ track('ccb_cta',{edited:edited}); });

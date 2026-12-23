@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SITE = 'https://qualisight.ca/'
 
 # Placeholders: {MD} December 11, {MDs} Dec 11, {W} Friday, {MDY} January 5, 2027,
-# {sMDY} Dec 10, 2026, {WMDY} Friday, December 11, 2026
+# {sMDY} Dec 10, 2026, {WMDY} Friday, December 11, 2026, {ISO} 2026-12-11
 PAGES = {
   'ccb-payment-dates-2027': [
     ('ccb', '<title>CCB Payment Dates 2027: Next One Is {MD} | Qualisight</title>'),
@@ -33,6 +33,10 @@ PAGES = {
     ('ccb', '<h1>CCB payment dates 2027: next one is {MD}</h1>'),
     ('ccb', 'When is the next CCB payment?", "acceptedAnswer": {{"@type": "Answer", "text": "{WMDY}.'),
     ('ccb', 'When is the next CCB payment?</summary><p>{WMDY}.'),
+    ('ccb', '<meta name="twitter:title" content="CCB payment dates 2027: next one {MD}">'),
+    ('ccb', '<span>Next CCB payment</span><b>{sMDY}</b><em id="g1">{W}</em>'),
+    ('ccb', "el.textContent='{W}, '+left(daysTo('{ISO}'))"),           # the countdown under the first status box
+    ('gst', '<span>Next GST payment</span><b>{sMDY}</b>'),
   ],
   'ontario-trillium-benefit-payment-dates-2027': [
     ('otb', '<title>Ontario Trillium Benefit Payment Dates 2027: Next Is {MDs}</title>'),
@@ -42,6 +46,9 @@ PAGES = {
     ('otb', '<span>Next OTB payment</span><b>{sMDY}</b><em id="g1">{W}</em>'),
     ('otb', 'When is the next Ontario Trillium Benefit payment?", "acceptedAnswer": {{"@type": "Answer", "text": "{WMDY}.'),
     ('otb', 'When is the next Ontario Trillium Benefit payment?</summary><p>{WMDY}.'),
+    ('otb', '<meta name="twitter:title" content="Ontario Trillium Benefit dates 2027: next one {MD}">'),
+    ('otb', "el.textContent='{W}, '+left(daysTo('{ISO}'))"),           # the countdown under the first status box
+    ('gst', '<span>Next GST payment</span><b>{sMDY}</b>'),
   ],
   'cpp-oas-payment-dates-2027': [
     ('cpp', '<title>CPP and OAS Payment Dates 2027: Next One Is {MD}</title>'),
@@ -54,11 +61,15 @@ PAGES = {
     ('cpp', 'When is the next CPP payment?</summary><p>{WMDY}.'),
     ('cpp', 'When is the next OAS payment?", "acceptedAnswer": {{"@type": "Answer", "text": "{WMDY}, the same day as CPP.'),
     ('cpp', 'When is the next OAS payment?</summary><p>{WMDY}, the same day as CPP.'),
+    ('cpp', '<meta name="twitter:title" content="CPP and OAS payment dates 2027: next one {MD}">'),
+    ('cpp', "el.textContent='{W}, '+left(daysTo('{ISO}'))"),           # the countdown under the first status box
+    ('gst', '<span>Next GST payment</span><b>{sMDY}</b>'),
   ],
   'gst-payment-dates-2027': [
     # Since Dec 23, 2026 the title, social titles and intro list all four 2027 dates, so they no longer roll.
     ('gst', 'Next GST payment: {WMDY}, up to'),                        # the description and the JSON-LD description
     ('gst', '<h1>GST payment dates 2027: next one is {MD}</h1>'),
+    ('gst', "el.textContent='{W}, '+left(daysTo('{ISO}'))"),           # the countdown under the first status box
   ],
 }
 # Text that names amounts only valid up to a date. Past it, a person must update the page.
@@ -69,7 +80,7 @@ FIRST_OF_2027 = re.compile(r' (?:The first payment of 2027 is|In 2027 the first 
 def fmt(t, d):
     return t.format(MD=f'{d:%B} {d.day}', MDs=f'{d:%b} {d.day}', W=f'{d:%A}',
                     MDY=f'{d:%B} {d.day}, {d.year}', sMDY=f'{d:%b} {d.day}, {d.year}',
-                    WMDY=f'{d:%A}, {d:%B} {d.day}, {d.year}')
+                    WMDY=f'{d:%A}, {d:%B} {d.day}, {d.year}', ISO=d.isoformat())
 
 def main():
     args = sys.argv[1:]
