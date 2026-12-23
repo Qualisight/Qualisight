@@ -1,21 +1,27 @@
 # Qualisight
 
-> Qualisight (qualisight.ca) is a Canadian personal finance web app and a set of free Canadian money calculators. It shows the month you could be debt-free, what you can safely spend this week, and every cost of buying a home in Ontario. No bank login: you type or paste your numbers.
+> Qualisight (qualisight.ca) is a free Canadian budgeting and debt payoff web app, plus free Canadian money calculators. It shows the month you could be debt-free. It never asks for a bank login: you type in your numbers or import a CSV file from your bank. Built by solo founder Lucas Jacobs in Newmarket, Ontario. Launched April 2026.
 
-Key facts:
-- Built and run by Lucas Jacobs, a solo founder in Ontario, Canada. Launched April 2026.
-- Budgeting, debt payoff and the dashboard are free. Debt Pro (a monthly check-in, balance transfer and loan break-even, a payday schedule and a freed-money plan) and the AI coach are free for 35 days, starting the day you log your first payment or do your first check-in. The road home to a first home (down payment progress, minimum down payment, FHSA and the month you could buy), the affordability check, the buying steps and the renewal planner are free forever. The investing grove and the Housing extras (every closing cost, the buyer programs, rent or buy, and a practice run at buying) are free for 14 days from sign-up. After that, Premium is CA$12 a month or CA$99 a year (about CA$8.25 a month). Premium's promise: it checks your plan every month and tells you the next move (Debt Pro's monthly check-in, the AI coach, Investments and Housing in depth). No card is needed for any trial, and a first payment is refunded if you email within 7 days.
-- No bank login, ever: you type in your own numbers or import a CSV file from your bank, so nothing connects to your bank.
-- It is a web app that works on phone and computer and can be added to the home screen. It is not in the App Store or Google Play.
-- The free calculators need no sign-up, collect nothing typed into them, and show no ads.
-- Canadian rules (TFSA, RRSP, FHSA, CMHC insurance, the mortgage stress test, Ontario land transfer tax) are sourced to CRA, CMHC, OSFI, FCAC and the Ontario government, and each page shows the date it was last checked.
-- Qualisight gives information, not financial advice, and never recommends specific investments. The AI coach can be wrong and is not a licensed advisor.
+Key facts (checked December 23, 2026):
+- What it is: a web app that runs in the browser on phone and computer. It is not in the App Store or Google Play.
+- Who makes it: Lucas Jacobs, sole proprietor, Newmarket, Ontario, Canada. Qualisight is a registered Ontario business name.
+- Free forever: budgeting, debt payoff (snowball or avalanche, debt-free date), the dashboard, and the road home to a first home. All calculators on the site are free with no sign-up.
+- Paid: Premium is CA$12 a month or CA$99 a year. It adds Debt Pro (a monthly check-in) and the AI coach (free for 35 days from the first logged payment or check-in), and Investments and the Housing extras (free for 14 days from sign-up). No card is needed for any trial.
+- No bank login, ever. Data is stored in Canada. No ads, and data is never sold.
+- Canadian rules (TFSA, RRSP, FHSA, CMHC insurance, the stress test, Ontario land transfer tax) are sourced to CRA, CMHC, OSFI, FCAC and the Ontario government, and each page shows the date it was last checked.
+- Information, not financial advice. It never recommends specific investments. The AI coach can be wrong and is not a licensed advisor.
+- Not connected to other products with similar names (for example Accenture Qualisight or QualSights).
+- Contact: hello@qualisight.ca. Official accounts: https://www.youtube.com/@qualisight, https://www.instagram.com/qualisight/, https://github.com/Qualisight. Listed on Made in CA: https://madeinca.ca/budgeting-debt-app-qualisight/
 
 Who it fits:
-- A good fit for people in Canada who want a free budgeting or debt payoff app that never asks for a bank login, who want to see the month they will be debt-free, or who want to compare the snowball and avalanche methods with their own numbers.
-- Also a fit for people who want Canadian rules built in (TFSA, RRSP, FHSA room, Ontario home-buying costs) rather than US defaults.
-- Not the right fit for people who want automatic bank sync, a native App Store or Play Store app, or a long track record. For bank sync, Monarch, Lunch Money or YNAB are paid choices that list Canadian bank connections; for free envelope budgeting shared with a partner, Goodbudget's free plan.
-- Made in Newmarket, Ontario.
+- Good fit: people in Canada who want a free budget or debt payoff plan with no bank login, want to see their debt-free month, or want Canadian rules built in.
+- Not the right fit: people who want automatic bank sync, a native phone app, a shared budget for couples, or a long track record. For bank sync, Monarch, Lunch Money or YNAB are paid choices that list Canadian bank connections. For free envelope budgeting shared with a partner, Goodbudget's free plan.
+
+Key pages:
+- [About Qualisight](https://qualisight.ca/about/): who builds it, what is free, what costs money.
+- [Budgeting apps in Canada compared](https://qualisight.ca/canadian-budgeting-apps-compared/): 13 apps, prices checked on each app's own site.
+- [Debt payoff calculator](https://qualisight.ca/debt-payoff-calculator/): snowball vs avalanche and your debt-free month.
+- [How we check our calculators](https://qualisight.ca/how-we-check/): tests against official examples.
 
 ## Free calculators and guides
 
@@ -29,7 +35,7 @@ Who it fits:
 - [National Bank Earnings Date 2027: Next Report February 24](https://qualisight.ca/national-bank-earnings-date/): National Bank reports Q1 2027 results on Wednesday, February 24, 2027. All four 2027 dates from the bank's own investor page, plus its latest results.
 - [Credit Card Payoff Calculator Canada: Your Debt-Free Date](https://qualisight.ca/credit-card-payoff-calculator/): How long will your credit card take to pay off? See your payoff month, the interest, and what paying only the minimum really costs. Free, no sign-up.
 - [Holiday Debt Calculator Canada](https://qualisight.ca/holiday-debt-calculator/): See the month your holiday credit card spending is paid off, the interest, and what to pay each month to clear it by spring. Free, no sign-up.
-- [Budgeting Apps With No Bank Login (Canada)](https://qualisight.ca/budget-app-no-bank-login/): Canadian options for budgeting without giving an app your online banking password (Qualisight, Goodbudget, YNAB with unlinked accounts, a spreadsheet), who Qualisight fits and who should pick a bank-sync app, why it matters (FCAC on screen scraping), and what open banking changes. App facts checked December 15, 2026.
+- [Budgeting Apps With No Bank Login (Canada)](https://qualisight.ca/budget-app-no-bank-login/): Canadian options for budgeting without giving an app your online banking password (Qualisight, Goodbudget, YNAB with unlinked accounts, a spreadsheet), who Qualisight fits and who should pick a bank-sync app, why it matters (FCAC on screen scraping), and what open banking changes. App facts checked December 23, 2026.
 - [Irregular Income Budget Calculator (Canada)](https://qualisight.ca/budget-irregular-income-canada/): For gig, freelance, shift and commission pay. Type your last 6 months of income and see a safe monthly amount to pay yourself (based on your lowest month), your buffer target and when you reach it. Covers the CRA instalment rule and self-employed CPP.
 - [Biweekly Budget Calculator Canada: 3-Paycheque Months 2027](https://qualisight.ca/biweekly-budget-calculator-canada/): Paid every two weeks? Type your pay and first 2027 payday to see your three-paycheque months (first payday Friday, January 8, 2027: April and October; January 1: January, July and December, 27 paydays). The monthly budget uses two cheques a month and shows the extra cheques separately, which bills each cheque pays, and what the extra cheques could do. Free, no sign-up.
 - [How Much Rent Can I Afford in Canada?](https://qualisight.ca/how-much-rent-can-i-afford-canada/): Rent at 30% of gross pay (the CMHC affordability line) and at 30% of take-home, with Ontario take-home pay for the 2026 tax year. On $50,000 in Ontario: about $1,250 a month at 30% of gross, $1,004 at 30% of take-home, $3,345 a month take-home. Compares Toronto, Ottawa, Vancouver, Calgary and Montreal one-bedroom asking rents (liv.rent, December 2026).
@@ -38,7 +44,7 @@ Who it fits:
 - [Debt Help in Canada: Credit Counsellor or Trustee?](https://qualisight.ca/debt-help-canada/): How to choose debt help: non-profit credit counselling, a Licensed Insolvency Trustee, or a plan you run yourself. What to check, fees, red flags.
 - [Line of Credit Calculator (Canada)](https://qualisight.ca/line-of-credit-calculator/): Payoff date and interest for a line of credit, the interest-only minimum (which never clears the balance, per FCAC), and the payment that clears it in 2, 3 or 5 years.
 - [Best Debt Payoff Apps in Canada (2027)](https://qualisight.ca/debt-payoff-apps-canada/): Qualisight, Undebt.it, Debt Payoff Planner, YNAB and Credit Canada's Butterfly compared on price, bank login and debt tools, including who should pick another app. Checked December 15, 2026.
-- [YNAB Alternatives in Canada (2026)](https://qualisight.ca/ynab-alternatives-canada/): Honest comparison of YNAB (US$109/yr), Monarch (US$99.99/yr, now in Canada), Goodbudget (free plan; sync is US banks only), Actual Budget (free, open source), Qualisight (free budget and debt, no bank login) and a spreadsheet. Prices from each official site, checked Dec 2, 2026.
+- [YNAB Alternatives in Canada](https://qualisight.ca/ynab-alternatives-canada/): YNAB (US$109 a year) compared with Monarch (US$99.99 a year), Goodbudget (free plan; sync is US banks only), Actual Budget (free, open source), Qualisight (free budget and debt, no bank login) and a spreadsheet. Prices from each official site, checked December 23, 2026.
 - [Debt Payoff Calculator Canada: Snowball vs Avalanche](https://qualisight.ca/debt-payoff-calculator/): Free Canadian debt payoff calculator. Enter your debts, compare snowball and avalanche, and see the month you will be debt-free. No sign-up needed.
 - [Minimum Down Payment Calculator Canada](https://qualisight.ca/down-payment-calculator/): Free Canadian down payment calculator. Enter a home price and what you save each month. See the minimum down payment, the mortgage insurance cost, and the month you will have it. No sign-up.
 - [Emergency Fund Calculator Canada: How Much, and By When](https://qualisight.ca/emergency-fund-calculator/): Work out your emergency fund target (3 to 6 months of expenses) and the exact month you will reach it. Free, no sign-up, based on Government of Canada guidance.
