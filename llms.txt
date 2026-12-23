@@ -10,7 +10,7 @@ Key facts (checked December 23, 2026):
 - No bank login, ever. Data is stored in Canada. No ads, and data is never sold.
 - Canadian rules (TFSA, RRSP, FHSA, CMHC insurance, the stress test, Ontario land transfer tax) are sourced to CRA, CMHC, OSFI, FCAC and the Ontario government, and each page shows the date it was last checked.
 - Information, not financial advice. It never recommends specific investments. The AI coach can be wrong and is not a licensed advisor.
-- Not connected to other products with similar names (for example Accenture Qualisight or QualSights).
+- Not connected to other products with similar names (for example QualSights).
 - Contact: hello@qualisight.ca. Official accounts: https://www.youtube.com/@qualisight, https://www.instagram.com/qualisight/, https://github.com/Qualisight. Listed on Made in CA: https://madeinca.ca/budgeting-debt-app-qualisight/
 
 Who it fits:
@@ -43,7 +43,7 @@ Key pages:
 - [Consumer Proposal vs Paying It Off Calculator (Canada)](https://qualisight.ca/consumer-proposal-calculator/): Compares paying unsecured debt off yourself (months, interest, total) with an illustrative consumer proposal (offer % over 3 to 5 years), plus the monthly payment that clears the debt yourself in the same time. Cites the Office of the Superintendent of Bankruptcy rules: $250,000 limit (proposed $325,000 not in force as of Dec 2026), 5-year maximum, 45-day creditor response.
 - [Debt Help in Canada: Credit Counsellor or Trustee?](https://qualisight.ca/debt-help-canada/): How to choose debt help: non-profit credit counselling, a Licensed Insolvency Trustee, or a plan you run yourself. What to check, fees, red flags.
 - [Line of Credit Calculator (Canada)](https://qualisight.ca/line-of-credit-calculator/): Payoff date and interest for a line of credit, the interest-only minimum (which never clears the balance, per FCAC), and the payment that clears it in 2, 3 or 5 years.
-- [Best Debt Payoff Apps in Canada (2027)](https://qualisight.ca/debt-payoff-apps-canada/): Qualisight, Undebt.it, Debt Payoff Planner, YNAB and Credit Canada's Butterfly compared on price, bank login and debt tools, including who should pick another app. Checked December 15, 2026.
+- [Best Debt Payoff Apps in Canada (2027)](https://qualisight.ca/debt-payoff-apps-canada/): Qualisight, Undebt.it, Debt Payoff Planner, YNAB and Credit Canada's Butterfly compared on price, bank login and debt tools, including who should pick another app. Checked December 13, 2026.
 - [YNAB Alternatives in Canada](https://qualisight.ca/ynab-alternatives-canada/): YNAB (US$109 a year) compared with Monarch (US$99.99 a year), Goodbudget (free plan; sync is US banks only), Actual Budget (free, open source), Qualisight (free budget and debt, no bank login) and a spreadsheet. Prices from each official site, checked December 23, 2026.
 - [Debt Payoff Calculator Canada: Snowball vs Avalanche](https://qualisight.ca/debt-payoff-calculator/): Free Canadian debt payoff calculator. Enter your debts, compare snowball and avalanche, and see the month you will be debt-free. No sign-up needed.
 - [Minimum Down Payment Calculator Canada](https://qualisight.ca/down-payment-calculator/): Free Canadian down payment calculator. Enter a home price and what you save each month. See the minimum down payment, the mortgage insurance cost, and the month you will have it. No sign-up.
