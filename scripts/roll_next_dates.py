@@ -35,8 +35,8 @@ PAGES = {
     ('ccb', 'When is the next CCB payment?</summary><p>{WMDY}.'),
   ],
   'ontario-trillium-benefit-payment-dates-2027': [
-    ('otb', '<title>Ontario Trillium Benefit Dates 2027: Next One {MDs}</title>'),
-    ('otb', 'The next Ontario Trillium Benefit (OTB) payment is {WMDY}.'),
+    ('otb', '<title>Ontario Trillium Benefit Payment Dates 2027: Next Is {MDs}</title>'),
+    ('otb', 'The next payment is {WMDY},'),                             # intro, after the list of all 12 dates
     ('otb', '<meta property="og:title" content="Ontario Trillium Benefit dates 2027: next one {MD}">'),
     ('otb', '<h1>Ontario Trillium Benefit payment dates 2027: next one is {MD}</h1>'),
     ('otb', '<span>Next OTB payment</span><b>{sMDY}</b><em id="g1">{W}</em>'),
@@ -56,16 +56,9 @@ PAGES = {
     ('cpp', 'When is the next OAS payment?</summary><p>{WMDY}, the same day as CPP.'),
   ],
   'gst-payment-dates-2027': [
-    # Title lists all four 2027 dates since Dec 2026, so it no longer rolls.
-    ('gst', 'Next GST payment: {MDY}, up to'),                         # the description and the JSON-LD description
-    ('gst', '<meta property="og:title" content="GST payment dates 2027: next one {MD}">'),
+    # Since Dec 23, 2026 the title, social titles and intro list all four 2027 dates, so they no longer roll.
+    ('gst', 'Next GST payment: {WMDY}, up to'),                        # the description and the JSON-LD description
     ('gst', '<h1>GST payment dates 2027: next one is {MD}</h1>'),
-    ('gst', 'The next GST payment is {WMDY}.'),
-    ('gst', '<span>Next GST payment</span><b>{sMDY}</b><em id="g1">{W}</em>'),
-    ('gst', 'When is the next GST payment?", "acceptedAnswer": {{"@type": "Answer", "text": "{WMDY}.'),
-    ('gst', 'When is the next GST payment?</summary><p>{WMDY}.'),
-    ('ccb', 'When is the next Canada child benefit payment?", "acceptedAnswer": {{"@type": "Answer", "text": "{WMDY}.'),
-    ('ccb', 'When is the next Canada child benefit payment?</summary><p>{WMDY}.'),
   ],
 }
 # Text that names amounts only valid up to a date. Past it, a person must update the page.
