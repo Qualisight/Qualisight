@@ -1029,13 +1029,15 @@ function checkAndRollover(){
   if(!state.yearly) state.yearly = [];
 
   // Archive income - one row per income source name
-  state.income.forEach(inc=>{
-    let row = state.yearly.find(r=>r.cat===inc.name && r.type==='Income' && r.year===archiveYear);
+  // two lines with the same name (two pays logged as "Pay") are added together, not the last one kept
+  const incBy={}; state.income.forEach(inc=>{ incBy[inc.name]=Math.round(((incBy[inc.name]||0)+(+inc.actual||0))*100)/100; });
+  Object.keys(incBy).forEach(nm=>{
+    let row = state.yearly.find(r=>r.cat===nm && r.type==='Income' && r.year===archiveYear);
     if(!row){
-      row = {cat:inc.name, type:'Income', year:archiveYear, monthly:Array(12).fill(0)};
+      row = {cat:nm, type:'Income', year:archiveYear, monthly:Array(12).fill(0)};
       state.yearly.push(row);
     }
-    row.monthly[archiveMonthIdx] = inc.actual;
+    row.monthly[archiveMonthIdx] = incBy[nm];
   });
 
   // Archive expenses - one row per category (summed)
@@ -3662,6 +3664,67 @@ function addIncome(){
   wtAutoAdvance(1);
 }
 
+// ── Got paid: log pay as it lands, right from the log card ──
+// Part of the monthly income already planned: only tracked (the budget already counts it). Extra money, or no plan yet: a this-month-only income line.
+function gpPlan(){ return (state.income||[]).filter(x=>x && x.rec!==false).reduce((t,x)=>t+(+x.actual||0),0); }
+function gpGoals(){ return (state.budgets||[]).some(b=>b && +b.goal>0); }
+function gpSoFar(){ const mk=bmToday().slice(0,7), r2=v=>Math.round(v*100)/100; let n=0, part=0, extra=0;
+  (state.payIn||[]).forEach(x=>{ if(!x || String(x.d||'').slice(0,7)!==mk) return;
+    if(x.part){ n++; part+=(+x.amt||0); return; }
+    const row=x.gid?(state.income||[]).find(r=>r && r.gid===x.gid):null; if(x.gid && !row) return;
+    n++; extra+=row?(+row.actual||0):(+x.amt||0); });
+  return {n, part:r2(part), extra:r2(extra), amt:r2(part+extra)}; }
+function gpSoFarHtml(G,pl){ return `Came in so far this month: <b>${fmtX(G.amt)}</b>${pl>0&&G.part>0?` (${fmtX(G.part)} of your ${fmtX(pl)} a month${G.extra>0?`, ${fmtX(G.extra)} extra`:''})`:''}.`; }
+// "paid 20" and "deposit 500" (a rental deposit) are often spending, so only clear pay words open the pay panel
+function gpWord(n){ return /^(got paid|pay|pay ?cheque|pay ?check|payday|salary|wages?|income|pay deposit|direct deposit)$/i.test(String(n||'').trim()); }
+function gpSetupPay(){ try{ return bdFirstStep()==='pay'; }catch(e){ return false; } }
+function gpNotPay(){ const i=document.getElementById('ql-in'); _ql.notPay=i?i.value:''; qlPreview(); try{ i&&i.focus(); }catch(e){} }
+function gpToggle(){ const p=document.getElementById('gp-panel'); if(p && !p.hidden) gpClose(); else gpOpen(); }
+function gpClose(focus){ const p=document.getElementById('gp-panel'), b=document.getElementById('gp-btn'); if(p){ p.hidden=true; p.innerHTML=''; } if(b){ b.setAttribute('aria-expanded','false'); if(focus!==false && b.offsetParent) try{ b.focus({preventScroll:true}); }catch(e){} } }
+function gpOpen(amt,name){
+  const p=document.getElementById('gp-panel'), b=document.getElementById('gp-btn'); if(!p) return;
+  // the first-minute setup is asking for pay: put the amount there, so it is not counted twice
+  if(gpSetupPay()){ const i=document.getElementById('bm-qs-pay'); if(i){ if(amt>0) i.value=Number(amt).toLocaleString('en-CA'); try{ i.scrollIntoView({block:'center'}); i.focus({preventScroll:true}); }catch(e){} return; } }
+  const pl=gpPlan(), G=gpSoFar(), extraFirst=pl>0 && G.part>=pl, goals=gpGoals(), xh=goals?'Adds to this month\'s income. Your spending goals stay the same.':'Adds to what is safe to spend this month.';
+  p.innerHTML=`<div class="gp-row">
+      <div class="bm-field"><label for="gp-amt">How much landed?</label><input id="gp-amt" class="bm-input" type="text" inputmode="decimal" placeholder="1,650" autocomplete="off" value="${amt>0?escHtml(String(amt)):''}" onkeydown="if(event.key==='Enter'){event.preventDefault();gpSubmit();}"></div>
+      <div class="bm-field"><label for="gp-name">From <span class="gp-opt">(optional)</span></label><input id="gp-name" class="bm-input" placeholder="Paycheque" autocomplete="off" value="${escHtml(name||'')}" onkeydown="if(event.key==='Enter'){event.preventDefault();gpSubmit();}"></div>
+    </div>
+    ${pl>0?`<fieldset class="gp-kind"><legend>Is this part of your ${fmtX(pl)} a month?</legend>
+      <label><input type="radio" name="gp-k" value="part"${extraFirst?'':' checked'}> <span><b>Yes, part of it</b><small>Your budget already counts it. This keeps track of what has come in.</small></span></label>
+      <label><input type="radio" name="gp-k" value="extra"${extraFirst?' checked':''}> <span><b>No, it is extra</b><small>${xh}</small></span></label>
+    </fieldset>`:`<p class="gp-hint">${xh} Log each pay as it lands.</p>`}
+    ${G.n?`<p class="gp-hint">${gpSoFarHtml(G,pl)}</p>`:''}
+    <div class="bm-err" id="gp-err" role="alert"></div>
+    <div class="gp-acts"><button type="button" class="bm-log-btn" onclick="gpSubmit()">Add pay</button><button type="button" class="bd-link" onclick="gpClose()">Cancel</button></div>`;
+  p.onkeydown=e=>{ if(e.key==='Escape'){ e.preventDefault(); gpClose(); } };
+  p.hidden=false; if(b) b.setAttribute('aria-expanded','true');
+  try{ QA.log('got_paid_open',{plan:pl>0, from:amt>0?'log':'button'}); }catch(e){}
+  setTimeout(()=>{ try{ document.getElementById('gp-amt')?.focus({preventScroll:true}); }catch(e){} },30);
+}
+function gpSubmit(){
+  const a=document.getElementById('gp-amt'), n=document.getElementById('gp-name'), er=document.getElementById('gp-err');
+  const amt=/-/.test((a&&a.value)||'')?0:Math.round((bdNum(a&&a.value)||0)*100)/100;
+  if(!(amt>0)){ if(er) er.textContent='Type the amount that landed, for example 1,650.'; try{ a&&a.focus(); }catch(e){} return; }
+  if(amt>1000000){ if(er) er.textContent='That amount looks too big. Check the number and try again.'; try{ a&&a.focus(); }catch(e){} return; }
+  const pl=gpPlan(), k=pl>0?((document.querySelector('input[name="gp-k"]:checked')||{}).value||'part'):'extra';
+  const name=(((n&&n.value)||'').trim()||'Pay').slice(0,60), today=bmToday(), snap=bmSnap(), gid=k==='extra'?'gp'+Date.now().toString(36):null;
+  let R0=null; try{ R0=bdSafe(); }catch(e){}
+  if(!Array.isArray(state.income)) state.income=[];
+  if(k==='extra') state.income.push({name: pl>0 && name==='Pay'?'Extra pay':name, actual:amt, rec:false, got:today, gid});
+  const L=Array.isArray(state.payIn)?state.payIn:(state.payIn=[]), cut=new Date(Date.now()-100*864e5);
+  L.push(Object.assign({d:today, amt, name, part:k==='part'?1:0}, gid?{gid}:{}));
+  state.payIn=L.filter(x=>x && new Date(x.d+'T12:00')>=cut).slice(-60);
+  save(); gpClose(); renderMonthly(); try{ renderDashboard(); }catch(e){}
+  try{ QA.log('got_paid',{kind:k, plan:pl>0}); }catch(e){}
+  const G=gpSoFar(); let msg;
+  if(k==='part') msg=`<strong>Logged ${fmtX(amt)} of pay.</strong> ${fmtX(G.part)} of your ${fmtX(pl)} has come in this month. Your budget already counts it.`;
+  else { let R=null; try{ R=bdSafe(); }catch(e){}
+    // say what really happened to the number: goals usually hold it still, but jars left at $0 let new income through
+    const moved=!(R && R0) || Math.abs((+R.safe||0)-(+R0.safe||0))>=0.5;
+    msg=`<strong>Added ${fmtX(amt)} of pay.</strong>`+(gpGoals() && !moved ? ' Your spending goals still set what is safe to spend, so it shows as income not in a goal yet.' : R && R.avail>=0 && !(bdShortfall()>0) ? ` ${fmtW(R.safe)} is safe to spend until ${R.mode==='payday'&&R.pd?pdShort(R.pd):'the end of '+R.month}.` : ''); }
+  bmUndoOffer(msg, snap);
+}
 function removeIncome(i){ const r=state.income[i]; if(!r) return; const snap=bmSnap(); state.income.splice(i,1); save(); renderMonthly(); try{ renderDashboard(); }catch(e){} bmUndoOffer(`<strong>Removed ${escHtml(r.name)}.</strong>`, snap); }
 function removeExpense(i){
   const r=state.expenses[i]; if(!r) return;
@@ -4961,7 +5024,7 @@ function renderMonthly(){
   if(incList){
     incList.innerHTML=state.income.length
       ? state.income.map((r,i)=>`<div class="bm-inc-item">
-          <span class="bm-inc-name">${escHtml(r.name)}${r.pdAdj && r.rec===false && +r.nextAmt ? `<small class="bm-inc-split">${+r.nextAmt>0?'The rest arrives in':'The rest comes off in'} ${new Date(new Date().getFullYear(),new Date().getMonth()+1,1).toLocaleDateString('en-CA',{month:'long'})}</small>` : ''}</span>
+          <span class="bm-inc-name">${escHtml(r.name)}${r.got?`<small class="bm-inc-split">Came in ${escHtml(String(bmDayLabel(r.got)).replace(/^(Today|Yesterday)$/,m=>m.toLowerCase()))}</small>`:''}${r.pdAdj && r.rec===false && +r.nextAmt ? `<small class="bm-inc-split">${+r.nextAmt>0?'The rest arrives in':'The rest comes off in'} ${new Date(new Date().getFullYear(),new Date().getMonth()+1,1).toLocaleDateString('en-CA',{month:'long'})}</small>` : ''}</span>
           <span class="bm-inc-right">
             <button type="button" class="bm-inc-rec ${r.rec===false?'':'on'}" onclick="toggleIncRec(${i})" aria-pressed="${r.rec!==false}" title="Carry this into next month">${r.rec===false?'This month only':'Every month'}</button>
             <span class="bm-inc-amt">${fmt(r.actual)}</span>
@@ -4969,6 +5032,7 @@ function renderMonthly(){
           </span>
         </div>`).join('')
       : '<div class="bm-cat-empty">No income added yet.</div>';
+    try{ const G=gpSoFar(); if(G.n) incList.innerHTML+=`<div class="gp-sofar">${gpSoFarHtml(G,gpPlan())}</div>`; }catch(e){}
   }
 
   // ── Budget goals grid (labelled inputs) ──
@@ -5082,9 +5146,9 @@ function bmDropTx(d,type,amt){ const tx=d.transactions||[]; const k=tx.findIndex
 let _bmUndo=null, _bmUndoSig='', _bmUndoTxt='';
 // The undo snapshot covers the streak and no-spend days too, so undoing a log puts the day back the way it was
 function bmSnap(){ try{ ensureEngagementFields(); }catch(e){} return JSON.parse(JSON.stringify({expenses:state.expenses||[], income:state.income||[], yearly:state.yearly||[], debts:state.debts||[], bills:state.bills||[], budgets:state.budgets||[],
-  noSpendDays:state.noSpendDays||[], lastActivityDate:state.lastActivityDate||null, ck:state.ck||null, streakCount:state.streakCount||0, longestStreak:state.longestStreak||0, shields:state.shields||0, qlHist:state.qlHist||[], bdFirst:state.bdFirst||null})); }
+  noSpendDays:state.noSpendDays||[], lastActivityDate:state.lastActivityDate||null, ck:state.ck||null, streakCount:state.streakCount||0, longestStreak:state.longestStreak||0, shields:state.shields||0, qlHist:state.qlHist||[], bdFirst:state.bdFirst||null, payIn:state.payIn||[]})); }
 // A short fingerprint of what an undo would put back, so a later change is never thrown away by an old Undo
-function bdSig(){ const s=a=>(a||[]).reduce((t,x)=>t+(+x.actual||+x.amt||+x.balance||0),0).toFixed(2); return [(state.expenses||[]).length,s(state.expenses),(state.income||[]).length,s(state.income),(state.bills||[]).length,s(state.debts),(state.budgets||[]).map(b=>b.cat+':'+(+b.goal||0)).join(',')].join('|'); }
+function bdSig(){ const s=a=>(a||[]).reduce((t,x)=>t+(+x.actual||+x.amt||+x.balance||0),0).toFixed(2); return [(state.expenses||[]).length,s(state.expenses),(state.income||[]).length,s(state.income),(state.bills||[]).length,s(state.debts),(state.budgets||[]).map(b=>b.cat+':'+(+b.goal||0)).join(','),(state.payIn||[]).length].join('|'); }
 function bmUndoOffer(msg,snap){
   _bmUndo=snap; _bmUndoSig=bdSig(); _bmUndoTxt=String(msg).replace(/<[^>]+>/g,'').replace(/\s+/g,' ').trim();
   showToast(`${msg} <button type="button" class="toast-undo" onclick="bmUndo()">Undo</button>`, {pri:2, min:6000, dur:9000});
@@ -5645,6 +5709,7 @@ function qlPreview(){
   const P=qlParse(inp.value);
   if(!P){ _ql.picked=false; el.innerHTML=(state.qlHist||[]).length>2?'':'<span>Type what it was and how much, like <b>groceries 84</b> or <b>gas 60</b>. Press Enter to log it.</span>'; return; }
   const bill=!_ql.d && P.name && _ql.noBill!==inp.value ? qlBillMatch(P.name,P.amt) : null;
+  if(P.amt>0 && gpWord(P.name) && _ql.notPay!==inp.value){ el.innerHTML=`<span>Pay coming in? Press Enter to log <b>${fmtX(P.amt)}</b> as pay, not spending.</span> <button type="button" class="bd-link" onclick="gpNotPay()">It was spending</button>`; return; }
   if(bill){ el.innerHTML = `<span>Marks your <b>${escHtml(bill.name)}</b>${/\bbill$/i.test(bill.name)?'':' bill'} paid for this month${P.amt>0?`: <b>${fmtX(P.amt)}</b> in ${escHtml(bill.cat)}`:''}.</span> <button type="button" class="bd-link" onclick="qlNoBill()">Log as a purchase instead</button>`; return; }
   if(!_ql.picked) _ql.cat=qlGuess(P.name||'');
   const opts=qlCats().map(c=>`<option${c===_ql.cat?' selected':''}>${escHtml(c)}</option>`).join('');
@@ -5657,6 +5722,8 @@ function qlSubmit(){
   const inp=document.getElementById('ql-in'), P=qlParse(inp&&inp.value);
   if(!P || !(P.amt>0)){ const el=document.getElementById('ql-prev'); if(el) el.innerHTML=`<span class="err">Add how much it was, for example <b>${escHtml((P&&P.name)||'coffee')} 4.50</b>.</span>`; inp&&inp.focus(); return; }
   if(P.amt>1000000){ const el=document.getElementById('ql-prev'); if(el) el.innerHTML='<span class="err">That amount looks too big. Check the number and try again.</span>'; inp&&inp.focus(); return; }
+  if(gpWord(P.name) && _ql.notPay!==inp.value){ const nm=P.name; inp.value=''; try{ qlPreview(); }catch(e){} gpOpen(P.amt, /^(got paid|paid|pay|payday|income|deposit)$/i.test(nm)?'':nm); return; }
+  _ql.notPay=null;
   const day=_ql.d||null, bill=!day && P.name && _ql.noBill!==inp.value ? qlBillMatch(P.name,P.amt) : null; _ql.noBill=null;
   if(!bill && !day && P.name && _ql.again!==inp.value){ const pb=qlPaidBillMatch(P.name,P.amt);
     if(pb){ const el=document.getElementById('ql-prev'), mo=new Date().toLocaleDateString('en-CA',{month:'long'});

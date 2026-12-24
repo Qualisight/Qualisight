@@ -1,1 +1,3 @@
 changed_urls.txt
+__pycache__/
+*.pyc
