@@ -30,8 +30,8 @@
 <script>/* [L2] LP-SPEED: how the app code loads. QS_APP lists the app files in order: bump ?v= here (and in service-worker.js), not in a script tag.
    Signed-out visitors on a plain or campaign link get js/core.js, landing.js and events.js first and js/app.js on first need or when idle (js/core.js).
    Everyone else (signed in or signed in before, a link that opens the app, a sign-in link, offline) gets every file at once, in the old order. */
-window.QS_APP=[{src:'/vendor/supabase-2.119.0.js',i:'sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O'},{src:'/js/app.js?v=41',app:1},{src:'/js/hunt.js?v=2',opt:1}];
-window.QS_CORE='/js/core.js?v=5';   // js/core.js: bump ?v= here (and in service-worker.js)
+window.QS_APP=[{src:'/vendor/supabase-2.119.0.js',i:'sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O'},{src:'/js/app.js?v=44',app:1},{src:'/js/hunt.js?v=2',opt:1}];
+window.QS_CORE='/js/core.js?v=7';   // js/core.js: bump ?v= here (and in service-worker.js)
 window.QS_EAGER=true;
 try{(function(){ var q=location.search, ls=localStorage, ss=sessionStorage;
   var e=!!ls.getItem('sb-bsjyqecneeptlfrsyesf-auth-token') || ls.getItem('qs_was_in')==='1' || !!ls.getItem('qs_next') || !!ls.getItem('qs_next_page') || !!ss.getItem('qs_lookup')
@@ -122,7 +122,7 @@ html:root{--font-display:'Bricolage Grotesque','QS Display Fallback','QS Display
 @media(min-width:1000px){#landing-page .lp-hero h1 .lp-h1-kw{font-size:0.95rem;margin-bottom:0.9rem}}
 .cn-card .cn-t{font-size:15px;line-height:1.5;margin:6px 0 10px}.cn-card .cn-t p{margin:0 0 8px}
 </style>
-<link rel="stylesheet" href="/app.css?v=180">
+<link rel="stylesheet" href="/app.css?v=182">
   <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#4ade80">
   <meta name="mobile-web-app-capable" content="yes">
@@ -703,11 +703,11 @@ window.QS_HP=(function(){
     <button class="nav-tab active" data-page="dashboard"   onclick="showPage('dashboard')">Dashboard</button>
     <button class="nav-tab"        data-page="monthly"     onclick="showPage('monthly')">Budget</button>
     <button class="nav-tab"        data-page="debt"        onclick="showPage('debt')">Debt</button>
-    <button class="nav-tab"        data-page="investments" onclick="showPage('investments')">Investments</button>
+    <button class="nav-tab"        data-page="investments" onclick="showPage('investments')">Investments<span class="ptag-slot" data-which="inv_tab" data-size="short"></span></button>
     <button class="nav-tab"        data-page="rental"      onclick="showPage('rental')">Housing</button>
   </div>
   <button class="hide-figs-btn" id="hide-figs-btn" type="button" onclick="toggleHideFigures()" title="Hide amounts" aria-label="Hide amounts" aria-pressed="false"><svg class="eye-on" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-off" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.4 10.4 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6C3.9 8.3 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></button>
-  <button class="ai-toggle" id="ai-toggle-btn" onclick="toggleAI()">AI coach</button>
+  <button class="ai-toggle" id="ai-toggle-btn" onclick="toggleAI()">AI coach<span class="ptag-slot" data-which="coach_btn" data-size="short"></span></button>
   <div class="user-pill" style="position:relative">
     <div class="user-pill-dot"></div>
     <div class="user-pill-name" id="user-label"></div>
@@ -778,20 +778,21 @@ window.QS_HP=(function(){
     <div class="paywall-logo">Qualisight</div>
     <div class="paywall-title" id="paywall-title">Premium checks your plan every month and tells you the next move</div>
     <div class="paywall-sub" id="paywall-sub">Your free Premium trial has ended. Premium includes:</div>
+    <div class="pw-price" id="pw-price"></div>
     <ul class="paywall-features" id="paywall-feats">
       <li id="pw-li-debt"><strong>Debt Pro</strong>: a check-in each month that re-plans from your real balances and shows where each freed-up payment goes next. Plus balance transfer and loan break-even, and a payday schedule</li>
       <li id="pw-li-coach"><strong>AI coach</strong>: ask what to do next and get an answer from your own numbers, like which debt to pay first, or TFSA versus FHSA</li>
       <li id="pw-li-inv"><strong>Investments</strong>: your TFSA, RRSP and FHSA with daily prices and your money grove</li>
       <li id="pw-li-home"><strong>Housing in depth</strong>: every closing cost, the programs you could get, rent or buy, and a practice run at buying</li>
     </ul>
-    <div class="paywall-free-note">Always free: your dashboard, budget, debt-free date, payment tracking and your road home (down payment, minimum down, FHSA and the month you get there).</div>
+    <div class="paywall-free-note">Always free: your budget, debt-free date, payment tracking and your road home.</div>
     <div class="pw-plan" id="pw-plan" role="radiogroup" aria-label="Billing"><button type="button" role="radio" data-plan="month" onclick="pwPlan('month')"><b>Monthly</b><span>CA$12 a month</span></button><button type="button" role="radio" data-plan="year" onclick="pwPlan('year')"><b>Yearly</b><span>CA$99 a year, about CA$8.25 a month</span><em>Save 31%</em></button></div>
     <button class="paywall-btn" id="paywall-subscribe-btn" onclick="startCheckout()">
       Subscribe, CA$12/month
       <span style="display:block;font-size:0.72rem;font-weight:500;opacity:0.85;margin-top:0.15rem">Billed monthly · Cancel anytime</span>
     </button>
     <p id="paywall-fine" style="font-size:0.72rem;line-height:1.5;color:var(--muted);text-align:center;margin:0.7rem 0 0.2rem"><span id="paywall-charge">Charged CA$12 today, then CA$12 every month until you cancel. Cancel anytime in Settings.</span> If it is not what you expected, email us within 7 days of your first payment for a refund. By subscribing you agree to the <span class="auth-link" role="link" tabindex="0" onclick="showTerms()" onkeydown="if(event.key==='Enter'){event.preventDefault();showTerms()}" style="text-decoration:underline;cursor:pointer">Terms of Service</span>.</p>
-    <button class="paywall-close" id="paywall-close" onclick="closePaywall()">Maybe later</button>
+    <button class="paywall-close" id="paywall-close" onclick="closePaywall()">Not now</button>
   </div>
 </div>
 
@@ -825,7 +826,7 @@ window.QS_HP=(function(){
 
 <!-- ═══════════ DASHBOARD ═══════════ -->
 <div id="page-dashboard" class="page active">
-  <!-- First screen: the person's main money number, then one next step (smMainRender, smNextRender) -->
+  <!-- First screen ("Today"): interest so far today (with debts), safe to spend, Spent and Got paid, the debt-free date, then one next step (smMainRender, smNextRender) -->
   <div id="sm-main"></div>
   <div id="sm-next"></div>
   <!-- "See all": every other next step, the setup list and today's quest, one tap away -->
@@ -838,6 +839,11 @@ window.QS_HP=(function(){
   <div id="sw-card" hidden></div>
   <div id="mc-card"></div>
   <div id="cn-card"></div>
+  <!-- Nothing set up yet: pick one of the three onboarding goals (dbStartHtml) -->
+  <div id="db-start"></div>
+  <!-- See everything: every other part of the dashboard, one tap away (dbMoreToggle; open-by-default rule in dbMoreDefault) -->
+  <button type="button" class="db-more-btn" id="db-more-btn" aria-expanded="false" aria-controls="db-more" onclick="dbMoreToggle()" hidden><span><b>See everything</b><small>Net worth, Money Score, your money worlds, charms and all the numbers</small></span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+  <div id="db-more" class="db-more-wrap">
   <!-- Net worth + Money Score -->
   <div class="db-hero" id="db-hero"></div>
   <div id="db-moves" hidden></div>
@@ -859,7 +865,6 @@ window.QS_HP=(function(){
   </div>
 
   <div id="wr-entry"></div>
-  <div id="ask-card"></div>
   <details class="db-details">
     <summary>All the numbers</summary>
     <div class="stat-row" id="dash-stats"></div>
@@ -878,6 +883,8 @@ window.QS_HP=(function(){
       <div id="dash-portfolio-snap"></div>
     </div>
   </details>
+  </div>
+  <div id="ask-card"></div>
   <div class="db-fb" id="db-fb"><span>Something not working, or missing?</span><button type="button" class="db-fb-link" onclick="dbFeedback()">Tell Lucas what to fix</button></div>
 </div>
 
@@ -1129,6 +1136,8 @@ window.QS_HP=(function(){
     </div>
   </div>
 
+  <!-- Your progress, measured (Premium): the first plan against today's, worked out in the browser -->
+  <div id="pp-mount"></div>
   <!-- Debt Pro (Premium): drawn from the debt-pro server function -->
   <div id="dt-pro-mount"></div>
 
@@ -1142,7 +1151,7 @@ window.QS_HP=(function(){
 
   <!-- Header -->
   <div class="ivhd-title">
-    <div class="hero-title" style="font-size:1.3rem">Investments</div>
+    <div class="hero-title" style="font-size:1.3rem">Investments <span class="ptag-slot" data-which="inv_page" data-size="full"></span></div>
     <div class="hero-sub" style="margin:0">See what you own, how it has grown, and the companies behind it.</div>
   </div>
 
@@ -1501,7 +1510,7 @@ window.QS_HP=(function(){
     <div class="ai-header-left">
       <div class="ai-dot"></div>
       <div>
-        <div class="ai-title">Qualisight coach</div>
+        <div class="ai-title">Qualisight coach <span class="ptag-slot" data-which="coach_panel" data-size="full"></span></div>
         <div class="ai-sub">Reads your numbers. Powered by Claude.</div>
       </div>
     </div>
@@ -1533,7 +1542,7 @@ window.QS_HP=(function(){
      signed-out visitor gets landing and events before Supabase and app. -->
 <script>if(!window.QS_CORE_EARLY) document.write('<script defer src="'+window.QS_CORE+'"><\/script>');</script>
 <script>if(window.QS_EAGER!==false) qsWriteApp(0,2);</script>
-<script defer src="/js/landing.js?v=28"></script>
+<script defer src="/js/landing.js?v=30"></script>
 <script>if(window.QS_EAGER!==false) qsWriteApp(2,3);</script>
 <!-- ═══════════ WALKTHROUGH ═══════════ -->
 <nav id="mobile-nav">
@@ -1551,7 +1560,7 @@ window.QS_HP=(function(){
   </button>
   <button class="mob-tab" onclick="showPage('investments')" data-page="investments">
     <span class="mob-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg></span>
-    <span class="mob-label">Investments</span>
+    <span class="mob-label">Investments</span><span class="ptag-slot ptag-mob" data-which="inv_mob" data-size="short"></span>
   </button>
   <button class="mob-tab" onclick="showPage('rental')" data-page="rental">
     <span class="mob-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg></span>

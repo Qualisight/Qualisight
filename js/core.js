@@ -445,7 +445,7 @@ function dtFreed(){ try{ return dtR2((state.debts||[]).reduce((s,d)=>s+dtFreedOf
 // Each month: interest is added, every debt gets its minimum (or what is left on it), and the rest of the monthly budget
 // goes to the first debt in snowball or avalanche order. The budget is every minimum + the extra + the payments freed by
 // debts already paid off, and it stays the same until the last debt is gone. Month 1 is the payment one month from today.
-// opt.freed overrides the freed amount. why: null when it finishes, 'long' when it would take over 50 years, 'never' when it is not shrinking.
+// opt.freed overrides the freed amount. opt.cum (an array) gets the interest added so far at the end of each month. why: null when it finishes, 'long' when it would take over 50 years, 'never' when it is not shrinking.
 function pitSim(extra, opt){
   opt=opt||{};
   const ex=dtCleanExtra(extra), freed=opt.freed!=null ? dtClamp(opt.freed,0,DT_MAX_MIN) : dtFreed();
@@ -465,6 +465,7 @@ function pitSim(extra, opt){
       if(debts[k].bal>0.01){ const p=Math.min(pool,debts[k].bal); debts[k].bal-=p; pool-=p; progress=true; }
     }
     months++;
+    if(opt.cum) opt.cum.push(interest);
     debts.forEach(x=>{ if(x.bal<=0.01 && clearAt[x.idx]===undefined) clearAt[x.idx]=months; });
     if(months<=12) series.push(Math.max(0,debts.reduce((s,x)=>s+x.bal,0)));
     if(!progress) return {months:Infinity, interest:Infinity, canFinish:false, why:'never', series, clearAt, freed};

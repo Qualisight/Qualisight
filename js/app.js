@@ -8224,7 +8224,7 @@ function dpDraw(){
   const demo = !!(currentUser && currentUser.isDemo);
   // a new account's first session: Debt Pro waits until the person has seen their own date (unless they started a check-in)
   if(!demo && qsOffersHeld() && !(_dp.ck && _dp.ck.step)){ el.innerHTML=''; return; }
-  const head = (tag, sub) => `<div class="dp-head"><div><h3 id="dp-title">Debt Pro</h3><p>${sub}</p></div>${tag?`<span class="dp-tag">${tag}</span>`:''}</div>`;
+  const head = (tag, sub) => `<div class="dp-head"><div><h3 id="dp-title">Debt Pro</h3><p>${sub}</p></div>${tag?(premTag('debt_pro','full')||`<span class="dp-tag">${tag}</span>`):''}</div>`;
   if(_dp.st==='loading'){
     el.innerHTML = `<section class="dp" aria-labelledby="dp-title" aria-busy="true">${head('', 'Working out your plan…')}<div class="dp-skel"><i></i><i></i><i></i></div></section>`;
     return;
@@ -9522,7 +9522,7 @@ function dtJumpHtml(){
     const sig=currentUser && !currentUser.isDemo, pro=!!currentUser;
     const b=(fn,t)=>`<button type="button" onclick="${fn}">${t}</button>`;
     const pl=sig?pdSetLabel():'';
-    return `<nav class="dt-jump" aria-label="More on this page">${sig?b("pdSetGo('debt')",pl?`Payday: ${pl}`:'Set your payday'):''}${b("dtJump('slider')",'Try any amount with the slider')}${pro?b("dtJump('pro')",'Debt Pro tools'):''}</nav>`;
+    return `<nav class="dt-jump" aria-label="More on this page">${sig?b("pdSetGo('debt')",pl?`Payday: ${pl}`:'Set your payday'):''}${b("dtJump('slider')",'Try any amount with the slider')}${pro?b("dtJump('pro')",'Debt Pro tools'+premTag('dp_chip','short')):''}</nav>`;
   }catch(e){ return ''; }
 }
 function dtJump(k){
@@ -9603,6 +9603,7 @@ function renderDebt(){
   try{ renderDebtTools(); }catch(e){ console.warn('debt tools', e); }
   try{ pdMount('dt', heroEl, canFinish && totalDebt>0); }catch(e){ console.warn('payday card', e); }
   try{ renderDebtPro(); }catch(e){ console.warn('debt pro', e); }
+  try{ ppRender(); }catch(e){ console.warn('progress', e); }
 
   try{ window._dtPlan = pitSim(_pit.extra||0); }catch(e){ window._dtPlan=null; }
   // The move card says which debt gets the extra, so the old "attack this one first" callout stays empty
@@ -16347,6 +16348,7 @@ function trialBanState(){
 }
 function updateTrialBanner(){
   try{ trialSetLine(); }catch(e){}
+  try{ premTagsApply(); }catch(e){}
   const banner = document.getElementById('trial-banner');
   if(!banner) return;
   let B=null; try{ B=trialBanState(); }catch(e){ B=null; }
@@ -16375,40 +16377,47 @@ function showPaywall(src){
   // the first charge is now + 49 hours (create-checkout uses the same rule) and the paywall names that later date.
   const deferred = inTrial;
   let chargeTxt=endTxt; try{ const end=trialEndDate(); if(deferred && end){ const c=new Date(Math.max(end.getTime(), Date.now()+49*3600e3)); chargeTxt=c.toLocaleDateString('en-CA',{month:'long',day:'numeric'}); } }catch(e){}
-  if(sub) sub.innerHTML = deferred
-    ? `<b style="color:var(--text)">Nothing to pay now.</b> Premium is free until <b style="color:var(--text)">${endTxt||days+' more days'}</b>, with no card needed. All of this is yours until then:`
-    : `Your free Premium trial has ended. Your budget and debt tools stay free. Premium includes:`;
-  // Opened from Debt Pro: the price, the refund and one outcome in this person's own numbers
-  const fromDebt = /^debt/.test(src), fromHome = /^housing/.test(src), ttl = document.getElementById('paywall-title');
+  // Opened from Debt Pro or the progress card: the debt tools first
+  const fromDebt = /^debt/.test(src) || src==='progress', fromHome = /^housing/.test(src), ttl = document.getElementById('paywall-title');
   let hasDebt=false; try{ hasDebt=(state.debts||[]).some(d=>d && d.balance>0); }catch(e){}
   let homeGoal=false; try{ homeGoal=fromHome || !!(state.homeFund && state.homeFund.price>0) || (state.onb && state.onb.quest==='home'); }catch(e){}
-  // One promise. With debt it is Debt Pro's monthly check-in; without debt, the coach and the savings side.
-  if(ttl) ttl.textContent = fromDebt ? 'Debt Pro, part of Premium'
+  // 1. Lead with this person's own numbers (pwLead), 2. the price against them, 3. three short benefits.
+  const fromInv = /^iv|^investments/.test(src) || window._pwGate==='investments', fromCoach = src==='coach';
+  let lead=null; if(!fromHome && !fromInv){ try{ lead=pwLead(); }catch(e){ lead=null; } }
+  if(ttl) ttl.textContent = lead ? lead.title : fromHome ? 'Housing in depth is part of Premium' : fromInv ? 'Your investments are part of Premium' : fromDebt ? 'Debt Pro, part of Premium'
     : hasDebt ? 'Premium checks your plan every month and tells you the next move'
     : 'Premium gives you the next move for your savings';
+  if(sub){
+    let out=''; if(!lead && fromDebt){ try{ out=dpOutcome(); }catch(e){} }
+    sub.innerHTML = lead ? lead.line : out ? out : inTrial ? 'Budgeting and debt payoff stay free forever. Premium adds:' : 'Your free Premium trial has ended. Your budget and debt tools stay free. Premium adds:';
+  }
   // Opened from a Housing extra: say what they tapped and what stays free
   if(fromHome && sub){
     const what={housing_hunt:'The buying practice run',housing_costs:'Every closing cost in detail',housing_help:'The programs deep dive',housing_rvb:'Rent or buy',housing:'Housing in depth'}[src]||'This Housing tool';
-    sub.innerHTML = `<b style="color:var(--text)">${what} is part of Premium.</b> Your road home, down payment date, minimum down, FHSA, Afford, Steps and Renew stay free.${inTrial && endTxt ? ` Premium is free until <b style="color:var(--text)">${endTxt}</b>.` : ''} Premium includes:`;
+    sub.innerHTML = `<b style="color:var(--text)">${what} is part of Premium.</b> Your road home, down payment date, minimum down, FHSA, Afford, Steps and Renew stay free.`;
   }
-  if(fromDebt && sub){
-    let out=''; try{ out = dpOutcome(); }catch(e){}
-    sub.innerHTML = `${out ? out+' ' : 'Debt Pro checks your plan every month and re-plans from your real balances. '}<b style="color:var(--text)">CA$12 a month or CA$99 a year</b>, with a refund if you email us within 7 days of your first payment.${inTrial && endTxt ? ` Free until <b style="color:var(--text)">${endTxt}</b>, so there is nothing to pay yet.` : ''}`;
-  }
-  if(box) box.classList.toggle('pw-debt', fromDebt);
-  if(box) box.classList.toggle('in-trial', inTrial);
-  if(close) close.textContent = inTrial ? 'Keep using my free trial' : 'Maybe later';
-  // Lead with what this person came for: debt tools first for anyone with a debt
-  // No debt: lead with the home or the investments angle, and Debt Pro goes last
-  try{ const ul=document.getElementById('paywall-feats'), g=id=>document.getElementById(id);
-    if(ul){ const order = fromHome ? (hasDebt ? ['pw-li-home','pw-li-debt','pw-li-coach','pw-li-inv'] : ['pw-li-home','pw-li-coach','pw-li-inv','pw-li-debt'])
-        : (fromDebt || src==='debt' || hasDebt) ? ['pw-li-debt','pw-li-coach','pw-li-inv','pw-li-home']
-        : homeGoal ? ['pw-li-home','pw-li-coach','pw-li-inv','pw-li-debt'] : ['pw-li-inv','pw-li-coach','pw-li-home','pw-li-debt'];
-      order.forEach(id=>{ const li=g(id); if(li) ul.appendChild(li); }); } }catch(e){}
+  const price=document.getElementById('pw-price');
+  if(price) price.innerHTML = `<b>Premium is CA$12 a month, or CA$99 a year.</b> <span>${inTrial ? `You have it free until ${endTxt||'your trial ends'}. No card is needed for that.` : 'The yearly plan works out to about CA$8.25 a month. Cancel anytime.'}</span>`;
+  if(box) box.classList.remove('pw-debt','in-trial');
+  if(close) close.textContent = 'Not now';
+  // Three benefits, picked for what this person came for
+  try{ const ul=document.getElementById('paywall-feats');
+    const F={ debt:['A debt check-in every month','See if you are ahead or behind, in months and dollars.'],
+      pay:['A plan for every paycheque','Know what each pay should cover.'],
+      coach:['The AI coach','Ask what to do next, using your own numbers.'],
+      inv:['Your investments','TFSA, RRSP and FHSA with daily prices.'],
+      home:['Housing in depth','Every closing cost, the programs, and rent or buy.'] };
+    const keys = fromHome ? ['home','coach',hasDebt?'debt':'inv']
+      : fromInv ? ['inv','coach',hasDebt?'debt':'home']
+      : fromCoach ? ['coach',hasDebt?'debt':'inv',hasDebt?'pay':'home']
+      : (fromDebt || src==='debt' || hasDebt) ? ['debt','pay','coach']
+      : homeGoal ? ['home','inv','coach'] : ['inv','coach','home'];
+    if(ul) ul.innerHTML = keys.map(k=>`<li id="pw-li-${k}"><strong>${F[k][0]}.</strong> ${F[k][1]}</li>`).join('');
+  }catch(e){}
   // The first charge date (endTxt in the context) is the trial end, or now + 49 hours if that is later (create-checkout uses the same rule)
   window._pwCtx={deferred,endTxt:chargeTxt};
   pwRender();
-  try{ QA.log('paywall_view',{trial:inTrial,days,src:src||'other',debt:hasDebt,home:homeGoal}); }catch(e){}
+  try{ QA.log('paywall_view',{trial:inTrial,days,src:src||'other',debt:hasDebt,home:homeGoal,lead:lead?lead.kind:'none'}); }catch(e){}
   try{ pwOwnLine(); }catch(e){}
   const ov=document.getElementById('paywall-overlay');
   try{ window._pwBack = document.activeElement; }catch(e){}
@@ -16449,8 +16458,8 @@ function pwRender(){
   const C=window._pwCtx||{}, deferred=!!C.deferred, endTxt=C.endTxt||'', yr=_pwPlan==='year', amt=yr?'CA$99':'CA$12', per=yr?'year':'month';
   document.querySelectorAll('#pw-plan button').forEach(b=>b.setAttribute('aria-checked', String(b.dataset.plan===_pwPlan)));
   const buy=document.getElementById('paywall-subscribe-btn');
-  if(buy){ buy.disabled=false; buy.innerHTML = (deferred ? 'Subscribe now, first charge '+endTxt : 'Subscribe, '+amt+'/'+per)
-    + '<span style="display:block;font-size:0.72rem;font-weight:500;opacity:0.85;margin-top:0.15rem">'+(deferred?'Nothing charged today · Cancel anytime':(yr?'Billed yearly':'Billed monthly')+' · Cancel anytime')+'</span>'; }
+  if(buy){ buy.disabled=false; buy.innerHTML = (deferred ? 'Keep Premium after my trial' : 'Get Premium, '+(yr?'$99 a year':'$12 a month'))
+    + '<span class="pw-btn-sub">'+(deferred?'Nothing charged today. First charge '+endTxt+'.':(yr?'Billed yearly.':'Billed monthly.')+' Cancel anytime.')+'</span>'; }
   const ch=document.getElementById('paywall-charge');
   if(ch) ch.textContent = deferred
     ? `Nothing is charged today. Your first ${amt} payment is on ${endTxt}, then ${amt} every ${per} until you cancel. Cancel before ${endTxt} in Settings and you pay nothing.`
@@ -16514,6 +16523,210 @@ async function waitForPremium(){
     await new Promise(r=>setTimeout(r,2500));
   }
   showToast('<strong>Still confirming your payment.</strong><br>Refresh in a minute. If nothing changes, email hello@qualisight.ca.');
+}
+
+// ══════════════════════════════════════════
+// PREMIUM, LABELLED FROM DAY ONE, AND YOUR PROGRESS, MEASURED
+// ══════════════════════════════════════════
+// One small tag marks every Premium entry point (coach, Investments, Debt Pro and its chip, the 3 Premium Housing tabs).
+// During the trial it also says until when Premium is free. Subscribers see no tag; landing previews draw none.
+function premTagInfo(){
+  try{
+    if(typeof currentUser==='undefined' || !currentUser || window._lpSandbox) return null;
+    if(currentUser.isDemo) return {until:''};
+    if(isPremium()) return null;
+    const end=trialEndDate();
+    if(getTrialDaysLeft()>0 && end) return {until:end.toLocaleDateString('en-CA',{month:'short',day:'numeric'})};
+    return {until:''};
+  }catch(e){ return null; }
+}
+// size: 'full' says "Premium, free until Jan 23"; 'short' says "Premium" (the date is read out to screen readers);
+// 'dot' is 'short' on a wide screen and a small green dot on a phone, where a legend line gives the words.
+function premTag(which, size){
+  const I=premTagInfo(); if(!I) return '';
+  const full = I.until ? 'Premium, free until '+I.until : 'Premium', short = size==='short' || size==='dot';
+  premTagsSoon();
+  return `<span class="ptag${short?' ptag-s':''}${size==='dot'?' ptag-dot':''}${I.until?' ptag-trial':''}" data-ptag="${which}" title="${full}"><span class="sr-only">, </span>${short?'Premium':full}${short&&I.until?`<span class="sr-only">, free until ${I.until}</span>`:''}</span>`;
+}
+// The Housing tabs (drawn in js/landing.js) ask here, so the Premium list stays in one place
+function premHgTag(t, locked){ try{ return !locked && HOUSING_PREMIUM_TABS.has(t) ? premTag('hg_'+t,'dot') : ''; }catch(e){ return ''; } }
+// Fixed spots in the page markup (the nav tabs, the coach button) carry an empty .ptag-slot that is filled here
+function premTagsApply(){
+  try{ document.querySelectorAll('.ptag-slot[data-which]').forEach(s=>{ const h=premTag(s.dataset.which, s.dataset.size||'short'); if(s.dataset.h!==h){ s.dataset.h=h; s.innerHTML=h; } }); }catch(e){}
+}
+// prem_tag_view (which) and prem_progress_view (state): once per page load each, when the thing is really on screen
+let _ptagIO=null, _ptagT=0; const _ptagSeen={};
+function premTagsSoon(){ if(_ptagT) return; _ptagT=setTimeout(()=>{ _ptagT=0; premTagsWatch(); },0); }
+function premTagsWatch(){
+  try{
+    if(!('IntersectionObserver' in window)) return;
+    if(!_ptagIO) _ptagIO=new IntersectionObserver(es=>{ es.forEach(e=>{
+      if(!e.isIntersecting) return; const el=e.target; _ptagIO.unobserve(el);
+      if(el.dataset.ptag){ const w=el.dataset.ptag; if(_ptagSeen[w]) return; _ptagSeen[w]=1; try{ QA.log('prem_tag_view',{which:w, trial:el.classList.contains('ptag-trial')}); }catch(x){} }
+      else if(el.dataset.pp){ const k='pp_'+el.dataset.pp; if(_ptagSeen[k]) return; _ptagSeen[k]=1; try{ QA.log('prem_progress_view',{state:el.dataset.pp, locked:el.dataset.locked==='1'}); }catch(x){} }
+    }); },{threshold:0.5});
+    document.querySelectorAll('[data-ptag]:not([data-io]),[data-pp]:not([data-io])').forEach(el=>{ el.dataset.io='1'; _ptagIO.observe(el); });
+  }catch(e){}
+}
+
+// ── Your progress, measured ──
+// state.premBase is the person's first plan, kept the first time they have a debt and a logged payment. It is worked out here
+// with pitSim (the one payoff engine) from the saved plan: d (the day), end (the calendar month it ends, as the hero date counts it),
+// months, interest (for the whole plan), cum (interest added by the end of each month of it), what was owed, the monthly payment
+// and the debts that day. Comparing it with pitSim today is the person's own progress: they did it by paying, Premium measures it.
+// A first plan the Debt Pro check-in already kept (dpBase) is used instead when there is one, so the two never disagree about months.
+const PP_NEW_DAYS = 25;   // the first check-in comes this many days after the first plan
+function ppDebtsNow(){ try{ return (state.debts||[]).filter(d=>d && dtBal(d)>0); }catch(e){ return []; } }
+function ppSnap(){
+  const ex=dtPlanExtra(), cum=[], s=pitSim(ex,{cum}), fr=dtFreed();
+  const debts=ppDebtsNow().map(d=>({name:String(d.name||'Debt').slice(0,60), balance:dtR2(dtBal(d)), rate:dtRate(d), min:dtMin(d), a:d.addedYm||null, o:d.origBalance!=null?dtR2(+d.origBalance||0):null}));
+  return { v:1, d:dpTodayIso(), paid:dpPaidThisMonth(), total:dtR2(debts.reduce((t,d)=>t+d.balance,0)), extra:ex, freed:fr,
+    strategy:state.debtStrategy==='avalanche'?'avalanche':'snowball', monthly:dtR2(debts.reduce((t,d)=>t+d.min,0)+ex+fr), debts,
+    months:s.canFinish?s.months:null, end:s.canFinish?dtPlanYm(s.months):null, interest:s.canFinish?dtR2(s.interest):null,
+    cum:s.canFinish?cum.slice(0,600).map(v=>Math.round(v)):null };
+}
+function ppBaseEnsure(){
+  try{
+    if(window._lpSandbox || !currentUser || currentUser.isDemo) return null;
+    const now=ppDebtsNow(); let B=state.premBase;
+    // A whole new set of debts (nothing in common with the first plan's) starts a new first plan
+    const same=(x,d)=>x.name===String(d.name||'Debt').slice(0,60) || (!!x.a && x.a===d.addedYm && x.o!=null && d.origBalance!=null && x.o===dtR2(+d.origBalance||0));
+    if(B && B.d && Array.isArray(B.debts) && B.debts.length && now.length && !now.some(d=>B.debts.some(x=>same(x,d)))){ B=null; delete state.premBase; }
+    if(B && B.d) return B;
+    if(!now.length || !dpHasPaid()) return null;
+    const D=dpBase(); let nb;
+    if(D && D.d && D.total>0 && !(B===null)){ const b0=dtYmIdx(D.d); nb={v:1, src:'dp', d:D.d, paid:D.paid!==false, total:D.total, months:D.months||null, end:(D.months && b0!=null)?b0+D.months-(D.paid?0:1):null, interest:null, cum:null}; }
+    else nb=ppSnap();
+    state.premBase=nb; try{ save(); }catch(e){} try{ QA.log('prem_base_made',{src:nb.src||'app'}); }catch(e){}
+    return nb;
+  }catch(e){ return null; }
+}
+function ppDay(iso, long){ try{ const d=new Date(iso+'T12:00:00'), o={month:long?'long':'short',day:'numeric'}; if(d.getFullYear()!==new Date().getFullYear()) o.year='numeric'; return d.toLocaleDateString('en-CA',o); }catch(e){ return iso; } }
+function ppYm(i){ return new Date(Math.floor(i/12), i%12, 1).toLocaleDateString('en-CA',{month:'short',year:'numeric'}); }
+// state: demo, new (nopay: no payment logged yet), more (more is owed than at the first plan), ahead, on, behind
+function ppCalc(){
+  try{
+    if(typeof currentUser==='undefined' || !currentUser || window._lpSandbox) return null;
+    if(currentUser.isDemo) return {state:'demo'};
+    const debts=ppDebtsNow(); if(!debts.length) return null;
+    const B=ppBaseEnsure();
+    if(!B) return {state:'new', nopay:true};
+    const t0=new Date(B.d+'T12:00:00'), age=Math.floor((Date.now()-t0.getTime())/864e5), ck=new Date(t0); ck.setDate(ck.getDate()+PP_NEW_DAYS);
+    const R={B, baseTxt:ppDay(B.d), ckTxt:ck.toLocaleDateString('en-CA',{month:'long',day:'numeric'}), baseEnd:B.end, baseEndTxt:B.end!=null?ppYm(B.end):'', months:null, interest:null};
+    if(age<PP_NEW_DAYS){ R.state='new'; return R; }
+    // More owed than interest alone could explain: new debt was added, so the first plan is no fair yardstick
+    const owed=dtR2(debts.reduce((t,d)=>t+dtBal(d),0)), el=Math.max(0,(dtYmIdx(dtYm())||0)-(dtYmIdx(B.d)||0)), top=Math.max(0,...debts.map(dtRate));
+    if(owed > B.total*Math.pow(1+top/1200, el) + Math.max(50, B.total*0.02)){ R.state='more'; return R; }
+    const ex=dtPlanExtra(), now=pitSim(ex);
+    R.nowEnd = now.canFinish ? dtPlanYm(now.months) : null; R.nowTxt = R.nowEnd!=null ? ppYm(R.nowEnd) : '';
+    if(B.end==null){ R.state = R.nowEnd!=null ? 'ahead' : 'behind'; R.noEnd=true; R.never = R.nowEnd==null; }
+    else if(R.nowEnd==null){ R.state='behind'; R.never=true; }
+    else {
+      R.months = B.end - R.nowEnd;
+      // Interest still to pay: the first plan from the payment it has reached, against today's plan. What was already paid is left
+      // out on both sides, so this never counts a saving twice, and it slightly under-counts the gain when extra was paid early.
+      // k counts the first plan's payments due by now the way the Debt Pro check-in does: one a month since it was made,
+      // counting this month once a payment is logged in it.
+      if(Array.isArray(B.cum) && B.interest!=null && B.months>0){
+        const k=Math.max(0, Math.min(B.months, el + (B.paid===false?1:0) - (dpPaidThisMonth()?0:1)));
+        const left=B.interest-(k>0 ? (+B.cum[Math.min(k,B.cum.length)-1]||0) : 0);
+        R.interest=Math.round(left-now.interest);
+      }
+      R.state = R.months>=1 ? 'ahead' : R.months<=-1 ? 'behind' : (R.interest!=null && R.interest>=5) ? 'ahead' : 'on';
+    }
+    if(R.state==='behind') R.fix=ppFix(R, ex);
+    R.nowMonths=now.canFinish?now.months:null;
+    return R;
+  }catch(e){ return null; }
+}
+// One fix when behind: the smallest extra a month (in $25 steps, like the slider) that gets back to the first plan's month,
+// or that gives the plan an end date at all. log: this month's payment is not in yet, so the fix starts with it.
+function ppFix(R, ex){
+  try{
+    for(let x=ex+25; x<=ex+2000; x+=25){ const s=pitSim(x); if(s.canFinish && (R.baseEnd==null || dtPlanYm(s.months)<=R.baseEnd)) return {kind:'extra', add:x-ex, log:!dpPaidThisMonth()}; }
+  }catch(e){}
+  return null;
+}
+function ppHead(R){
+  const m=R.months, i=R.interest;
+  if(R.state==='demo') return 'With a free account, this card measures your progress each month.';
+  if(R.state==='new') return R.nopay ? 'Log your first payment to start.' : `Your first check-in is on <b>${R.ckTxt}</b>.`;
+  if(R.state==='more') return 'You owe more now than when your first plan started.';
+  if(R.state==='ahead'){
+    if(R.noEnd) return `Your first plan had no end date. Now it does: <b>${R.nowTxt}</b>.`;
+    if(m>=1) return `You are <b>${dtMo(m)} ahead</b> of your first plan${i>=5?`, about <b>${fmtW(i)} less interest</b>`:''}.`;
+    return `You are on your first plan's date, with about <b>${fmtW(i)} less interest</b> to pay.`;
+  }
+  if(R.state==='on') return `You are <b>right on</b> your first plan: debt-free by <b>${R.nowTxt}</b>.`;
+  if(R.never) return 'At today\'s payments, your plan has no end date yet.';
+  return `You are <b>${dtMo(-m)} behind</b> your first plan. That happens, and one change can fix it.`;
+}
+function ppHtml(R, open){
+  const demo=R.state==='demo', tag=premTag('progress','full') || '<span class="ptag">Premium</span>';
+  let body='';
+  if(demo) body=`<p class="pp-sub">It compares your debts with your first plan and shows how far ahead or behind you are, in months and dollars.</p>`;
+  else if(R.state==='new') body = R.nopay
+    ? `<p class="pp-sub">We save your plan the day you log it. ${PP_NEW_DAYS} days later we show if you are ahead or behind, in months and dollars.</p>`
+    : `<p class="pp-sub">We saved your first plan on ${R.baseTxt}${R.baseEndTxt?`: debt-free by ${R.baseEndTxt}`:''}. Keep logging payments. On ${R.ckTxt} we show if you are ahead or behind, in months and dollars.</p>`;
+  else if(R.state==='more') body = `<p class="pp-sub">New debt makes the old plan an unfair yardstick. Start a new first plan from today's debts.</p>${open?`<button type="button" class="btn pp-btn" onclick="ppFresh()">Start a new first plan</button>`:''}`;
+  else {
+    // Two bars from the first plan's first payment: when the first plan ends, and when today's plan ends
+    let bars='';
+    if(open && R.baseEnd!=null && R.nowEnd!=null && R.B.months>0){
+      const s=R.baseEnd-R.B.months+1, a=R.baseEnd-s+1, b=Math.max(1,R.nowEnd-s+1), mx=Math.max(a,b), w=n=>Math.max(4,Math.round(n/mx*100));
+      bars=`<div class="pp-bars" role="img" aria-label="First plan: debt-free by ${R.baseEndTxt}. Today's plan: ${R.nowTxt}."><div class="pp-bar"><span>First plan</span><i style="width:${w(a)}%"></i><b>${R.baseEndTxt}</b></div><div class="pp-bar now ${R.state}"><span>Today</span><i style="width:${w(b)}%"></i><b>${R.nowTxt}</b></div></div>`;
+    }
+    const by = (R.state==='ahead' || R.state==='on') ? `<p class="pp-by">You did this by paying. Premium measures it.</p>` : '';
+    let fix='';
+    if(open && R.state==='behind'){
+      const F=R.fix;
+      fix = !F ? `<p class="pp-fix">Log each payment, and check back next month.</p>`
+        : `<p class="pp-fix"><b>One fix:</b> pay <b>${fmtPlain(F.add)} more a month</b>${F.log?', starting with this month,':''} to ${R.baseEnd!=null?`get back to ${R.baseEndTxt}`:'give your plan an end date'}.</p><button type="button" class="btn pp-btn" onclick="ppGo('slider',${F.add})">Try it on the slider</button>`;
+    }
+    body = bars+by+fix;
+  }
+  const how = demo || R.state==='new' ? '' : `<p class="pp-fine">${R.B && R.B.d ? `First plan saved on ${R.baseTxt}, from your debts and payments that day. ` : ''}Today's plan uses the same rules as your date at the top. Estimates, not advice.</p>`;
+  const lock = open ? '' : `<p class="pp-lock">Premium checks this every month and shows the change in months and dollars.</p><button type="button" class="btn btn-primary pp-cta" onclick="ppGo('upgrade')">Get Premium, $12 a month</button>`;
+  return `<section class="pp${open?'':' pp-locked'}" aria-labelledby="pp-title" data-pp="${R.state}" data-locked="${open?0:1}"><div class="pp-top"><h3 id="pp-title">Your progress, measured</h3>${tag}</div>
+    <p class="pp-head">${ppHead(R)}</p>${body}${open?how:''}${lock}</section>`;
+}
+function ppRender(){
+  const el=document.getElementById('pp-mount'); if(!el) return;
+  if(window._lpSandbox) return;
+  let R=null; try{ R=ppCalc(); }catch(e){ R=null; }
+  if(!R){ el.innerHTML=''; return; }
+  let open=true; try{ open = currentUser.isDemo || canAccessPremium(); }catch(e){ open=true; }
+  el.innerHTML=ppHtml(R, open);
+  premTagsSoon();
+}
+function ppGo(k, add){
+  try{ QA.log('prem_progress_tap',{k}); }catch(e){}
+  if(k==='upgrade'){ showPaywall('progress'); return; }
+  // the fix is tried as a what-if on the top card (labelled there as one); it becomes the plan only if the person saves it
+  if(k==='slider'){ try{ if(+add>0) dtExtraTry(dtPlanExtra()+(+add),'progress'); }catch(e){} dtJump('slider'); return; }
+}
+function ppFresh(){
+  try{ if(!currentUser || currentUser.isDemo) return; state.premBase=ppSnap(); save(); QA.log('prem_base_made',{src:'fresh'}); }catch(e){}
+  ppRender(); showToast('<strong>New first plan saved.</strong><br>Your first check-in is in '+PP_NEW_DAYS+' days.');
+}
+// The paywall's first lines, in the person's own numbers: their measured progress when they are ahead, else what $50 more a month
+// would do on their real debts (pitSim). null when neither is real, and the paywall leads with the plain benefits.
+function pwLead(){
+  try{
+    if(!currentUser || currentUser.isDemo || window._lpSandbox) return null;
+    const R=ppCalc();
+    if(R && R.state==='ahead' && !R.noEnd && (R.months>=1 || R.interest>=5)) return { kind:'progress',
+      title: R.months>=1 ? `You are ${dtMo(R.months)} ahead of your first plan` : 'You are paying less interest than your first plan',
+      line: `${R.interest>=5?`That is about <b style="color:var(--text)">${fmtW(R.interest)} less interest</b>. `:''}You did this by paying. Premium measures it.` };
+    if(!ppDebtsNow().length) return null;
+    const ex=dtPlanExtra(), a=pitSim(ex), b=pitSim(ex+50);
+    if(!b.canFinish) return null;
+    if(!a.canFinish) return { kind:'plus50', title:`$50 more a month gives your debt an end date: ${monthsToDateLabel(b.months)}`, line:'Premium checks your plan each month, so you know you are still on track.' };
+    const di=Math.round(a.interest-b.interest), dm=a.months-b.months;
+    if(di<1 && dm<1) return null;
+    return { kind:'plus50', title: di>=1 ? `$50 more a month saves you about ${fmtW(di)} in interest` : `$50 more a month ends your debt ${dtMo(dm)} sooner`,
+      line: `${di>=1 && dm>=1?`It also ends your debt <b style="color:var(--text)">${dtMo(dm)} sooner</b>. `:''}Premium checks your plan each month, so you know you are still on track.` };
+  }catch(e){ return null; }
 }
 
 // ══════════════════════════════════════════
@@ -16960,10 +17173,11 @@ function dbStartGo(k){
 }
 function dbStartHtml(name){
   const q=(state.onb&&state.onb.quest)||'';
-  const T=[['debt','When will I be debt-free?','Type in a balance and see the exact month it is gone.','See my month'],
-           ['budget','Where does my money go?','One number, your take-home pay, fills nine spending jars.','Fill my jars'],
-           ['home','What do I need for a home?','Pick a price and see your minimum down payment and every step.','See my road']];
-  const pickKey=q==='home'?'home':q==='debt'?'debt':'';
+  const G=id=>FR_GOALS.find(x=>x.id===id)||{t:'',s:''};
+  const T=[['debt',G('debt').t,G('debt').s+'.','See my month'],
+           ['budget',G('payday').t,G('payday').s+'.','See my number'],
+           ['home',G('home').t,G('home').s+'.','See my road']];
+  const pickKey=q==='home'?'home':q==='debt'?'debt':q==='budget'?'budget':'';
   return `<div class="db-start"><div class="db-greet">Welcome${name?`, ${escHtml(name)}`:''}</div>
     <h2>Pick one place to start</h2>
     <p>Each one gives you a real number about your own money in under a minute. You can do the rest later.</p>
@@ -17000,50 +17214,149 @@ function smGo(page, what){
 }
 function smMainRender(fresh){
   const el=document.getElementById('sm-main'); if(!el) return;
-  if(fresh){ el.innerHTML=''; return; }
+  if(fresh){ el.innerHTML=''; dbTickStop(); return; }
   const g=smGoal(); let S=null; try{ S=bdSafe(); }catch(e){}
   // good news first: a date that moved closer, or a debt paid down since the last visit (the welcome-back check)
   const W=window._wb, good=W&&W.paid>0&&['moved','paid'].includes(W.kind)?`<p class="sm-good"><span aria-hidden="true">▲ </span>${W.head}.</p>`:'';
-  let k='', big='', sub='', extra='', cls='', act='';
-  if(g==='debt'){
+  const owes=(state.debts||[]).some(d=>(+d.balance||0)>0.01);
+  let short=0; try{ short=bdShortfall(); }catch(e){}
+  const port=(state.portfolio||[]).reduce((t,h)=>t+hMV(h),0);
+  let paid=''; try{ const P=state.fr&&state.fr.paid; if(P && P.on===frIso(frToday()) && !pdOff()){ const l=qsLandRaw(new Date(P.was+'T12:00:00')); paid=`<p class="sm-paid"><span aria-hidden="true">✓ </span>Pay for ${qsShortDay(l)} is marked done.</p>`; } }catch(e){}
+  // 1. the streak, as a small chip
+  let chip=''; try{ const n=currentStreak(); if(n>0) chip=`<p class="db-streak"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12.6 2.2c.4 3-1 4.7-2.5 6.4C8.6 10.3 7 12 7 14.8 7 18 9.3 21 12.2 21c3.2 0 5.3-2.6 5.3-5.8 0-2.4-1.1-4-2.2-5.3-.2 1.2-.8 2.2-1.7 2.8.5-3.6-.3-7.3-1-9.5z"/></svg><span><b>${n} day${n===1?'':'s'}</b> logged in a row${loggedToday()?', today too':''}</span></p>`; }catch(e){}
+  // 2. what the debts cost today: only with real debts that charge interest
+  const I=owes?dbIntData():null;
+  const intH=I?`<section class="db-int" aria-labelledby="db-int-k"><h2 class="db-int-k" id="db-int-k">Interest charged so far today</h2>
+    <div class="db-int-row"><span class="db-int-now" id="db-int-now">${dbIntNowHtml(I)}</span><span class="db-int-rate">${dbCents(I.day)} a day, ${fmtW(I.year)} a year</span></div>
+    <p class="db-int-note">An estimate from your balances and interest rates.</p></section>`:'';
+  // 3. safe to spend: the Budget page's own number (bdSafe), in the Budget page's own words
+  let safe='';
+  if(S && S.plan>0){
+    const pdTxt=S.pd?S.pd.toLocaleDateString('en-CA',{weekday:'short',month:'short',day:'numeric'}):'';
+    let k='', big='', sub='', kind=false, ring='', week='', age='';
+    if(short>0){ k='Safe to spend'; kind=true; big='Almost there'; sub=`Your jars add up to ${fmtW(short)} more than you take home. Trim one or two and your number appears.`; }   // the Next step card below holds the button
+    else if(S.avail<0 && S.chq){ k=`Safe to spend until payday (${pdTxt})`; kind=true; big='Keep it simple';
+      sub=`You have spent ${fmtW(-S.avail)} more than this cheque had for everyday things. Keep the days until payday to must-haves. Your plan starts fresh on payday.`; }   // the same words as the Budget hero during the try-it cheque
+    else if(S.avail<0){ const nm=new Date(); nm.setMonth(nm.getMonth()+1,1); const dl=Math.max(1,frDaysTo(nm)); k=`${S.month} so far`; kind=true; big='Keep it simple';
+      sub=`This month went past its plan by ${fmtW(-S.avail)}. Stick to must-haves for now. A fresh month starts in ${dl} day${dl===1?'':'s'}.`; }
+    else { k=S.mode==='payday'?`Safe to spend until payday (${pdTxt})`:`Safe to spend until the end of ${S.month}`; big=fmtW(S.safe);
+      sub=bdPaceHtml(S); week=smWeekLine(S); ring=dbRingHtml(S); try{ age=smAgeHtml(); }catch(e){} }
+    safe=`<section class="db-safe${kind?' kind':''}" aria-labelledby="db-safe-k"><h2 class="sm-k" id="db-safe-k">${k}</h2>
+      <div class="db-safe-row"><div class="db-safe-big">${big}</div>${ring}</div>${owes?'':good}<p class="sm-sub">${sub}</p>${week}${paid}${age}</section>`;
+  } else if(!owes && g!=='home' && !(port>0)){
+    safe=`<section class="db-safe kind" aria-labelledby="db-safe-k"><h2 class="sm-k" id="db-safe-k">Safe to spend</h2><div class="db-safe-big">Find your number</div>
+      <p class="sm-sub">Type what you take home and see what is safe to spend each day until payday.</p>${paid}
+      <button type="button" class="sm-act" onclick="smGo('monthly','setup');setTimeout(()=>{const i=document.getElementById('bm-qs-pay');if(i){i.scrollIntoView({block:'center'});i.focus({preventScroll:true});}},300)">Show my number</button></section>`;
+  }
+  // 4. the two daily actions
+  const acts=`<div class="db-acts" role="group" aria-label="Log money in or out">
+    <button type="button" class="db-act" onclick="dbSpent()"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg><span><b>Spent</b><small>Log a purchase</small></span></button>
+    <button type="button" class="db-act" onclick="dbPaid()"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg><span><b>Got paid</b><small>Add your pay</small></span></button></div>`;
+  // 5. the goal card: the debt-free date with the +$50 win (pitSim through frDebtFacts), or the home fund, or what is invested
+  let goal='';
+  if(owes){
     let D=null; try{ D=frDebtFacts(); }catch(e){}
     const owed=(state.debts||[]).reduce((t,d)=>t+Math.max(0,+d.balance||0),0);
-    k='Debt-free by';
     // a check-in already lowered a balance by this month's payment, not yet counted: the date still counts that payment as to come
     let bk=null; try{ bk=dtBankRows().find(x=>!dtNewThisMonth(x.r.d)); }catch(e){ bk=null; }
     const mon=new Date().toLocaleDateString('en-CA',{month:'long'});
-    if(D && D.ok){ big=D.label; sub=`${fmtW(owed)} left to pay.${dtEstDebt()?' This date is an estimate, using a typical payment. Change it on the Debt page to what you really pay.':''} ${bk?`This date uses the balance you typed on ${dtBankDay(bk.on)} and still counts ${mon}'s payment as to come. Already paid ${mon} at your bank? Count it on the Debt page so the date is right.`:"Each month's payment keeps this date. Anything extra moves it closer."}`; }
-    else { k='Your debt-free date'; cls=' kind'; big='One step away'; sub=`Your payments do not cover the interest yet, so no date shows. Raise your payment a little and a date appears.`; }   // the Next step card below holds the button
-    extra=smSafeLine(S);
-  } else if(g==='payday'){
-    let short=0; try{ short=bdShortfall(); }catch(e){}
-    if(short>0){ k='Safe to spend'; cls=' kind'; big='Almost there'; sub=`Your jars add up to ${fmtW(short)} more than you take home. Trim one or two and your number appears.`; }   // the Next step card below holds the button
-    else if(S.avail<0 && S.chq){ const pdTxt=S.pd?S.pd.toLocaleDateString('en-CA',{weekday:'short',month:'short',day:'numeric'}):''; k=`Safe to spend until payday (${pdTxt})`; cls=' kind'; big='Keep it simple';
-      sub=`You have spent ${fmtW(-S.avail)} more than this cheque had for everyday things. Keep the days until payday to must-haves. Your plan starts fresh on payday.`; }   // the same words as the Budget hero during the try-it cheque
-    else if(S.avail<0){ const nm=new Date(); nm.setMonth(nm.getMonth()+1,1); const dl=Math.max(1,frDaysTo(nm)); k=`${S.month} so far`; cls=' kind'; big='Keep it simple';
-      sub=`This month went past its plan by ${fmtW(-S.avail)}. Stick to must-haves for now. A fresh month starts in ${dl} day${dl===1?'':'s'}.`; }
-    else { const pdTxt=S.pd?S.pd.toLocaleDateString('en-CA',{weekday:'short',month:'short',day:'numeric'}):'';
-      k=S.mode==='payday'?`Safe to spend until payday (${pdTxt})`:`Safe to spend until the end of ${S.month}`; big=fmtW(S.safe);
-      sub=bdPaceHtml(S); extra=smWeekLine(S); }
+    if(D && D.ok){
+      const note=`${dtEstDebt()?' This date is an estimate, using a typical payment. Change it on the Debt page to what you really pay.':''}${bk?` This date uses the balance you typed on ${dtBankDay(bk.on)} and still counts ${mon}'s payment as to come. Already paid ${mon} at your bank? Count it on the Debt page so the date is right.`:''}`;
+      const win=(D.sooner>0 || D.saved>=1) ? `<p class="db-win"><b>+$50 ${D.extra>0?'more ':''}a month</b> = ${D.sooner>0?`${dtMo(D.sooner)} sooner`:'the same month'}${D.saved>=1?`, and you keep <b>${fmtW(D.saved)}</b> that would go to interest`:''}.</p>
+        <button type="button" class="db-win-go" onclick="dbWin()">Try +$50 a month</button>` : '';
+      goal=`<section class="db-debt" aria-labelledby="db-debt-k"><h2 class="sm-k" id="db-debt-k">Debt-free by</h2><div class="db-debt-big">${D.label}</div>${good}
+        <p class="sm-sub"><b>${fmtW(owed)}</b> left to pay.${note}</p>${win}</section>`;
+    } else {
+      goal=`<section class="db-debt kind" aria-labelledby="db-debt-k"><h2 class="sm-k" id="db-debt-k">Your debt-free date</h2><div class="db-debt-big">One step away</div>${good}
+        <p class="sm-sub"><b>${fmtW(owed)}</b> left to pay. Your payments do not cover the interest yet, so no date shows. Raise your payment a little and a date appears.</p></section>`;   // the Next step card below holds the button
+    }
   } else if(g==='home'){
     let D=null; try{ D=hqData(); }catch(e){}
-    if(D && D.price>0){ const n=D.next; k='Saved for your home'; big=fmtW(D.saved);
+    if(D && D.price>0){ const n=D.next; let sub='';
       if(!n || D.stops[7].done) sub='Ready for the keys.';
       else if(n.kind==='money'){ let m=null; try{ m=hqMonthsTo(n.amt,D); }catch(e){} sub=`${fmtW(n.amt-D.saved)} to the next stop, ${n.name.toLowerCase()}.${m!=null&&m>0?` At ${fmtW(D.hf.monthly)} a month you'll get there by ${hqDateIn(m)}.`:''}`; }   // the same words as the Housing page
       else sub=`Next stop: ${n.name}.`;
-      if(D.fhsa>0) sub+=' This counts your FHSA.'; }
-    extra=smSafeLine(S);
-  } else {
-    const port=(state.portfolio||[]).reduce((t,h)=>t+hMV(h),0);
-    if(port>0){ k='Invested'; big=fmtW(port); sub=(state.portfolio||[]).filter(h=>h && +h.shares>0).every(h=>h.byName) ? 'Across your accounts, at the amounts you typed.' : 'Across your accounts, at the latest prices.'; extra=smSafeLine(S); }
-    else { k='Safe to spend'; cls=' kind'; big='Find your number'; sub='Type what you take home and see what is safe to spend each day until payday.'; act=`<button type="button" class="sm-act" onclick="smGo('monthly','setup');setTimeout(()=>{const i=document.getElementById('bm-qs-pay');if(i){i.scrollIntoView({block:'center'});i.focus({preventScroll:true});}},300)">Show my number</button>`; }
+      if(D.fhsa>0) sub+=' This counts your FHSA.';
+      goal=`<section class="db-debt" aria-labelledby="db-home-k"><h2 class="sm-k" id="db-home-k">Saved for your home</h2><div class="db-debt-big">${fmtW(D.saved)}</div><p class="sm-sub">${sub}</p></section>`; }
+  } else if(!g && port>0){
+    goal=`<section class="db-debt" aria-labelledby="db-inv-k"><h2 class="sm-k" id="db-inv-k">Invested</h2><div class="db-debt-big">${fmtW(port)}</div><p class="sm-sub">${(state.portfolio||[]).filter(h=>h && +h.shares>0).every(h=>h.byName) ? 'Across your accounts, at the amounts you typed.' : 'Across your accounts, at the latest prices.'}</p></section>`;
   }
-  // the safe-to-spend number is only as fresh as the last thing logged: say when that was, with one tap to catch up
-  let age=''; try{ if(S && S.plan>0 && S.avail>=0 && !(bdShortfall()>0) && (g==='payday' || extra)) age=smAgeHtml(); }catch(e){}
-  let paid=''; try{ const P=state.fr&&state.fr.paid; if(P && P.on===frIso(frToday()) && !pdOff()){ const l=qsLandRaw(new Date(P.was+'T12:00:00')); paid=`<p class="sm-paid"><span aria-hidden="true">✓ </span>Pay for ${qsShortDay(l)} is marked done.</p>`; } }catch(e){}
+  if(!safe && !goal && good) goal=good;
+  if(!safe && paid) goal+=paid;
   const typing=document.activeElement&&document.activeElement.id==='sm-catch', typed=typing?document.activeElement.value:'';
-  el.innerHTML=`<section class="sm-main${cls}" aria-labelledby="sm-main-k"><div class="sm-k" id="sm-main-k">${k}</div><div class="sm-big">${big}</div>${good}<p class="sm-sub">${sub}</p>${act}${extra}${paid}${age}</section>`;
+  el.innerHTML=`<div class="db-top${safe&&goal?' two':''}">${chip}${intH}<div class="db-today">${safe}${acts}</div>${goal}</div>`;
   if(typing){ const i=document.getElementById('sm-catch'); if(i){ i.value=typed; try{ i.focus({preventScroll:true}); }catch(e){} } }
+  if(I) dbTickStart(I); else dbTickStop();
+  try{ if(!window._dbTopLog && !window._lpSandbox){ const pg=document.getElementById('page-dashboard'); if(pg && pg.classList.contains('active')){ window._dbTopLog=1; QA.log('db_top_view',{safe:!!(S&&S.plan>0), debt:owes, counter:!!I, more:dbMoreIsOpen()}); } } }catch(e){}
+}
+// Interest on today's balances: each real debt's balance times its yearly rate, over 365 days. The same cleaned numbers the plan uses (orderedDebts).
+function dbIntData(){
+  try{ const R=orderedDebts().filter(x=>x.bal>0 && x.rate>0); if(!R.length) return null;
+    const day=R.reduce((t,x)=>t+x.bal*x.rate/100/365,0); return day>=0.005 ? {day, year:day*365} : null; }catch(e){ return null; }
+}
+function dbCents(n){ return '$'+(Math.round((+n||0)*100)/100).toLocaleString('en-CA',{minimumFractionDigits:2, maximumFractionDigits:2}); }
+// So far today: the day's interest times the part of the day gone by. Cents in full, the next two digits small, so it is seen moving.
+function dbIntNowHtml(I){
+  const t=new Date(), mid=new Date(t.getFullYear(),t.getMonth(),t.getDate()), f=Math.max(0,Math.min(1,(t-mid)/864e5)), v=I.day*f;
+  const c=Math.floor(v*100)/100, tail=String(Math.floor(v*10000)%100).padStart(2,'0');
+  return `${'$'+c.toLocaleString('en-CA',{minimumFractionDigits:2, maximumFractionDigits:2})}<small aria-hidden="true">${tail}</small>`;
+}
+function dbTickStop(){ if(window._dbTick){ clearInterval(window._dbTick); window._dbTick=0; } }
+// Ticks once a second while the dashboard is in view. Reduced motion, a hidden tab or a preview: the number stays still.
+function dbTickStart(I){
+  dbTickStop(); if(window._lpSandbox || dtReduce()) return;
+  window._dbTick=setInterval(()=>{ const e=document.getElementById('db-int-now'); if(!e){ dbTickStop(); return; }
+    if(document.hidden) return; const pg=document.getElementById('page-dashboard'); if(pg && !pg.classList.contains('active')) return;
+    e.innerHTML=dbIntNowHtml(I); },1000);
+}
+// The days-left ring beside safe to spend: days to payday (or to month end) out of the whole pay period
+function dbRingHtml(S){
+  try{ const days=Math.max(1,Math.round(S.days)||1); let per=S.dim||30;
+    if(S.mode==='payday'){ const k=pdKind(state.fr); per=k==='w'?7:k==='2w'?14:(k==='sm'||k==='sm1')?16:(S.dim||30); }
+    per=Math.max(per,days); const r=23, c=2*Math.PI*r, f=Math.max(0.04,Math.min(1,days/per));
+    return `<div class="db-dring" aria-hidden="true"><svg viewBox="0 0 56 56"><circle cx="28" cy="28" r="${r}" fill="none" stroke="rgba(255,255,255,0.09)" stroke-width="5"/><circle cx="28" cy="28" r="${r}" fill="none" stroke="#4ade80" stroke-width="5" stroke-linecap="round" stroke-dasharray="${(c*f).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 28 28)"/></svg><span><b>${days}</b>day${days===1?'':'s'}</span></div>`;
+  }catch(e){ return ''; }
+}
+// Spent: the Budget quick log, the same path as the "Log today" step. Got paid: the Budget page's Got paid panel.
+function dbSpent(){ try{ QA.log('db_spent_tap',{}); }catch(e){} dqGoTo('log'); }
+function dbPaid(){
+  try{ QA.log('db_paid_tap',{}); }catch(e){}
+  showPage('monthly');
+  setTimeout(()=>{ try{ if(!gpSetupPay()){ const c=document.getElementById('bd-log'); if(c) c.scrollIntoView({block:'start', behavior:dtReduce()?'auto':'smooth'}); } gpOpen(); }catch(e){ console.warn('got paid',e); } },60);
+}
+// The +$50 win: the Debt page's own what-if chips, with that amount tried, so the page shows the same result
+function dbWin(){
+  try{ QA.log('db_win_tap',{}); }catch(e){}
+  showPage('debt');
+  setTimeout(()=>{ try{ const x=dtPlanExtra()+50; dtExtraTry(x,'dash'); const box=document.getElementById('dt-x'); if(!box) return;
+    const b=box.querySelector(`[data-x="${x}"]`)||document.getElementById('dt-x-custom-btn');
+    box.scrollIntoView({behavior:dtReduce()?'auto':'smooth', block:'center'}); if(b) b.focus({preventScroll:true}); }catch(e){ console.warn('dash win',e); } },150);
+}
+// "See everything": net worth, Money Score, the money worlds, the journey and charms, Wrapped and all the numbers, in one place that opens.
+// Closed by default for the demo, new sign-ups and accounts under 30 days old. Open by default for an older account that has set up
+// the money grove (a holding) or the road home (a target price): they have been using these parts. A tap is remembered on this device.
+function dbMoreKey(){ let id='demo'; try{ if(currentUser && !currentUser.isDemo && currentUser.id) id=String(currentUser.id); }catch(e){} return 'qs_db_more_'+id; }
+function dbMoreDefault(){
+  try{ if(dbIsDemo() || window._lpSandbox || !currentUser) return false;
+    const c=Date.parse(currentUser.createdAt); if(!(c>0) || Date.now()-c<30*864e5) return false;
+    return (state.portfolio||[]).length>0 || !!(state.homeFund && +state.homeFund.price>0); }catch(e){ return false; }
+}
+function dbMoreIsOpen(){
+  const k=dbMoreKey(); let v=null; try{ v=localStorage.getItem(k); }catch(e){ v=null; }
+  if(v==null && window._dbMoreMem && k in window._dbMoreMem) v=window._dbMoreMem[k];
+  return v==='1' ? true : v==='0' ? false : dbMoreDefault();
+}
+function dbMoreSync(){
+  const b=document.getElementById('db-more-btn'), w=document.getElementById('db-more'); if(!b || !w) return;
+  const open=dbMoreIsOpen(); b.hidden=false; w.hidden=!open; b.setAttribute('aria-expanded',open?'true':'false');
+  const t=b.querySelector('b'); if(t) t.textContent=open?'Show less':'See everything';
+}
+function dbMoreToggle(){
+  const open=!dbMoreIsOpen(), k=dbMoreKey(), v=open?'1':'0';
+  try{ localStorage.setItem(k,v); }catch(e){ window._dbMoreMem=window._dbMoreMem||{}; window._dbMoreMem[k]=v; }
+  try{ QA.log('db_more_toggle',{state:open?'open':'closed'}); }catch(e){}
+  dbMoreSync();
+  if(open){ try{ dbRenderWorlds(typeof dbFresh==='function' && dbFresh()); }catch(e){} }   // the picture tiles draw only once they can be seen
 }
 // The day the number was last brought up to date: the last log, a fresh start, or the day the budget was set up
 function smAgeInfo(){
@@ -17273,8 +17586,8 @@ function smNextItems(){
       else add('setup',nx.t,`Setup list: ${done} of ${n} done.`,nx.go,'Do it',{key}); } } }catch(e){}
   try{ const a=smAskItem(); if(a) out.push(a); }catch(e){ console.warn('next ask',e); }
   try{ const D=dqState(), q=dqToday(); if(D.od!==todayStr()){ if(q.done()) add('reward','Your daily reward is ready',`${q.name}: done. Open it for XP and a charm.`,'dqOpen()','Open it');
-    else add('quest',`Today's quest: ${q.name}`,q.desc,`dqGo('${q.go}')`,'Go'); } }catch(e){}
-  try{ const hasDaily=out.some(x=>x.kind==='quest'||x.kind==='reward'); dbMoves().forEach(m=>{ if(m.ic==='flame' && hasDaily) return; add('move',m.t,m.s,m.on,'Go'); }); }catch(e){}
+    else add('quest',`Today's quest: ${q.name}`,q.desc,`dqGo('${q.go}')`,'Go',{qid:q.id}); } }catch(e){}
+  try{ const hasDaily=out.some(x=>x.kind==='quest'||x.kind==='reward'); dbMoves().forEach(m=>{ if(m.ic==='flame' && hasDaily) return; add('move',m.t,m.s,m.on,'Go',{ic:m.ic}); }); }catch(e){}
   try{ if(!JOURNEY_STAGES.every(s=>s.done())){ const cur=computeJourneyStage(), st=JOURNEY_STAGES[cur]; add('journey',`Step ${cur+1} of 4: ${st.title}`,st.next(),`showPage('${st.page}')`,'Go'); } }catch(e){}
   let early=true; try{ early=smCheckinEarly(); }catch(e){}
   const RK={payday:20, raise:60, fit:60, over:60, checkin:early?40:80, setup:90, reward:100, quest:100, move:110, journey:120};
@@ -17292,10 +17605,31 @@ function smNextItems(){
   const seen={}; return list.filter(x=>{ const key=x.on; if(seen[key]) return false; seen[key]=1; return true; });
 }
 function smNextLog(kind){ try{ QA.log('dash_next_tap',{kind}); }catch(e){} }
+// The dashboard says each step in plain words: "Log your car loan payment", not "Today's quest: Strike the storm"
+function smPlain(x){
+  try{
+    if(x.kind==='quest'){
+      if(x.qid==='pay'){ let nm=''; try{ const P=dtMonthPlan(), r=P&&P.rows.find(r=>!r.ghost && r.d && r.pay>0 && !r.done); nm=r?String(r.d.name||'').trim():''; }catch(e){}
+        return Object.assign({},x,{t:nm?`Log your ${escHtml(nm)} payment`:'Log a debt payment', s:'Even a small payment counts.', btn:'Log a payment'}); }
+      const Q={log:['Log what you spent today','Or mark today a no-spend day.','Log it'], jars:['Check your spending plan','See how much is left for each thing.','Open my budget'],
+        storm:['Check your debt-free date','See the month your debt is gone.','Open my debt'], grove:['Check your investments','See how your accounts are doing.','Open investments'],
+        quiet:['Try a no-spend day','Spend nothing today besides bills, then mark it.','Mark it']}[x.qid];
+      if(Q) return Object.assign({},x,{t:Q[0], s:Q[1], btn:Q[2]});
+    }
+    if(x.kind==='reward') return Object.assign({},x,{t:'You did today\'s step', s:'Open your reward.'});
+    if(x.kind==='move'){
+      const m=/^Shrink the (.+) cloud$/.exec(String(x.t||''));
+      if(m) return Object.assign({},x,{t:`Pay down your ${m[1]}`, s:String(x.s||'').replace(/\. Every payment calms the storm$/,' interest. Every payment helps.')});
+      const M={'Fill your coin jars':'Set your spending plan','Plant your money grove':'Add your first investment','Plan your road home':'Plan your home savings'}[x.t];
+      if(M) return Object.assign({},x,{t:M});
+    }
+  }catch(e){}
+  return x;
+}
 function smNextRender(fresh){
   const el=document.getElementById('sm-next'), all=document.getElementById('sm-all'), more=document.getElementById('sm-more'); if(!el) return;
   if(fresh){ el.innerHTML=''; if(all) all.hidden=true; if(more) more.innerHTML=''; return; }
-  const it=smNextItems(), first=it[0], rest=it.slice(1).filter(x=>!['setup','quest','reward','ask'].includes(x.kind));
+  const it=smNextItems().map(smPlain), first=it[0], rest=it.slice(1).filter(x=>!['setup','quest','reward','ask'].includes(x.kind));
   const open=!!window._smAll;
   if(all) all.hidden=!open;
   if(more) more.innerHTML=rest.length?`<h3 class="sm-all-h">More next steps</h3><ul class="sm-more">${rest.map(x=>`<li><span><b>${x.t}</b><small>${x.s}</small></span><button type="button" onclick="smNextLog('${x.kind}');${x.on}">${x.btn}</button></li>`).join('')}</ul>`:'';
@@ -17319,6 +17653,8 @@ function renderDashboardPlus(){
   try{ frNextRender(typeof dbFresh==='function' && dbFresh()); }catch(e){ console.warn('next check-in',e); }
   const hero=document.getElementById('db-hero'); if(!hero) return;
   const fresh=dbFresh(), pg=document.getElementById('page-dashboard'); if(pg) pg.classList.toggle('db-fresh',fresh);
+  try{ dbMoreSync(); }catch(e){ console.warn('see everything',e); }
+  const start=document.getElementById('db-start'); if(start && !fresh) start.innerHTML='';
   try{ if(!fresh && qsFirstWeek()){ const w=document.getElementById('wr-entry'); if(w) w.innerHTML=''; } else wrEntryRender(fresh); }catch(e){ console.warn('wrapped entry',e); }
   try{ mcRender(fresh); if(!fresh && typeof mcDue==='function' && mcDue()){ const m=document.getElementById('mc-card'); if(m) m.innerHTML=''; } }catch(e){ console.warn('check-in',e); }   // a due check-in is the Next step card
   try{ const A=askS(), t=new Date().toISOString().slice(0,10); if(!Array.isArray(A.days)) A.days=[];
@@ -17331,7 +17667,7 @@ function renderDashboardPlus(){
   if(fresh){ try{ smNextRender(true); }catch(e){}
     const nm=(typeof currentUser!=='undefined'&&currentUser&&currentUser.name)?String(currentUser.name).split(' ')[0]:'';
     const oc=document.getElementById('ob-checklist'); if(oc) oc.innerHTML='';
-    hero.style.display='block'; hero.innerHTML=dbStartHtml(nm);
+    hero.style.display='none'; hero.innerHTML=''; if(start) start.innerHTML=dbStartHtml(nm);
     const mvEl=document.getElementById('db-moves'); if(mvEl) mvEl.innerHTML='';
     dbRenderWorlds(true); return;
   }
@@ -17400,7 +17736,7 @@ function dbRenderWorlds(fresh){
   const lv = (()=>{ try{ const g=dbIsDemo()?{xp:640}:(state.bgame||{xp:0}); return bgLevel(g.xp); }catch(e){ return 1; } })();
   cards.push({id:'budget', page:'monthly', title:'Coin jars', stat: bS&&bS.jars.length ? (bS.health==='over'?'Over budget':bS.healthTxt) : 'Set your goals', sub: bS&&bS.ti>0&&(state.expenses||[]).length ? `Saved ${fmtW(Math.max(0,bS.net))} this month, level ${lv}` : bS&&bS.ti>0 ? 'Log your first expense' : `Level ${lv}`});
   let dD=null; try{ dD=(state.debts||[]).length?pitData():null; }catch(e){}
-  cards.push({id:'debt', page:'debt', title:'Debt storm', stat: !dD ? (fresh?'See your storm':'No debt') : dD.bal<=0 ? 'Calm waters' : `${Math.max(0,Math.min(99,Math.floor((1-dD.r)*100)))}% paid off`, sub: !dD ? (fresh?'Add a debt to start':'Clear skies') : dD.bal<=0 ? 'Every debt paid' : `Storm: ${dsLevel(dD.chaos)} · ${dD.plan.canFinish?`calm by ${pitShortDate(dD.plan.months)}`:'interest is winning'}`});
+  cards.push({id:'debt', page:'debt', title:'Debt storm', stat: !dD ? (fresh?'See your storm':'No debt') : dD.bal<=0 ? 'Calm waters' : `${Math.max(0,Math.min(99,Math.floor((1-dD.r)*100)))}% paid off`, sub: !dD ? (fresh?'Add a debt to start':'Clear skies') : dD.bal<=0 ? 'Every debt paid' : `Storm: ${dsLevel(dD.chaos)}${dD.plan.canFinish?'':' · interest is winning'}`});
   const port=(state.portfolio||[]).reduce((s,h)=>s+hMV(h),0), g1=qsGainSums(state.portfolio||[]), cost=g1.bv;
   cards.push({id:'grove', page:'investments', title:'Money grove', stat: port>0?fmtW(port):'Nothing planted', sub: port>0?`${cost>0?`${g1.mv>=cost?'+':''}${((g1.mv-cost)/cost*100).toFixed(1)}% return${g1.named?' on priced holdings':''}`:g1.named&&!g1.unknown?'Amounts you typed':''}`:'Add your first holding'});
   let hD=null; try{ hD=hqData(); }catch(e){}
@@ -17462,6 +17798,7 @@ function renderAll(){
   try{ hgRender(); }catch(e){ console.warn('home guide', e); }
   try{ renderDashboardPlus(); }catch(e){ console.warn('dash', e); }
   try{ renderCoachAsk(); }catch(e){ console.warn('coach ask', e); }
+  try{ premTagsApply(); }catch(e){}
   try{ fbCheckResult(); }catch(e){}
 }
 

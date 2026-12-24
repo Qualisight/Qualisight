@@ -1595,8 +1595,11 @@ function hgFreeLine(){
   const tabs=document.getElementById('hg-tabs'); if(!tabs) return;
   let el=document.getElementById('hg-free-line');
   const lk=typeof housingDeepOk==='function' && !housingDeepOk();
-  if(!lk){ if(el) el.remove(); return; }
+  // During the trial: the same line names the 3 Premium tabs and the day Premium stops being free (the tabs carry a small tag)
+  let I=null; if(!lk){ try{ I=typeof premTagInfo==='function' ? premTagInfo() : null; }catch(e){ I=null; } }
+  if(!lk && !(I && I.until)){ if(el) el.remove(); return; }
   if(!el){ el=document.createElement('p'); el.id='hg-free-line'; el.className='hg-free-line'; tabs.insertAdjacentElement('afterend',el); }
+  if(!lk){ el.innerHTML=`<span class="ptag-key" aria-hidden="true"></span>Practice, Costs and Programs are part of Premium, free until ${I.until}.`; return; }
   el.innerHTML='Road, Afford, Steps and Renew are free for good. Practice, Costs, Programs and Rent or buy are part of <button type="button" class="hg-lnk" onclick="showPaywall(\'housing\')">Premium</button>.';
 }
 function hgRender(keepFocus){
@@ -1607,7 +1610,7 @@ function hgRender(keepFocus){
   let t=G.tab||'road'; if(lockedNow(t)) t='road';
   document.querySelectorAll('#hg-tabs button').forEach(b=>{ const on=b.dataset.t===t, lk=lockedNow(b.dataset.t); b.classList.toggle('on',on); b.setAttribute('aria-selected',on); b.classList.toggle('hg-lk',lk);
     if(!b.dataset.label) b.dataset.label=b.textContent.trim();
-    b.innerHTML=escHtml(b.dataset.label)+(lk?'<svg class="hg-lk-ic" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>':'');
+    b.innerHTML=escHtml(b.dataset.label)+(typeof premHgTag==='function'?premHgTag(b.dataset.t,lk):'')+(lk?'<svg class="hg-lk-ic" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>':'');
     if(lk) b.setAttribute('aria-label',b.dataset.label+', part of Premium'); else b.removeAttribute('aria-label'); });
   try{ hgRvbLock(); }catch(e){}
   page.classList.toggle('hg-guide',t!=='road');
@@ -2048,6 +2051,10 @@ function dqToday(){
 }
 function dqGo(where){
   try{ QA.log('dq_go',{q:where}); }catch(e){}
+  dqGoTo(where);
+}
+// The move itself, without the quest event: the dashboard's Spent button uses it too
+function dqGoTo(where){
   if(where==='log'||where==='quiet'){ showPage('monthly'); setTimeout(()=>{ const el=where==='quiet'?(document.querySelector('#page-monthly .streak-nospend')||document.getElementById('ql-in')):document.getElementById('ql-in'); try{ el.scrollIntoView({behavior:'smooth',block:'center'}); if(where==='log') el.focus({preventScroll:true}); }catch(e){} },350); return; }
   showPage(where); window.scrollTo({top:0,behavior:'smooth'});
 }
