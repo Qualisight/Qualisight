@@ -8804,7 +8804,7 @@ function dpLockedHtml(head){
   const price = `CA$12 a month or CA$99 a year. If it is not what you expected, email us within 7 days of your first payment for a refund. Nothing is charged unless you choose to subscribe, and you can cancel anytime in Settings.`;
   const cta = ok ? `<button type="button" class="btn btn-primary dp-btn" onclick="dpUpgrade('debt_locked')">Unlock Debt Pro, CA$12 a month</button><p class="dp-fine">${price}</p>`
     : `<p class="dp-note dp-pv-wait">Log a payment with the card above first. It is free, and it keeps your date true.</p>`;
-  return `<section class="dp dp2 dp-locked" aria-labelledby="dp-title">${head('Premium', `Your ${TRIAL_DAYS} free days of Premium have ended.`)}
+  return `<section class="dp dp2 dp-locked" aria-labelledby="dp-title">${head('Premium', 'Your free Premium trial has ended.')}
     <p class="dp-note">Your debt-free date, the storm and payment logging are still free, and they always will be. Below is what Debt Pro sees in your numbers today.</p>
     ${mine}<div class="dp-pvs">${cards}</div>${cta}</section>`;
 }
@@ -10775,7 +10775,7 @@ async function sendAI(){
     if(!res.ok){ try{ QA.log('ai_reply',{ok:false, status:res.status, ms:Date.now()-_t0}); }catch(e){} }
     if(res.status === 402){
       chatHistory.pop();
-      appendMsg('Your 30 free days of Premium have ended. Subscribe to keep using the AI coach.','bot');
+      appendMsg('Your free Premium trial has ended. Subscribe to keep using the AI coach.','bot');
       showPaywall();
       return;
     }
@@ -16274,13 +16274,13 @@ function showPaywall(src){
         buy=document.getElementById('paywall-subscribe-btn'), close=document.getElementById('paywall-close');
   const days = getTrialDaysLeft(), inTrial = days > 0;
   let endTxt=''; try{ const end=trialEndDate(); if(end) endTxt=end.toLocaleDateString('en-CA',{month:'long',day:'numeric'}); }catch(e){}
-  const deferred = inTrial && trialMsLeft() > 49*3600e3;
-  // One trial: there is no second clock for Debt Pro or the coach
-  const debtOnly = false, dEnd = '';
+  // Anyone still in the trial pays nothing today. Stripe needs the first charge at least 48 hours away, so in the last two days
+  // the first charge is now + 49 hours (create-checkout uses the same rule) and the paywall names that later date.
+  const deferred = inTrial;
+  let chargeTxt=endTxt; try{ const end=trialEndDate(); if(deferred && end){ const c=new Date(Math.max(end.getTime(), Date.now()+49*3600e3)); chargeTxt=c.toLocaleDateString('en-CA',{month:'long',day:'numeric'}); } }catch(e){}
   if(sub) sub.innerHTML = deferred
     ? `<b style="color:var(--text)">Nothing to pay now.</b> Premium is free until <b style="color:var(--text)">${endTxt||days+' more days'}</b>, with no card needed. All of this is yours until then:`
-    : inTrial ? `Your free Premium trial ends on <b style="color:var(--text)">${endTxt||'in '+days+' days'}</b>. No card is needed for it. Premium includes:`
-    : `Your ${TRIAL_DAYS} free days of Premium have ended. Your budget and debt tools stay free. Premium includes:`;
+    : `Your free Premium trial has ended. Your budget and debt tools stay free. Premium includes:`;
   // Opened from Debt Pro: the price, the refund and one outcome in this person's own numbers
   const fromDebt = /^debt/.test(src), fromHome = /^housing/.test(src), ttl = document.getElementById('paywall-title');
   let hasDebt=false; try{ hasDebt=(state.debts||[]).some(d=>d && d.balance>0); }catch(e){}
@@ -16299,8 +16299,8 @@ function showPaywall(src){
     sub.innerHTML = `${out ? out+' ' : 'Debt Pro checks your plan every month and re-plans from your real balances. '}<b style="color:var(--text)">CA$12 a month or CA$99 a year</b>, with a refund if you email us within 7 days of your first payment.${inTrial && endTxt ? ` Free until <b style="color:var(--text)">${endTxt}</b>, so there is nothing to pay yet.` : ''}`;
   }
   if(box) box.classList.toggle('pw-debt', fromDebt);
-  if(box) box.classList.toggle('in-trial', inTrial || debtOnly);
-  if(close) close.textContent = (inTrial || debtOnly) ? 'Keep using my free trial' : 'Maybe later';
+  if(box) box.classList.toggle('in-trial', inTrial);
+  if(close) close.textContent = inTrial ? 'Keep using my free trial' : 'Maybe later';
   // Lead with what this person came for: debt tools first for anyone with a debt
   // No debt: lead with the home or the investments angle, and Debt Pro goes last
   try{ const ul=document.getElementById('paywall-feats'), g=id=>document.getElementById(id);
@@ -16308,10 +16308,10 @@ function showPaywall(src){
         : (fromDebt || src==='debt' || hasDebt) ? ['pw-li-debt','pw-li-coach','pw-li-inv','pw-li-home']
         : homeGoal ? ['pw-li-home','pw-li-coach','pw-li-inv','pw-li-debt'] : ['pw-li-inv','pw-li-coach','pw-li-home','pw-li-debt'];
       order.forEach(id=>{ const li=g(id); if(li) ul.appendChild(li); }); } }catch(e){}
-  // Stripe can only delay the first charge if the trial has more than 2 days left (create-checkout uses the same rule)
-  window._pwCtx={deferred,endTxt};
+  // The first charge date (endTxt in the context) is the trial end, or now + 49 hours if that is later (create-checkout uses the same rule)
+  window._pwCtx={deferred,endTxt:chargeTxt};
   pwRender();
-  try{ QA.log('paywall_view',{trial:inTrial,days,src:src||'other',dtrial:debtOnly,debt:hasDebt,home:homeGoal}); }catch(e){}
+  try{ QA.log('paywall_view',{trial:inTrial,days,src:src||'other',debt:hasDebt,home:homeGoal}); }catch(e){}
   try{ pwOwnLine(); }catch(e){}
   const ov=document.getElementById('paywall-overlay');
   try{ window._pwBack = document.activeElement; }catch(e){}
@@ -17009,10 +17009,6 @@ function smDueNear(day){
 // Debt Pro's free time ending today or tomorrow. With one trial this never applies (the trial note covers the end), so it returns null.
 function smDpEnding(){
   return null;
-  try{ if(smQuiet() || isPremium() || getTrialDaysLeft()>0) return null; const ms=debtProMsLeft(); if(!(ms>0)) return null;
-    if(!(state.debts||[]).some(d=>d && (+d.balance||0)>0.01)) return null;
-    const end=new Date(Date.now()+ms), n=frDaysTo(end); if(n<0 || n>1) return null;
-    return {key:'dp'+frIso(end), n, end, txt:`until ${end.toLocaleTimeString('en-CA',{hour:'numeric',minute:'2-digit'})} ${n?'tomorrow':'today'}, ${end.toLocaleDateString('en-CA',{month:'long',day:'numeric'})}`}; }catch(e){ return null; }
 }
 // How long ago the payday on the card landed, and whether it is already dealt with. Reads the payday sheet's own record when it exists
 // (state.fr.due = the landed payday, state.fr.paid = marked done, due.x = skipped), else the banner kept for this visit.
@@ -17080,8 +17076,6 @@ function smPayDebt(i){
 // It used to tell the server about a first logged payment (that started the old 35-day Debt Pro clock). One trial now: nothing to start.
 function smDpTouch(){
   return;
-  try{ if(smQuiet() || serverDebtClock || typeof sb==='undefined') return; const inp=dpInputs(); if(!inp.n || !inp.body.paid) return;
-    clearTimeout(_dp.t); const seq=++_dp.seq; _dp.key=''; dpFetch(seq, inp.body).then(()=>{ try{ updateTrialBanner(); }catch(e){} },()=>{}); }catch(e){ console.warn('next debt pro',e); }
 }
 function smDebtUndo(btn){
   try{ toastPartDone(btn); }catch(e){}
