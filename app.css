@@ -6308,6 +6308,8 @@ html.qs-hv-pay #landing-page .lp-hero > .lp-try .lpt-h,html.qs-hv-pay #landing-p
 #landing-page .lp3-plan .lp-bill{margin:0}
 #landing-page .lp3-fine{font-size:0.82rem;color:#9aa6bd;line-height:1.45}
 #landing-page .lp3-c{margin:0.8rem 0 0}
+#landing-page .lp3-trial{color:var(--text);font-size:0.92rem;text-align:center;border:1px solid rgba(74,222,128,0.3);background:rgba(74,222,128,0.07);border-radius:12px;padding:0.7rem 0.9rem;margin-top:1rem}
+#landing-page .lp3-trial b{color:var(--green)}
 /* why trust it */
 #landing-page .lp3-trust{display:grid;grid-template-columns:1fr;gap:0.9rem}
 #landing-page .lp3-trust>div{padding-left:0.9rem;border-left:2px solid rgba(74,222,128,0.5)}

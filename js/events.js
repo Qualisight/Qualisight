@@ -517,7 +517,7 @@ function qiRevHtml(A,paying){
   const maxC=Math.max(1,steps[0].count); let prev=null;
   const rows=steps.map((s,i)=>{ const c=s.count; const sub=(i&&prev)? `<div class="qi-step-sub">${c==null?'':Math.round((c/prev)*100)+'% of the step before'}</div>`:''; if(c!=null) prev=c||prev;
     return `<div class="qi-step"><div class="qi-step-top"><span>${s.label}</span><b>${c==null?'n/a':c}</b></div><div class="qi-step-bar"><i style="width:${c==null?0:Math.max(2,c/maxC*100)}%"></i></div>${i&&c!=null&&steps[i-1].count?`<div class="qi-step-sub">${Math.round(c/steps[i-1].count*100)}% of the step before</div>`:''}</div>`; }).join('');
-  return `<div class="qi-h">Revenue path</div><div class="qi-sm">Every account gets free trials: 14 days of Investments and the Housing extras from sign-up (the road home is free), 35 days of Debt Pro and the coach from the first logged payment or check-in. This shows where people drop between visiting and paying. Steps are counted in this date range; paying counts all time. Your team is never counted.</div><div class="qi-funnel">${rows}</div>`;
+  return `<div class="qi-h">Revenue path</div><div class="qi-sm">Every account gets one free trial: all of Premium for 30 days from sign-up (older accounts keep any later end date from the old Debt Pro trial). This shows where people drop between visiting and paying. Steps are counted in this date range; paying counts all time. Your team is never counted.</div><div class="qi-funnel">${rows}</div>`;
 }
 function qiReport(){
   const A=QI.A; if(!A) return 'No data yet.';

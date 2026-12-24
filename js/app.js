@@ -2446,7 +2446,7 @@ function frResult(){
         : H.label && H.label50 ? `Save <b>$50 more a month</b> and you get there ${H.m50<H.months?`<b>${H.months-H.m50} month${H.months-H.m50===1?'':'s'} sooner</b>, in ${H.label50}`:'a little sooner'}.`
         : H.label50 ? `You have ${obMoney(H.saved)} of it. Saving <b>$50 a month</b> gets you there by <b>${H.label50}</b>. More gets you there sooner.`
         : `You have ${obMoney(H.saved)} of it so far. At this price the gap is big, so the monthly amount matters most. Set what you can save each month on the Housing page and you will see the month you get there.`;
-      note=(H.twenty?'At this price a lender needs at least 20% down.':'Uses Canadian minimum down payment rules: 5% of the first $500,000 and 10% of the rest.')+' Closing costs are extra. Your road home is free forever. Every closing cost, programs and rent or buy are free for 14 days, then part of Premium.';
+      note=(H.twenty?'At this price a lender needs at least 20% down.':'Uses Canadian minimum down payment rules: 5% of the first $500,000 and 10% of the rest.')+' Closing costs are extra. Your road home is free forever. Every closing cost, programs and rent or buy are part of Premium, free for 30 days from sign-up.';
     }
   }
   const coach=`<div id="fr-coach-slot">${frCoachHtml()}</div>`;
@@ -2969,7 +2969,7 @@ function demoNudge(why){
   const pg=((document.querySelector('.page.active')||{}).id||'').replace('page-','');
   const copy={debt:['Want your own debt-free month?','Type in your real debts. Free forever, no card, no bank login.'],
     monthly:['Want coin jars for your own money?','Set them up in about a minute. Free forever, no card, no bank login.'],
-    investments:['Track what you really own','Free for 14 days, no card, then part of Premium at CA$12 a month. Budgeting and debt payoff stay free forever.'],
+    investments:['Track what you really own','Premium is free for 30 days from sign-up, no card. Then CA$12 a month. Budgeting and debt payoff stay free forever.'],
     rental:['Plan your own road home','Put in your real price and savings. The road home is free forever, no card.']}[pg]
     ||['Like it? Set up your own in about a minute.','Budgeting and debt payoff are free forever. No card, no bank login.'];
   let n=document.getElementById('demo-nudge');
@@ -8019,11 +8019,8 @@ async function pitShare(){
 // The free debt tools above (date, storm, slider, snowball or avalanche, payment logging) do not depend on this.
 // ══════════════════════════════════════════
 const _dp = { key:'', data:null, lock:null, st:'idle', t:null, seq:0, seen:'', stale:false, rows:{} };
-// The Debt Pro trial. The server keeps two times in debt_trials and is the one that decides access:
-//   started_at: the row's first day. Rows from before v2 started at the first plan and keep that 14-day promise.
-//   clock_at:   the first logged payment or the first check-in. Debt Pro is free for 35 days from here.
-// Access ends at the later of the two, so nobody has less time than they were told.
-const DP_TRIAL_DAYS = 35;
+// Debt Pro and the coach use the one trial (trialEndMs, in the PAYWALL & TRIAL block). The two times read here come from the
+// old Debt Pro trial (debt_trials.started_at and clock_at). New rows are no longer written; an existing row can only add time.
 let serverDebtTrial = null, serverDebtClock = null;
 async function loadDebtTrial(){
   serverDebtTrial = null; serverDebtClock = null;
@@ -8037,22 +8034,10 @@ async function loadDebtTrial(){
   }catch(e){}
   return serverDebtTrial;
 }
-// The older 14-day window on its own (kept for anything that still reads it). The coach uses debtProMsLeft below.
-function debtTrialMsLeft(){
-  if(!serverDebtTrial) return 0;
-  const t = new Date(serverDebtTrial).getTime();
-  return isNaN(t) ? 0 : t + TRIAL_DAYS*864e5 - Date.now();
-}
-// Debt Pro itself: the later of the older 14-day promise and 35 days from the first logged payment or check-in.
-function debtProMsLeft(){
-  const ms = v => { const t = v ? new Date(v).getTime() : NaN; return isNaN(t) ? 0 : t; };
-  const a = ms(serverDebtTrial), c = ms(serverDebtClock);
-  const end = Math.max(a ? a + TRIAL_DAYS*864e5 : 0, c ? c + DP_TRIAL_DAYS*864e5 : 0);
-  return end ? end - Date.now() : 0;
-}
-// The coach is open to subscribers, the sign-up trial and the Debt Pro trial (the same end date as Debt Pro).
-// The coach's server function checks the same three, with the same debt_trials rule.
-function canUseCoach(){ try{ return canAccessPremium() || debtProMsLeft() > 0; }catch(e){ return false; } }
+// Debt Pro's free time is the one trial
+function debtProMsLeft(){ return trialMsLeft(); }
+// The coach is open to subscribers and the one trial. The coach's server function checks the same rule.
+function canUseCoach(){ try{ return canAccessPremium(); }catch(e){ return false; } }
 
 function dpLog(n,p){ try{ QA.log(n,p||{}); }catch(e){} }
 function dpMonth(m){ try{ return pitShortDate(m); }catch(e){ return m+' months'; } }
@@ -8062,11 +8047,11 @@ function dpInputs(){
   const debts = (state.debts||[]).map((d,i)=>({ i, name:String(d.name||'Debt').slice(0,60), balance:dtBal(d), rate:dtRate(d), min:dtMin(d), due:d.due||null })).filter(d=>d.balance>0);
   const freed = dtFreed();   // payments freed by paid-off debts: the server adds them to the plan exactly as pitSim does
   const extra = Math.max(0, Math.round(+_pit.extra||0)), strategy = state.debtStrategy==='avalanche' ? 'avalanche' : 'snowball';
-  // v:2 tells the server this app starts the 35-day clock at the first logged payment (paid) or the first check-in.
+  // v:3 is the one-trial app. The server no longer starts a Debt Pro clock for any version.
   // q carries what the one-line previews need: the pay schedule, the first plan, and what is already logged this month.
   let pay=null, q={};
   try{ pay=dpPay(); q = demo ? { pay } : { pay, base:dpBase(), paid:dpPaidThisMonth(), skip:dpSkip() }; }catch(e){}
-  return { demo, n:debts.length, body: demo ? { action:'plan', demo:true, v:2, extra, strategy, q } : { action:'plan', v:2, debts, extra, strategy, freed, paid:dpHasPaid(), q } };
+  return { demo, n:debts.length, body: demo ? { action:'plan', demo:true, v:3, extra, strategy, q } : { action:'plan', v:3, debts, extra, strategy, freed, paid:dpHasPaid(), q } };
 }
 function dpOnDebtPage(){ const p=document.getElementById('page-debt'); return !!(p && p.classList.contains('active')); }
 
@@ -8158,9 +8143,9 @@ function dpDraw(){
   const P = D.plans, strat = D.strategy, cur = P[strat], PV = D.previews || null;
   const endTxt = dpEndsTxt(D.ends);
   const tag = demo ? 'Sample' : D.why==='trial' ? (endTxt ? 'Free until '+endTxt : 'Free trial') : 'Premium';
-  // The trial, said the same way everywhere: Debt Pro and the AI coach are free for 35 days, starting the day you log your first payment or do your first check-in.
+  // The trial, said the same way everywhere: Premium is free for 30 days from sign-up.
   const note = demo ? `<p class="dp-note">This is Debt Pro on the sample debts. With a free account you see your own.</p>`
-    : D.why==='trial' ? `<p class="dp-note dp-free"><b>Debt Pro and the AI coach are free until ${endTxt||'your trial ends'}.</b> ${D.can_start===true?`Log your first payment or do your first check-in and they are free for ${DP_TRIAL_DAYS} days from that day instead. `:''}No card needed and nothing is charged. After that they are part of Premium (CA$12 a month or CA$99 a year). Your debt-free date, the storm and payment logging stay free.</p>` : '';
+    : D.why==='trial' ? `<p class="dp-note dp-free"><b>Premium is free until ${endTxt||'your trial ends'}.</b> No card needed. Then Debt Pro is part of Premium at CA$12 a month or CA$99 a year. Your debt-free date, the storm and payment logging stay free.</p>` : '';
   const stale = _dp.stale ? `<p class="dp-note dp-warn">We could not refresh your plan just now, so this is the last one we worked out. <button type="button" class="dp-link" onclick="dpRetry()">Try again</button></p>` : '';
 
   // Extra amount
@@ -8800,8 +8785,8 @@ function dpFreeHtml(){
 
 // ══ 6. LOCKED: one real line per tool from the person's own debts, the rest behind the upgrade ══
 function dpLockedHtml(head){
-  const L=_dp.lock||{}, t=L.teaser, PV=L.previews||null, canStart=L.can_start===true, ok=dpCanUpsell();
-  if(_dp.ck && _dp.ck.step) return `<section class="dp dp2 dp-locked" aria-labelledby="dp-title">${head(canStart?'35 days free':'Premium', 'A 60-second check-in each month, and tools to check offers and plan your paydays.')}${dpCkHtml(null,false)}</section>`;
+  const L=_dp.lock||{}, t=L.teaser, PV=L.previews||null, ok=dpCanUpsell();
+  if(_dp.ck && _dp.ck.step) return `<section class="dp dp2 dp-locked" aria-labelledby="dp-title">${head('Premium', 'A 60-second check-in each month, and tools to check offers and plan your paydays.')}${dpCkHtml(null,false)}</section>`;
   const mine = t && t.interest>0 ? `<p class="dp-save">On your numbers, ${t.vs==='no_extra'?'the extra you set':'your plan'} costs about <b>${fmtW(t.interest)} less interest</b>${t.months>0?` and ends <b>${t.months} month${t.months===1?'':'s'} sooner</b>`:''} than ${t.vs==='no_extra'?'paying no extra':'minimums with no roll-over'}.</p>` : '';
   const ex = PV && PV.bt ? ' The example fee is the one the Financial Consumer Agency of Canada uses.' : '';
   const defs = [
@@ -8812,24 +8797,19 @@ function dpLockedHtml(head){
     ['cert','Milestones and payoff certificates', dpPvLine('cert',PV,true), 'an image for each debt you clear. Your debt-free certificate stays free'],
   ];
   const cards = defs.map(([k,title,line,held])=>{
-    const inner = `<span class="dp-pv-t">${title}</span><span class="dp-pv-line">${line}</span><span class="dp-pv-lock">${canStart?'Opens with your free 35 days':'Locked'}: ${held}${/[.]$/.test(held)?'':'.'}</span>`;
+    const inner = `<span class="dp-pv-t">${title}</span><span class="dp-pv-line">${line}</span><span class="dp-pv-lock">Locked: ${held}${/[.]$/.test(held)?'':'.'}</span>`;
     if(k==='pd' && !(PV && PV.pd)) return `<div class="dp-pv dp-pv-open"><span class="dp-pv-t">${title}</span><span class="dp-pv-line">Tell us when you are paid and see what your next pay should cover.</span>${dpPdFormHtml(true)}</div>`;
     return `<button type="button" class="dp-pv" onclick="dpPreviewTap('${k}')">${inner}</button>`;
   }).join('');
   const price = `CA$12 a month or CA$99 a year. If it is not what you expected, email us within 7 days of your first payment for a refund. Nothing is charged unless you choose to subscribe, and you can cancel anytime in Settings.`;
-  const cta = canStart
-    ? `<div class="dp-start"><b>Debt Pro and the AI coach are free for ${DP_TRIAL_DAYS} days, starting the day you log your first payment or do your first check-in.</b><p>No card needed. Nothing is charged unless you choose to subscribe later.</p>
-        <button type="button" class="btn btn-primary dp-btn" onclick="dpCkStart()">Do my first check-in</button><button type="button" class="btn dp-btn" onclick="dpToMove()">Log my first payment</button></div>`
-    : ok ? `<button type="button" class="btn btn-primary dp-btn" onclick="dpUpgrade('debt_locked')">Unlock Debt Pro, CA$12 a month</button><p class="dp-fine">${price}</p>`
+  const cta = ok ? `<button type="button" class="btn btn-primary dp-btn" onclick="dpUpgrade('debt_locked')">Unlock Debt Pro, CA$12 a month</button><p class="dp-fine">${price}</p>`
     : `<p class="dp-note dp-pv-wait">Log a payment with the card above first. It is free, and it keeps your date true.</p>`;
-  return `<section class="dp dp2 dp-locked" aria-labelledby="dp-title">${head(canStart?'35 days free':'Premium', canStart?'A 60-second check-in each month, and tools to check offers and plan your paydays.':'Your free time with Debt Pro has ended.')}
-    <p class="dp-note">Your debt-free date, the storm and payment logging are still free, and they always will be. ${canStart?'Below is what Debt Pro already sees in your numbers.':'Below is what Debt Pro sees in your numbers today.'}</p>
+  return `<section class="dp dp2 dp-locked" aria-labelledby="dp-title">${head('Premium', `Your ${TRIAL_DAYS} free days of Premium have ended.`)}
+    <p class="dp-note">Your debt-free date, the storm and payment logging are still free, and they always will be. Below is what Debt Pro sees in your numbers today.</p>
     ${mine}<div class="dp-pvs">${cards}</div>${cta}</section>`;
 }
 function dpPreviewTap(k){
   dpLog('dp_preview_tap',{ k });
-  const L=_dp.lock||{};
-  if(L.can_start===true){ showToast(`<strong>Debt Pro and the AI coach are free for ${DP_TRIAL_DAYS} days.</strong> It starts when you log your first payment or do your first check-in.`); try{ document.querySelector('#dt-pro-mount .dp-start').scrollIntoView({behavior:'smooth',block:'center'}); }catch(e){} return; }
   if(dpCanUpsell()) dpUpgrade('debt_'+k);
   else { showToast('Log a payment with the card above first. It is free.'); dpToMove(); }
 }
@@ -10795,7 +10775,7 @@ async function sendAI(){
     if(!res.ok){ try{ QA.log('ai_reply',{ok:false, status:res.status, ms:Date.now()-_t0}); }catch(e){} }
     if(res.status === 402){
       chatHistory.pop();
-      appendMsg('Your free trial has ended. Subscribe to keep using the AI coach.','bot');
+      appendMsg('Your 30 free days of Premium have ended. Subscribe to keep using the AI coach.','bot');
       showPaywall();
       return;
     }
@@ -15509,7 +15489,7 @@ function ivAccessLine(){
     if(!currentUser || currentUser.isDemo || (typeof isPremium==='function' && isPremium())) return '';
     const ms=typeof trialMsLeft==='function'?trialMsLeft():0; if(!(ms>0)) return '';
     const end=new Date(Date.now()+ms).toLocaleDateString('en-CA',{month:'long',day:'numeric'});
-    return `<p class="iv-access">Investments is free until <b>${end}</b> (${TRIAL_DAYS} days from sign-up), with no card needed. After that it is part of Premium, CA$12 a month or CA$99 a year. Your budget and the free debt tools stay free.</p>`;
+    return `<p class="iv-access">Premium is free until <b>${end}</b>, with no card needed. Then Investments is part of Premium, CA$12 a month or CA$99 a year. Your budget and the free debt tools stay free.</p>`;
   }catch(e){ return ''; }
 }
 function ivStartPick(type){ try{ QA.log('iv_empty_pick',{type}); }catch(e){} ivOwnSheet({acct:['TFSA','RRSP','FHSA'].includes(type)?type:'Cash', src:'empty_pick'}); }
@@ -16189,10 +16169,23 @@ function askPaycheckAI(amount){
 // ══════════════════════════════════════════
 // PAYWALL & TRIAL
 // ══════════════════════════════════════════
-const TRIAL_DAYS  = 14;
+// ONE TRIAL (approved by Lucas on 2026-12-23): every Premium feature is free for TRIAL_DAYS from the day the account was made.
+// trialEndMs is the single rule. The debt-pro, ai-advisor and create-checkout functions carry the same function, line for line.
+// Rows already in debt_trials (written by the old Debt Pro trial, which no longer writes) only ever add time, so nobody loses days:
+// the old promises were 14 days from started_at and 35 days from clock_at.
+const TRIAL_DAYS  = 30;
+function trialEndMs(createdAt, startedAt, clockAt){
+  const t = v => { const n = v ? new Date(v).getTime() : NaN; return Number.isFinite(n) ? n : 0; };
+  const c = t(createdAt), s = t(startedAt), k = t(clockAt), D = 86400000;
+  return Math.max(c ? c + TRIAL_DAYS * D : 0, s ? s + 14 * D : 0, k ? k + 35 * D : 0);
+}
+// This account's trial end in ms (0 when unknown)
+function trialEndAt(){
+  try{ if(!currentUser || !currentUser.createdAt) return 0; return trialEndMs(currentUser.createdAt, serverDebtTrial, serverDebtClock); }catch(e){ return 0; }
+}
 const PREMIUM_PAGES = new Set(['investments']); // + AI coach, Debt Pro, and the Housing extras below
 // Housing: the road home (down payment progress, minimum down, FHSA, the month you get there), Afford, Steps and Renew
-// are free for everyone, always. Practice, Costs, Programs and the Rent or buy calculators are Premium (or the 14-day trial).
+// are free for everyone, always. Practice, Costs, Programs and the Rent or buy calculators are Premium (or the 30-day trial).
 const HOUSING_PREMIUM_TABS = new Set(['hunt','costs','help']);
 function housingDeepOk(){
   try{ if(typeof currentUser==='undefined' || !currentUser || currentUser.isDemo || window._lpSandbox) return true; return !!canAccessPremium(); }catch(e){ return true; }
@@ -16217,14 +16210,12 @@ async function loadSubscription(){
 }
 
 function trialMsLeft(){
-  if(!currentUser?.createdAt) return 0;
-  return new Date(currentUser.createdAt).getTime() + TRIAL_DAYS*864e5 - Date.now();
+  const end = trialEndAt();
+  return end ? end - Date.now() : 0;
 }
 function getTrialDaysLeft(){
-  if(!currentUser?.createdAt) return 0;
-  const start    = new Date(currentUser.createdAt);
-  const elapsed  = (Date.now() - start.getTime()) / (1000*60*60*24);
-  return Math.max(0, Math.ceil(TRIAL_DAYS - elapsed));
+  const ms = trialMsLeft();
+  return ms > 0 ? Math.ceil(ms / 864e5) : 0;
 }
 
 function isPremium(){
@@ -16243,26 +16234,19 @@ function canAccessPremium(){
   return isPremium() || isTrialActive();
 }
 
-// The trial note at the top of every page. Quiet for the first 11 days; the last 3 days say the end date; after the trial it shows for
-// 3 days and can be closed; the day before Debt Pro's free time ends it says so. After that the plan is one line in Settings.
-function trialEndDate(){ try{ const t=new Date(currentUser.createdAt).getTime()+TRIAL_DAYS*864e5; return isNaN(t)?null:new Date(t); }catch(e){ return null; } }
+// The trial note at the top of every page. Quiet until the last 3 days, which say the end date; after the trial it shows for
+// 3 days and can be closed. After that the plan is one line in Settings.
+function trialEndDate(){ const t=trialEndAt(); return t ? new Date(t) : null; }
 function trialBanState(){
   if(!currentUser || currentUser.isDemo || isPremium()) return null;
   const days=getTrialDaysLeft(), end=trialEndDate(), dl=d=>d.toLocaleDateString('en-CA',{month:'long',day:'numeric'});
   const endTxt=end?dl(end):'';
   if(days>3) return null;
   if(days>0){ const n=end?Math.max(0,frDaysTo(end)):days, tm=end?end.toLocaleTimeString('en-CA',{hour:'numeric',minute:'2-digit'}):'';   // counted in calendar days, so the count and the date agree
-    const lead=n>=2?`<b>${n} days left</b> in your free trial of Investments and the Housing extras. It runs until ${endTxt}.`:n===1?`<b>Your free trial of Investments and the Housing extras ends tomorrow</b>, ${endTxt}.`:`<b>Your free trial of Investments and the Housing extras ends today</b> at ${tm.replace(/\.$/,'')}.`;
-    return {key:'tl'+(end?frIso(end):'')+'-'+n, html:`${lead} Your road home stays free either way.`}; }
-  let T=null; try{ T=smDpEnding(); }catch(e){}
-  if(T && T.n===0) return {key:T.key, html:`<b>Debt Pro and the AI coach are free ${T.txt}.</b> Your debt-free date and payment logging stay free after that.`};
+    const lead=n>=2?`<b>${n} days left</b> in your free Premium trial. It runs until ${endTxt}.`:n===1?`<b>Your free Premium trial ends tomorrow</b>, ${endTxt}.`:`<b>Your free Premium trial ends today</b> at ${tm.replace(/\.$/,'')}.`;
+    return {key:'tl'+(end?frIso(end):'')+'-'+n, html:`${lead} Your budget, debt plan and road home stay free either way.`}; }
   if(!end || -frDaysTo(end)>3) return null;
-  let hasDebt=false; try{ hasDebt=(state.debts||[]).some(d=>d && (+d.balance||0)>0.01); }catch(e){}
-  let more=' Your dashboard, budget and road home stay free.';
-  try{ const ms=typeof debtProMsLeft==='function'?debtProMsLeft():0;
-    if(hasDebt && ms>0) more=` Debt Pro and the AI coach stay free for you until ${dl(new Date(Date.now()+ms))}.`;
-    else if(hasDebt && typeof serverDebtClock!=='undefined' && !serverDebtClock) more=` Debt Pro and the AI coach are free for ${DP_TRIAL_DAYS} days, starting the day you log your first payment or do your first check-in.`; }catch(e){}
-  return {key:'te'+frIso(end), html:`<b>Your free trial of Investments and the Housing extras ended on ${endTxt}.</b>${more}`};
+  return {key:'te'+frIso(end), html:`<b>Your free Premium trial ended on ${endTxt}.</b> Your dashboard, budget, debt plan and road home stay free.`};
 }
 function updateTrialBanner(){
   try{ trialSetLine(); }catch(e){}
@@ -16280,8 +16264,7 @@ function trialSetLine(){
   const el=document.getElementById('set-plan'); if(!el) return;
   if(!currentUser || currentUser.isDemo || isPremium()){ el.style.display='none'; return; }
   const days=getTrialDaysLeft(), end=trialEndDate(), dl=d=>d.toLocaleDateString('en-CA',{month:'short',day:'numeric'});
-  let t=days>0 ? `Free trial until ${end?dl(end):'day 14'}` : 'Free plan';
-  try{ const ms=debtProMsLeft(); if(days<=0 && ms>0 && (state.debts||[]).some(d=>d && (+d.balance||0)>0.01)) t=`Free plan. Debt Pro free until ${dl(new Date(Date.now()+ms))}`; }catch(e){}
+  const t=days>0 ? `Premium free until ${end?dl(end):'day '+TRIAL_DAYS}` : 'Free plan';
   el.style.display='flex'; el.textContent=t+'. See Premium';
 }
 
@@ -16290,23 +16273,14 @@ function showPaywall(src){
   const sub = document.getElementById('paywall-sub'), box=document.querySelector('#paywall-overlay .paywall-box'),
         buy=document.getElementById('paywall-subscribe-btn'), close=document.getElementById('paywall-close');
   const days = getTrialDaysLeft(), inTrial = days > 0;
-  let endTxt=''; try{ const end=new Date(new Date(currentUser.createdAt).getTime()+TRIAL_DAYS*864e5); endTxt=end.toLocaleDateString('en-CA',{month:'long',day:'numeric'}); }catch(e){}
+  let endTxt=''; try{ const end=trialEndDate(); if(end) endTxt=end.toLocaleDateString('en-CA',{month:'long',day:'numeric'}); }catch(e){}
   const deferred = inTrial && trialMsLeft() > 49*3600e3;
-  // Sign-up trial over, but the Debt Pro trial (35 days from the first logged payment or check-in) is still running
-  let dEnd=''; const dLeft = (typeof debtProMsLeft==='function') ? debtProMsLeft() : 0, debtOnly = !inTrial && dLeft > 0;
-  if(debtOnly){ try{ dEnd=new Date(Date.now()+dLeft).toLocaleDateString('en-CA',{month:'long',day:'numeric'}); }catch(e){} }
+  // One trial: there is no second clock for Debt Pro or the coach
+  const debtOnly = false, dEnd = '';
   if(sub) sub.innerHTML = deferred
-    ? `<b style="color:var(--text)">Nothing to pay now.</b> Your free trial runs until <b style="color:var(--text)">${endTxt||days+' more days'}</b>, with no card needed. All of this is yours until then:`
-    : inTrial ? `Your free trial ends on <b style="color:var(--text)">${endTxt||'in '+days+' days'}</b>. No card is needed for it. Premium includes:`
-    : debtOnly ? `Debt Pro and the AI coach are free until <b style="color:var(--text)">${dEnd||'your trial ends'}</b>. Investments and the Housing extras need Premium. Premium includes:`
-    : 'Your 14-day free trial has ended. Premium includes:';
-  // Someone whose 35 days have not started yet: say how to get Debt Pro and the coach free
-  try{
-    if(src!=='coach' && !/^debt/.test(src) && sub && !inTrial && !debtOnly && !serverDebtClock && !(currentUser&&currentUser.isDemo) && (state.debts||[]).some(d=>d && d.balance>0))
-      sub.innerHTML = `Your 14 free days of Investments and the Housing extras have ended. Debt Pro and the AI coach are free for ${DP_TRIAL_DAYS} days, starting the day you log your first payment or do your first check-in. No card needed. Premium includes:`;
-    if(src==='coach' && sub && !inTrial && !serverDebtClock && !(currentUser&&currentUser.isDemo) && (state.debts||[]).some(d=>d && d.balance>0))
-      sub.innerHTML = `<b style="color:var(--text)">Debt Pro and the AI coach are free for ${DP_TRIAL_DAYS} days, starting the day you log your first payment or do your first check-in.</b> No card needed. Premium includes:`;
-  }catch(e){}
+    ? `<b style="color:var(--text)">Nothing to pay now.</b> Premium is free until <b style="color:var(--text)">${endTxt||days+' more days'}</b>, with no card needed. All of this is yours until then:`
+    : inTrial ? `Your free Premium trial ends on <b style="color:var(--text)">${endTxt||'in '+days+' days'}</b>. No card is needed for it. Premium includes:`
+    : `Your ${TRIAL_DAYS} free days of Premium have ended. Your budget and debt tools stay free. Premium includes:`;
   // Opened from Debt Pro: the price, the refund and one outcome in this person's own numbers
   const fromDebt = /^debt/.test(src), fromHome = /^housing/.test(src), ttl = document.getElementById('paywall-title');
   let hasDebt=false; try{ hasDebt=(state.debts||[]).some(d=>d && d.balance>0); }catch(e){}
@@ -16318,11 +16292,11 @@ function showPaywall(src){
   // Opened from a Housing extra: say what they tapped and what stays free
   if(fromHome && sub){
     const what={housing_hunt:'The buying practice run',housing_costs:'Every closing cost in detail',housing_help:'The programs deep dive',housing_rvb:'Rent or buy',housing:'Housing in depth'}[src]||'This Housing tool';
-    sub.innerHTML = `<b style="color:var(--text)">${what} is part of Premium.</b> Your road home, down payment date, minimum down, FHSA, Afford, Steps and Renew stay free.${debtOnly ? ` Debt Pro and the AI coach are free until <b style="color:var(--text)">${dEnd||'your trial ends'}</b>.` : ''} Premium includes:`;
+    sub.innerHTML = `<b style="color:var(--text)">${what} is part of Premium.</b> Your road home, down payment date, minimum down, FHSA, Afford, Steps and Renew stay free.${inTrial && endTxt ? ` Premium is free until <b style="color:var(--text)">${endTxt}</b>.` : ''} Premium includes:`;
   }
   if(fromDebt && sub){
     let out=''; try{ out = dpOutcome(); }catch(e){}
-    sub.innerHTML = `${out ? out+' ' : 'Debt Pro checks your plan every month and re-plans from your real balances. '}<b style="color:var(--text)">CA$12 a month or CA$99 a year</b>, with a refund if you email us within 7 days of your first payment.${debtOnly ? ` Free until <b style="color:var(--text)">${dEnd}</b>, so there is nothing to pay yet.` : ''}`;
+    sub.innerHTML = `${out ? out+' ' : 'Debt Pro checks your plan every month and re-plans from your real balances. '}<b style="color:var(--text)">CA$12 a month or CA$99 a year</b>, with a refund if you email us within 7 days of your first payment.${inTrial && endTxt ? ` Free until <b style="color:var(--text)">${endTxt}</b>, so there is nothing to pay yet.` : ''}`;
   }
   if(box) box.classList.toggle('pw-debt', fromDebt);
   if(box) box.classList.toggle('in-trial', inTrial || debtOnly);
@@ -17032,8 +17006,9 @@ function smDueNear(day){
   for(const k of [0,1,-1]){ const last=new Date(y,m+k+1,0).getDate(), d=new Date(y,m+k,Math.min(day,last),12), n=frDaysTo(d); if(n>=-3 && n<=1) return {d,n}; }
   return null;
 }
-// Debt Pro's free time ending today or tomorrow, for someone it matters to (their sign-up trial is over and they still owe)
+// Debt Pro's free time ending today or tomorrow. With one trial this never applies (the trial note covers the end), so it returns null.
 function smDpEnding(){
+  return null;
   try{ if(smQuiet() || isPremium() || getTrialDaysLeft()>0) return null; const ms=debtProMsLeft(); if(!(ms>0)) return null;
     if(!(state.debts||[]).some(d=>d && (+d.balance||0)>0.01)) return null;
     const end=new Date(Date.now()+ms), n=frDaysTo(end); if(n<0 || n>1) return null;
@@ -17102,9 +17077,9 @@ function smPayDebt(i){
   smDpTouch();
   try{ renderDashboardPlus(); }catch(e){}
 }
-// The Debt page tells the server about a first logged payment when it redraws Debt Pro (that starts the 35 free days). The Debt page is not
-// on screen here, so the same request (dpFetch with the same inputs) is sent from the card.
+// It used to tell the server about a first logged payment (that started the old 35-day Debt Pro clock). One trial now: nothing to start.
 function smDpTouch(){
+  return;
   try{ if(smQuiet() || serverDebtClock || typeof sb==='undefined') return; const inp=dpInputs(); if(!inp.n || !inp.body.paid) return;
     clearTimeout(_dp.t); const seq=++_dp.seq; _dp.key=''; dpFetch(seq, inp.body).then(()=>{ try{ updateTrialBanner(); }catch(e){} },()=>{}); }catch(e){ console.warn('next debt pro',e); }
 }

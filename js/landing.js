@@ -2667,7 +2667,7 @@ qsAfterApp(function(){   // [L2] wraps app functions, so it waits for js/app.js
   const sub=hero.querySelector('.lp-hero-sub'); if(sub) sub.textContent='Every dollar you put in grows your tree. Your RRSP builds a skyline and your FHSA builds your first home. Plus budgeting and debt payoff, free forever.';
   const btn2=hero.querySelector('.lp-hero-actions .lp-btn-secondary');
   if(btn2){ btn2.textContent='See the grove in the demo'; btn2.onclick=function(){ lpTryDemo(); setTimeout(()=>{ showPage('investments'); const g=document.getElementById('grove'); window.scrollTo({top:g?Math.max(0,g.getBoundingClientRect().top+window.scrollY-72):0,behavior:'instant'}); },450); }; }
-  const note=hero.querySelector('.lp-hero-note'); if(note) note.textContent='No credit card needed. The grove and investing tools are free for 14 days, then $12 a month.';
+  const note=hero.querySelector('.lp-hero-note'); if(note) note.textContent='No credit card needed. The grove and investing tools are part of Premium, free for 30 days from sign-up, then $12 a month.';
   const url=hero.querySelector('.lp-preview-url'); if(url) url.textContent='qualisight.ca/investments';
   // on phones, show the tree right under the headline so the first screen has the tree and the button
   hero.classList.add('lp-hero--grove');
@@ -2851,6 +2851,6 @@ function lpBill(b){
   const y=b==='y', n=document.getElementById('lp-pnum'), per=document.getElementById('lp-pper'), t=document.getElementById('lp-ptrial');
   document.querySelectorAll('.lp-bill button').forEach(x=>x.setAttribute('aria-checked',String(x.dataset.b===b)));
   if(n) n.textContent=y?'$99':'$12'; if(per) per.textContent=y?'/ year CAD':'/ month CAD';
-  if(t) t.textContent=y?'About $8.25 a month. Cancel anytime in the app.':'Cancel anytime in the app.';
+  if(t) t.textContent=y?'About $8.25 a month. Free for 30 days from sign-up.':'Free for 30 days from sign-up. Cancel anytime.';
   try{ QA.log('lp_bill',{b}); }catch(e){}
 }
