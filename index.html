@@ -30,8 +30,8 @@
 <script>/* [L2] LP-SPEED: how the app code loads. QS_APP lists the app files in order: bump ?v= here (and in service-worker.js), not in a script tag.
    Signed-out visitors on a plain or campaign link get js/core.js, landing.js and events.js first and js/app.js on first need or when idle (js/core.js).
    Everyone else (signed in or signed in before, a link that opens the app, a sign-in link, offline) gets every file at once, in the old order. */
-window.QS_APP=[{src:'/vendor/supabase-2.119.0.js',i:'sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O'},{src:'/js/app.js?v=39',app:1},{src:'/js/hunt.js?v=2',opt:1}];
-window.QS_CORE='/js/core.js?v=4';   // js/core.js: bump ?v= here (and in service-worker.js)
+window.QS_APP=[{src:'/vendor/supabase-2.119.0.js',i:'sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O'},{src:'/js/app.js?v=41',app:1},{src:'/js/hunt.js?v=2',opt:1}];
+window.QS_CORE='/js/core.js?v=5';   // js/core.js: bump ?v= here (and in service-worker.js)
 window.QS_EAGER=true;
 try{(function(){ var q=location.search, ls=localStorage, ss=sessionStorage;
   var e=!!ls.getItem('sb-bsjyqecneeptlfrsyesf-auth-token') || ls.getItem('qs_was_in')==='1' || !!ls.getItem('qs_next') || !!ls.getItem('qs_next_page') || !!ss.getItem('qs_lookup')
@@ -122,7 +122,7 @@ html:root{--font-display:'Bricolage Grotesque','QS Display Fallback','QS Display
 @media(min-width:1000px){#landing-page .lp-hero h1 .lp-h1-kw{font-size:0.95rem;margin-bottom:0.9rem}}
 .cn-card .cn-t{font-size:15px;line-height:1.5;margin:6px 0 10px}.cn-card .cn-t p{margin:0 0 8px}
 </style>
-<link rel="stylesheet" href="/app.css?v=179">
+<link rel="stylesheet" href="/app.css?v=180">
   <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#4ade80">
   <meta name="mobile-web-app-capable" content="yes">
@@ -222,15 +222,18 @@ window.QS_HP=(function(){
   else if(!others) K='debt';   // a plain visit (no campaign, no saved budget, home or renewal plan): the storm leads, as it did before Dec 19, 2026
   if(V && K!=='grove' && !beat && !(calc && R.h)){ if(V.h){ R.h=V.h; R.s=V.s; } if(V.t) R.t=V.t; }
   if((K==='debt' || K==='other') && !R.h){ R.h=H[v].h; R.s=H[v].s; }
+  // The debt hook (Dec 24, 2026): a plain visit or a debt campaign with no plan waiting, no chosen headline and no challenge gets the cost box first (#lp-hook, hk* in js/landing.js)
+  var hook = K==='debt' && !pick && !calc && !beat && !lookup && (!V || V.k==='debt');
+  if(hook){ R.h='Your debt is charging you <span class="hk-o">every single day.</span>'; R.s='Type what you owe. See what it costs you today, and the exact month you are free.'; }
   if((K==='pay' || (K==='debt' && !pick && !calc && !beat)) && !V){ var A=null, u=qg('utm_source').toLowerCase(), r=''; try{ r=(document.referrer||'').toLowerCase().replace(/^https?:\/\/[^/]*qualisight\.ca.*/,''); }catch(e){}
     if(/chatgpt|openai|perplexity|copilot|bing\.com\/chat|gemini|bard\.google|claude\.ai|anthropic/.test(u+' '+r)) R.kw='Free Canadian budget and debt app'; }
-  window.QS_HV = K==='pay' ? 'pay' : v; window.QS_HV_KIND=K;
-  de.classList.add('qs-hv-'+K);
+  window.QS_HV = K==='pay' ? 'pay' : hook ? 'hook' : v; window.QS_HV_KIND=K;
+  de.classList.add('qs-hv-'+K); if(hook) de.classList.add('qs-hv-hook');
   if(/(^|_)nospend(_|$)/.test(camp) || lookup) de.classList.add('qs-hv-nocard');
   if(R.h || R.kw || window.QS_CORE_EARLY) de.classList.add('qs-hv-pre');   // the static words are hidden until head() swaps them, so they never flash
   var el=function(id){ return document.getElementById(id); };
   return {
-    kind:K, R:R,
+    kind:K, R:R, hook:hook,
     head:function(){ try{ var h=el('lp-h1'), sb=el('lp-sub'), kw=el('lp-kw'); if(R.h && h) h.innerHTML=R.h; if(R.s && sb) sb.textContent=R.s; if(R.kw && kw) kw.textContent=R.kw;
       if(h) window._qsH0={h:h.innerHTML, s:sb?sb.textContent:''};   // the headline with no plan: lpHeadPlain puts it back when a saved payday box is cleared
       var hero=document.querySelector('.lp-hero'); if(hero) hero.dataset.hv=window.QS_HV; }catch(e){} this.plan('head'); de.classList.add('qs-hv-done'); },
@@ -277,6 +280,25 @@ window.QS_HP=(function(){
     <h1><span class="lp-h1-kw" id="lp-kw">Free Canadian budget app</span> <span id="lp-h1">What can you spend <span class="grad">each day until payday?</span></span></h1>
     <p class="lp-hero-sub" id="lp-sub">Type two numbers. See what is safe to spend.</p>
 <script>QS_HP.head()</script>
+
+    <!-- The debt hook: shown only with html.qs-hv-hook (QS_HP above). The numbers are written here already so nothing moves when js/landing.js takes over (hkInit). -->
+    <div class="lp-hook" id="lp-hook" role="group" aria-label="What your debt costs you">
+      <div class="hk-row">
+        <label class="hk-f" for="hk-owe"><span class="hk-l">You owe</span><span class="hk-in"><em aria-hidden="true">$</em><input id="hk-owe" type="text" inputmode="decimal" autocomplete="off" value="5,000"></span></label>
+        <label class="hk-f" for="hk-rate"><span class="hk-l">Interest rate</span><span class="hk-in"><input id="hk-rate" type="text" inputmode="decimal" autocomplete="off" value="20.99"><em aria-hidden="true">%</em></span></label>
+      </div>
+      <div class="hk-cost" id="hk-cost" aria-live="polite"><strong>It costs you <b>$2.88</b> a day</strong><span>$87 a month, $1,050 a year</span></div>
+      <div class="hk-plan" id="hk-plan" hidden>
+        <label class="hk-f" for="hk-pay"><span class="hk-l">You pay each month</span><span class="hk-in"><em aria-hidden="true">$</em><input id="hk-pay" type="text" inputmode="decimal" autocomplete="off"></span></label>
+        <div class="hk-when" id="hk-when" aria-live="polite"></div>
+      </div>
+      <button type="button" class="hk-go" id="hk-go" onclick="hkGo()">Show my debt-free date</button>
+      <ul class="hk-checks">
+        <li>Free. No card, no bank login.</li>
+        <li>Built on Canadian rules, in Ontario.</li>
+        <li class="hk-c3">Your answer in 30 seconds.</li>
+      </ul>
+    </div>
 
     <!-- Try it with no account: safe to spend each day until payday (lpTry* in js/landing.js, the math is qsTryCalc and qsTryNext in js/core.js, which loads before the app).
          It opens on a worked example; typing replaces it. How often, the date and when bills come sit behind "Change". -->
@@ -641,9 +663,6 @@ window.QS_HP=(function(){
       <div class="auth-plan" id="cr-plan" hidden></div>
       <div class="auth-tagline" id="cr-tag" style="margin-bottom:0.9rem">Create your free account. Takes about a minute.</div>
       <p class="cr-free"><b>Budgeting and debt payoff are free forever.</b> Premium is optional at CA$12 a month. You are never charged unless you choose it. No card.</p>
-      <label class="auth-label" for="cr-name">First name</label>
-      <input class="auth-input" id="cr-name" type="text" placeholder="e.g. Alex" maxlength="32" autocomplete="name"
-        onkeydown="if(event.key==='Enter')document.getElementById('cr-email').focus()">
       <label class="auth-label" for="cr-email">Email</label>
       <input class="auth-input" id="cr-email" type="email" placeholder="you@example.com" autocomplete="email"
         onkeydown="if(event.key==='Enter')document.getElementById('cr-pass').focus()">
@@ -654,7 +673,6 @@ window.QS_HP=(function(){
         <button type="button" class="auth-eye" id="cr-eye" aria-label="Show password" onclick="const i=document.getElementById('cr-pass');const show=i.type==='password';i.type=show?'text':'password';this.setAttribute('aria-label',show?'Hide password':'Show password');this.textContent=show?'Hide':'Show'">Show</button>
       </div>
       <div class="cr-hint" id="cr-pass-hint">At least 8 characters</div>
-      <label class="auth-opt"><input type="checkbox" id="cr-mc"><span>Email me a Monday note and a monthly check-in. I can stop any time.</span></label>
       <div class="auth-error" id="cr-error" role="alert" aria-live="assertive"></div>
       <button class="auth-btn" id="cr-btn" onclick="validateAndShowTos()">Create my free account</button>
       <div class="auth-terms">By creating an account you agree to the <button type="button" class="auth-link auth-link-btn auth-inline" onclick="showTerms()">Terms of Service</button> and <button type="button" class="auth-link auth-link-btn auth-inline" onclick="showPrivacy()">Privacy Policy</button>. Qualisight is a tracking tool, not financial advice.</div>
@@ -1515,7 +1533,7 @@ window.QS_HP=(function(){
      signed-out visitor gets landing and events before Supabase and app. -->
 <script>if(!window.QS_CORE_EARLY) document.write('<script defer src="'+window.QS_CORE+'"><\/script>');</script>
 <script>if(window.QS_EAGER!==false) qsWriteApp(0,2);</script>
-<script defer src="/js/landing.js?v=26"></script>
+<script defer src="/js/landing.js?v=28"></script>
 <script>if(window.QS_EAGER!==false) qsWriteApp(2,3);</script>
 <!-- ═══════════ WALKTHROUGH ═══════════ -->
 <nav id="mobile-nav">

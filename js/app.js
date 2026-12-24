@@ -223,7 +223,7 @@ function showApp(){
   greeting.className='msg bot';
   greeting.textContent = currentUser.isDemo
     ? 'Hi! I\'m the Qualisight coach. I\'m reading the sample account on screen, so my answers use its real numbers. Tap a question or type your own.'
-    : `Hi ${String(currentUser.name||'').split(' ')[0]}! I'm your Qualisight coach. I read the numbers you have entered here, so ask me anything about your budget, debt or savings. I explain and suggest. I do not give investment advice.`;
+    : `Hi ${String(currentUser.name||'').split(' ')[0]||'there'}! I'm your Qualisight coach. I read the numbers you have entered here, so ask me anything about your budget, debt or savings. I explain and suggest. I do not give investment advice.`;
   msgs.appendChild(greeting);
   // Restore the starter suggestions for a fresh session
   const sug=document.getElementById('ai-suggestions');
@@ -864,13 +864,15 @@ async function submitSignIn(){
   }
 }
 
+// A first name for greetings, from the part of an email before the @: "lucas.jacobs99@..." gives "Lucas". '' when there is no word of two letters or more.
+function qsFirstFromEmail(email){
+  try{ const t=String(email||'').split('@')[0].split(/[^A-Za-z]+/).find(x=>x.length>=2); return t ? (t.charAt(0).toUpperCase()+t.slice(1).toLowerCase()).slice(0,32) : ''; }catch(e){ return ''; }
+}
 // Step 1: validate form, then show ToS
 function validateAndShowTos(){
-  const name  = document.getElementById('cr-name').value.trim();
   const email = document.getElementById('cr-email').value.trim().toLowerCase();
   const pass  = document.getElementById('cr-pass').value;
   const err   = document.getElementById('cr-error');
-  if(!name)            { crShowErr('v_name'); return; }
   if(!siEmailOk(email)){ crShowErr('v_email'); return; }
   if(pass.length<8)    { crShowErr('v_short'); return; }
   err.textContent='';
@@ -892,10 +894,11 @@ function closeTos(){
 // Step 2: user accepted ToS - now actually create the account
 async function acceptTermsAndCreate(){
   closeTos();
-  // Monday note opt-in from the sign-up form: unchecked by default, applied once the account exists.
-  try{ const mc=!!(document.getElementById('cr-mc')||{}).checked; if(mc) localStorage.setItem('qs_mc_opt','1'); else localStorage.removeItem('qs_mc_opt'); QA.log('signup_mc',{on:mc}); }catch(e){}
-  const name  = document.getElementById('cr-name').value.trim();
+  // The form is email and password only (Dec 24, 2026). The Monday note is offered after the first result (setup list, dashboard, toast).
+  // No consent is given on this form, so an opt-in left on this device by an earlier sign-up never carries over to this account (CASL)
+  try{ localStorage.removeItem('qs_mc_opt'); }catch(e){}
   const email = document.getElementById('cr-email').value.trim().toLowerCase();
+  const name  = qsFirstFromEmail(email);   // a first name guessed from the email for greetings ('' when there is none); people can change nothing here, so it is only ever a greeting
   const pass  = document.getElementById('cr-pass').value;
   const err   = document.getElementById('cr-error');
 
@@ -2154,6 +2157,9 @@ function showOnboarding(){
   _fr.hint=FR_GOALS.some(g=>g.id===hint)?hint:'';
   document.getElementById('onboarding-overlay').classList.add('open');
   frLog('fr_open',{hint:_fr.hint||'none'});
+  // They tapped Save on the home page's debt hook: that tap was the choice, so the plan comes in and the result shows, with no goal screen in between
+  try{ const cp=!(state.debts||[]).length && !window._lpSandbox && currentUser && !currentUser.isDemo && obCalcPlan();
+    if(cp && cp.hk){ frLog('fr_import',{k:'calc', at:'hook'}); obImportCalc(); if(_fr.goal==='debt') return; } }catch(e){ console.warn('hook import',e); }
   frRender();
 }
 function frDots(n){ return `<div class="ob2-dots" aria-label="Step ${Math.min(n,3)} of 3">${[1,2,3].map(i=>`<i class="${i===n?'on':i<n?'done':''}"></i>`).join('')}</div>`; }
@@ -2452,6 +2458,27 @@ function frResult(){
     }
   }
   const coach=`<div id="fr-coach-slot">${frCoachHtml()}</div>`;
+  // The debt result (Dec 24, 2026): the date, what $50 more does, the button. Payday is asked later, on the Budget page (bm-status); the email note after this result.
+  if(g==='debt'){
+    const D=frDebtFacts(), d0=(state.debts||[])[0]||{}, n=(state.debts||[]).length;
+    let t, one, fine;
+    if(!D.ok){ t=`Your ${n===1?'debt is':n+' debts are'} in`; one='The payment does not cover the interest yet, so there is no date. Raise it on the Debt page and your date shows.'; fine=''; }
+    else { t=`Debt-free by <span id="fr-date">${D.label}</span>`;
+      one=D.sooner>0?`Pay <b>$50 more a month</b> and you are free <b>${D.sooner} month${D.sooner===1?'':'s'} sooner</b>${D.saved>=1?`, with about <b>${obMoney(D.saved)}</b> less interest`:''}.`
+        : D.saved>=1?`Pay <b>$50 more a month</b> and keep about <b>${obMoney(D.saved)}</b> of interest.`:'You are on a fast plan. Every extra dollar makes it sooner.';
+      fine=(_fr.calc==='ex' || (_fr.calc==='hero' && _fr.calcEst))?frCalcNote():n===1?`Estimate at ${d0.rate}% and ${obMoney(d0.min)} a month${D.extra>0?`, plus ${obMoney(D.extra)} extra`:''}. Change it on the Debt page.`:'Estimate from your numbers. Change them on the Debt page.'; }
+    box.innerHTML=`<div class="ob2 fr fr-res fr-res-debt">${frDots(4)}
+      <h2 class="ob2-title">${t}</h2>
+      <p class="ob2-sub ob2-boost">${one}</p>
+      <button type="button" class="ob2-go" onclick="frDone()">See my dashboard</button>
+      ${fine?`<div class="ob2-safe ob2-assume" id="fr-assume">${fine}</div>`:''}</div>`;
+    try{ box.scrollTop=0; const ov=document.getElementById('onboarding-overlay'); if(ov) ov.scrollTop=0; }catch(e){}
+    frLog('fr_result',{g, real:true, est, secs:frSecs()});
+    try{ if(D.ok) fbResultSeen('debt'); }catch(e){}
+    if(!_mcReady){ try{ mcReadyCheck(); }catch(e){} }
+    try{ if(typeof qaProjWatch==='function') qaProjWatch(document.getElementById('fr-assume'),'first'); }catch(e){}
+    return;
+  }
   box.innerHTML=`<div class="ob2 fr fr-res">${frDots(4)}
     <div class="ob2-kicker">Your first result</div>
     <h2 class="ob2-title">${head}</h2>
@@ -2840,7 +2867,7 @@ async function handleSignedInUser(user){
   try{ pdReset(); }catch(e){}
   try{ fbReset(); }catch(e){}   // a prompt or timer from another account or the demo never carries over
   window._qsLoadedFor=null;
-  const name = user.user_metadata?.name || user.email.split('@')[0];
+  const name = user.user_metadata?.name || qsFirstFromEmail(user.email) || String(user.email||'').split('@')[0];
   currentUser = { id:user.id, name, email:user.email, isDemo:false, createdAt:user.created_at };
   const me=currentUser;
   try{ localStorage.setItem('qs_was_in','1'); }catch(e){}   // this device has signed in before: next time, offer sign-in first (no email kept)

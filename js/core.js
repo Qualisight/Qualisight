@@ -63,7 +63,7 @@ function obMonthOut(m){ const d=new Date(); d.setDate(1); d.setMonth(d.getMonth(
 function obCalcPlan(){
   try{ const p=JSON.parse(localStorage.getItem('qs_calc_plan')||'null');
     if(!p || !Array.isArray(p.debts) || Date.now()-(p.at||0) > 30*864e5) return null;
-    const d=p.debts.filter(x=>x && +x.b>0 && +x.m>0).slice(0,8); return d.length ? {debts:d, method:p.method==='ava'?'avalanche':'snowball', extra:dtCleanExtra(+p.extra||0), ex:p.ex===true, src:String(p.src||'').replace(/[^a-z_]/gi,'').slice(0,12), est:p.est===true, at:+p.at||0,
+    const d=p.debts.filter(x=>x && +x.b>0 && +x.m>0).slice(0,8); return d.length ? {debts:d, method:p.method==='ava'?'avalanche':'snowball', extra:dtCleanExtra(+p.extra||0), ex:p.ex===true, src:String(p.src||'').replace(/[^a-z_]/gi,'').slice(0,12), est:p.est===true, at:+p.at||0, hk:p.hk===1 && p.src==='hero',   // hk: saved with the debt hook's Save button
       // how many of the debts the visitor typed themselves: a single-debt box (home page, card page, comparison page) is theirs; on the calculator only rows they changed (e:1)
       typed:/^(hero|card|compare)$/.test(String(p.src||''))?d.length:d.filter(x=>x.e===1||x.e===true).length} : null;
   }catch(e){ return null; }

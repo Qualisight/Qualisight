@@ -2373,11 +2373,13 @@ function lpToMine(where){
 }
 function lpMineSave(){ try{ QA.log('cta',{where:'mine_result'}); }catch(e){} lpShowSignup(); }
 // ── "Your number": one debt typed into the first screen drives the storm and the sign-up ──
-const _lpm={type:0, logged:false};
+const _lpm={type:0, logged:false, rate:null, est:false, res:null};   // rate, est: set by the debt hook (hkWhen); res: the last result, read by it
 function lpMineUpdate(){
   const el=id=>document.getElementById(id), out=el('lpm-out'); if(!out) return;
   const num=id=>Math.max(0,parseFloat(String(el(id).value).replace(/[, $]/g,''))||0);
-  const owe=Math.min(num('lpm-owe'),5000000), payIn=num('lpm-pay'), T=OB_DEBT_TYPES[_lpm.type]||OB_DEBT_TYPES[0];
+  const owe=Math.min(num('lpm-owe'),5000000), payIn=num('lpm-pay'), T0=OB_DEBT_TYPES[_lpm.type]||OB_DEBT_TYPES[0];
+  const T=(_lpm.rate!=null && isFinite(_lpm.rate)) ? [T0[0],T0[1],Math.min(60,Math.max(0,+_lpm.rate))] : T0;   // the hook's typed rate, else the debt type's typical rate
+  _lpm.res=null;
   const btn=document.querySelector('.lp-hero-actions .lp-btn-primary'), range=el('lpp-range'), title=el('lpp-title');
   const apply=(debts)=>{ _lpp.debts=debts; _lpp.extra=0; _lpp.base=lpPath(0,debts); _lpp.path=_lpp.base; _lpp.m=0; _lpp.prevBals=null; _lpp.tick=0;
     if(range){ range.max=_lpp.base.length-1; range.value=0; } if(!pitReduce) _lpp.auto=true; try{ lppUpdate(); if(pitReduce) lppStart(); }catch(e){} };
@@ -2386,16 +2388,17 @@ function lpMineUpdate(){
   const stash=(m,est)=>{ try{ if(!qsCarryOk() || qsCalcKeep()) return; const p={debts:[{n:T[1], b:owe, r:T[2], m}], extra:0, method:'snow', at:Date.now(), src:'hero'}; if(est) p.est=true; localStorage.setItem('qs_calc_plan', JSON.stringify(p)); }catch(e){} };
   if(!(owe>0)){ _lpm.when=''; out.innerHTML=''; out.classList.remove('has'); document.querySelector('.lp-hero')?.classList.remove('mine-on'); if(_lpp.debts){ apply(null); if(title) title.textContent='Sample plan: $25,500 owed'; } unstash(); if(btn&&btn.dataset.mine){ btn.textContent=btn.dataset.base||'Start free'; delete btn.dataset.mine; try{ if(_lpt.wrote && lpTryFirst()) lpTryBtn(true); lpPlansBtn(); }catch(e){} } return; }
   const interest=owe*T[2]/1200, pay=payIn>0?payIn:Math.max(25,Math.round(owe*0.03));
-  if(pay<=interest+1){ out.innerHTML=`At about ${T[2]}% interest, ${obMoney(owe)} grows by ${obMoney(interest)} a month. Type a payment above that and the plan can finish.`; out.classList.remove('has'); document.querySelector('.lp-hero')?.classList.remove('mine-on');
+  if(pay<=interest+1){ _lpm.res={low:true, interest, pay}; out.innerHTML=`At about ${T[2]}% interest, ${obMoney(owe)} grows by ${obMoney(interest)} a month. Type a payment above that and the plan can finish.`; out.classList.remove('has'); document.querySelector('.lp-hero')?.classList.remove('mine-on');
     // the payment is too low for a date, but the debt they typed is kept (with a typical payment, marked as an estimate) so sign-up can still offer it
     { let typ=Math.max(25,Math.round(owe*0.03)); if(typ<=interest+1) typ=Math.ceil(interest)+Math.max(25,Math.round(owe*0.01)); stash(typ,true); }
     _lpm.when=''; if(btn){ btn.textContent='Save my plan free'; btn.dataset.mine='1'; delete btn.dataset.try; } return; }
   const debts=[{name:T[1], type:T[0]==='car_loan'?'auto':T[0], balance:owe, origBalance:owe, min:pay, rate:T[2], transactions:[]}];
   apply(debts); if(title) title.textContent='Your storm';
   const months=_lpp.base.length-1, m50=lpPath(50,debts).length-1, capped=months>=240;
+  _lpm.res={months, m50, capped, pay, when:capped?'':obMonthOut(months), sooner:Math.max(0,months-m50)};
   out.innerHTML = capped ? `<strong>More than 20 years</strong>At ${obMoney(pay)} a month this takes a very long time. Try a bigger payment and watch the date move.`
     : `<strong class="lpm-date">Debt-free by <b>${obMonthOut(months)}</b></strong><span class="lpm-50">${months-m50>0?`Add $50 a month and it becomes <b>${obMonthOut(m50)}</b>, ${months-m50} month${months-m50===1?'':'s'} sooner.`:'You are on a fast plan already.'}</span><small>Estimate at about ${T[2]}% interest${payIn>0?'':`, paying ${obMoney(pay)} a month`}. Change it any time.</small>`;
-  stash(pay, !(payIn>0));
+  stash(pay, !(payIn>0) || !!_lpm.est);
   try{ if(window._qsBeat) lpChalLine(out, months, debts, capped); }catch(e){ console.warn('challenge',e); }
   if(!capped){ out.insertAdjacentHTML('beforeend',`<button type="button" class="lpm-save" onclick="lpMineSave()">Save my ${obMonthOut(months)} plan free</button><span class="lpm-safe">No card. No bank login.</span>`);
     _lpm.when=obMonthOut(months); document.querySelector('.lp-hero')?.classList.add('mine-on'); if(!out.classList.contains('has')){ out.classList.add('has'); out.classList.remove('pop'); void out.offsetWidth; out.classList.add('pop'); } }
@@ -2412,6 +2415,97 @@ function lpMineUpdate(){
     i.addEventListener('focus',()=>{ if(_lpm.focused) return; _lpm.focused=true; try{ QA.log('hero_mine_focus',{f:id==='lpm-owe'?'owe':'pay'}); }catch(e){} });
     i.addEventListener('input',()=>{ try{ const o=document.getElementById('lpm-owe'), p=document.getElementById('lpm-pay'); mineBox&&mineBox.classList.toggle('typed', !!(o.value.trim()||p.value.trim())); }catch(e){} clearTimeout(t); _lpm.pend=true; t=setTimeout(()=>{ _lpm.pend=false; lpMineUpdate(); },180); });
     i.addEventListener('blur',()=>{ const v=parseFloat(String(i.value).replace(/[, $]/g,'')); if(v>0) i.value=Math.round(v).toLocaleString('en-CA'); }); });
+})();
+
+// ── The debt hook: the first screen for plain visits and debt campaigns (html.qs-hv-hook, set by QS_HP in index.html) ──
+// The cost box updates as they type (balance x rate: a day, a month, a year). The button then shows the debt-free date with the storm's own
+// machinery (lpMineUpdate: lpPath, the plan saved for sign-up, the storm below), asking for the monthly payment only then, prefilled.
+// After the date, the same button saves the plan and opens sign-up. Events never carry an amount: hk_view, hk_edit (which field), hk_tap (which step).
+const _hk={shown:false, payEdited:false, edited:{}, viewed:false};
+const HK_MAX=5000000, HK_RMAX=60;
+function hkOn(){ return document.documentElement.classList.contains('qs-hv-hook') && !!document.getElementById('lp-hook'); }
+// A typed amount: null when empty, NaN when it is not a number, else the number. Commas, spaces, $ and % are fine; a minus sign is kept so it can be named.
+function hkNum(id){ const el=document.getElementById(id); const t=String(el&&el.value||'').replace(/[\s,$%]/g,''); if(!t) return null; if(!/^-?(\d+\.?\d*|\.\d+)$/.test(t)) return NaN; return parseFloat(t); }
+function hkMoney(n,c){ const r=c?Math.round(n*100)/100:Math.round(n); return '$'+r.toLocaleString('en-CA',{minimumFractionDigits:c?2:0,maximumFractionDigits:c?2:0}); }
+function hkRead(){
+  const owe=hkNum('hk-owe'), rate=hkNum('hk-rate'); let err='', f='';
+  if(owe===null){ err='Type what you owe, like 5,000.'; f='hk-owe'; }
+  else if(isNaN(owe)){ err='Type a number, like 5,000.'; f='hk-owe'; }
+  else if(owe<=0){ err='Type an amount above $0.'; f='hk-owe'; }
+  else if(owe>HK_MAX){ err='Type an amount up to $5,000,000.'; f='hk-owe'; }
+  else if(rate===null || isNaN(rate)){ err='Type the yearly interest rate, like 20.99.'; f='hk-rate'; }
+  else if(rate<0 || rate>HK_RMAX){ err='Type a yearly rate from 0 to 60, like 20.99.'; f='hk-rate'; }
+  return {owe, rate, err, f};
+}
+function hkCost(){
+  const box=document.getElementById('hk-cost'), R=hkRead(); if(!box) return R;
+  const bad=id=>{ const el=document.getElementById(id); if(el){ if(R.f===id) el.setAttribute('aria-invalid','true'); else el.removeAttribute('aria-invalid'); } };
+  bad('hk-owe'); bad('hk-rate');
+  let h;
+  if(R.err) h=`<strong class="hk-err">${R.err}</strong><span>Your cost shows here.</span>`;
+  else { const yr=Math.round(R.owe*R.rate*100)/10000, day=yr/365, mo=yr/12;   // the year to the cent first, so $5,000 at 20.99% is $1,049.50 and shows as $1,050
+    h = day<0.005 ? `<strong>It costs you <b>$0</b> a day</strong><span>No interest. Every dollar you pay comes off the debt.</span>`
+      : `<strong>It costs you <b>${hkMoney(day, day<100)}</b> a day</strong><span>${hkMoney(mo, mo<10)} a month, ${hkMoney(yr, yr<10)} a year</span>`; }
+  if(box.innerHTML!==h) box.innerHTML=h;
+  box.classList.toggle('bad', !!R.err);
+  return R;
+}
+// The payment to start from: 3% of the balance, at least $25, and always more than a month of interest (the same as the storm box's guess)
+function hkDefPay(owe, rate){ const i=owe*rate/1200; let p=Math.max(25, Math.round(owe*0.03)); if(p<=i+1) p=Math.ceil(i)+Math.max(25, Math.round(owe*0.01)); return p; }
+function hkWhen(){
+  const out=document.getElementById('hk-when'); if(!out || !_hk.shown) return;
+  const R=hkRead(), payEl=document.getElementById('hk-pay');
+  if(R.err){ out.innerHTML=''; return; }
+  let pay=hkNum('hk-pay');
+  if(!_hk.payEdited){ pay=hkDefPay(R.owe, R.rate); if(payEl) payEl.value=pay.toLocaleString('en-CA'); }
+  if(pay===null || isNaN(pay) || pay<=0){ if(payEl) payEl.setAttribute('aria-invalid','true'); out.innerHTML='<strong class="hk-err">Type what you pay each month, like 150.</strong>'; return; }
+  if(payEl) payEl.removeAttribute('aria-invalid');
+  pay=Math.min(pay, HK_MAX);
+  // the storm box's machinery: its storm, the plan kept for sign-up, and the date the sign-up form names
+  const o=document.getElementById('lpm-owe'), p=document.getElementById('lpm-pay'); if(!o || !p) return;
+  o.value=String(R.owe); p.value=String(pay); _lpm.type=0; _lpm.rate=R.rate; _lpm.est=!_hk.payEdited;
+  try{ lpMineUpdate(); }catch(e){ console.warn('hook',e); }
+  const r=_lpm.res; if(!r){ out.innerHTML=''; return; }
+  const guess=_hk.payEdited?'':`<small>We guessed ${hkMoney(pay)} a month. Change it to what you pay.</small>`;
+  if(r.low) out.innerHTML=`<strong class="hk-err">${hkMoney(pay)} a month does not cover the interest.</strong><span>Pay at least ${hkMoney(Math.floor(r.interest+1)+1)} a month to get a date.</span>`;
+  else if(r.capped) out.innerHTML=`<strong>More than 20 years</strong><span>At ${hkMoney(pay)} a month this takes a very long time. Try a bigger payment.</span>${guess}`;
+  else out.innerHTML=`<strong>Debt-free by <b>${escHtml(r.when)}</b></strong><span>${r.sooner>0?`Pay $50 more a month and you are free ${r.sooner} month${r.sooner===1?'':'s'} sooner.`:'You are on a fast plan already.'}</span>${guess}`;
+}
+function hkGo(){
+  if(_hk.shown) return hkSave();
+  const R=hkCost();
+  try{ QA.log('hk_tap',{step:'date', ok:!R.err}); QA.reach('tapped'); }catch(e){}
+  if(R.err){ try{ document.getElementById(R.f).focus(); }catch(e){} return; }
+  _hk.shown=true;
+  const card=document.getElementById('lp-hook'), plan=document.getElementById('hk-plan'), btn=document.getElementById('hk-go');
+  if(card) card.classList.add('hk-done'); if(plan) plan.hidden=false;
+  hkWhen();
+  if(btn) btn.textContent='Save my plan free';
+  // the date and the save button stay in view on a small phone
+  try{ const still=window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    requestAnimationFrame(()=>{ const r=btn.getBoundingClientRect(); if(r.bottom>innerHeight-8) btn.scrollIntoView({block:'end', behavior:still?'auto':'smooth'}); }); }catch(e){}
+}
+function hkSave(){
+  if(window._lpSandbox) return;
+  try{ QA.log('hk_tap',{step:'save'}); QA.log('hero_primary_tap',{v:'hook', act:'save'}); QA.log('cta',{where:'hook'}); }catch(e){}
+  hkWhen();   // the newest numbers on screen are the ones kept
+  // a plan saved from the hook goes straight to its result after sign-up (showOnboarding in js/app.js)
+  try{ const p=JSON.parse(localStorage.getItem('qs_calc_plan')||'null'); if(p && p.src==='hero'){ p.hk=1; localStorage.setItem('qs_calc_plan', JSON.stringify(p)); } }catch(e){}
+  lpShowSignup();
+}
+function hkEdit(f){ if(_hk.edited[f]) return; _hk.edited[f]=true; try{ QA.log('hk_edit',{f}); QA.reach('tapped'); }catch(e){} }
+(function hkInit(){
+  if(!hkOn()) return;
+  const map={'hk-owe':'owe','hk-rate':'rate','hk-pay':'pay'};
+  Object.keys(map).forEach(id=>{ const i=document.getElementById(id); if(!i) return;
+    // once they touch the payment it is theirs: an emptied box asks for a number instead of filling the guess back in mid-edit
+    i.addEventListener('input',()=>{ hkEdit(map[id]); if(id==='hk-pay') _hk.payEdited=true; hkCost(); hkWhen(); });
+    // Enter shows the date; once it shows, Enter only closes the keyboard (saving is the button's job, never a stray key)
+    i.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); if(_hk.shown) i.blur(); else hkGo(); } });
+    if(id!=='hk-rate') i.addEventListener('blur',()=>{ const v=hkNum(id); if(v>0 && v<=HK_MAX) i.value=(Math.round(v*100)/100).toLocaleString('en-CA'); }); });
+  hkCost();   // the browser may have kept numbers typed before a reload
+  try{ const lp=document.getElementById('landing-page');
+    if(!_hk.viewed && lp && !lp.classList.contains('hidden') && !document.documentElement.classList.contains('qs-returning')){ _hk.viewed=true; QA.log('hk_view',{dev:innerWidth<700?'mobile':'desktop'}); } }catch(e){}
 })();
 
 // ── Try it, no account: what is safe to spend each day until payday. The math is qsTryCalc and qsTryNext in js/core.js,
