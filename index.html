@@ -30,7 +30,7 @@
 <script>/* [L2] LP-SPEED: how the app code loads. QS_APP lists the app files in order: bump ?v= here (and in service-worker.js), not in a script tag.
    Signed-out visitors on a plain or campaign link get js/core.js, landing.js and events.js first and js/app.js on first need or when idle (js/core.js).
    Everyone else (signed in or signed in before, a link that opens the app, a sign-in link, offline) gets every file at once, in the old order. */
-window.QS_APP=[{src:'/vendor/supabase-2.119.0.js',i:'sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O'},{src:'/js/app.js?v=36',app:1},{src:'/js/hunt.js?v=2',opt:1}];
+window.QS_APP=[{src:'/vendor/supabase-2.119.0.js',i:'sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O'},{src:'/js/app.js?v=39',app:1},{src:'/js/hunt.js?v=2',opt:1}];
 window.QS_CORE='/js/core.js?v=4';   // js/core.js: bump ?v= here (and in service-worker.js)
 window.QS_EAGER=true;
 try{(function(){ var q=location.search, ls=localStorage, ss=sessionStorage;
@@ -122,7 +122,7 @@ html:root{--font-display:'Bricolage Grotesque','QS Display Fallback','QS Display
 @media(min-width:1000px){#landing-page .lp-hero h1 .lp-h1-kw{font-size:0.95rem;margin-bottom:0.9rem}}
 .cn-card .cn-t{font-size:15px;line-height:1.5;margin:6px 0 10px}.cn-card .cn-t p{margin:0 0 8px}
 </style>
-<link rel="stylesheet" href="/app.css?v=178">
+<link rel="stylesheet" href="/app.css?v=179">
   <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#4ade80">
   <meta name="mobile-web-app-capable" content="yes">
@@ -1095,6 +1095,8 @@ window.QS_HP=(function(){
       <div class="dt-hero" id="dt-hero"></div>
       <!-- 2. This month: what to pay on each debt, one tap to log -->
       <div id="dt-move-mount"></div>
+      <!-- The storm picture and achievements, open under this month's payment card (folds away if the person closes it) -->
+      <details class="sm-storm" id="sm-storm" ontoggle="window.smStormToggle&&smStormToggle(this)" open hidden><summary><span><b>Your debt storm and achievements</b><small id="sm-storm-s">See it calm as you pay</small></span></summary><div id="dt-pit-mount"></div></details>
       <div class="coach-ask" id="ca-debt" hidden></div>
       <div id="dt-attack-mount"></div>
       <!-- 3. The debts, in payoff order -->
@@ -1102,8 +1104,6 @@ window.QS_HP=(function(){
       <div class="dt-strategy" id="dt-strategy-mount"></div>
       <div class="dt-list" id="debt-list"></div>
       <button type="button" class="dt-add-row" id="dt-add-row" onclick="addDebt('list')">+ Add another debt</button>
-      <!-- 4. The storm picture and achievements, one tap away under the list -->
-      <details class="sm-storm" id="sm-storm" ontoggle="smStormToggle(this)" hidden><summary><span><b>Your debt storm and achievements</b><small id="sm-storm-s">See it calm as you pay</small></span></summary><div id="dt-pit-mount"></div></details>
     </div>
     <div class="dt-col-b">
       <!-- 5. Deeper free tools -->

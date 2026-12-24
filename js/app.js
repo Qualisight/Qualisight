@@ -4348,8 +4348,11 @@ function renderBudgetGame(){
   try{ bdTopRender(); }catch(e){ console.warn('budget extras',e); }
   bgStart();
 }
-// Debt: the storm picture and achievements sit closed under the debt list
-function smStormToggle(d){ if(!d||!d.open) return; try{ QA.log('dt_storm_open',{}); }catch(e){} try{ pitSize(); pitDraw(0); pitStart(); }catch(e){} }
+// Debt: the storm picture and achievements sit open under this month's payment card; closing it is remembered (qs_storm_shut)
+function smStormToggle(d){ if(!d) return; let was=null; try{ was=localStorage.getItem('qs_storm_shut'); }catch(e){}
+  if(!d.open){ if(d.dataset.init){ try{ localStorage.setItem('qs_storm_shut','1'); }catch(e){} try{ QA.log('dt_storm_close',{}); }catch(e){} } return; }
+  if(was){ try{ localStorage.removeItem('qs_storm_shut'); }catch(e){} try{ QA.log('dt_storm_open',{}); }catch(e){} }
+  try{ pitSize(); pitDraw(0); pitStart(); }catch(e){} }
 // Investments: the stock search, its common picks and the heatmap links open in one tap
 function smAsOpen(){
   const s=document.getElementById('as'); if(!s) return; s.classList.remove('sm-closed');
@@ -7912,7 +7915,7 @@ function debtAchShow(id,btn){
 function renderDebtPit(){
   const mount = document.getElementById('dt-pit-mount');
   if(!mount) return;
-  const sd=document.getElementById('sm-storm'); if(sd) sd.hidden=!(state.debts||[]).length;
+  const sd=document.getElementById('sm-storm'); if(sd){ sd.hidden=!(state.debts||[]).length; if(!sd.dataset.init){ try{ if(localStorage.getItem('qs_storm_shut')) sd.open=false; }catch(e){} setTimeout(()=>{ sd.dataset.init='1'; },0); } }
   if(!(state.debts||[]).length){ mount.innerHTML=''; _pit.built=false; _pit.prevBal=null; pitStop(); return; }
   if(!_pit.built || !mount.querySelector('.ds')){
     mount.innerHTML = `
@@ -7939,7 +7942,7 @@ function renderDebtPit(){
     _pit.cv = mount.querySelector('canvas'); _pit.ctx = _pit.cv.getContext('2d');
     const stage = document.getElementById('pit-stage');
     if('ResizeObserver' in window){ _pit.ro && _pit.ro.disconnect(); _pit.ro = new ResizeObserver(()=>{ pitSize(); pitDraw(0); }); _pit.ro.observe(stage); }
-    if('IntersectionObserver' in window){ _pit.io && _pit.io.disconnect(); _pit.io = new IntersectionObserver(en=>{ _pit.visible = en[0].isIntersecting; if(_pit.visible) pitStart(); }); _pit.io.observe(stage); }
+    if('IntersectionObserver' in window){ _pit.io && _pit.io.disconnect(); _pit.io = new IntersectionObserver(en=>{ _pit.visible = en[en.length-1].isIntersecting; if(_pit.visible){ try{ pitSize(); pitDraw(0); }catch(e){} pitStart(); } }); _pit.io.observe(stage); }
     pitSize();
     const d0 = pitData(); _pit.r = _pit.rT = d0.r; _pit.c = _pit.cT = d0.chaos; // first paint: no animation
   }
