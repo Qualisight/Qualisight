@@ -192,10 +192,10 @@ footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);
   // Anonymous page counts only. Nothing typed into the calculator is ever sent.
   var track=(function(){
     var ok=true, vid, sid, sent=0;
-    try{ if(localStorage.getItem('qs_notrack')==='1') ok=false; vid=localStorage.getItem('qs_vid'); if(!vid){ vid=Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4); localStorage.setItem('qs_vid',vid); }
+    function qsDnt(){ try{ return navigator.doNotTrack==='1'||window.doNotTrack==='1'||navigator.globalPrivacyControl===true; }catch(e){ return false; } } function qsNo(){ try{ return qsDnt()||localStorage.getItem('qs_notrack')==='1'; }catch(e){ return false; } } try{ if(localStorage.getItem('qs_notrack')==='1'||qsDnt()) ok=false; vid=localStorage.getItem('qs_vid'); if(!vid&&!qsNo()){ vid=Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4); localStorage.setItem('qs_vid',vid); }
       sid=sessionStorage.getItem('qs_tab'); if(!sid){ sid=Math.random().toString(36).slice(2,10); sessionStorage.setItem('qs_tab',sid); } }catch(e){ vid=vid||'anon'; sid=sid||'anon'; }
     if(/HeadlessChrome|bot|crawl|spider/i.test(navigator.userAgent||'')) ok=false;
-    return function(name,props){ if(!ok||sent>20) return; sent++; props=props||{}; props.embed=EMBED;
+    return function(name,props){ if(!ok||qsNo()||sent>20) return; sent++; props=props||{}; props.embed=EMBED;
       try{ fetch('https://bsjyqecneeptlfrsyesf.supabase.co/rest/v1/site_events',{method:'POST',keepalive:true,headers:{'apikey':'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJzanlxZWNuZWVwdGxmcnN5ZXNmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY1MDAwOTgsImV4cCI6MjA5MjA3NjA5OH0.Vth0k_1aQvfTCP6H9UaDXJvGMqZlIAexB7WPh4CIKNM','Authorization':'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJzanlxZWNuZWVwdGxmcnN5ZXNmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY1MDAwOTgsImV4cCI6MjA5MjA3NjA5OH0.Vth0k_1aQvfTCP6H9UaDXJvGMqZlIAexB7WPh4CIKNM','Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify([{vid:vid,sid:sid,name:name,props:props}])}).catch(function(){}); }catch(e){} };
   })(); window.qsTrack=track;
 
@@ -278,10 +278,10 @@ footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);
   var K='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJzanlxZWNuZWVwdGxmcnN5ZXNmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY1MDAwOTgsImV4cCI6MjA5MjA3NjA5OH0.Vth0k_1aQvfTCP6H9UaDXJvGMqZlIAexB7WPh4CIKNM', U='https://bsjyqecneeptlfrsyesf.supabase.co/rest/v1/', VIEW=true, P=location.pathname;
   if(/[?&]embed=1/.test(location.search)) return;
   var ok=true, vid='anon', sid='anon', n=0;
-  try{ if(localStorage.getItem('qs_notrack')==='1') ok=false; vid=localStorage.getItem('qs_vid'); if(!vid){ vid=Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4); localStorage.setItem('qs_vid',vid); }
+  function qsDnt(){ try{ return navigator.doNotTrack==='1'||window.doNotTrack==='1'||navigator.globalPrivacyControl===true; }catch(e){ return false; } } function qsNo(){ try{ return qsDnt()||localStorage.getItem('qs_notrack')==='1'; }catch(e){ return false; } } try{ if(localStorage.getItem('qs_notrack')==='1'||qsDnt()) ok=false; vid=localStorage.getItem('qs_vid'); if(!vid&&!qsNo()){ vid=Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4); localStorage.setItem('qs_vid',vid); }
     sid=sessionStorage.getItem('qs_tab'); if(!sid){ sid=Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4); sessionStorage.setItem('qs_tab',sid); } }catch(e){}
   if(/HeadlessChrome|bot|crawl|spider/i.test(navigator.userAgent||'')) ok=false;
-  function post(t,row){ if(!ok||n>12) return; n++; try{ fetch(U+t,{method:'POST',keepalive:true,headers:{'apikey':K,'Authorization':'Bearer '+K,'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify(row)}).catch(function(){}); }catch(e){} }
+  function post(t,row){ if(!ok||qsNo()||n>12) return; n++; try{ fetch(U+t,{method:'POST',keepalive:true,headers:{'apikey':K,'Authorization':'Bearer '+K,'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify(row)}).catch(function(){}); }catch(e){} }
   function ev(name,props){ props=props||{}; props.p=P; post('site_events',{vid:vid,sid:sid,name:name,props:props}); }
   var q={}; try{ q=Object.fromEntries(new URLSearchParams(location.search)); }catch(e){}
   var ref=''; try{ var r=document.referrer?new URL(document.referrer).hostname:''; ref=r&&r!==location.hostname?r:''; }catch(e){}
@@ -311,6 +311,6 @@ footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);
 })();</script>
 <style>.qs-yt{display:block;margin:0 0 8px;padding:7px 11px;border-radius:8px;background:#12351f;color:#c9f7d8;border:1px solid #2f7a4a;font-size:14px;line-height:1.35;max-width:100%}body:not(.qs-yt-done) #by{outline:3px solid #4ade80;outline-offset:2px}@media (prefers-reduced-motion:no-preference){body:not(.qs-yt-done) #by{animation:qsyt 1.4s ease-in-out 3}}@keyframes qsyt{50%{outline-color:rgba(74,222,128,.25)}}</style>
 <script>/* "Your turn" prompt: points at the first input until the visitor types something. */(function(){var SEL="#by",AN=null,MSG="This is an example. Type the year you were born.";function done(){document.body.classList.add("qs-yt-done");var c=document.getElementById("qsYt");if(c)c.remove();}try{var el=document.querySelector(SEL);if(!el)return;var a=(AN&&el.closest(AN))||el.closest("label")||el;var c=document.createElement("div");c.id="qsYt";c.className="qs-yt";c.setAttribute("role","note");c.textContent=MSG;a.parentNode.insertBefore(c,a);document.addEventListener("focusin",function(e){var t=e.target;if(t&&t.matches&&t.matches(SEL)&&!document.body.classList.contains("qs-yt-done"))setTimeout(function(){try{t.select()}catch(x){}},0);});document.addEventListener("input",function(e){var t=e.target;if(t&&/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)&&!(t.closest&&t.closest("form[data-nofx]")))done();},true);}catch(x){}})();</script>
-<script defer src="/js/bridge.js?v=2"></script>
+<script defer src="/js/bridge.js?v=4"></script>
 </body>
 </html>

@@ -148,6 +148,8 @@ details.more{margin-top:0.8rem}details.more summary{cursor:pointer;min-height:44
 .pp-callout{background:var(--amber-soft);border-color:rgba(251,191,36,0.25);color:#fbbf24}
 .pp-num{background:var(--green-soft);color:var(--green)}
 .legal{max-width:720px}.pp-section h3{font-size:1.05rem}.pp-section p,.pp-list li{font-size:0.95rem}.pp-intro{font-size:1rem}.pp-table{display:block;overflow-x:auto}
+/* Count my visits switch (QSC in /js/bridge.js) */
+.qs-cs{margin:.9rem 0}.qs-cs [role=switch]{display:flex;align-items:center;justify-content:space-between;gap:.8rem;width:100%;min-height:48px;margin:0;padding:.45rem .8rem;border:1px solid rgba(255,255,255,.14);border-radius:12px;background:#0e121a;color:#e8edf8;font:inherit;font-weight:600;text-align:left;cursor:pointer}.qs-cs [role=switch]:focus-visible{outline:2px solid #4ade80;outline-offset:2px}.qs-cs [aria-disabled=true]{cursor:not-allowed}.qs-sw{flex:none;position:relative;width:46px;height:28px;border-radius:14px;background:#262c38;box-shadow:inset 0 0 0 2px #8a94a8;transition:background .15s}.qs-sw::after{content:"";position:absolute;top:4px;left:4px;width:20px;height:20px;border-radius:50%;background:#c4ccdb;transition:transform .15s}.qs-cs [aria-checked=true] .qs-sw{background:#22c55e;box-shadow:none}.qs-cs [aria-checked=true] .qs-sw::after{background:#fff;transform:translateX(18px)}.qs-cs-note{margin:.35rem .15rem 0;min-height:2.8em;font-size:.85rem;line-height:1.4;color:#aeb8cb}@media(prefers-reduced-motion:reduce){.qs-sw,.qs-sw::after{transition:none}}
 </style>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Qualisight", "item": "https://qualisight.ca/"}, {"@type": "ListItem", "position": 2, "name": "Privacy Policy", "item": "https://qualisight.ca/privacy/"}]}</script>
 </head>
@@ -155,7 +157,7 @@ details.more{margin-top:0.8rem}details.more summary{cursor:pointer;min-height:44
 <div class="wrap legal">
 <header><a class="logo" href="/">Qualisight</a><a class="btn ghost" href="/">Open the app</a></header>
 <h1>Privacy Policy</h1>
-<p class="src">Last updated: December 2, 2026  ·  Effective date: November 26, 2026</p>
+<p class="src">Last updated: December 24, 2026  ·  Effective date: November 26, 2026</p>
 
       <p class="pp-intro">Qualisight ("Qualisight", "we", "us", or "our") is a Canadian personal finance web application operated by Lucas Jacobs, a sole proprietor based in Ontario, Canada, under the registered Ontario business name Qualisight. We take the privacy of your financial information seriously. This Privacy Policy explains what personal information we collect, why we collect it, how we use and protect it, and the rights you have over it. We handle your personal information in accordance with Canada's Personal Information Protection and Electronic Documents Act (PIPEDA) and applicable Ontario law.</p>
 
@@ -278,6 +280,8 @@ details.more{margin-top:0.8rem}details.more summary{cursor:pointer;min-height:44
       <div class="pp-section">
         <h3><span class="pp-num">11</span>Cookies and similar technologies</h3>
         <p>We use only the cookies and local browser storage necessary to keep you securely signed in, to make the app function, and to hold the random ID used for the anonymous usage events described above. We do not use third-party advertising cookies or cross-site tracking. Because we rely on strictly necessary functionality, the app may not work properly if you disable these.</p>
+        <p><b>Your choice about usage events.</b> On your first visit, a small notice at the bottom of the screen lets you pick <b>OK</b> or <b>Don't count me</b>. You can change your mind at any time with the switch below, or with <b>Count my visits</b> in the app's Settings menu. When it is off, this browser sends no usage events, and the random ID is deleted from it. If your browser sends a Do Not Track or Global Privacy Control signal, we never send usage events and never create the random ID, and we do not show the notice. Your choice is saved in this browser only, so another browser or device may ask again.</p>
+        <div class="qs-cs" id="count-switch" data-qs-count><button type="button" role="switch" aria-checked="true"><span>Count my visits</span><span class="qs-sw" aria-hidden="true"></span></button><p class="qs-cs-note">On. We count your visits with a random ID, never your name.</p></div>
         <p><b>Embedded video.</b> Our home page shows a walkthrough video hosted on YouTube. Nothing loads from YouTube until you press play. When you do, the video plays from youtube-nocookie.com, and YouTube (Google) handles that viewing under its own privacy policy.</p>
       </div>
 
@@ -311,10 +315,10 @@ details.more{margin-top:0.8rem}details.more summary{cursor:pointer;min-height:44
   var K='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJzanlxZWNuZWVwdGxmcnN5ZXNmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY1MDAwOTgsImV4cCI6MjA5MjA3NjA5OH0.Vth0k_1aQvfTCP6H9UaDXJvGMqZlIAexB7WPh4CIKNM', U='https://bsjyqecneeptlfrsyesf.supabase.co/rest/v1/', VIEW=true, P=location.pathname;
   if(/[?&]embed=1/.test(location.search)) return;
   var ok=true, vid='anon', sid='anon', n=0;
-  try{ if(localStorage.getItem('qs_notrack')==='1') ok=false; vid=localStorage.getItem('qs_vid'); if(!vid){ vid=Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4); localStorage.setItem('qs_vid',vid); }
+  function qsDnt(){ try{ return navigator.doNotTrack==='1'||window.doNotTrack==='1'||navigator.globalPrivacyControl===true; }catch(e){ return false; } } function qsNo(){ try{ return qsDnt()||localStorage.getItem('qs_notrack')==='1'; }catch(e){ return false; } } try{ if(localStorage.getItem('qs_notrack')==='1'||qsDnt()) ok=false; vid=localStorage.getItem('qs_vid'); if(!vid&&!qsNo()){ vid=Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4); localStorage.setItem('qs_vid',vid); }
     sid=sessionStorage.getItem('qs_tab'); if(!sid){ sid=Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4); sessionStorage.setItem('qs_tab',sid); } }catch(e){}
   if(/HeadlessChrome|bot|crawl|spider/i.test(navigator.userAgent||'')) ok=false;
-  function post(t,row){ if(!ok||n>12) return; n++; try{ fetch(U+t,{method:'POST',keepalive:true,headers:{'apikey':K,'Authorization':'Bearer '+K,'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify(row)}).catch(function(){}); }catch(e){} }
+  function post(t,row){ if(!ok||qsNo()||n>12) return; n++; try{ fetch(U+t,{method:'POST',keepalive:true,headers:{'apikey':K,'Authorization':'Bearer '+K,'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify(row)}).catch(function(){}); }catch(e){} }
   function ev(name,props){ props=props||{}; props.p=P; post('site_events',{vid:vid,sid:sid,name:name,props:props}); }
   var q={}; try{ q=Object.fromEntries(new URLSearchParams(location.search)); }catch(e){}
   var ref=''; try{ var r=document.referrer?new URL(document.referrer).hostname:''; ref=r&&r!==location.hostname?r:''; }catch(e){}
@@ -342,5 +346,6 @@ details.more{margin-top:0.8rem}details.more summary{cursor:pointer;min-height:44
       box.innerHTML=box.querySelector('style').outerHTML+'<p>Thanks, that helps.</p>'; });
   });
 })();</script>
+<script defer src="/js/bridge.js?v=4"></script>
 </body>
 </html>

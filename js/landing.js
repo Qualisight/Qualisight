@@ -2751,7 +2751,7 @@ qsAfterApp(function(){   // [L2] wraps app functions, so it waits for js/app.js
   }catch(e){}
   const sent={};
   window.qsEvent=function(ev){
-    if(!camp || sent[ev]) return; sent[ev]=1;
+    if(!camp || sent[ev]) return; try{ if(typeof QA!=='undefined' && QA.off()) return; }catch(e){ return; } sent[ev]=1;   // Don't count me, Do Not Track and the owner: not counted
     qsAfterApp(()=>{ try{ if(typeof sb!=='undefined') sb.from('lp_events').insert({campaign:camp, event:ev, sid}).then(()=>{},()=>{}); }catch(e){} });   // [L2] sb arrives with js/app.js
   };
   // count demo and signup opens

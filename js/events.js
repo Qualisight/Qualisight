@@ -84,7 +84,7 @@ function qaProjWatch(el, src){
   let seenUser=null;
   const onUser=()=>{ const u=QA_user(); if(!u || u.isDemo || seenUser===u.id) return; if(window._qsLoadedFor!==u.id) return; /* data still loading: judging now would call every returning user new */ seenUser=u.id; QA.ownerMark();
     // the owner's own accounts switch tracking off on this device by themselves, no special link needed
-    try{ if(typeof sb!=='undefined' && sb.rpc) sb.rpc('am_i_internal').then(r=>{ try{ if(r && r.data===true){ localStorage.setItem('qs_notrack','1'); QA.ownerMark(); } }catch(e){} }).catch(()=>{}); }catch(e){}
+    try{ if(typeof sb!=='undefined' && sb.rpc) sb.rpc('am_i_internal').then(r=>{ try{ if(r && r.data===true){ localStorage.setItem('qs_notrack','1'); localStorage.setItem('qs_notrack_by','owner'); QA.ownerMark(); } }catch(e){} }).catch(()=>{}); }catch(e){}
     const fresh = typeof isNewAccount==='function' && isNewAccount();
     let d=null, tl=null, pd=false;
     try{ d=Math.floor((Date.now()-new Date(u.createdAt).getTime())/864e5); }catch(e){}
@@ -165,7 +165,7 @@ async function qsCheckOwner(){
   window._qsOwner=owner; window._qsTeam=team;
   const hb=document.getElementById('qi-head-btn'), mb=document.getElementById('qi-menu-btn');
   if(hb) hb.style.display=team?'inline-flex':'none'; if(mb) mb.style.display=team?'flex':'none';
-  if(team){ try{ localStorage.setItem('qs_notrack','1'); }catch(e){} }
+  if(team){ try{ localStorage.setItem('qs_notrack','1'); localStorage.setItem('qs_notrack_by','owner'); }catch(e){} }
   try{ if(typeof groveRefRender==='function') groveRefRender(); }catch(e){}
 }
 setInterval(qsCheckOwner, 1200); setTimeout(qsCheckOwner, 300);
@@ -180,7 +180,7 @@ function qiFbKind(f){ if(!f) return ''; if(QI_FB_KINDS[f.kind]) return QI_FB_KIN
 (function(){
   let want=false; try{ want=new URLSearchParams(location.search).has('insights'); }catch(e){}
   if(!want) return;
-  try{ localStorage.setItem('qs_notrack','1'); }catch(e){} // never count the owner
+  try{ localStorage.setItem('qs_notrack','1'); localStorage.setItem('qs_notrack_by','owner'); }catch(e){} // never count the owner (qs_notrack_by 'owner': the privacy switches stay off)
   let tries=0; const wait=()=>{ const u=QA_user(); if(u && !u.isDemo) return qiOpen(); if(++tries<600) setTimeout(wait,500); };
   setTimeout(wait,800);
 })();

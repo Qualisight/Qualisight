@@ -3066,6 +3066,7 @@ function toggleSettingsMenu(){
   const dd = document.getElementById('settings-dropdown');
   if(!dd) return;
   dd.style.display = dd.style.display === 'none' ? 'block' : 'none';
+  try{ if(window.QSC) QSC.paintAll(); }catch(e){}   // Count my visits (js/bridge.js)
   // Close on outside click
   if(dd.style.display === 'block'){
     setTimeout(()=>{
@@ -3227,7 +3228,7 @@ function legalOpen(kind){
         else if(!/^mailto:/i.test(h)){ a.target='_blank'; a.rel='noopener'; }
       });
     });
-    body.replaceChildren(...parts); body.scrollTop=0;
+    body.replaceChildren(...parts); body.scrollTop=0; try{ if(window.QSC) QSC.paintAll(); }catch(e){}
     const up=doc.querySelector('p.src'), upEl=ov.querySelector('.pp-updated'); if(up && upEl) upEl.textContent=up.textContent.trim();
     _legal[kind]='done';
   }).catch(e=>{ _legal[kind]=null; console.warn('legal text did not load',e); });

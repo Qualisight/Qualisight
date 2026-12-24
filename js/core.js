@@ -885,9 +885,15 @@ const QA = (function(){
   const store=(k,v)=>{ try{ if(v===undefined) return localStorage.getItem(k); localStorage.setItem(k,v); }catch(e){ return null; } };
   const sstore=(k,v)=>{ try{ if(v===undefined) return sessionStorage.getItem(k); sessionStorage.setItem(k,v); }catch(e){ return null; } };
   const rid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
-  try{ if(new URLSearchParams(location.search).get('notrack')==='1') store('qs_notrack','1'); }catch(e){}
-  const off = ()=> store('qs_notrack')==='1' || /HeadlessChrome|bot|crawl|spider/i.test(navigator.userAgent||'');
-  let vid=store('qs_vid'); if(!vid){ vid=rid(); store('qs_vid',vid); }
+  // Do Not Track or Global Privacy Control: nothing is ever sent and no visitor id is made
+  const dnt=()=>{ try{ const n=navigator; return n.doNotTrack==='1' || window.doNotTrack==='1' || n.globalPrivacyControl===true; }catch(e){ return false; } };
+  // ?notrack=1 marks an owner or team device (qs_notrack_by 'owner'). A visitor's own "Don't count me" is qs_notrack_by 'you' (js/bridge.js, QSC).
+  try{ if(new URLSearchParams(location.search).get('notrack')==='1'){ store('qs_notrack','1'); store('qs_notrack_by','owner'); } }catch(e){}
+  const off = ()=> dnt() || store('qs_notrack')==='1' || /HeadlessChrome|bot|crawl|spider/i.test(navigator.userAgent||'');
+  // The random visitor id. None under Do Not Track, and none while a visitor's own "Don't count me" lasts (that choice deletes it); a new one after they switch counting back on.
+  let vid=null;
+  function idNow(){ const s=store('qs_vid'); if(s) return (vid=s); if(dnt() || store('qs_notrack_by')==='you') return (vid=null); if(!vid) vid=rid(); store('qs_vid',vid); return vid; }
+  idNow();
   // One session id per browser tab, kept in sessionStorage. Where that is blocked, the tab's window.name keeps it, so a reload is not a new session.
   const okSid=v=>typeof v==='string' && /^[a-z0-9]{6,20}$/.test(v);
   let sid=sstore('qs_tab'); if(!okSid(sid)) sid=null;
@@ -902,7 +908,7 @@ const QA = (function(){
   const uidNow=()=>{ try{ const u=QA_user(); return (u && !u.isDemo && u.id) ? String(u.id) : ''; }catch(e){ return ''; } };
   let ownerMarked='';
   function ownerMark(){ // owner devices (?notrack=1) send nothing, except this one row so their accounts drop out of reports
-    try{ const u=uidNow(); if(!u || store('qs_notrack')!=='1' || ownerMarked===u) return; ownerMarked=u;
+    try{ const u=uidNow(); if(!u || store('qs_notrack')!=='1' || store('qs_notrack_by')==='you' || dnt() || ownerMarked===u) return; ownerMarked=u; const vid=idNow();   // a visitor who chose "Don't count me" is not the owner
       if(typeof SUPABASE_URL==='undefined') return;
       fetch(SUPABASE_URL+'/rest/v1/site_events',{method:'POST',keepalive:true,headers:{'apikey':SUPABASE_ANON,'Authorization':'Bearer '+SUPABASE_ANON,'Content-Type':'application/json','Prefer':'return=minimal'},
         body:JSON.stringify([{vid, sid, name:'owner_mark', props:{u}}])}).catch(()=>{});
@@ -912,11 +918,12 @@ const QA = (function(){
     if(off() || sent>300) return;
     sent++;
     props=props||{}; const u=uidNow(); if(u && !props.u) props.u=u;
-    q.push({vid, sid, name:String(name).slice(0,40), props});
+    q.push({vid:idNow(), sid, name:String(name).slice(0,40), props});
     clearTimeout(flushT); flushT=setTimeout(flush, 4000);
   }
   function flush(){
     if(!q.length || typeof SUPABASE_URL==='undefined') return;
+    if(off()){ q.length=0; return; }   // counting was switched off after these were queued: drop them
     const batch=q.splice(0,q.length);
     try{
       fetch(SUPABASE_URL+'/rest/v1/site_events',{method:'POST',keepalive:true,
@@ -924,7 +931,7 @@ const QA = (function(){
         body:JSON.stringify(batch)}).catch(()=>{});
     }catch(e){}
   }
-  return { log, flush, reach, ownerMark, get stage(){return stage;}, t0, newSession, vid, off };
+  return { log, flush, reach, ownerMark, get stage(){return stage;}, t0, newSession, get vid(){ return off()?null:idNow(); }, off };
 })();
 
 // ── The first moments on the home page: the visit, the landing view and the first sign of interest, counted before
