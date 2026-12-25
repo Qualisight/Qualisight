@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Privacy Policy | Qualisight</title>
+<title>Privacy Policy: No Bank Login, Data Never Sold | Qualisight</title>
 <meta name="description" content="How Qualisight handles your data: your email and the numbers you enter, never sold or shared, no bank login, and you can delete everything any time.">
 <link rel="canonical" href="https://qualisight.ca/privacy/">
 <meta property="og:type" content="article">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Qualisight Privacy Policy">
+<meta name="twitter:title" content="Privacy Policy: No Bank Login, Data Never Sold | Qualisight">
 <meta name="twitter:description" content="How Qualisight handles your data: we collect your email and the numbers you choose to enter, never sell or share it, need no bank login, and let you delete everything any time. PIPEDA-based.">
 <meta name="twitter:image" content="https://qualisight.ca/og-image.png">
-<meta property="og:title" content="Qualisight Privacy Policy">
+<meta property="og:title" content="Privacy Policy: No Bank Login, Data Never Sold | Qualisight">
 <meta property="og:description" content="How Qualisight handles your data: we collect your email and the numbers you choose to enter, never sell or share it, need no bank login, and let you delete everything any time. PIPEDA-based.">
 <meta property="og:url" content="https://qualisight.ca/privacy/">
 <meta property="og:image" content="https://qualisight.ca/og-image.png">
@@ -280,7 +280,7 @@ details.more{margin-top:0.8rem}details.more summary{cursor:pointer;min-height:44
       <div class="pp-section">
         <h3><span class="pp-num">11</span>Cookies and similar technologies</h3>
         <p>We use only the cookies and local browser storage necessary to keep you securely signed in, to make the app function, and to hold the random ID used for the anonymous usage events described above. We do not use third-party advertising cookies or cross-site tracking. Because we rely on strictly necessary functionality, the app may not work properly if you disable these.</p>
-        <p><b>Your choice about usage events.</b> On your first visit, a small notice at the bottom of the screen lets you pick <b>OK</b> or <b>Don't count me</b>. You can change your mind at any time with the switch below, or with <b>Count my visits</b> in the app's Settings menu. When it is off, this browser sends no usage events, and the random ID is deleted from it. If your browser sends a Do Not Track or Global Privacy Control signal, we never send usage events and never create the random ID, and we do not show the notice. Your choice is saved in this browser only, so another browser or device may ask again.</p>
+        <p><b>Your choice about usage events.</b> On your first visit, a small notice at the bottom of the screen lets you pick <b>OK</b> or <b>Don't count me</b>. You can change your mind at any time with the switch below, or with <b>Count my visits</b> in the app's Settings menu. When it is off, this browser sends no usage events, and the random ID is deleted from it. If your browser sends a Do Not Track or Global Privacy Control signal, we never send usage events and never create the random ID, and we do not show the notice. Either way, if you type a note in a "Was this page helpful?" box and press Send, we still get your note, your Yes or No and the page, but with no ID. Your choice is saved in this browser only, so another browser or device may ask again.</p>
         <div class="qs-cs" id="count-switch" data-qs-count><button type="button" role="switch" aria-checked="true"><span>Count my visits</span><span class="qs-sw" aria-hidden="true"></span></button><p class="qs-cs-note">On. We count your visits with a random ID, never your name.</p></div>
         <p><b>Embedded video.</b> Our home page shows a walkthrough video hosted on YouTube. Nothing loads from YouTube until you press play. When you do, the video plays from youtube-nocookie.com, and YouTube (Google) handles that viewing under its own privacy policy.</p>
       </div>
@@ -319,6 +319,10 @@ details.more{margin-top:0.8rem}details.more summary{cursor:pointer;min-height:44
     sid=sessionStorage.getItem('qs_tab'); if(!sid){ sid=Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4); sessionStorage.setItem('qs_tab',sid); } }catch(e){}
   if(/HeadlessChrome|bot|crawl|spider/i.test(navigator.userAgent||'')) ok=false;
   function post(t,row){ if(!ok||qsNo()||n>12) return; n++; try{ fetch(U+t,{method:'POST',keepalive:true,headers:{'apikey':K,'Authorization':'Bearer '+K,'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify(row)}).catch(function(){}); }catch(e){} }
+  // Typed feedback from a visitor who chose "Don't count me" (qs_notrack_by 'you') or whose browser sends Do Not Track or GPC is still sent, with no vid, no sid and no referrer.
+  // Owner and team devices (any other qs_notrack) and bots send nothing, as before.
+  function fbAnon(){ if(/HeadlessChrome|bot|crawl|spider/i.test(navigator.userAgent||'')) return false; var no=false, by=null; try{ no=localStorage.getItem('qs_notrack')==='1'; by=localStorage.getItem('qs_notrack_by'); }catch(e){} if(no&&by!=='you') return false; return qsDnt()||no; }
+  function postAnon(t,row){ if(n>12) return; n++; try{ fetch(U+t,{method:'POST',keepalive:true,credentials:'omit',referrerPolicy:'no-referrer',headers:{'apikey':K,'Authorization':'Bearer '+K,'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify(row)}).catch(function(){}); }catch(e){} }
   function ev(name,props){ props=props||{}; props.p=P; post('site_events',{vid:vid,sid:sid,name:name,props:props}); }
   var q={}; try{ q=Object.fromEntries(new URLSearchParams(location.search)); }catch(e){}
   var ref=''; try{ var r=document.referrer?new URL(document.referrer).hostname:''; ref=r&&r!==location.hostname?r:''; }catch(e){}
@@ -342,7 +346,7 @@ details.more{margin-top:0.8rem}details.more summary{cursor:pointer;min-height:44
     ev('helpful',{v:v});
     box.innerHTML=box.querySelector('style').outerHTML+'<p>'+(v?'Thanks! What would make it even better?':'Sorry about that. What were you looking for?')+'</p><small>Optional. Please do not include personal details like account numbers.</small><textarea id="qs-ht" maxlength="1000" aria-label="Your feedback"></textarea><div class="r"><button type="button" class="g" id="qs-hs">Send</button></div>';
     box.querySelector('#qs-hs').addEventListener('click',function(){ var m=(box.querySelector('#qs-ht').value||'').trim().slice(0,1000);
-      if(m) post('site_feedback',{vid:vid,page:P.slice(0,80),kind:'page',score:v,msg:m});
+      if(m){ if(fbAnon()) postAnon('site_feedback',{page:P.slice(0,80),kind:'page',score:v,msg:m}); else post('site_feedback',{vid:vid,page:P.slice(0,80),kind:'page',score:v,msg:m}); }
       box.innerHTML=box.querySelector('style').outerHTML+'<p>Thanks, that helps.</p>'; });
   });
 })();</script>

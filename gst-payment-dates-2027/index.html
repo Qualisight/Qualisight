@@ -84,6 +84,7 @@ input[type=date]{color-scheme:dark}
 <body>
 <div class="wrap">
 <header><a class="logo" href="/">Qualisight</a><a class="btn ghost" href="/?utm_source=organic&amp;utm_campaign=budget_gst_dates">Open the app</a></header>
+<main>
 
 <h1>GST payment dates 2027: next one is January 5</h1>
 <p class="lead">The 2027 GST payment dates are Tuesday, January 5, Monday, April 5, Monday, July 5 and Tuesday, October 5. The January 5 payment is up to <b>$169.75</b> for a single person and <b>$222.50</b> for a couple, plus <b>$58.50</b> for each child under 19.</p>
@@ -218,6 +219,7 @@ input[type=date]{color-scheme:dark}
 <style>.qsrel{margin-top:2rem}.qsrel h2{margin:0 0 0.5rem}.qsrel ul{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0.1rem 1rem}.qsrel li a{display:flex;align-items:center;min-height:44px;border-top:1px solid rgba(255,255,255,0.09)}@media(max-width:640px){.qsrel ul{grid-template-columns:1fr}}</style>
 <nav class="qsrel" aria-labelledby="qsrel-h"><h2 id="qsrel-h">More 2027 payment dates and limits</h2><ul><li><a href="/january-2027-payment-dates/">Every January 2027 payment date</a></li><li><a href="/february-2027-payment-dates/">Every February 2027 payment date</a></li><li><a href="/canada-workers-benefit-2027/">Canada workers benefit (ACWB) dates 2027</a></li><li><a href="/canada-disability-benefit-payment-dates-2027/">Canada Disability Benefit payment dates 2027</a></li><li><a href="/ontario-trillium-benefit-payment-dates-2027/">Ontario Trillium Benefit payment dates 2027</a></li><li><a href="/cpp-oas-payment-dates-2027/">CPP and OAS payment dates 2027</a></li><li><a href="/ccb-payment-dates-2027/">Canada child benefit (CCB) dates 2027</a></li><li><a href="/tfsa-limit-2027/">TFSA room 2027: the $7,500 limit</a></li><li><a href="/fhsa-limit-2027/">FHSA room 2027: $8,000, up to $16,000</a></li></ul></nav>
 <!-- /QS-REL-2027 -->
+</main>
 <footer>More free tools: <a href="/february-2027-payment-dates/">February 2027 payment dates</a>, <a href="/march-2027-payment-dates/">March 2027 payment dates</a>, <a href="/canada-disability-benefit-payment-dates-2027/">Canada Disability Benefit dates 2027</a>, <a href="/canada-carbon-rebate-2027/">carbon rebate 2027</a>, <a href="/debt-help-canada/">how to choose debt help</a>, <a href="/january-2027-payment-dates/">January 2027 payment dates</a>, <a href="/budget-app-no-bank-login/">budgeting with no bank login</a>, <a href="/budget-irregular-income-canada/">budget on irregular income</a>, <a href="/consumer-proposal-calculator/">consumer proposal vs paying it off</a>, <a href="/line-of-credit-calculator/">line of credit calculator</a>, <a href="/ynab-alternatives-canada/">YNAB alternatives in Canada</a>, <a href="/holiday-debt-calculator/">holiday debt calculator</a>, <a href="/gst-payment-dates-2027/">GST payment dates 2027</a>, <a href="/ccb-payment-dates-2027/">CCB payment dates 2027</a>, <a href="/cpp-oas-payment-dates-2027/">CPP and OAS payment dates 2027</a>, <a href="/ontario-trillium-benefit-payment-dates-2027/">Ontario Trillium Benefit dates 2027</a>, <a href="/pay-off-debt-or-invest-calculator/">pay off debt or invest</a>, <a href="/canadian-budgeting-apps-compared/">budgeting apps compared</a>, <a href="/tax-refund-calculator-ontario/">tax refund calculator</a>, <a href="/rrsp-deadline-2027/">RRSP deadline 2027</a>, <a href="/tax-deadline-2027/">tax deadline 2027</a>, <a href="/tax-brackets-2027/">tax brackets 2027</a>, <a href="/cpp-ei-2027/">CPP and EI 2027</a>, <a href="/rrsp-limit-2027/">RRSP limit 2027</a>, <a href="/tfsa-limit-2027/">TFSA limit 2027</a>, <a href="/fhsa-limit-2027/">FHSA limit 2027</a>, <a href="/money-limits-2027/">2027 money limits</a>, <a href="/canadian-bank-earnings/">Canadian bank earnings dates</a>, <a href="/bank-of-canada-rate-announcement-dates/">Bank of Canada rate dates</a>, <a href="/budget-calculator/">budget calculator</a>, <a href="/debt-payoff-calculator/">debt payoff calculator</a>.<br>Built by Lucas Jacobs, a solo founder in Ontario. <a href="/">Qualisight</a> is a free Canadian budgeting and debt payoff app.</footer>
 </div>
 <script>
@@ -266,6 +268,10 @@ input[type=date]{color-scheme:dark}
     sid=sessionStorage.getItem('qs_tab'); if(!sid){ sid=Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4); sessionStorage.setItem('qs_tab',sid); } }catch(e){}
   if(/HeadlessChrome|bot|crawl|spider/i.test(navigator.userAgent||'')) ok=false;
   function post(t,row){ if(!ok||qsNo()||n>12) return; n++; try{ fetch(U+t,{method:'POST',keepalive:true,headers:{'apikey':K,'Authorization':'Bearer '+K,'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify(row)}).catch(function(){}); }catch(e){} }
+  // Typed feedback from a visitor who chose "Don't count me" (qs_notrack_by 'you') or whose browser sends Do Not Track or GPC is still sent, with no vid, no sid and no referrer.
+  // Owner and team devices (any other qs_notrack) and bots send nothing, as before.
+  function fbAnon(){ if(/HeadlessChrome|bot|crawl|spider/i.test(navigator.userAgent||'')) return false; var no=false, by=null; try{ no=localStorage.getItem('qs_notrack')==='1'; by=localStorage.getItem('qs_notrack_by'); }catch(e){} if(no&&by!=='you') return false; return qsDnt()||no; }
+  function postAnon(t,row){ if(n>12) return; n++; try{ fetch(U+t,{method:'POST',keepalive:true,credentials:'omit',referrerPolicy:'no-referrer',headers:{'apikey':K,'Authorization':'Bearer '+K,'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify(row)}).catch(function(){}); }catch(e){} }
   function ev(name,props){ props=props||{}; props.p=P; post('site_events',{vid:vid,sid:sid,name:name,props:props}); }
   var q={}; try{ q=Object.fromEntries(new URLSearchParams(location.search)); }catch(e){}
   var ref=''; try{ var r=document.referrer?new URL(document.referrer).hostname:''; ref=r&&r!==location.hostname?r:''; }catch(e){}
@@ -289,7 +295,7 @@ input[type=date]{color-scheme:dark}
     ev('helpful',{v:v});
     box.innerHTML=box.querySelector('style').outerHTML+'<p>'+(v?'Thanks! What would make it even better?':'Sorry about that. What were you looking for?')+'</p><small>Optional. Please do not include personal details like account numbers.</small><textarea id="qs-ht" maxlength="1000" aria-label="Your feedback"></textarea><div class="r"><button type="button" class="g" id="qs-hs">Send</button></div>';
     box.querySelector('#qs-hs').addEventListener('click',function(){ var m=(box.querySelector('#qs-ht').value||'').trim().slice(0,1000);
-      if(m) post('site_feedback',{vid:vid,page:P.slice(0,80),kind:'page',score:v,msg:m});
+      if(m){ if(fbAnon()) postAnon('site_feedback',{page:P.slice(0,80),kind:'page',score:v,msg:m}); else post('site_feedback',{vid:vid,page:P.slice(0,80),kind:'page',score:v,msg:m}); }
       box.innerHTML=box.querySelector('style').outerHTML+'<p>Thanks, that helps.</p>'; });
   });
 })();</script>

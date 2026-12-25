@@ -985,6 +985,14 @@ function qsWhenInit(){
   if(window._qsInitDone) return Promise.resolve();
   return new Promise(res=>{ const t=setTimeout(res, 15000); window.addEventListener('qs:init',()=>{ clearTimeout(t); res(); },{once:true}); });
 }
+// Resolves once app.css has loaded. Signed-out visitors get it without blocking after the page loads (qsCssStart, index.html head), so the app waits
+// for it and never shows unstyled; a tap before then asks for it now. An older page with no QS_CSS had app.css blocking: nothing to wait for.
+// A failed app.css counts as done, and 20 s is the last resort.
+function qsCssReady(){
+  if(window._qsCssOk || !window.QS_CSS) return Promise.resolve();
+  try{ if(typeof window.qsCssStart==='function') window.qsCssStart(); }catch(e){}
+  return new Promise(res=>{ const t=setTimeout(res, 20000); window.addEventListener('qs:css',()=>{ clearTimeout(t); res(); },{once:true}); });
+}
 let _qsLoadP=null;
 function qsLoadApp(why){
   if(window._qsInitDone) return Promise.resolve();
@@ -1004,6 +1012,7 @@ function qsLoadApp(why){
     document.body.appendChild(s);
   });
   _qsLoadP=(async()=>{
+    await qsCssReady();
     for(const o of L){ if(window._qsLoadDone[o.src]) continue;
       if(o.opt){   // an extra (hunt.js): the app starts without it, and it gets one more try a little later
         one(o).then(()=>{ window._qsLoadDone[o.src]=1; }).catch(()=>{ setTimeout(()=>{ const s=document.createElement('script'); s.src=o.src+(o.src.indexOf('?')<0?'?':'&')+'retry=x'; s.onload=()=>{ window._qsLoadDone[o.src]=1; }; s.onerror=()=>s.remove(); document.body.appendChild(s); },5000); });

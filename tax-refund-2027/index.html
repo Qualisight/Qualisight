@@ -168,6 +168,10 @@ footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);
     sid=sessionStorage.getItem('qs_tab'); if(!sid){ sid=Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4); sessionStorage.setItem('qs_tab',sid); } }catch(e){}
   if(/HeadlessChrome|bot|crawl|spider/i.test(navigator.userAgent||'')) ok=false;
   function post(t,row){ if(!ok||qsNo()||n>12) return; n++; try{ fetch(U+t,{method:'POST',keepalive:true,headers:{'apikey':K,'Authorization':'Bearer '+K,'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify(row)}).catch(function(){}); }catch(e){} }
+  // Typed feedback from a visitor who chose "Don't count me" (qs_notrack_by 'you') or whose browser sends Do Not Track or GPC is still sent, with no vid, no sid and no referrer.
+  // Owner and team devices (any other qs_notrack) and bots send nothing, as before.
+  function fbAnon(){ if(/HeadlessChrome|bot|crawl|spider/i.test(navigator.userAgent||'')) return false; var no=false, by=null; try{ no=localStorage.getItem('qs_notrack')==='1'; by=localStorage.getItem('qs_notrack_by'); }catch(e){} if(no&&by!=='you') return false; return qsDnt()||no; }
+  function postAnon(t,row){ if(n>12) return; n++; try{ fetch(U+t,{method:'POST',keepalive:true,credentials:'omit',referrerPolicy:'no-referrer',headers:{'apikey':K,'Authorization':'Bearer '+K,'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify(row)}).catch(function(){}); }catch(e){} }
   function ev(name,props){ props=props||{}; props.p=P; post('site_events',{vid:vid,sid:sid,name:name,props:props}); }
   var q={}; try{ q=Object.fromEntries(new URLSearchParams(location.search)); }catch(e){}
   var ref=''; try{ var r=document.referrer?new URL(document.referrer).hostname:''; ref=r&&r!==location.hostname?r:''; }catch(e){}
@@ -191,7 +195,7 @@ footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);
     ev('helpful',{v:v});
     box.innerHTML=box.querySelector('style').outerHTML+'<p>'+(v?'Thanks! What would make it even better?':'Sorry about that. What were you looking for?')+'</p><small>Optional. Please do not include personal details like account numbers.</small><textarea id="qs-ht" maxlength="1000" aria-label="Your feedback"></textarea><div class="r"><button type="button" class="g" id="qs-hs">Send</button></div>';
     box.querySelector('#qs-hs').addEventListener('click',function(){ var m=(box.querySelector('#qs-ht').value||'').trim().slice(0,1000);
-      if(m) post('site_feedback',{vid:vid,page:P.slice(0,80),kind:'page',score:v,msg:m});
+      if(m){ if(fbAnon()) postAnon('site_feedback',{page:P.slice(0,80),kind:'page',score:v,msg:m}); else post('site_feedback',{vid:vid,page:P.slice(0,80),kind:'page',score:v,msg:m}); }
       box.innerHTML=box.querySelector('style').outerHTML+'<p>Thanks, that helps.</p>'; });
   });
 })();</script>

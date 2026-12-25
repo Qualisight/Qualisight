@@ -45,10 +45,10 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}input[type=num
 .lines{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 1.2rem}
 .sticky{display:none}
 .grp{border:1px solid var(--border);border-radius:14px;padding:0.75rem}
-.grp h3{margin:0 0 0.1rem;font-size:0.98rem;display:flex;justify-content:space-between;gap:0.5rem}
-.grp h3 i{font-style:normal;font-variant-numeric:tabular-nums}
+.grp h2{margin:0 0 0.1rem;font-size:0.98rem;letter-spacing:normal;display:flex;justify-content:space-between;gap:0.5rem}
+.grp h2 i{font-style:normal;font-variant-numeric:tabular-nums}
 .grp>small{display:block;color:var(--muted);font-size:0.78rem;margin-bottom:0.5rem}
-.grp.need h3{color:var(--need)}.grp.want h3{color:var(--want)}.grp.save h3{color:var(--save)}
+.grp.need h2{color:var(--need)}.grp.want h2{color:var(--want)}.grp.save h2{color:var(--save)}
 .line{display:grid;grid-template-columns:minmax(0,1fr) 96px 30px;gap:0.3rem;align-items:center;margin-top:0.3rem}
 .line input[type=text]{background:transparent;border-color:transparent;padding:0.4rem 0.3rem;min-height:40px;font-size:0.92rem}
 .line input[type=text]:hover{border-color:var(--border)}
@@ -89,6 +89,7 @@ footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);
 <body>
 <div class="wrap">
 <header><a class="logo" href="/">Qualisight</a><a class="btn ghost" href="/?utm_source=organic&utm_campaign=budget_calculator">Open the app</a></header>
+<main>
 
 <h1>Monthly budget calculator for Canadians</h1>
 <p class="lead">A monthly budget is your take-home pay minus your bills, and the 50/30/20 rule splits it into 50% needs, 30% wants and 20% savings. Type in your take-home pay and your monthly bills. See what is left over each month and how your budget compares to the 50/30/20 rule. Free, no sign-up. Your numbers stay in your browser.</p>
@@ -162,6 +163,7 @@ footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);
 <li><a href="/debt-payoff-calculator/">Debt payoff calculator</a>: your debt-free date, snowball vs avalanche.</li>
 <li><a href="/tfsa-contribution-room-calculator/">TFSA contribution room calculator</a>: how much you can still save tax-free.</li>
 </ul>
+</main>
 <footer>More free tools: <a href="/biweekly-budget-calculator-canada/">biweekly budget calculator</a>, <a href="/how-much-rent-can-i-afford-canada/">how much rent can I afford</a>, <a href="/no-spend-challenge/">No-Spend January 2027</a>, <a href="/debt-help-canada/">how to choose debt help</a>, <a href="/january-2027-payment-dates/">January 2027 payment dates</a>, <a href="/budget-app-no-bank-login/">budgeting with no bank login</a>, <a href="/budget-irregular-income-canada/">budget on irregular income</a>, <a href="/consumer-proposal-calculator/">consumer proposal vs paying it off</a>, <a href="/line-of-credit-calculator/">line of credit calculator</a>, <a href="/ynab-alternatives-canada/">YNAB alternatives in Canada</a>, <a href="/pay-off-debt-or-invest-calculator/">pay off debt or invest</a>, <a href="/canadian-budgeting-apps-compared/">budgeting apps compared</a>, <a href="/tax-refund-calculator-ontario/">tax refund calculator</a>, <a href="/tax-brackets-2027/">tax brackets 2027</a>, <a href="/cpp-ei-2027/">CPP and EI 2027</a>, <a href="/debt-payoff-calculator/">debt payoff calculator</a>, <a href="/emergency-fund-calculator/">emergency fund calculator</a>, <a href="/tfsa-contribution-room-calculator/">TFSA room calculator</a>, <a href="/tfsa-limit-2027/">TFSA limit 2027</a>, <a href="/rrsp-limit-2027/">RRSP limit 2027</a>, <a href="/fhsa-limit-2027/">FHSA limit 2027</a>, <a href="/holiday-debt-calculator/">holiday debt calculator</a>, <a href="/credit-card-payoff-calculator/">credit card payoff calculator</a>, <a href="/bank-of-canada-rate-announcement-dates/">Bank of Canada rate dates</a>, <a href="/download-bank-transactions-csv/">download bank transactions as CSV</a>, <a href="/down-payment-calculator/">down payment calculator</a>, <a href="/mortgage-affordability-calculator/">mortgage affordability calculator</a>, <a href="/salary-needed-to-buy-a-home-toronto/">salary needed to buy in Toronto</a>, <a href="/fhsa-calculator/">FHSA calculator</a>, <a href="/ontario-land-transfer-tax-calculator/">Ontario land transfer tax calculator</a>, <a href="/money-limits-2027/">2027 money limits</a>, <a href="/canadian-bank-earnings/">bank earnings dates</a>, <a href="/tsx-heatmap/">TSX 60 heatmap</a>, <a href="/sp500-heatmap/">S&amp;P 500 heatmap</a>.<br>Built by Lucas Jacobs, a solo founder in Ontario. Page updated December 21, 2026. The 50/30/20 split is a common guide, not a government rule. <a href="/about/">How these tools work and where the rules come from</a>. <a href="/how-we-check/">How we check our math</a>. <a href="/security/">Security</a>. <a href="/privacy/">Privacy</a>. <a href="/terms/">Terms</a>. <a href="/">Qualisight</a> is a free Canadian budgeting and debt payoff app.</footer>
 </div>
 <script>
@@ -187,7 +189,7 @@ footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);
   function income(){ return Math.max(0,parseFloat(amt.value)||0)*(+freq.value)/12; }
   function build(){
     document.getElementById('groups').innerHTML=K.map(function(k){ var g=G[k];
-      return '<div class="grp '+k+'"><h3>'+g.t+' <i id="sum-'+k+'"></i></h3><small>'+g.s+'</small><div class="lines">'
+      return '<div class="grp '+k+'"><h2>'+g.t+' <i id="sum-'+k+'"></i></h2><small>'+g.s+'</small><div class="lines">'
         +g.rows.map(function(r,i){ return '<div class="line"><input type="text" data-k="'+k+'" data-i="'+i+'" data-f="0" value="'+esc(r[0])+'" aria-label="Name of '+g.t.toLowerCase()+' line '+(i+1)+'"><input type="number" inputmode="decimal" min="0" step="10" data-k="'+k+'" data-i="'+i+'" data-f="1" value="'+r[1]+'" aria-label="'+esc(r[0])+' per month"><button class="x" type="button" data-k="'+k+'" data-del="'+i+'" aria-label="Remove '+esc(r[0])+'">×</button></div>'; }).join('')+'</div>'
         +'<button class="addl" type="button" data-add="'+k+'">+ Add a line</button></div>'; }).join('');
   }
@@ -289,6 +291,10 @@ footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);
     sid=sessionStorage.getItem('qs_tab'); if(!sid){ sid=Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4); sessionStorage.setItem('qs_tab',sid); } }catch(e){}
   if(/HeadlessChrome|bot|crawl|spider/i.test(navigator.userAgent||'')) ok=false;
   function post(t,row){ if(!ok||qsNo()||n>12) return; n++; try{ fetch(U+t,{method:'POST',keepalive:true,headers:{'apikey':K,'Authorization':'Bearer '+K,'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify(row)}).catch(function(){}); }catch(e){} }
+  // Typed feedback from a visitor who chose "Don't count me" (qs_notrack_by 'you') or whose browser sends Do Not Track or GPC is still sent, with no vid, no sid and no referrer.
+  // Owner and team devices (any other qs_notrack) and bots send nothing, as before.
+  function fbAnon(){ if(/HeadlessChrome|bot|crawl|spider/i.test(navigator.userAgent||'')) return false; var no=false, by=null; try{ no=localStorage.getItem('qs_notrack')==='1'; by=localStorage.getItem('qs_notrack_by'); }catch(e){} if(no&&by!=='you') return false; return qsDnt()||no; }
+  function postAnon(t,row){ if(n>12) return; n++; try{ fetch(U+t,{method:'POST',keepalive:true,credentials:'omit',referrerPolicy:'no-referrer',headers:{'apikey':K,'Authorization':'Bearer '+K,'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify(row)}).catch(function(){}); }catch(e){} }
   function ev(name,props){ props=props||{}; props.p=P; post('site_events',{vid:vid,sid:sid,name:name,props:props}); }
   var q={}; try{ q=Object.fromEntries(new URLSearchParams(location.search)); }catch(e){}
   var ref=''; try{ var r=document.referrer?new URL(document.referrer).hostname:''; ref=r&&r!==location.hostname?r:''; }catch(e){}
@@ -312,7 +318,7 @@ footer{margin:3rem 0 2rem;padding-top:1.2rem;border-top:1px solid var(--border);
     ev('helpful',{v:v});
     box.innerHTML=box.querySelector('style').outerHTML+'<p>'+(v?'Thanks! What would make it even better?':'Sorry about that. What were you looking for?')+'</p><small>Optional. Please do not include personal details like account numbers.</small><textarea id="qs-ht" maxlength="1000" aria-label="Your feedback"></textarea><div class="r"><button type="button" class="g" id="qs-hs">Send</button></div>';
     box.querySelector('#qs-hs').addEventListener('click',function(){ var m=(box.querySelector('#qs-ht').value||'').trim().slice(0,1000);
-      if(m) post('site_feedback',{vid:vid,page:P.slice(0,80),kind:'page',score:v,msg:m});
+      if(m){ if(fbAnon()) postAnon('site_feedback',{page:P.slice(0,80),kind:'page',score:v,msg:m}); else post('site_feedback',{vid:vid,page:P.slice(0,80),kind:'page',score:v,msg:m}); }
       box.innerHTML=box.querySelector('style').outerHTML+'<p>Thanks, that helps.</p>'; });
   });
 })();</script>
