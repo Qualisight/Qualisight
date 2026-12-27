@@ -2512,7 +2512,7 @@ function hkEdit(f){ if(_hk.edited[f]) return; _hk.edited[f]=true; try{ QA.log('h
     if(id!=='hk-rate') i.addEventListener('blur',()=>{ const v=hkNum(id); if(v>0 && v<=HK_MAX) i.value=(Math.round(v*100)/100).toLocaleString('en-CA'); }); });
   hkCost();   // the browser may have kept numbers typed before a reload
   try{ const lp=document.getElementById('landing-page');
-    if(!_hk.viewed && lp && !lp.classList.contains('hidden') && !document.documentElement.classList.contains('qs-returning')){ _hk.viewed=true; QA.log('hk_view',{dev:innerWidth<700?'mobile':'desktop'}); } }catch(e){}
+    if(!_hk.viewed && lp && !lp.classList.contains('hidden') && !document.documentElement.classList.contains('qs-returning')){ _hk.viewed=true; QA.log('hk_view',{dev:innerWidth<700?'mobile':'desktop', h:window.QS_HK_SEASON||'base'}); } }catch(e){}
 })();
 
 // ── Try it, no account: what is safe to spend each day until payday. The math is qsTryCalc and qsTryNext in js/core.js,

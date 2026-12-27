@@ -240,7 +240,9 @@ window.QS_HP=(function(){
   if((K==='debt' || K==='other') && !R.h){ R.h=H[v].h; R.s=H[v].s; }
   // The debt hook (Dec 24, 2026): a plain visit or a debt campaign with no plan waiting, no chosen headline and no challenge gets the cost box first (#lp-hook, hk* in js/landing.js)
   var hook = K==='debt' && !pick && !calc && !beat && !lookup && (!V || V.k==='debt');
-  if(hook){ R.h='Your debt is charging you <span class="hk-o">every single day.</span>'; R.s='Type what you owe. See what it costs you today, and the exact month you are free.'; }
+  if(hook){ R.h='Your debt is charging you <span class="hk-o">every single day.</span>'; R.s='Type what you owe. See what it costs you today, and the exact month you are free.';
+    // Holiday headline, Dec 26, 2026 to Jan 15, 2027 (Toronto); switches back by itself on Jan 16
+    try{ var hd=new Date(Date.now()-5*36e5).toISOString().slice(0,10); if(hd>='2026-12-26' && hd<='2027-01-15'){ R.h='Holiday spending on a credit card? <span class="hk-o">See what it costs you every day.</span>'; R.s='Type what you owe. Get today\'s cost and the exact month you are free.'; window.QS_HK_SEASON='holiday'; } }catch(e){} }
   if((K==='pay' || (K==='debt' && !pick && !calc && !beat)) && !V){ var A=null, u=qg('utm_source').toLowerCase(), r=''; try{ r=(document.referrer||'').toLowerCase().replace(/^https?:\/\/[^/]*qualisight\.ca.*/,''); }catch(e){}
     if(/chatgpt|openai|perplexity|copilot|bing\.com\/chat|gemini|bard\.google|claude\.ai|anthropic/.test(u+' '+r)) R.kw='Free Canadian budget and debt app'; }
   window.QS_HV = K==='pay' ? 'pay' : hook ? 'hook' : v; window.QS_HV_KIND=K;
@@ -1559,7 +1561,7 @@ window.QS_HP=(function(){
      signed-out visitor gets landing and events before Supabase and app. -->
 <script>if(!window.QS_CORE_EARLY) document.write('<script defer src="'+window.QS_CORE+'"><\/script>');</script>
 <script>if(window.QS_EAGER!==false) qsWriteApp(0,2);</script>
-<script defer src="/js/landing.js?v=31"></script>
+<script defer src="/js/landing.js?v=32"></script>
 <script>if(window.QS_EAGER!==false) qsWriteApp(2,3);</script>
 <!-- ═══════════ WALKTHROUGH ═══════════ -->
 <nav id="mobile-nav">
