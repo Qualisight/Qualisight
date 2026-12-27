@@ -41,6 +41,7 @@ PAGES = {
   'ontario-trillium-benefit-payment-dates-2027': [
     ('otb', '<title>Ontario Trillium Benefit Payment Dates 2027: Next Is {MDs}</title>'),
     ('otb', 'The next payment is {WMDY},'),                             # intro, after the list of all 12 dates
+    ('otb', '<meta name="description" content="Next Ontario Trillium Benefit payment: {WMDY}.'),
     ('otb', '<meta property="og:title" content="Ontario Trillium Benefit dates 2027: next one {MD}">'),
     ('otb', '<h1>Ontario Trillium Benefit payment dates 2027: next one is {MD}</h1>'),
     ('otb', '<span>Next OTB payment</span><b>{sMDY}</b><em id="g1">{W}</em>'),
@@ -51,7 +52,7 @@ PAGES = {
     ('gst', '<span>Next GST payment</span><b>{sMDY}</b>'),
   ],
   'cpp-oas-payment-dates-2027': [
-    ('cpp', '<title>CPP and OAS Payment Dates 2027: Next One Is {MD}</title>'),
+    ('cpp', '<title>CPP and OAS Payment Dates 2027: Next Is {MDs}, All 12 Dates</title>'),
     ('cpp', 'The next CPP and OAS payment is {WMDY}.'),
     ('cpp', '<meta property="og:title" content="CPP and OAS payment dates 2027: next one {MD}">'),
     ('cpp', '<h1>CPP and OAS payment dates 2027: next one is {MD}</h1>'),
@@ -66,13 +67,16 @@ PAGES = {
     ('gst', '<span>Next GST payment</span><b>{sMDY}</b>'),
   ],
   'gst-payment-dates-2027': [
-    # Since Dec 23, 2026 the title, social titles and intro list all four 2027 dates, so they no longer roll.
+    # The social titles and intro list all four 2027 dates, so they do not roll. Since Dec 26, 2026 the title and the status box name the next date again.
+    ('gst', '<title>GST Payment Dates 2027: Next Payment {MDs}, Up to $169.75</title>'),
     ('gst', 'Next GST payment: {WMDY}, up to'),                        # the description and the JSON-LD description
-    ('gst', '<h1>GST payment dates 2027: next one is {MD}</h1>'),
+    ('gst', '<h1>GST payment dates 2027: next payment is {MD}</h1>'),
+    ('gst', '<span>Next GST payment</span><b>{sMDY}</b><em id="g1">{W}</em>'),
+    ('gst', "el.textContent='{W}, '+left(daysTo('{ISO}'))"),           # the countdown under the first status box
   ],
 }
 # Text that names amounts only valid up to a date. Past it, a person must update the page.
-VALID_UNTIL = {('gst-payment-dates-2027', 'gst'): dt.date(2027, 4, 5)}   # $169.75 / $222.50 apply to the Jan and Apr 2027 payments
+VALID_UNTIL = {('gst-payment-dates-2027', 'gst'): dt.date(2027, 4, 5)}   # $169.75 / $222.50 (title, description, status box) apply to the Jan and Apr 2027 payments
 # Once the next payment is in 2027, these follow-on sentences repeat it; drop them right after a rolled answer.
 FIRST_OF_2027 = re.compile(r' (?:The first payment of 2027 is|In 2027 the first payment is) \w+, \w+ \d+\.')
 
