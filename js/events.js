@@ -134,6 +134,14 @@ function qaProjWatch(el, src){
   // signup_error {code, m} is logged once by acceptTermsAndCreate itself, so the sign-up error box is not watched here
   watchText('si-error','signin_error');
 
+  // ── Sign-up form: which field a person reached before leaving (Dec 28, 2026, experiment on signup_open to signup_done).
+  // Logs only the field name, once per page load, never what was typed.
+  (()=>{ const seen={}; const once=(k,p)=>{ if(seen[k]) return; seen[k]=1; try{ QA.log(k==='btn'?'su_btn':(k.endsWith('_t')?'su_typed':'su_field'),p); }catch(e){} };
+    [['cr-email','email'],['cr-pass','pass']].forEach(([id,f])=>{ const el=$(id); if(!el) return;
+      el.addEventListener('focus',()=>once(f,{f}));
+      el.addEventListener('input',()=>once(f+'_t',{f})); });
+    const b=$('cr-btn'); if(b) b.addEventListener('pointerdown',()=>once('btn',{})); })();
+
   // ── JavaScript errors (capped) ──
   let jsErr=0;
   const jsNoise=m=>/ResizeObserver loop|^Script error\.?$/i.test(String(m||''));
