@@ -59,6 +59,12 @@ let currentUser = null; // {id, name, email, isDemo}
 // 4.95% on Dec 29, 2026, so 5.95%). It was 6.5% here until Dec 29, 2026, which was higher than any current government student loan rate.
 const OB_DEBT_TYPES=[['credit_card','Credit card',20.99],['loc','Line of credit',9.5],['student_loan','Student loan',3],['car_loan','Car loan',7.9]];
 
+// A typical payment when the person has not told us theirs. Cards: 3% of the balance. Lines of credit: 2%. Loans are paid on a schedule:
+// a student loan over 114 months (the standard 9.5 years for a Canada Student Loan, checked Dec 29, 2026) and a car loan over 60 months (our assumption).
+function qsTypicalPay(bal,rate,type){ const a=+bal||0, r=(+rate||0)/1200, interest=a*r;
+  const amort=n=>r>0?a*r/(1-Math.pow(1+r,-n)):a/n;
+  let p=type==='student_loan'?Math.round(amort(114)):type==='car_loan'?Math.round(amort(60)):type==='loc'?Math.round(a*0.02):Math.round(a*0.03);
+  p=Math.max(25,p); if(p<=interest+1) p=Math.ceil(interest)+Math.max(25,Math.round(a*0.01)); return p; }
 function obMoney(n){ return '$'+Math.round(n).toLocaleString('en-CA'); }
 function obMonthOut(m){ const d=new Date(); d.setDate(1); d.setMonth(d.getMonth()+Math.max(0,Math.round(m))); return d.toLocaleDateString('en-CA',{month:'long',year:'numeric'}); }
 

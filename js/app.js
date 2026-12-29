@@ -2271,12 +2271,12 @@ function frRender(){
   frKeep();
   if(!(G.id==='payday'&&_fr.step===2)) setTimeout(()=>{ try{ document.getElementById(_fr.step===2||G.id==='payday'?'ob-a':'ob-b').focus(); }catch(e){} }, 250);
 }
-// A typical payment when the person has not told us theirs. Cards: 3% of the balance. Lines of credit: 2%. Loans are paid on a schedule:
-// a student loan over 114 months (the standard 9.5 years for a Canada Student Loan, checked Dec 29, 2026) and a car loan over 60 months (our assumption).
-function frTypicalPay(bal,rate,type){ const a=+bal||0, r=(+rate||0)/1200, interest=a*r;
-  const amort=n=>r>0?a*r/(1-Math.pow(1+r,-n)):a/n;
-  let p=type==='student_loan'?Math.round(amort(114)):type==='car_loan'?Math.round(amort(60)):type==='loc'?Math.round(a*0.02):Math.round(a*0.03);
-  p=Math.max(25,p); if(p<=interest+1) p=Math.ceil(interest)+Math.max(25,Math.round(a*0.01)); return p; }
+// [L2] the rule lives in js/core.js (qsTypicalPay), so the home page's debt box and setup guess the same payment
+function frTypicalPay(bal,rate,type){
+  if(typeof qsTypicalPay==='function') return qsTypicalPay(bal,rate,type);
+  // a tab opened before this version still has the older core.js in memory: fall back to the simple rule
+  const a=+bal||0, interest=a*(+rate||0)/1200; let p=Math.max(25,Math.round(a*0.03)); if(p<=interest+1) p=Math.ceil(interest)+Math.max(25,Math.round(a*0.01)); return p;
+}
 // "Stop running out before payday" on an empty budget goes straight to the Budget page's one-minute setup, so there is one path, not two.
 function frToBudgetOk(){
   try{

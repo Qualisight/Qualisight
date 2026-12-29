@@ -285,7 +285,7 @@ body.ctl{display:block;overflow:auto;background:#07090c;padding:16px}
 
   // ---- one race: a random but realistic set of Canadian debts, the same every time for the same seed
   // Rates: credit cards 19.99 to 22.99%, lines of credit 7 to 11%, car loans 6 to 9%, student loans near bank prime
-  // (prime was 4.70% from October 29, 2026). These are example ranges, not quotes.
+  // (prime was 4.95% from December 10, 2026). These are example ranges, not quotes.
   function makeDebts(s, nWant, budgetWant, kindsWant){
     var R=rng(s);
     function between(lo,hi,step){ return Math.round((lo+R()*(hi-lo))/step)*step; }

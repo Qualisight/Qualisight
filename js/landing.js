@@ -2394,10 +2394,10 @@ function lpMineUpdate(){
   // The debt waits in this browser for sign-up as it is typed. It never replaces a plan of several debts from the calculator (qsCalcKeep in js/core.js).
   const stash=(m,est)=>{ try{ if(!qsCarryOk() || qsCalcKeep()) return; const p={debts:[{n:T[1], b:owe, r:T[2], m}], extra:0, method:'snow', at:Date.now(), src:'hero'}; if(est) p.est=true; localStorage.setItem('qs_calc_plan', JSON.stringify(p)); }catch(e){} };
   if(!(owe>0)){ _lpm.when=''; out.innerHTML=''; out.classList.remove('has'); document.querySelector('.lp-hero')?.classList.remove('mine-on'); if(_lpp.debts){ apply(null); if(title) title.textContent='Sample plan: $25,500 owed'; } unstash(); if(btn&&btn.dataset.mine){ btn.textContent=btn.dataset.base||'Start free'; delete btn.dataset.mine; try{ if(_lpt.wrote && lpTryFirst()) lpTryBtn(true); lpPlansBtn(); }catch(e){} } return; }
-  const interest=owe*T[2]/1200, pay=payIn>0?payIn:Math.max(25,Math.round(owe*0.03));
+  const interest=owe*T[2]/1200, pay=payIn>0?payIn:qsTypicalPay(owe,T[2],T[0]);   // the same typical payment setup uses, by debt type
   if(pay<=interest+1){ _lpm.res={low:true, interest, pay}; out.innerHTML=`At about ${T[2]}% interest, ${obMoney(owe)} grows by ${obMoney(interest)} a month. Type a payment above that and the plan can finish.`; out.classList.remove('has'); document.querySelector('.lp-hero')?.classList.remove('mine-on');
     // the payment is too low for a date, but the debt they typed is kept (with a typical payment, marked as an estimate) so sign-up can still offer it
-    { let typ=Math.max(25,Math.round(owe*0.03)); if(typ<=interest+1) typ=Math.ceil(interest)+Math.max(25,Math.round(owe*0.01)); stash(typ,true); }
+    stash(qsTypicalPay(owe,T[2],T[0]),true);
     _lpm.when=''; if(btn){ btn.textContent='Save my plan free'; btn.dataset.mine='1'; delete btn.dataset.try; } return; }
   const debts=[{name:T[1], type:T[0]==='car_loan'?'auto':T[0], balance:owe, origBalance:owe, min:pay, rate:T[2], transactions:[]}];
   apply(debts); if(title) title.textContent='Your storm';
@@ -2457,7 +2457,7 @@ function hkCost(){
   box.classList.toggle('bad', !!R.err);
   return R;
 }
-// The payment to start from: 3% of the balance, at least $25, and always more than a month of interest (the same as the storm box's guess)
+// The payment to start from: 3% of the balance, at least $25, and always more than a month of interest (the same as the storm box's guess for a credit card)
 function hkDefPay(owe, rate){ const i=owe*rate/1200; let p=Math.max(25, Math.round(owe*0.03)); if(p<=i+1) p=Math.ceil(i)+Math.max(25, Math.round(owe*0.01)); return p; }
 function hkWhen(){
   const out=document.getElementById('hk-when'); if(!out || !_hk.shown) return;
