@@ -6683,3 +6683,16 @@ html.qs-hv-hook #landing-page .lp-hero.lp-hero--v4 .lp-hero-actions .lp-btn-seco
 /* Count my visits switch (Settings menu; the same switch is on /privacy/). Behaviour: QSC in js/bridge.js */
 .qs-cs{margin:.9rem 0}.qs-cs [role=switch]{display:flex;align-items:center;justify-content:space-between;gap:.8rem;width:100%;min-height:48px;margin:0;padding:.45rem .8rem;border:1px solid rgba(255,255,255,.14);border-radius:12px;background:#0e121a;color:#e8edf8;font:inherit;font-weight:600;text-align:left;cursor:pointer}.qs-cs [role=switch]:focus-visible{outline:2px solid #4ade80;outline-offset:2px}.qs-cs [aria-disabled=true]{cursor:not-allowed}.qs-sw{flex:none;position:relative;width:46px;height:28px;border-radius:14px;background:#262c38;box-shadow:inset 0 0 0 2px #8a94a8;transition:background .15s}.qs-sw::after{content:"";position:absolute;top:4px;left:4px;width:20px;height:20px;border-radius:50%;background:#c4ccdb;transition:transform .15s}.qs-cs [aria-checked=true] .qs-sw{background:#22c55e;box-shadow:none}.qs-cs [aria-checked=true] .qs-sw::after{background:#fff;transform:translateX(18px)}.qs-cs-note{margin:.35rem .15rem 0;min-height:2.8em;font-size:.85rem;line-height:1.4;color:#aeb8cb}@media(prefers-reduced-motion:reduce){.qs-sw,.qs-sw::after{transition:none}}
 #settings-dropdown .qs-cs{margin:0;padding:.45rem .6rem .5rem;border-bottom:1px solid var(--border)}#settings-dropdown .qs-cs [role=switch]{min-height:44px;padding:0 .4rem;border:0;background:transparent;font-size:.82rem;font-family:var(--font-body)}#settings-dropdown .qs-cs-note{margin:.1rem .4rem 0;min-height:0;max-width:200px;font-size:.74rem}
+/* first result, debt: fix the payment and rate right on the result (Dec 29, 2026) */
+.fr-fix{margin:0.2rem 0 0.9rem;padding:0.8rem;border:1px solid rgba(255,255,255,0.1);border-radius:14px;text-align:left}
+.fr-fix-h{font-weight:700;font-size:0.92rem;margin-bottom:0.55rem;color:var(--text)}
+.fr-fix-g{display:grid;grid-template-columns:1fr 1fr;gap:0.6rem}
+.fr-fix .ob2-field span{font-size:0.82rem}
+.fr-fix .ob2-input input{min-width:0;width:100%}
+.fr-fix .ob2-err:empty{display:none}
+.fr-fix-b{margin-top:0.65rem;width:100%;min-height:46px;border-radius:12px;border:1px solid var(--green);background:transparent;color:var(--green);font:inherit;font-weight:700;cursor:pointer}
+.fr-fix-b:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.fr-fix-b[hidden]{display:none}
+@keyframes frFlash{0%{opacity:0.35}100%{opacity:1}}
+.fr-flash{animation:frFlash 0.6s ease-out}
+@media (prefers-reduced-motion:reduce){.fr-flash{animation:none}}

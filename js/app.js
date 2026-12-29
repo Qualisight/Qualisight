@@ -2153,7 +2153,7 @@ function frImport(k){
 
 function showOnboarding(){
   _ob.step=1; _ob.quest=null; _ob.v={};
-  _fr.step=1; _fr.goal=null; _fr.v={}; _fr.ex=false; _fr.res=false; _fr.noGoal=false; _fr.t0=Date.now(); _fr.imp=null; _fr.calc=false; _fr.calcEst=false; _fr.calcMixed=false; _fr.short=false;
+  _fr.step=1; _fr.goal=null; _fr.v={}; _fr.ex=false; _fr.res=false; _fr.quick=false; _fr.fix=null; _fr.again=false; _fr.noGoal=false; _fr.t0=Date.now(); _fr.imp=null; _fr.calc=false; _fr.calcEst=false; _fr.calcMixed=false; _fr.short=false;
   let hint=''; try{ hint=sessionStorage.getItem('qs_fr_hint')||''; sessionStorage.removeItem('qs_fr_hint'); }catch(e){}
   _fr.hint=FR_GOALS.some(g=>g.id===hint)?hint:'';
   document.getElementById('onboarding-overlay').classList.add('open');
@@ -2205,7 +2205,7 @@ function frChips(id,vals,fmtFn){ return `<div class="ob2-chips">${vals.map(v=>`<
 function frBox(){ return document.querySelector('#onboarding-overlay .ob-box'); }
 function frFoot(skipLabel){
   return `<div class="ob2-err" id="ob-err" role="alert"></div>
-    <button type="button" class="ob2-go" id="fr-go" onclick="frNext()">${_fr.step===3?'Show my result':'Next'}</button>
+    <button type="button" class="ob2-go" id="fr-go" onclick="frNext()">${_fr.step===3?'Show my result':(_fr.goal==='debt'&&_fr.step===2)?'Show my debt-free date':'Next'}</button>
     <div class="ob2-safe">No bank login. Only you can see this.</div>
     <div class="ob2-row"><button type="button" class="ob2-skip" onclick="frBack()">Back</button><button type="button" class="ob2-skip" onclick="frSkip()">${skipLabel||'Skip this question'}</button></div>`;
 }
@@ -2238,7 +2238,7 @@ function frRender(){
     const T=OB_DEBT_TYPES.find(x=>x[0]===_fr.v.type)||OB_DEBT_TYPES[0];
     title='What do you pay on it each month?';
     skip='I am not sure, use typical numbers';
-    body=`${frField('ob-b','Your monthly payment',String(frTypicalPay(_fr.v.bal,T[2])),'What you really pay, not just the minimum. Not sure? Leave it blank and we use a typical payment.')}
+    body=`${frField('ob-b','Your monthly payment',String(frTypicalPay(_fr.v.bal,T[2],T[0])),'What you really pay, not just the minimum. Not sure? Leave it blank and we use a typical payment.')}
       ${frField('ob-c','Interest rate, percent a year',String(T[2]),`Your statement shows it. Leave it blank and we use ${T[2]}%, a typical rate for a ${T[1].toLowerCase()}.`,'%')}`;
   }
   if(G.id==='payday' && _fr.step===2){
@@ -2271,7 +2271,12 @@ function frRender(){
   frKeep();
   if(!(G.id==='payday'&&_fr.step===2)) setTimeout(()=>{ try{ document.getElementById(_fr.step===2||G.id==='payday'?'ob-a':'ob-b').focus(); }catch(e){} }, 250);
 }
-function frTypicalPay(bal,rate){ const a=+bal||0, interest=a*(+rate||0)/1200; let p=Math.max(25,Math.round(a*0.03)); if(p<=interest+1) p=Math.ceil(interest)+Math.max(25,Math.round(a*0.01)); return p; }
+// A typical payment when the person has not told us theirs. Cards: 3% of the balance. Lines of credit: 2%. Loans are paid on a schedule:
+// a student loan over 114 months (the standard 9.5 years for a Canada Student Loan, checked Dec 29, 2026) and a car loan over 60 months (our assumption).
+function frTypicalPay(bal,rate,type){ const a=+bal||0, r=(+rate||0)/1200, interest=a*r;
+  const amort=n=>r>0?a*r/(1-Math.pow(1+r,-n)):a/n;
+  let p=type==='student_loan'?Math.round(amort(114)):type==='car_loan'?Math.round(amort(60)):type==='loc'?Math.round(a*0.02):Math.round(a*0.03);
+  p=Math.max(25,p); if(p<=interest+1) p=Math.ceil(interest)+Math.max(25,Math.round(a*0.01)); return p; }
 // "Stop running out before payday" on an empty budget goes straight to the Budget page's one-minute setup, so there is one path, not two.
 function frToBudgetOk(){
   try{
@@ -2304,7 +2309,10 @@ function frNext(){
   if(G.id==='debt' && _fr.step===2){
     if(frBad(a,9999999)) return obErr(a>9999999?'That looks too high for one debt. Type what you owe on your biggest one, for example 5,000.':'Type roughly how much you owe, for example 5,000. A guess is fine.');
     const pick=document.querySelector('#ob-dtype button.on'); _fr.v.type=(pick&&pick.dataset.v)||OB_DEBT_TYPES[0][0]; _fr.v.bal=Math.round(a*100)/100;
-    frLog('fr_number',{g:'debt',step:2}); _fr.step=3; return frRender();
+    frLog('fr_number',{g:'debt',step:2});
+    // Dec 29, 2026: the date shows right after the balance, on a typical payment and rate. Both are fixed on the result screen (frFix).
+    const T2=OB_DEBT_TYPES.find(x=>x[0]===_fr.v.type)||OB_DEBT_TYPES[0];
+    _fr.quick=true; return frCommitDebt(T2[2], frTypicalPay(_fr.v.bal,T2[2],T2[0]), true);
   }
   if(G.id==='debt' && _fr.step===3){
     const T=OB_DEBT_TYPES.find(x=>x[0]===_fr.v.type)||OB_DEBT_TYPES[0];
@@ -2313,7 +2321,7 @@ function frNext(){
     if(rTxt!==''){ const r=parseFloat(rTxt.replace(/[%,\s]/g,'')); if(!(r>=0) || r>60) return obErr('Type the yearly interest rate as a number from 0 to 60, for example 20.99. Or leave it blank to use a typical rate.'); rate=Math.round(r*100)/100; } else est=true;
     const bTxt=String((document.getElementById('ob-b')||{}).value||'').trim();
     let pay;
-    if(bTxt===''){ pay=frTypicalPay(_fr.v.bal,rate); est=true; }
+    if(bTxt===''){ pay=frTypicalPay(_fr.v.bal,rate,T[0]); est=true; }
     else { if(frBad(b,9999999)) return obErr('Type what you pay each month, for example 150. Or leave it blank and we will use a typical payment.');
       const interest=_fr.v.bal*rate/1200; if(b<=interest+1) return obErr(`At ${rate}% interest, ${obMoney(_fr.v.bal)} grows by about ${obMoney(interest)} a month. Type a payment above that so the plan can finish.`);
       pay=Math.round(b*100)/100; }
@@ -2342,7 +2350,7 @@ function frSkip(){
   const G=frGoal();
   frLog('fr_skip',{g:G?G.id:'none',step:_fr.step}); frLog('onb_skip',{step:_fr.step});
   if(!G || _fr.step===1){ _fr.noGoal=true; return frExample('debt'); }
-  if(G.id==='debt'){ if(_fr.step===3 && _fr.v.bal>0){ const T=OB_DEBT_TYPES.find(x=>x[0]===_fr.v.type)||OB_DEBT_TYPES[0]; _fr.skipping=true; return frCommitDebt(T[2], frTypicalPay(_fr.v.bal,T[2]), true); } return frExample('debt'); }
+  if(G.id==='debt'){ if(_fr.step===3 && _fr.v.bal>0){ const T=OB_DEBT_TYPES.find(x=>x[0]===_fr.v.type)||OB_DEBT_TYPES[0]; _fr.skipping=true; return frCommitDebt(T[2], frTypicalPay(_fr.v.bal,T[2],T[0]), true); } return frExample('debt'); }
   if(G.id==='payday'){ if(_fr.step===2){ _fr.v.f='2w'; _fr.step=3; return frRender(); } return frExample('payday'); }
   if(G.id==='home'){ if(_fr.step===3 && _fr.v.price>0){ _fr.skipping=true; return frCommitHome(_fr.v.price,0,0,true); } return frExample('home'); }
 }
@@ -2360,10 +2368,47 @@ function frMark(goal,est){
 function frCommitDebt(rate,pay,est){
   const T=OB_DEBT_TYPES.find(x=>x[0]===_fr.v.type)||OB_DEBT_TYPES[0];
   dtFreshStart(); state.debts.push({name:T[1], type:T[0], balance:_fr.v.bal, origBalance:_fr.v.bal, min:pay, rate, intYm:dtYm(), addedYm:dtYm()});
+  if(est && _fr.quick) state.debts[state.debts.length-1].payEst=pay;   // the Debt page says "Typical payment" until they confirm or change it
+  _fr.fix={pay:false, rate:false};
   try{ if(!window._lpSandbox && currentUser && !currentUser.isDemo) localStorage.removeItem('qs_calc_plan'); }catch(e){}   // typed by hand instead: the waiting debt plan is not offered again
   if(Array.isArray(state.budgets) && !state.budgets.some(x=>x.cat==='Debt Payment')) state.budgets.push({cat:'Debt Payment',goal:0});
   _fr.goal='debt'; frMark('debt',est); save(); frResult();
 }
+// The debt setup just added: the one the result screen's fix box changes
+function d0q(){ const L=state.debts||[]; return L[L.length-1]||{}; }
+function frFixTyped(){ obErr(''); const b=document.getElementById('fr-fix-b'); if(b) b.hidden=false; }
+// Reads the fix box. Returns true when the result is up to date (changed and saved, or nothing to change), false when it showed an error.
+function frFix(){
+  const q=d0q(); if(!_fr.quick || !(q.balance>0) || !document.getElementById('ob-b')) return true;
+  if(obNumBad(['ob-b','ob-c'])) return false;
+  const F=_fr.fix||(_fr.fix={pay:false, rate:false});
+  const bEl=document.getElementById('ob-b'), rEl=document.getElementById('ob-c');
+  const bTxt=String(bEl.value||'').trim(), rTxt=rEl?String(rEl.value||'').replace(/%/g,'').trim():'';
+  const T=OB_DEBT_TYPES.find(x=>x[0]===q.type)||OB_DEBT_TYPES[0];
+  // a blank box goes back to the typical number; a number that differs from the one shown is theirs
+  let rate, pay, gaveRate=F.rate, gavePay=F.pay;
+  if(rTxt===''){ rate=T[2]; gaveRate=false; }
+  else { const r=obParse(rTxt); if(!(r>=0) || r>60){ obErr('Type the yearly interest rate as a number from 0 to 60, for example 20.99.'); try{ rEl.focus(); }catch(e){} return false; }
+    rate=Math.round(r*100)/100; if(Math.abs(rate-(+q.rate||0))>0.004) gaveRate=true; }
+  if(bTxt===''){ pay=frTypicalPay(q.balance,rate,q.type); gavePay=false; }
+  else { const b=obNum('ob-b');
+    if(frBad(b,9999999)){ obErr('Type what you pay each month, for example 150.'); try{ bEl.focus(); }catch(e){} return false; }
+    pay=Math.round(b*100)/100; if(Math.abs(pay-(+q.min||0))>0.004) gavePay=true;
+    if(!gavePay){ pay=frTypicalPay(q.balance,rate,q.type); }   // still our number: keep it typical for the rate now in use
+    const interest=q.balance*rate/1200;
+    if(pay<=interest+1){ obErr(`At ${rate}% interest, ${obMoney(q.balance)} grows by about ${obMoney(interest)} a month. Type a payment above that so the plan can finish.`); try{ bEl.focus(); }catch(e){} return false; } }
+  const same=Math.abs(pay-(+q.min||0))<0.005 && Math.abs(rate-(+q.rate||0))<0.005 && gavePay===F.pay && gaveRate===F.rate;
+  if(same){ const fb=document.getElementById('fr-fix-b'); if(fb) fb.hidden=true; return true; }
+  q.min=pay; q.rate=rate; F.pay=gavePay; F.rate=gaveRate;
+  if(gavePay) delete q.payEst; else q.payEst=pay;
+  const est=!(gavePay && gaveRate); try{ frS().est=est; }catch(e){}
+  frLog('fr_fix',{g:'debt',pay:gavePay,rate:gaveRate});
+  save(); _fr.again=true; frResult(); _fr.again=false;
+  try{ const d=document.getElementById('fr-date'); if(d){ d.classList.remove('fr-flash'); void d.offsetWidth; d.classList.add('fr-flash'); } }catch(e){}
+  return true;
+}
+// "See my dashboard" first saves anything typed in the fix box, so a number is never dropped
+function frSee(){ try{ const fb=document.getElementById('fr-fix-b'); if(fb && !fb.hidden && frFix()===false) return; }catch(e){} frDone(); }
 function frCommitPay(per,f,nextDate){
   const F=FR_FREQ.find(x=>x[0]===f)||FR_FREQ[1], monthly=Math.round(per*F[2]*100)/100;
   if(!(state.income||[]).length) obFillJars(monthly);
@@ -2506,13 +2551,28 @@ function frResult(){
       one=D.sooner>0?`Pay <b>$50 more a month</b> and you are free <b>${D.sooner} month${D.sooner===1?'':'s'} sooner</b>${D.saved>=1?`, with about <b>${obMoney(D.saved)}</b> less interest`:''}.`
         : D.saved>=1?`Pay <b>$50 more a month</b> and keep about <b>${obMoney(D.saved)}</b> of interest.`:'You are on a fast plan. Every extra dollar makes it sooner.';
       fine=(_fr.calc==='ex' || (_fr.calc==='hero' && _fr.calcEst))?frCalcNote():n===1?`Estimate at ${d0.rate}% and ${obMoney(d0.min)} a month${D.extra>0?`, plus ${obMoney(D.extra)} extra`:''}. Change it on the Debt page.`:'Estimate from your numbers. Change them on the Debt page.'; }
+    const FX=_fr.fix||{pay:false,rate:false}, fix=!!(_fr.quick && n===1 && !_fr.calc && !(D.extra>0)), q0=d0q();
+    if(fix && D.ok){
+      if(!FX.pay && !FX.rate){ t=`Debt-free by about <span id="fr-date">${D.label}</span>`; fine='We used a typical payment and rate. Change them above for your real date.'; }
+      else if(FX.pay && !FX.rate){ t=`Debt-free by about <span id="fr-date">${D.label}</span>`; fine=`We used a typical rate of ${q0.rate}%. Change it above if yours is different.`; }
+      else if(!FX.pay && FX.rate){ t=`Debt-free by about <span id="fr-date">${D.label}</span>`; fine=`We used a typical payment of ${obMoney(q0.min)} a month. Change it above if yours is different.`; }
+      else fine=`Your date at ${q0.rate}% and ${obMoney(q0.min)} a month. You can change it on the Debt page.`;
+    }
+    const fixH=(FX.pay&&FX.rate)?'Your numbers':(!FX.pay&&!FX.rate)?'Is this what you pay? Fix it for your real date.':FX.pay?'Is this your rate? Fix it for your real date.':'Is this what you pay? Fix it for your real date.';
     box.innerHTML=`<div class="ob2 fr fr-res fr-res-debt">${frDots(4)}
-      <h2 class="ob2-title">${t}</h2>
+      <h2 class="ob2-title" aria-live="polite">${t}</h2>
       <p class="ob2-sub ob2-boost">${one}</p>
-      <button type="button" class="ob2-go" onclick="frDone()">See my dashboard</button>
+      ${fix?`<div class="fr-fix"><div class="fr-fix-h">${fixH}</div>
+        <div class="fr-fix-g"><label class="ob2-field" for="ob-b"><span>Monthly payment</span><div class="ob2-input"><em>$</em><input id="ob-b" type="text" inputmode="decimal" autocomplete="off" oninput="frFixTyped()" onkeydown="if(event.key==='Enter'){event.preventDefault();frFix()}"></div></label>
+        <label class="ob2-field" for="ob-c"><span>Interest rate</span><div class="ob2-input fr-pct"><em>%</em><input id="ob-c" type="text" inputmode="decimal" autocomplete="off" oninput="frFixTyped()" onkeydown="if(event.key==='Enter'){event.preventDefault();frFix()}"></div></label></div>
+        <div class="ob2-err" id="ob-err" role="alert"></div>
+        <button type="button" class="fr-fix-b" id="fr-fix-b" onclick="frFix()" hidden>Update my date</button></div>`:''}
+      <button type="button" class="ob2-go" id="fr-see" onclick="frSee()">See my dashboard</button>
       ${fine?`<div class="ob2-safe ob2-assume" id="fr-assume">${fine}</div>`:''}</div>`;
+    if(fix){ try{ const q=d0q(); document.getElementById('ob-b').value=Number(q.min||0).toLocaleString('en-CA',{maximumFractionDigits:2}); document.getElementById('ob-c').value=String(q.rate); }catch(e){} }
     try{ box.scrollTop=0; const ov=document.getElementById('onboarding-overlay'); if(ov) ov.scrollTop=0; }catch(e){}
-    frLog('fr_result',{g, real:true, est, secs:frSecs()});
+    if(!_fr.again) frLog('fr_result',{g, real:true, est, quick:!!_fr.quick, secs:frSecs()});
+    else { try{ const sb=document.getElementById('fr-see'); if(sb) sb.focus({preventScroll:true}); }catch(e){} }
     try{ if(D.ok) fbResultSeen('debt'); }catch(e){}
     if(!_mcReady){ try{ mcReadyCheck(); }catch(e){} }
     try{ if(typeof qaProjWatch==='function') qaProjWatch(document.getElementById('fr-assume'),'first'); }catch(e){}
@@ -2576,7 +2636,7 @@ function frExampleGo(){
   const a=obNum('ob-a'), g=_fr.goal;
   if(g==='debt'){ if(frBad(a,9999999)) return obErr('Type roughly how much you owe, for example 5,000.');
     _fr.v={type:OB_DEBT_TYPES[0][0], bal:Math.round(a*100)/100}; _fr.ex=false; frLog('fr_number',{g,step:4,est:true});
-    return frCommitDebt(OB_DEBT_TYPES[0][2], frTypicalPay(a,OB_DEBT_TYPES[0][2]), true); }
+    _fr.quick=true; return frCommitDebt(OB_DEBT_TYPES[0][2], frTypicalPay(a,OB_DEBT_TYPES[0][2],OB_DEBT_TYPES[0][0]), true); }
   if(g==='payday'){ if(frBad(a,1000000)) return obErr('Type roughly what you take home each month, for example 3,500.');
     _fr.ex=false; frLog('fr_number',{g,step:4,est:true}); return frCommitPay(a,'m',null); }
   if(g==='home'){ if(!(a>=50000) || a>50000000) return obErr('Type the price of a home you would like, for example 650,000.');
