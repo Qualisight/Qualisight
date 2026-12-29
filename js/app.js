@@ -2239,7 +2239,7 @@ function frRender(){
     title='What do you pay on it each month?';
     skip='I am not sure, use typical numbers';
     body=`${frField('ob-b','Your monthly payment',String(frTypicalPay(_fr.v.bal,T[2],T[0])),'What you really pay, not just the minimum. Not sure? Leave it blank and we use a typical payment.')}
-      ${frField('ob-c','Interest rate, percent a year',String(T[2]),`Your statement shows it. Leave it blank and we use ${T[2]}%, a typical rate for a ${T[1].toLowerCase()}.`,'%')}`;
+      ${frField('ob-c','Interest rate, percent a year',String(T[2]),`Your statement shows it. Leave it blank and we use ${T[2]}%, a typical rate for a ${T[1].toLowerCase()}.${T[0]==='student_loan'?' On government student loans the federal part charges 0%. In Ontario, the provincial part charges prime plus 1%.':''}`,'%')}`;
   }
   if(G.id==='payday' && _fr.step===2){
     title='How often are you paid?';
@@ -2552,9 +2552,11 @@ function frResult(){
         : D.saved>=1?`Pay <b>$50 more a month</b> and keep about <b>${obMoney(D.saved)}</b> of interest.`:'You are on a fast plan. Every extra dollar makes it sooner.';
       fine=(_fr.calc==='ex' || (_fr.calc==='hero' && _fr.calcEst))?frCalcNote():n===1?`Estimate at ${d0.rate}% and ${obMoney(d0.min)} a month${D.extra>0?`, plus ${obMoney(D.extra)} extra`:''}. Change it on the Debt page.`:'Estimate from your numbers. Change them on the Debt page.'; }
     const FX=_fr.fix||{pay:false,rate:false}, fix=!!(_fr.quick && n===1 && !_fr.calc && !(D.extra>0)), q0=d0q();
+    // student loans: say why the typical rate is low (checked Dec 29, 2026: Canada.ca and ontario.ca "Pay back OSAP")
+    const SL=q0.type==='student_loan', SLN=SL?' Government student loans: the federal part charges 0%. In Ontario, the provincial part charges prime plus 1%. A bank student loan charges more, so type your rate.':'';
     if(fix && D.ok){
-      if(!FX.pay && !FX.rate){ t=`Debt-free by about <span id="fr-date">${D.label}</span>`; fine='We used a typical payment and rate. Change them above for your real date.'; }
-      else if(FX.pay && !FX.rate){ t=`Debt-free by about <span id="fr-date">${D.label}</span>`; fine=`We used a typical rate of ${q0.rate}%. Change it above if yours is different.`; }
+      if(!FX.pay && !FX.rate){ t=`Debt-free by about <span id="fr-date">${D.label}</span>`; fine=(SL?'We guessed your payment and rate. Change them above for your real date.':'We used a typical payment and rate. Change them above for your real date.')+SLN; }
+      else if(FX.pay && !FX.rate){ t=`Debt-free by about <span id="fr-date">${D.label}</span>`; fine=(SL?`We guessed a rate of ${q0.rate}%. Change it above if yours is different.`:`We used a typical rate of ${q0.rate}%. Change it above if yours is different.`)+SLN; }
       else if(!FX.pay && FX.rate){ t=`Debt-free by about <span id="fr-date">${D.label}</span>`; fine=`We used a typical payment of ${obMoney(q0.min)} a month. Change it above if yours is different.`; }
       else fine=`Your date at ${q0.rate}% and ${obMoney(q0.min)} a month. You can change it on the Debt page.`;
     }

@@ -54,7 +54,10 @@ const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFz
 
 let currentUser = null; // {id, name, email, isDemo}
 
-const OB_DEBT_TYPES=[['credit_card','Credit card',20.99],['loc','Line of credit',9.5],['student_loan','Student loan',6.5],['car_loan','Car loan',7.9]];
+// Typical rates used only until the person types their own. Student loan: 3% is our assumption for a mixed OSAP loan. The federal part
+// charges 0% (Canada.ca, in force since April 1, 2023) and the Ontario part charges prime plus 1% (ontario.ca "Pay back OSAP"; prime was
+// 4.95% on Dec 29, 2026, so 5.95%). It was 6.5% here until Dec 29, 2026, which was higher than any current government student loan rate.
+const OB_DEBT_TYPES=[['credit_card','Credit card',20.99],['loc','Line of credit',9.5],['student_loan','Student loan',3],['car_loan','Car loan',7.9]];
 
 function obMoney(n){ return '$'+Math.round(n).toLocaleString('en-CA'); }
 function obMonthOut(m){ const d=new Date(); d.setDate(1); d.setMonth(d.getMonth()+Math.max(0,Math.round(m))); return d.toLocaleDateString('en-CA',{month:'long',year:'numeric'}); }
