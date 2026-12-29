@@ -17892,7 +17892,10 @@ function renderAll(){
         let sq=null; try{ sq=new URLSearchParams(location.search).get('signup'); }catch(e){}
         if(sq==='1' && iq!=='1'){
           try{ const u=new URL(location.href); u.searchParams.delete('signup'); history.replaceState(null,'',u.pathname+(u.searchParams.toString()?'?'+u.searchParams:'')+u.hash); }catch(e){}
-          let t2=0; const go=()=>{ if(typeof lpShowSignup!=='function'){ if(++t2<60) return setTimeout(go,50); return; } try{ lpShowSignup(); }catch(e){} };
+          // A content page's "Start free" box leaves the typed email in this tab: fill it in, then the cursor waits in the password box
+          let t2=0; const go=()=>{ if(typeof lpShowSignup!=='function'){ if(++t2<60) return setTimeout(go,50); return; } try{ lpShowSignup(); }catch(e){}
+            try{ const je=sessionStorage.getItem('qs_join_email'); sessionStorage.removeItem('qs_join_email');
+              if(je && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(je) && je.length<=200){ setTimeout(()=>{ try{ const em=document.getElementById('cr-email'), pw=document.getElementById('cr-pass'); if(em && !em.value) em.value=je; if(pw) pw.focus(); QA.log('signup_prefill',{}); }catch(e){} },250); } }catch(e){} };
           setTimeout(go,60);
         }
       }
@@ -17907,3 +17910,5 @@ function renderAll(){
   document.documentElement.classList.remove('qs-returning');
   window._qsInitDone=true; try{ window.dispatchEvent(new Event('qs:init')); }catch(e){}   // [L2] taps made before this file loaded run now (js/core.js)
 })();
+// The email a content page's "Start free" box left in this tab is only for the sign-up form. Clear it on any other visit, and for someone already signed in.
+try{ if(!/[?&]signup=1/.test(location.search)) sessionStorage.removeItem('qs_join_email'); else setTimeout(()=>{ try{ if(typeof currentUser!=='undefined' && currentUser) sessionStorage.removeItem('qs_join_email'); }catch(e){} },4000); }catch(e){}

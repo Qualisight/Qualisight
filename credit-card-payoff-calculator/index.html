@@ -301,6 +301,6 @@ table.sal{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}table.
   if('IntersectionObserver' in window){ var io=new IntersectionObserver(function(es){ es.forEach(function(e){ seen[e.target===res?'res':'cta']=e.intersectionRatio>=0.5; }); upd(); },{threshold:[0,0.5,1]}); io.observe(res); io.observe(main.closest('.cta')); }
   new MutationObserver(read).observe(res,{childList:true,subtree:true,characterData:true}); read();
 }catch(e){}})();</script>
-<script defer src="/js/bridge.js?v=4"></script>
+<script defer src="/js/bridge.js?v=5"></script>
 </body>
 </html>

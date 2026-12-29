@@ -328,6 +328,6 @@ table.sal{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}table.
 
 <script>/* "Your turn" prompt: points at the first input until the visitor types something. */(function(){var SEL="#b0",AN="#debts",MSG="These are example debts. Type what you owe to see your own plan.";function done(){document.body.classList.add("qs-yt-done");var c=document.getElementById("qsYt");if(c)c.remove();}try{var el=document.querySelector(SEL);if(!el)return;var a=(AN&&el.closest(AN))||el.closest("label")||el;var c=document.createElement("div");c.id="qsYt";c.className="qs-yt";c.setAttribute("role","note");c.textContent=MSG;a.parentNode.insertBefore(c,a);document.addEventListener("focusin",function(e){var t=e.target;if(t&&t.matches&&t.matches(SEL)&&!document.body.classList.contains("qs-yt-done"))setTimeout(function(){try{t.select()}catch(x){}},0);});document.addEventListener("input",function(e){var t=e.target;if(t&&/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)&&!(t.closest&&t.closest("form[data-nofx]")))done();},true);}catch(x){}})();</script>
 
-<script defer src="/js/bridge.js?v=4"></script>
+<script defer src="/js/bridge.js?v=5"></script>
 </body>
 </html>
