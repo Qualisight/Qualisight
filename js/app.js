@@ -16524,7 +16524,7 @@ function showPaywall(src){
     if(ul) ul.innerHTML = keys.map(k=>`<li id="pw-li-${k}"><strong>${F[k][0]}.</strong> ${F[k][1]}</li>`).join('');
   }catch(e){}
   // The first charge date (endTxt in the context) is the trial end, or now + 49 hours if that is later (create-checkout uses the same rule)
-  window._pwCtx={deferred,endTxt:chargeTxt};
+  window._pwCtx={deferred,endTxt:chargeTxt}; window._pwSrc=src||'other'; window._pwBought=false;
   pwRender();
   try{ QA.log('paywall_view',{trial:inTrial,days,src:src||'other',debt:hasDebt,home:homeGoal,lead:lead?lead.kind:'none'}); }catch(e){}
   try{ pwOwnLine(); }catch(e){}
@@ -16575,7 +16575,10 @@ function pwRender(){
     : `Charged ${amt} today, then ${amt} every ${per} until you cancel. Cancel anytime in Settings.`+(yr?'':' Have a code? Enter it at checkout.');
 }
 function closePaywall(){
-  document.getElementById('paywall-overlay').classList.remove('open');
+  const _ov=document.getElementById('paywall-overlay');
+  // counted only when it was open and no checkout was started, so we can see who looked and left
+  try{ if(_ov.classList.contains('open') && !window._pwBought) QA.log('paywall_close',{src:window._pwSrc||'other',plan:_pwPlan,trial:trialMsLeft()>0}); }catch(e){}
+  _ov.classList.remove('open');
   try{ const b=window._pwBack; window._pwBack=null; if(b && document.contains(b) && b.focus) b.focus({preventScroll:true}); }catch(e){}
 }
 
@@ -16590,20 +16593,24 @@ function gateCheck(page){
 async function startCheckout(){
   const btn = document.getElementById('paywall-subscribe-btn');
   btn.disabled=true; btn.textContent='Opening secure checkout…';
+  // Dec 29, 2026: checkout is counted (anonymous, no amounts), so we can see who starts it and where it fails
+  const _ci={plan:_pwPlan, trial:trialMsLeft()>0, src:window._pwSrc||'other'};
+  try{ QA.log('checkout_start',_ci); }catch(e){}
   // Our own checkout session: during the trial, Stripe waits until the trial ends to charge.
   try{
     const { data, error } = await sb.functions.invoke('create-checkout', { body: { plan:_pwPlan } });
-    if(!error && data?.url){ window.location.href = data.url; return; }
+    if(!error && data?.url){ window._pwBought=true; try{ QA.log('checkout_open',_ci); QA.flush(); }catch(e){} window.location.href = data.url; return; }
     let d=data; if(error?.context && typeof error.context.json==='function'){ try{ d=await error.context.json(); }catch(e){} }
-    if(d?.error==='already_subscribed'){ btn.disabled=false; closePaywall(); await loadSubscription(); updateTrialBanner(); showToast('<strong>You are already subscribed.</strong>'); return; }
+    if(d?.error==='already_subscribed'){ try{ QA.log('checkout_fail',{..._ci,why:'already'}); }catch(e){} btn.disabled=false; closePaywall(); await loadSubscription(); updateTrialBanner(); showToast('<strong>You are already subscribed.</strong>'); return; }
   }catch(e){}
   // Fallback: the Stripe payment link charges right away, so only use it once the trial is over
-  if(trialMsLeft() > 0 || _pwPlan==='year'){ btn.disabled=false; btn.textContent='Try again'; showToast('<strong>Checkout did not open.</strong><br>Please try again in a minute. Nothing was charged.'); return; }
+  if(trialMsLeft() > 0 || _pwPlan==='year'){ try{ QA.log('checkout_fail',{..._ci,why:'no_session'}); }catch(e){} btn.disabled=false; btn.textContent='Try again'; showToast('<strong>Checkout did not open.</strong><br>Please try again in a minute. Nothing was charged.'); return; }
   const base   = 'https://buy.stripe.com/8x2dRb1jM5Bf5FPaih7ok00';
   const params = new URLSearchParams();
   if(currentUser?.email) params.set('prefilled_email', currentUser.email);
   // Lets the webhook link the payment to this exact account
   if(currentUser?.id) params.set('client_reference_id', currentUser.id);
+  window._pwBought=true; try{ QA.log('checkout_open',{..._ci,link:true}); QA.flush(); }catch(e){}
   window.location.href = base + (params.toString() ? '?'+params.toString() : '');
 }
 
@@ -16612,10 +16619,12 @@ function checkPaymentReturn(){
   if(params.get('payment')==='success'){
     // Don't trust the URL. Wait for Stripe's webhook to confirm the payment on the server.
     history.replaceState(null,'',window.location.pathname);
+    try{ QA.log('checkout_return',{ok:true}); }catch(e){}
     closePaywall();
     showToast('<strong>You are subscribed.</strong><br>Confirming with Stripe, this takes a few seconds.');
     waitForPremium();
   } else if(params.get('payment')==='cancel'){
+    try{ QA.log('checkout_return',{ok:false}); }catch(e){}
     history.replaceState(null,'',window.location.pathname);
   }
 }
