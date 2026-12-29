@@ -10753,6 +10753,8 @@ ${(() => {
 // It follows the same rules as the real coach: plain words, one next step, no investment picks, no limits quoted from memory.
 function demoReply(msg){
   const t=String(msg||'').toLowerCase(), $=n=>'$'+Math.round(Math.abs(n)).toLocaleString('en-CA');
+  // The demo answers from a script. A message about suicide or self-harm gets care and the crisis line, never a money tip.
+  if(/\b(?:suicid\w*|kill(?:ing)? my ?self|end(?:ing)? my (?:own )?life|end it all|self[- ]?harm\w*|hurt(?:ing)? myself|better off without me|want to die|wish i (?:was|were) dead|(?:don'?t|do not) want to (?:be here|live|be alive))\b/.test(t)) return "I'm really glad you said that, and I'm sorry things feel this heavy. You can call or text 9-8-8, Canada's Suicide Crisis Helpline, at any time, day or night. If you are in danger, call 911. Please reach out to someone you trust today.";
   const sum=(a,f)=>(a||[]).reduce((s,x)=>s+(+f(x)||0),0);
   const inc=sum(state.income,x=>x.actual), spent=sum(state.expenses,x=>x.actual), net=inc-spent, rate=inc>0?Math.round(net/inc*100):0;
   const goals=(state.budgets||[]).filter(b=>b.goal>0).map(b=>({cat:b.cat, goal:b.goal, spent:sum((state.expenses||[]).filter(e=>e.cat===b.cat),x=>x.actual)}));
@@ -10975,9 +10977,12 @@ function aiLogApply(logs){
 function aiShowReply(reply, info){
   const _lg=aiLogParse(reply); reply=_lg.clean;
   const _ap=(!info.demo && _lg.logs.length) ? aiLogApply(_lg.logs) : {done:[],undo:[],skipped:[]};
-  const {text, act}=aiAction(reply);
+  let {text, act}=aiAction(reply);
+  // A reply that carries the 9-8-8 crisis line gets nothing under it: no button, no suggested questions, no rating.
+  const care=/\b9-8-8\b|suicide crisis helpline/i.test(text);
+  if(care){ act=null; text=text.replace(/^\*{0,2}next step:.*$/gim,'').replace(/\n{3,}/g,'\n\n').trim(); }
   const m=appendMsg(text,'bot');
-  if(info.demo){ const tg=document.createElement('div'); tg.className='ai-demo-tag'; tg.textContent='Sample answer from the demo'; m.prepend(tg); }
+  if(info.demo && !care){ const tg=document.createElement('div'); tg.className='ai-demo-tag'; tg.textContent='Sample answer from the demo'; m.prepend(tg); }
   chatHistory.push({role:'assistant', content:text});
   try{ QA.log('ai_reply',{ok:true, demo:!!info.demo, ms:info.ms, act:act?act.k:''}); }catch(e){}
   if(_ap.done.length){ const r=document.createElement('div'); r.className='ai-logged';
@@ -10985,27 +10990,27 @@ function aiShowReply(reply, info){
     r.querySelector('button').onclick=()=>{ _ap.undo.slice().reverse().forEach(f=>{ try{ f(); }catch(_){} }); try{ save(); renderAll(); }catch(_){} r.innerHTML='<span>Undone. Nothing was added.</span>'; try{ QA.log('ai_log_undo',{n:_ap.done.length}); }catch(_){} };
     m.appendChild(r); try{ QA.log('ai_log',{n:_ap.done.length, skip:_ap.skipped.length}); }catch(_){} }
   else if(_ap.skipped.length){ const r=document.createElement('div'); r.className='ai-logged'; r.innerHTML='<span>I could not match that to your categories or debts, so nothing was added. You can add it on the Budget or Debt page.</span>'; m.appendChild(r); }
-  if(Array.isArray(info.sources) && info.sources.length){ const s=document.createElement('div'); s.className='ai-src';
+  if(!care && Array.isArray(info.sources) && info.sources.length){ const s=document.createElement('div'); s.className='ai-src';
     s.innerHTML='Sources: '+info.sources.slice(0,3).map(x=>{ let h=''; try{ h=new URL(x.url).hostname.replace(/^www\./,''); }catch(_){ return ''; } return `<a href="${escHtml(x.url)}" target="_blank" rel="noopener">${escHtml(h)}</a>`; }).filter(Boolean).join(', ');
     m.appendChild(s); }
   if(act){ const b=document.createElement('button'); b.type='button'; b.className='ai-act'; b.textContent=act.label; b.onclick=()=>aiRunAct(act); m.appendChild(b); }
-  try{ (Array.isArray(info.remember)?info.remember:[]).slice(0,1).forEach(f=>{ const t=cmAdd(f); if(!t) return;
+  try{ (care?[]:Array.isArray(info.remember)?info.remember:[]).slice(0,1).forEach(f=>{ const t=cmAdd(f); if(!t) return;
     const r=document.createElement('div'); r.className='ai-mem';
     r.innerHTML=`<span>Saved to your coach's notes: ${escHtml(t)}</span> <button type="button">Undo</button> <button type="button">See all</button>`;
     const bs=r.querySelectorAll('button'); bs[0].onclick=()=>{ cmForget(t); r.innerHTML='<span>Not saved.</span>'; }; bs[1].onclick=()=>cmShow();
     m.appendChild(r); }); }catch(e){}
   try{ chatKeep(); }catch(e){}
-  const fl=aiFollowList(info.follow);
+  const fl=care?[]:aiFollowList(info.follow);
   if(fl.length){ const f=document.createElement('div'); f.className='ai-follow'; f.setAttribute('aria-label','Ask next');
     fl.forEach(([l,a])=>{ const b=document.createElement('button'); b.type='button'; b.textContent=l; b.onclick=()=>{ try{ QA.log('ai_follow',{own:Array.isArray(info.follow)&&info.follow.length>0}); }catch(_){} quickAsk(a,'follow'); }; f.appendChild(b); });
     m.appendChild(f); }
-  const fb=document.createElement('div'); fb.className='ai-fb';
+  const fb=document.createElement('div'); fb.className='ai-fb'; if(care) fb.style.display='none';
   fb.innerHTML='<span>Was this helpful?</span><button type="button" data-up="1">Yes</button><button type="button" data-up="0">No</button>';
   fb.onclick=e=>{ const b=e.target.closest('button'); if(!b) return; const up=b.dataset.up==='1';
     try{ QA.log('ai_feedback',{up, demo:!!info.demo, turn:chatHistory.length}); }catch(_){}
     fb.innerHTML=up?'<span>Thanks. Glad it helped.</span>':'<span>Thanks for telling me. Try asking it a different way, or ask for one specific number.</span>'; };
   m.appendChild(fb);
-  if(typeof info.left==='number' && info.left>=0 && info.left<=5){ const l=document.createElement('div'); l.className='ai-left'; l.textContent=info.left===0?'That was your last question for today. More tomorrow.':`${info.left} question${info.left===1?'':'s'} left today.`; m.appendChild(l); }
+  if(!care && typeof info.left==='number' && info.left>=0 && info.left<=5){ const l=document.createElement('div'); l.className='ai-left'; l.textContent=info.left===0?'That was your last question for today. More tomorrow.':`${info.left} question${info.left===1?'':'s'} left today.`; m.appendChild(l); }
   const el=document.getElementById('ai-messages'); if(el) el.scrollTop=el.scrollHeight;
 }
 // ── Coach memory: a few short facts the person told the coach, kept with their own data so the coach knows them next time ──
