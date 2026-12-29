@@ -241,6 +241,7 @@ function authClearForms(){
   _siFails=0;
 }
 async function logout(){
+  try{ sessionStorage.removeItem('qs_fr_resume'); }catch(e){}
   try{ authClearForms(); }catch(e){}
   try{ localStorage.removeItem('qs_next_page'); localStorage.removeItem('qs_next'); }catch(e){}
   // numbers typed before sign-up never wait for the next person on a shared device
@@ -2152,7 +2153,7 @@ function frImport(k){
 
 function showOnboarding(){
   _ob.step=1; _ob.quest=null; _ob.v={};
-  _fr.step=1; _fr.goal=null; _fr.v={}; _fr.ex=false; _fr.noGoal=false; _fr.t0=Date.now(); _fr.imp=null; _fr.calc=false; _fr.calcEst=false; _fr.calcMixed=false; _fr.short=false;
+  _fr.step=1; _fr.goal=null; _fr.v={}; _fr.ex=false; _fr.res=false; _fr.noGoal=false; _fr.t0=Date.now(); _fr.imp=null; _fr.calc=false; _fr.calcEst=false; _fr.calcMixed=false; _fr.short=false;
   let hint=''; try{ hint=sessionStorage.getItem('qs_fr_hint')||''; sessionStorage.removeItem('qs_fr_hint'); }catch(e){}
   _fr.hint=FR_GOALS.some(g=>g.id===hint)?hint:'';
   document.getElementById('onboarding-overlay').classList.add('open');
@@ -2160,8 +2161,42 @@ function showOnboarding(){
   // They tapped Save on the home page's debt hook: that tap was the choice, so the plan comes in and the result shows, with no goal screen in between
   try{ const cp=!(state.debts||[]).length && !window._lpSandbox && currentUser && !currentUser.isDemo && obCalcPlan();
     if(cp && cp.hk){ frLog('fr_import',{k:'calc', at:'hook'}); obImportCalc(); if(_fr.goal==='debt') return; } }catch(e){ console.warn('hook import',e); }
+  if(frResume()) return;
   frRender();
 }
+// Setup survives a reload. People leave to check a balance in their bank's app, and a phone often reloads the tab when they come back.
+// The answers so far stay in this tab only (sessionStorage), for 2 hours at most, and are cleared once the result shows or setup closes.
+function frKeep(){ try{
+    const ov=document.getElementById('onboarding-overlay');
+    if(window._lpSandbox || !currentUser || !currentUser.id || currentUser.isDemo || !ov || !ov.classList.contains('open') || !(_fr.step>=2) || !_fr.goal || _fr.ex || _fr.res) return;
+    const f={}; ['ob-a','ob-b','ob-c','fr-payday'].forEach(id=>{ const el=document.getElementById(id); if(el && el.value) f[id]=String(el.value).slice(0,20); });
+    const pick=document.querySelector('#ob-dtype button.on'); if(pick && pick.dataset.v) f.type=pick.dataset.v;
+    sessionStorage.setItem('qs_fr_resume', JSON.stringify({u:currentUser.id, t:Date.now(), t0:_fr.t0||0, goal:_fr.goal, step:_fr.step, v:_fr.v, f}));
+  }catch(e){} }
+function frKeepClear(){ try{ sessionStorage.removeItem('qs_fr_resume'); }catch(e){} }
+function frResume(){ try{
+    const raw=sessionStorage.getItem('qs_fr_resume'); if(!raw) return false;
+    const R=JSON.parse(raw);
+    if(!R || typeof R!=='object' || !currentUser || !currentUser.id || currentUser.isDemo || R.u!==currentUser.id || !(R.t<=Date.now()) || !(Date.now()-R.t<72e5) || !(R.step===2||R.step===3) || !FR_GOALS.some(g=>g.id===R.goal)){ frKeepClear(); return false; }
+    if(R.goal==='payday' && frToBudgetOk()){ frKeepClear(); return false; }
+    // only known, sane answers come back: anything else is dropped and the step is asked again
+    const V=(R.v&&typeof R.v==='object')?R.v:{}, v={};
+    if(typeof V.bal==='number' && V.bal>0 && V.bal<=9999999) v.bal=Math.round(V.bal*100)/100;
+    if(typeof V.price==='number' && V.price>=50000 && V.price<=50000000) v.price=Math.round(V.price);
+    if(OB_DEBT_TYPES.some(x=>x[0]===V.type)) v.type=V.type;
+    if(FR_FREQ.some(x=>x[0]===V.f)) v.f=V.f;
+    _fr.goal=R.goal; _fr.step=R.step; _fr.v=v;
+    if(R.step===3 && ((R.goal==='debt' && !v.bal) || (R.goal==='home' && !v.price) || (R.goal==='payday' && !v.f))) _fr.step=2;
+    if(typeof R.t0==='number' && R.t0>0 && R.t0<=R.t) _fr.t0=R.t0;
+    frLog('fr_resume',{g:R.goal, step:_fr.step});
+    frRender();
+    const f=(R.f&&typeof R.f==='object')?R.f:{};
+    if(_fr.step===R.step) ['ob-a','ob-b','ob-c'].forEach(id=>{ const el=document.getElementById(id); if(el && typeof f[id]==='string' && f[id]) el.value=f[id].slice(0,20); });
+    try{ const pd=document.getElementById('fr-payday'); if(pd && typeof f['fr-payday']==='string' && /^\d{4}-\d{2}-\d{2}$/.test(f['fr-payday']) && f['fr-payday']>=frIso(frToday())){ pd.value=f['fr-payday']; pd.dispatchEvent(new Event('change',{bubbles:true})); } }catch(e){}
+    if(typeof f.type==='string' && f.type){ const b=document.querySelector('#ob-dtype button[data-v="'+String(f.type).replace(/[^a-z0-9_-]/gi,'')+'"]'); if(b) obSeg(b); }
+    return true;
+  }catch(e){ frKeepClear(); return false; } }
+try{ document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='hidden') frKeep(); }); window.addEventListener('pagehide',frKeep); }catch(e){}
 function frDots(n){ return `<div class="ob2-dots" aria-label="Step ${Math.min(n,3)} of 3">${[1,2,3].map(i=>`<i class="${i===n?'on':i<n?'done':''}"></i>`).join('')}</div>`; }
 function frField(id,label,ph,help,unit){
   return `<label class="ob2-field" for="${id}"><span>${label}</span><div class="ob2-input${unit==='%'?' fr-pct':''}"><em>${unit||'$'}</em><input id="${id}" type="text" inputmode="decimal" placeholder="e.g. ${ph}" autocomplete="off" oninput="obErr('')" onkeydown="if(event.key==='Enter'){event.preventDefault();frNext()}"></div>${help?`<small>${help}</small>`:''}</label>`;
@@ -2176,10 +2211,11 @@ function frFoot(skipLabel){
 }
 function frRender(){
   const box=frBox(); if(!box) return;
+  _fr.res=false;
   const first=(typeof currentUser!=='undefined'&&currentUser&&currentUser.name&&!currentUser.isDemo)?String(currentUser.name).split(' ')[0]:'';
   const G=frGoal();
   if(_fr.step===1 || !G){
-    _fr.step=1;
+    _fr.step=1; frKeepClear();
     box.innerHTML=`<div class="ob2 fr">${frDots(1)}
       <div class="ob2-kicker">Welcome${first?', '+escHtml(first):''}</div>
       <h2 class="ob2-title">What do you want help with first?</h2>
@@ -2202,7 +2238,7 @@ function frRender(){
     const T=OB_DEBT_TYPES.find(x=>x[0]===_fr.v.type)||OB_DEBT_TYPES[0];
     title='What do you pay on it each month?';
     skip='I am not sure, use typical numbers';
-    body=`${frField('ob-b','Your monthly payment',String(frTypicalPay(_fr.v.bal,T[2])),'What you really pay, not just the minimum.')}
+    body=`${frField('ob-b','Your monthly payment',String(frTypicalPay(_fr.v.bal,T[2])),'What you really pay, not just the minimum. Not sure? Leave it blank and we use a typical payment.')}
       ${frField('ob-c','Interest rate, percent a year',String(T[2]),`Your statement shows it. Leave it blank and we use ${T[2]}%, a typical rate for a ${T[1].toLowerCase()}.`,'%')}`;
   }
   if(G.id==='payday' && _fr.step===2){
@@ -2231,6 +2267,8 @@ function frRender(){
     <h2 class="ob2-title">${title}</h2>
     <div class="ob2-form">${body}</div>
     ${G.id==='payday'&&_fr.step===2 ? `<div class="ob2-err" id="ob-err" role="alert"></div><div class="ob2-row"><button type="button" class="ob2-skip" onclick="frBack()">Back</button><button type="button" class="ob2-skip" onclick="frSkip()">${skip}</button></div>` : frFoot(skip)}</div>`;
+  try{ if(_fr.step===2){ const a=document.getElementById('ob-a'), n=G.id==='debt'?_fr.v.bal:G.id==='home'?_fr.v.price:0; if(a && !a.value && n>0) a.value=Number(n).toLocaleString('en-CA'); } }catch(e){}
+  frKeep();
   if(!(G.id==='payday'&&_fr.step===2)) setTimeout(()=>{ try{ document.getElementById(_fr.step===2||G.id==='payday'?'ob-a':'ob-b').focus(); }catch(e){} }, 250);
 }
 function frTypicalPay(bal,rate){ const a=+bal||0, interest=a*(+rate||0)/1200; let p=Math.max(25,Math.round(a*0.03)); if(p<=interest+1) p=Math.ceil(interest)+Math.max(25,Math.round(a*0.01)); return p; }
@@ -2396,6 +2434,7 @@ function frMailHtml(){
 }
 function frMailFill(){ const el=document.getElementById('mc-fr-slot'); if(el) el.innerHTML=frMailHtml(); }
 function frResult(){
+  _fr.res=true; frKeepClear();
   const box=frBox(); if(!box) return;
   const g=_fr.goal, est=!!(state.fr&&state.fr.est);
   let head='', big='', bigL='', extra='', note='', go='See my dashboard';
@@ -2499,6 +2538,7 @@ function frCoachHtml(){ return (typeof canUseCoach==='function' && canUseCoach()
 // A worked example with sample numbers, clearly labelled, plus one box to swap in their own.
 function frExample(goal){
   const box=frBox(); if(!box) return;
+  frKeepClear();
   _fr.ex=true; _fr.goal=goal; _fr.step=2;
   const S=frS(); if(!S.goal){ S.skipped=true; }
   let head='', extra='', field='', go='';
@@ -2654,6 +2694,7 @@ function frCalSaved(f,start,where,md){
 
 // how: 'finished' (saw a result), 'skipped', 'to_budget' (went on to the Budget page's setup) or 'tour'. events.js reads it for onboard_close.
 function dismissOnboarding(skipWalkthrough, how){
+  try{ frKeepClear(); }catch(e){}
   document.getElementById('onboarding-overlay').classList.remove('open');
   // a plan typed before sign-up stays in this browser until it is used, it expires (30 days), or the person sets up their pay by hand (frPlanByHand)
   state.onboardingDone = true;
