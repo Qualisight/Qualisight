@@ -1,6 +1,6 @@
 /* landing.css: GENERATED from app.css by scripts/build_landing_css.py. Do not edit; edit app.css and run that script.
    The signed-out home page paints with this; app.css loads right after without blocking and has every rule again.
-   app.css sha256 355a4d5cf68c2cfe */
+   app.css sha256 2bd92fd2e47cf30a */
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
   /* Black + green. Each section still borrows the colour of a Canadian bill */

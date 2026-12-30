@@ -11088,6 +11088,7 @@ function aiShowReply(reply, info){
   if(info.demo && !care){ const tg=document.createElement('div'); tg.className='ai-demo-tag'; tg.textContent='Sample answer from the demo'; m.prepend(tg); }
   chatHistory.push({role:'assistant', content:text});
   try{ QA.log('ai_reply',{ok:true, demo:!!info.demo, ms:info.ms, act:act?act.k:''}); }catch(e){}
+  if(!info.demo && text && !/^Sorry, I had trouble generating/.test(text)) puBump('coach');
   if(_ap.done.length){ const r=document.createElement('div'); r.className='ai-logged';
     r.innerHTML=`<b>Added to your account</b><ul>${_ap.done.map(x=>`<li>${x}</li>`).join('')}</ul><button type="button">Undo</button>`;
     r.querySelector('button').onclick=()=>{ _ap.undo.slice().reverse().forEach(f=>{ try{ f(); }catch(_){} }); try{ save(); renderAll(); }catch(_){} r.innerHTML='<span>Undone. Nothing was added.</span>'; try{ QA.log('ai_log_undo',{n:_ap.done.length}); }catch(_){} };
@@ -16491,14 +16492,18 @@ function showPaywall(src){
   let hasDebt=false; try{ hasDebt=(state.debts||[]).some(d=>d && d.balance>0); }catch(e){}
   let homeGoal=false; try{ homeGoal=fromHome || !!(state.homeFund && state.homeFund.price>0) || (state.onb && state.onb.quest==='home'); }catch(e){}
   // 1. Lead with this person's own numbers (pwLead), 2. the price against them, 3. three short benefits.
-  const fromInv = /^iv|^investments/.test(src) || window._pwGate==='investments', fromCoach = src==='coach';
+  const fromInv = /^iv|^investments/.test(src) || window._pwGate==='investments', fromCoach = /^coach/.test(src);
   let lead=null; if(!fromHome && !fromInv){ try{ lead=pwLead(); }catch(e){ lead=null; } }
   if(ttl) ttl.textContent = lead ? lead.title : fromHome ? 'Housing in depth is part of Premium' : fromInv ? 'Your investments are part of Premium' : fromDebt ? 'Debt Pro, part of Premium'
     : hasDebt ? 'Premium checks your plan every month and tells you the next move'
     : 'Premium gives you the next move for your savings';
+  // Dec 30, 2026: in the trial, when there is no line from the person's own debt numbers, the opener says which Premium things
+  // they have used (pwUsed). It takes the place of the generic opener, so the screen is no taller and the button stays in view.
+  let used=null;
   if(sub){
     let out=''; if(!lead && fromDebt){ try{ out=dpOutcome(); }catch(e){} }
-    sub.innerHTML = lead ? lead.line : out ? out : inTrial ? 'Budgeting and debt payoff stay free forever. Premium adds:' : 'Your free Premium trial has ended. Your budget and debt tools stay free. Premium adds:';
+    if(!lead && !out && !fromHome && inTrial){ try{ used=pwUsed(); }catch(e){ used=null; } }
+    sub.innerHTML = lead ? lead.line : out ? out : used ? used.html : inTrial ? 'Budgeting and debt payoff stay free forever. Premium adds:' : 'Your free Premium trial has ended. Your budget and debt tools stay free. Premium adds:';
   }
   // Opened from a Housing extra: say what they tapped and what stays free
   if(fromHome && sub){
@@ -16526,7 +16531,7 @@ function showPaywall(src){
   // The first charge date (endTxt in the context) is the trial end, or now + 49 hours if that is later (create-checkout uses the same rule)
   window._pwCtx={deferred,endTxt:chargeTxt}; window._pwSrc=src||'other'; window._pwBought=false;
   pwRender();
-  try{ QA.log('paywall_view',{trial:inTrial,days,src:src||'other',debt:hasDebt,home:homeGoal,lead:lead?lead.kind:'none'}); }catch(e){}
+  try{ QA.log('paywall_view',{trial:inTrial,days,src:src||'other',debt:hasDebt,home:homeGoal,lead:lead?lead.kind:'none',used:used?used.n:0}); }catch(e){}
   try{ pwOwnLine(); }catch(e){}
   const ov=document.getElementById('paywall-overlay');
   try{ window._pwBack = document.activeElement; }catch(e){}
@@ -16664,13 +16669,39 @@ function premTag(which, size){
   const I=premTagInfo(); if(!I) return '';
   const full = I.until ? 'Premium, free until '+I.until : 'Premium', short = size==='short' || size==='dot';
   premTagsSoon();
+  // Dec 30, 2026: in the trial, the full tag is a button that shows the price (13 of 15 new people used Premium, 2 ever saw the price)
+  if(!short && I.until && !currentUser.isDemo) return `<button type="button" class="ptag ptag-trial ptag-btn" data-ptag="${which}" onclick="premTagTap(event,'${which}')">${full}<span class="sr-only">. </span><span class="ptag-see">See price</span></button>`;
   return `<span class="ptag${short?' ptag-s':''}${size==='dot'?' ptag-dot':''}${I.until?' ptag-trial':''}" data-ptag="${which}" title="${full}"><span class="sr-only">, </span>${short?'Premium':full}${short&&I.until?`<span class="sr-only">, free until ${I.until}</span>`:''}</span>`;
+}
+function premTagTap(e, which){
+  try{ if(e){ e.preventDefault(); e.stopPropagation(); } }catch(x){}
+  try{ QA.log('prem_tag_tap',{which}); }catch(x){}
+  showPaywall({inv_page:'investments_tag', coach_strip:'coach_tag', debt_pro:'debt_tag', progress:'debt_progress_tag'}[which] || 'tag');
+}
+// What this person has used in the trial, counted on their own device and saved with their data (no amounts)
+function puBump(k){ try{ if(smQuiet() || isPremium()) return; if(!state.pu || typeof state.pu!=='object' || Array.isArray(state.pu)) state.pu={}; const c=Math.floor(+state.pu[k]); state.pu[k]=Math.min(999,(Number.isFinite(c) && c>0 ? c : 0)+1); }catch(e){} }
+// One plain sentence for the upgrade screen: the Premium things this person really used. '' when there is nothing true to say.
+function pwUsed(){
+  try{
+    if(smQuiet() || isPremium() || getTrialDaysLeft()<=0) return null;
+    const did=[]; let tail='';
+    let n=Math.floor(+(state.pu&&state.pu.coach)||0); n=Number.isFinite(n) ? Math.max(0,Math.min(999,n)) : 0;
+    const talked=n>0 || !!(state.coachChat && Array.isArray(state.coachChat.msgs) && state.coachChat.msgs.length) || (Array.isArray(state.coachMem) && state.coachMem.length>0);
+    if(talked){ did.push(n>=2 ? `asked the AI coach ${n} times` : 'asked the AI coach'); tail='The coach is'; }
+    const h=(state.portfolio||[]).filter(x=>x && hNum(x.shares)>0).length;
+    if(h>0){ did.push(`added ${h} holding${h===1?'':'s'}`); tail=tail ? 'Both are' : 'Investments is'; }
+    if(!did.length) return null;
+    return { n:did.length, html:`<b style="color:var(--text)">In your trial you ${did.join(' and ')}.</b> ${tail} part of Premium.` };
+  }catch(e){ return null; }
 }
 // The Housing tabs (drawn in js/landing.js) ask here, so the Premium list stays in one place
 function premHgTag(t, locked){ try{ return !locked && HOUSING_PREMIUM_TABS.has(t) ? premTag('hg_'+t,'dot') : ''; }catch(e){ return ''; } }
 // Fixed spots in the page markup (the nav tabs, the coach button) carry an empty .ptag-slot that is filled here
 function premTagsApply(){
   try{ document.querySelectorAll('.ptag-slot[data-which]').forEach(s=>{ const h=premTag(s.dataset.which, s.dataset.size||'short'); if(s.dataset.h!==h){ s.dataset.h=h; s.innerHTML=h; } }); }catch(e){}
+  // The coach panel has no room for the long tag in its title, so the trial line sits under the header
+  try{ const b=document.getElementById('ai-trial'); if(b){ const I=premTagInfo(), on=!!(I && I.until && currentUser && !currentUser.isDemo);
+    b.hidden=!on; b.classList.toggle('ptag-trial',on); const t=on?`Premium, free until ${I.until}. See price`:''; if(b.textContent!==t) b.textContent=t; if(on) premTagsSoon(); } }catch(e){}
 }
 // prem_tag_view (which) and prem_progress_view (state): once per page load each, when the thing is really on screen
 let _ptagIO=null, _ptagT=0; const _ptagSeen={};
