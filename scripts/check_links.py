@@ -40,7 +40,9 @@ def check(u):
                     return r.status, r.geturl()
             except urllib.error.HTTPError as e:
                 last = (e.code, None)
-                if e.code in (404, 410): return e.code, None
+                if e.code in (404, 410):
+                    if method == 'HEAD': continue   # some sites (toronto.ca) answer 404 to HEAD for a page that exists; ask with GET first
+                    return e.code, None
                 if method == 'HEAD' and e.code in (400, 403, 405, 501): continue   # some sites only answer GET
                 if e.code in (401, 403, 429): return e.code, None
             except Exception as e:
