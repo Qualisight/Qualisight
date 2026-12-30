@@ -73,31 +73,58 @@ function ivStaleCut(){
 function ivIsStale(day){ return !!day && String(day).slice(0,10) < ivStaleCut(); }
 function ivStaleTag(day){ return `<span class="iv-stale" title="This price has not updated in more than one trading day">Stale · ${escHtml(ivDayLabel(day))}</span>`; }
 
-// ── Since your last visit: state.ivSeen = {t, v, c, h:{key:[shares, value in CA$]}} ──
+// ── Since your last visit: state.ivSeen = {t, v, c, f: US$ rate, h:{key:[shares, value in CA$]}} ──
 // Each holding is compared with itself, so a holding added, removed or bought more of since then counts as money in or out
 // at today's price, and an exchange-rate move is part of the market move. Answering the currency question changes neither.
 function ivHKey(h){ return String(h.accountId||'')+'|'+String(h.ticker||h.name||'').toUpperCase(); }
 function ivSeenSnap(T){ const m={}; T.H.forEach(h=>{ const k=ivHKey(h), o=m[k]||(m[k]=[0,0]); o[0]+=hNum(h.shares); o[1]+=hMV(h); });
   Object.keys(m).forEach(k=>{ m[k]=[+m[k][0].toFixed(8), Math.round(m[k][1]*100)/100]; }); return m; }
 function ivSeenOk(b){ return !!b && isFinite(b.t) && b.t>1.6e12 && b.t<=Date.now()+864e5 && isFinite(b.v) && b.v>0 && b.h && typeof b.h==='object'; }
-function ivVisitStart(){ _ivh.visitAt=Date.now(); _ivh.stored=false; _ivh.uid=currentUser&&currentUser.id; _ivh.base=ivSeenOk(state.ivSeen)?JSON.parse(JSON.stringify(state.ivSeen)):null; }
-function ivSeenStore(why){
+// A new visit starts after 4 hours away, or on a new day after at least 30 minutes away. Anything shorter (a look at the bank app, a reload,
+// another page) is the same visit, so the comparison stays. state.ivVisit is what this visit is compared with; null: the first visit ever.
+const IV_VISIT_GAP=4*36e5, IV_VISIT_DAYGAP=30*60e3;
+function ivNewVisit(last, now){ const gap=now-last; return !(gap>=0) || gap>=IV_VISIT_GAP || (gap>=IV_VISIT_DAYGAP && new Date(last).toDateString()!==new Date(now).toDateString()); }
+function ivVisitStart(){
+  const now=Date.now(), seen=ivSeenOk(state.ivSeen)?state.ivSeen:null, v=state.ivVisit, copy=x=>JSON.parse(JSON.stringify(x));
+  let base=null;
+  if(seen){ if(v===undefined || ivNewVisit(seen.t, now)) base=copy(seen); else base=ivSeenOk(v)?copy(v):null; }
+  if(!window._lpSandbox && currentUser && !currentUser.isDemo) state.ivVisit=base;
+  _ivh.visitAt=now; _ivh.stored=false; _ivh.uid=currentUser&&currentUser.id; _ivh.st=state; _ivh.base=base;
+}
+function ivSeenStore(why, at){
   if(window._lpSandbox || typeof currentUser==='undefined' || !currentUser || currentUser.isDemo) return;
   const T=ivTotals(); if(!T.H.length || !(T.mv>0)) return;
-  state.ivSeen={t:Date.now(), v:Math.round(T.mv*100)/100, c:Math.round(T.gs.bv*100)/100, h:ivSeenSnap(T)};
+  if(state.ivVisit===undefined) state.ivVisit=_ivh.base||null;
+  state.ivSeen={t:at||Date.now(), v:Math.round(T.mv*100)/100, c:Math.round(T.gs.bv*100)/100, f:qsFxRate(), h:ivSeenSnap(T)};
   _ivh.stored=true; try{ save(); }catch(e){}
   try{ QA.log('iv_seen_saved',{why}); }catch(e){}
 }
+// by: each ticker's own part of the move. atNow: some of the money in or out is counted at today's price, because no buy was logged for it.
 function ivSinceCalc(b,T){
-  const now=ivSeenSnap(T); let move=0, flow=0, base=0;
+  const now=ivSeenSnap(T), by={}, usd={}; let move=0, flow=0, base=0, atNow=false, fxOnly=+b.f>0;
+  T.H.forEach(h=>{ if(hCur(h)==='USD') usd[ivHKey(h)]=1; });
+  const add=(k,d)=>{ const t=k.slice(k.indexOf('|')+1); by[t]=(by[t]||0)+d; };
   new Set([...Object.keys(now),...Object.keys(b.h)]).forEach(k=>{
     const a=b.h[k], n=now[k];
-    if(!a || !(a[1]>0)){ if(n) flow+=n[1]; return; }            // new since then: money in
-    if(!n){ flow-=a[1]; return; }                                // gone since then: money out
-    const px=n[0]>0?n[1]/n[0]:0, dSh=n[0]-a[0], f=dSh*px;        // bought or sold more: at today's price
-    flow+=f; move+=(n[1]-a[1])-f; base+=a[1]; });
-  return {move, flow, pct:base>0?move/base*100:null};
+    if(!a || !(a[1]>0)){ if(n){ const c=ivLoggedCost(T,k,n[0],b.t); if(c==null){ atNow=true; flow+=n[1]; } else { flow+=c; move+=n[1]-c; add(k,n[1]-c); } } return; }   // new since then: money in
+    if(!n){ flow-=a[1]; atNow=true; return; }                    // gone since then: money out
+    const px=n[0]>0?n[1]/n[0]:0, dSh=n[0]-a[0]; let f=dSh*px;    // bought or sold more: what the logged buys cost, else at today's price
+    if(Math.abs(dSh)>1e-7){ const c=dSh>0?ivLoggedCost(T,k,dSh,b.t):null; if(c==null) atNow=true; else f=c; }
+    if(a[0]>0 && Math.abs(px-a[1]/a[0]*(usd[k]?qsFxRate()/b.f:1))*n[0] > 0.02+n[1]*2e-5) fxOnly=false;   // its own price moved, not only the exchange rate
+    const m=(n[1]-a[1])-f; flow+=f; move+=m; base+=a[1]; add(k,m); });
+  return {move, flow, atNow, fxOnly, pct:base>0?move/base*100:null, by:Object.keys(by).map(t=>({t, d:by[t]})).sort((x,y)=>Math.abs(y.d)-Math.abs(x.d))};
 }
+// what the newest logged buys of a holding cost, in C$, when they are exactly the shares added since then and dated since then. Else null.
+function ivLoggedCost(T,k,sh,since){
+  const from=ivIsoOf(new Date(since)), L=[]; T.H.forEach(h=>{ if(ivHKey(h)===k && Array.isArray(h.lots)) h.lots.forEach(l=>L.push([h,l])); });
+  let left=sh, c=0; for(let i=L.length-1;i>=0 && left>1e-6;i--){ const [h,l]=L[i]; if(!l || !l.d || l.d<from) return null; left-=hNum(l.sh); c+=ivLotCad(h,l); }
+  return Math.abs(left)<=1e-6 ? c : null;
+}
+function ivIsoOf(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+// what one saved buy cost in C$, at the exchange rate saved with it
+function ivLotCad(h,l){ return hNum(l&&l.sh)*hNum(l&&l.px)*(((l&&l.cur)||costCurOf(h))==='USD' ? (qsFxOk(l.fx)?+l.fx:hCostFx(h)) : 1); }
+// a US$ buy with no exchange rate anywhere yet
+function ivNoFx(h,l){ try{ return ((l&&l.cur)||costCurOf(h))==='USD' && !qsFxOk(l&&l.fx) && !(qsFxRate()>0); }catch(e){ return false; } }
 function ivOnPage(){ const p=document.getElementById('page-investments'); return !!(p && p.classList.contains('active')); }
 qsAfterApp(function(){   // [L2] wraps an app function, so it waits for js/app.js
   const _sp=showPage;
@@ -110,24 +137,33 @@ qsAfterApp(function(){   // [L2] wraps an app function, so it waits for js/app.j
   };
   document.addEventListener('visibilitychange',()=>{ try{ if(document.hidden && ivOnPage()) ivSeenStore('hide'); else if(!document.hidden && ivOnPage()){ ivVisitStart(); ivHeaderRender(); } }catch(e){} });
   window.addEventListener('pagehide',()=>{ try{ if(ivOnPage()) ivSeenStore('leave'); }catch(e){} });
-  setInterval(()=>{ try{ if(ivOnPage() && !document.hidden && !_ivh.stored && _ivh.visitAt && Date.now()-_ivh.visitAt>=10*60e3) ivSeenStore('10min'); }catch(e){} }, 60e3);
+  // a computer that slept with the page open wakes up without any page event: a long gap between two ticks starts a new visit
+  setInterval(()=>{ try{ const n=Date.now(), was=_ivh.tick||n; _ivh.tick=n; if(n-was>=IV_VISIT_DAYGAP && ivOnPage() && ivNewVisit(was,n)){ ivSeenStore('wake', was); ivVisitStart(); ivHeaderRender(); return; }
+    if(ivOnPage() && !document.hidden && !_ivh.stored && _ivh.visitAt && Date.now()-_ivh.visitAt>=10*60e3) ivSeenStore('10min'); }catch(e){} }, 60e3);
 });
+// "What moved it": the change since the last visit, the holdings behind most of it, and the money added. Facts only, never a reason.
 function ivSinceHtml(T){
-  const demo=!!(currentUser && currentUser.isDemo);
-  let R, when;
-  if(demo) return `<span class="ivhd-since-l">Sample prices for the demo. With your own holdings, this line shows how your total changed since your last visit.</span>`;
-  else {
-    const b=_ivh.base;
-    if(!ivSeenOk(b)) return `<span class="ivhd-since-l">Next time you visit, you will see here how your total changed.</span>`;
-    const bd=new Date(b.t), today=bd.toDateString()===new Date().toDateString();
-    when=today?'today at '+bd.toLocaleTimeString('en-CA',{hour:'numeric',minute:'2-digit'}):ivDateLbl(bd, bd.getFullYear()!==new Date().getFullYear());
-    R=ivSinceCalc(b,T);
+  if(currentUser && currentUser.isDemo) return `<span class="ivhd-since-l">Sample prices for the demo. With your own holdings, this line shows how your total changed since your last visit, and what moved it.</span>`;
+  const b=_ivh.base;
+  if(!ivSeenOk(b)) return `<span class="ivhd-since-l">Next time you visit, you will see here how your total changed.</span>`;
+  const bd=new Date(b.t), today=bd.toDateString()===new Date().toDateString();
+  const when=today?bd.toLocaleTimeString('en-CA',{hour:'numeric',minute:'2-digit'})+' today':ivDateLbl(bd, bd.getFullYear()!==new Date().getFullYear());
+  const {move,flow,pct,by,atNow,fxOnly}=ivSinceCalc(b,T), m0=v=>ivSM(v,{cents:Math.abs(v)<10});
+  const typed=T.gs.named && !T.gs.known && !T.gs.skip && !T.gs.unknown, still=Math.abs(move)<0.5 && !by.some(x=>Math.abs(x.d)>=0.5);
+  const added=Math.abs(flow)>=0.5 ? `You ${flow>0?'added':'took out'} ${ivB0(Math.abs(flow))}${atNow?', at today\'s prices':''}.` : '';
+  const lab=`<span class="ivhd-since-l">Since <span class="iv-sr">your last visit, </span>${escHtml(when)}:</span>`;
+  if(still) return `${lab} <b class="ivhd-flat">${typed?'these are the amounts you typed':'prices have not changed'}.</b>${added?`<span class="ivhd-since-add">${added}</span>`:''}`;
+  if(fxOnly && !typed) return `${lab} <b class="ivhd-flat">prices have not changed.</b><span class="ivhd-since-add">The US dollar exchange rate moved your total by ${m0(move)}.${added?' '+added:''}</span>`;
+  let most='';
+  if(new Set(T.H.map(h=>String(h.ticker||h.name||'').toUpperCase())).size>1){
+    const same=by.filter(x=>x.d*move>0 && Math.abs(x.d)>=0.5), other=by.filter(x=>x.d*move<0).reduce((t,x)=>t+Math.abs(x.d),0), top=[]; let sum=0;
+    for(const x of same){ if(top.length>=3 || sum>Math.abs(move)*0.6) break; top.push(x); sum+=Math.abs(x.d); }
+    const isMost=Math.abs(move)>=0.5 && top.length && sum>Math.abs(move)/2 && other<Math.abs(move)/2, L=isMost?top:by.filter(x=>Math.abs(x.d)>=0.5).slice(0,2);
+    if(L.length) most=`${isMost?'Most of it':'Biggest moves'}: ${L.map(x=>`${escHtml(x.t)} ${m0(x.d)}`).join(', ')}. `;
   }
-  const {move,flow,pct}=R;
-  const flowTxt=Math.abs(flow)>=1?`<span class="ivhd-since-add">${flow>0?'Plus':'Minus'} ${ivM(Math.abs(flow))} you ${flow>0?'added':'took out'}</span>`:'';
-  const lab=`<span class="ivhd-since-l">${demo?'Sample: since your last visit':'Since your last visit, '+escHtml(when)}</span>`;
-  if(Math.abs(move)<0.5) return `${lab} <b class="ivhd-flat">${T.gs.named && !T.gs.known && !T.gs.skip && !T.gs.unknown?'These are the amounts you typed':'No change from prices'}</b>${flowTxt}`;
-  return `${lab} <b class="${ivUD(move)}"><i class="iv-ar" aria-hidden="true">${ivAr(move)}</i> ${ivSM(move)}${pct!=null&&isFinite(pct)?` (${ivSP(pct)})`:''}<span class="iv-sr"> ${move<0?'down':'up'}</span></b>${flowTxt}`;
+  const head=Math.abs(move)<0.5?`<b class="ivhd-flat">about the same.</b>`
+    :`<b class="${ivUD(move)}"><i class="iv-ar" aria-hidden="true">${ivAr(move)}</i> ${move<0?'down':'up'} ${ivM(Math.abs(move))}${pct!=null&&isFinite(pct)?` (${ivSP(pct)})`:''}</b>`;
+  return `${lab} ${head}<span class="ivhd-since-add">${most}${added||'You added CA$0.'}</span>`;
 }
 
 // ── Saved history for the chart: one point per day you visit, state.ivDaily = [[day, value, put in], ...] ──
@@ -142,22 +178,43 @@ function ivRecordDay(T){
 }
 // what you put in, the same number as "You put in" below the chart. Null while a holding is unpriced or waits for its currency.
 function ivPutIn(T){ return (T.gs.unknown+T.gs.skip)>0 ? null : T.gs.bv+(T.gs.namedV||0); }   // amounts tracked by name count as put in
-function ivSeries(range,T){
-  const today=groveMarketDay(), from=today-IV_RANGES[range], pts=[];
-  const daily=(Array.isArray(state.ivDaily)?state.ivDaily:[]).filter(p=>Array.isArray(p) && p[1]>0 && p[0]<today);
+// The chart's one line: points saved on the days you visited, joined to what is worked out from daily closing prices. The worked-out
+// parts (before the first saved day, and gaps of 5 days or more) keep the shape of the prices and are scaled to meet the saved totals at
+// each end, so a buy never shows up as a jump in the past. Points are [day, value, put in or null, 1 when worked out].
+// state.ivPre = [[day, value], ...] keeps the part before the first saved day, because prices older than about 4 months are not kept.
+function ivPrePoints(a0,R,n){
+  const S=(Array.isArray(state.ivPre)?state.ivPre:[]).filter(p=>Array.isArray(p) && isFinite(p[0]) && p[1]>0 && p[0]<a0[0]), r0=R.get(a0[0]), C=[];
+  if(r0>0) R.forEach((v,d)=>{ if(d<a0[0] && v>0) C.push([d, Math.round(v*a0[1]/r0*100)/100]); });
+  if(C.length && (!S.length || C[0][0]<S[0][0] || (n<3 && C[0][0]===S[0][0]))){ if(!window._lpSandbox) state.ivPre=C.slice(-200); return C; }
+  return S;
+}
+function ivJoined(T){
+  const today=groveMarketDay(), demo=!!(currentUser && currentUser.isDemo), A=[];
+  const daily=(Array.isArray(state.ivDaily)?state.ivDaily:[]).filter(p=>Array.isArray(p) && isFinite(p[0]) && p[1]>0 && p[0]<today).sort((a,b)=>a[0]-b[0]);
   const first=daily.length?daily[0][0]:Infinity;
-  if(!(currentUser && currentUser.isDemo)){
+  if(!demo){
     const now=new Date(), thisMonth=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0'), hist=(state.grove&&state.grove.history)||{};
     Object.keys(hist).sort().forEach(k=>{ const r=hist[k]; if(k>=thisMonth || !r || !(r.v>0)) return;
       const [y,m]=k.split('-').map(Number), end=new Date(y,m,0,12), d=today-Math.round((Date.now()-end.getTime())/864e5);
-      if(d<first) pts.push([d,+r.v,null]); });   // the grove's monthly record counts put-in differently, so no grey line from it
+      if(d<first) A.push([d,+r.v,null,0]); });   // the grove's monthly record counts put-in differently, so no grey line from it
+    daily.forEach(p=>A.push([p[0],+p[1],p[2]>0?+p[2]:null,0]));
   }
-  daily.forEach(p=>pts.push([p[0],+p[1],p[2]>0?+p[2]:null]));
-  const inR=pts.filter(p=>p[0]>=from);
-  if(inR.length>=2){ const P=[...inR,[today,T.mv,ivPutIn(T)]]; return {mode:'saved', pts:P, put:P.every(p=>p[2]>0)}; }
-  // not enough saved days yet: what you hold now, at each day's saved closing price
-  const H=ivaHoldings(); if(!H.length || !H.some(h=>(h.marks||[]).length>1)) return {mode:'none', pts:[]};
-  return {mode:'rebuilt', pts:ivaSeries(H, IV_RANGES[range]).map(([d,v])=>[d,v,null]), put:false};   // no saved history: no flat grey line
+  const H=ivaHoldings(), R=new Map(H.some(h=>(h.marks||[]).length>1)?ivaSeries(H,100000):[]);
+  if(!A.length) return {mode:R.size>1?'rebuilt':'none', pts:[...R].map(([d,v])=>[d,v,null,1])};   // nothing saved before today
+  A.push([today,T.mv,ivPutIn(T),0]);
+  const P=ivPrePoints(A[0],R,daily.length).map(p=>[p[0],p[1],null,1]);
+  A.forEach((p,i)=>{ const q=i?A[i-1]:null;
+    if(q && p[0]-q[0]>=5 && R.get(p[0])>0){ const rb=p[1]/R.get(p[0]), ra=R.get(q[0])>0?q[1]/R.get(q[0]):rb;
+      for(let d=q[0]+1; d<p[0]; d++){ const v=R.get(d); if(v>0) P.push([d, v*(ra+(rb-ra)*(d-q[0])/(p[0]-q[0])), null, 1]); } }
+    P.push(p); });
+  return {mode:'saved', pts:P};
+}
+function ivSeries(range,T){
+  const J=ivJoined(T), from=groveMarketDay()-IV_RANGES[range]; let P=J.pts.filter(p=>p[0]>=from);
+  if(J.mode==='saved' && P.length<J.pts.length && P.length && P[0][0]-from>0){   // the range starts between two points: begin the line where it crosses
+    const b=P[0], a=J.pts[J.pts.length-P.length-1]; P=[[from, a[1]+(b[1]-a[1])*(from-a[0])/(b[0]-a[0]), null, 1], ...P]; }
+  const S=P.filter(p=>!p[3]);
+  return {mode:P.length<2?'none':J.mode, pts:P, put:S.length>0 && S.some((p,i)=>i<S.length-1 && p[2]>0) && S[S.length-1][2]>0};
 }
 function ivRange(r){ if(!IV_RANGES[r]) return; _ivh.range=r; _ivh.sig=''; try{ QA.log('iv_chart_range',{r}); }catch(e){} ivChartRender(ivTotals(),true); }
 function ivNiceTicks(lo,hi){ const raw=(hi-lo)/3||1, mag=Math.pow(10,Math.floor(Math.log10(raw))), st=[1,2,2.5,5,10].map(x=>x*mag).find(x=>x>=raw)||raw, out=[]; for(let v=Math.ceil(lo/st)*st; v<=hi+1e-9; v+=st) out.push(v); return out; }
@@ -170,28 +227,35 @@ function ivChartRender(T, force){
   const seg=`<div class="ivhd-seg" role="group" aria-label="Chart range">${[['1m','1M'],['1y','1Y'],['all','All']].map(([k,l])=>`<button type="button" class="${_ivh.range===k?'on':''}" aria-pressed="${_ivh.range===k}" onclick="ivRange('${k}')">${l}</button>`).join('')}</div>`;
   const pts=S.pts, n=pts.length;
   if(n<2){ _ivh.ch=null; box.innerHTML=`<div class="ivhd-chart-top"><div class="ivhd-read"><span class="d">Value over time</span></div>${seg}</div><div class="ivhd-chart-empty">${T && T.gs && T.gs.named && !T.gs.known && !T.gs.skip && !T.gs.unknown ? 'Your chart fills in day by day, from the amounts you typed.' : 'Your chart fills in as prices are saved each day.'}</div>`; return; }
-  const W=640, H=200, vals=pts.flatMap(p=>S.put?[p[1],p[2]]:[p[1]]).filter(x=>x>0);
+  // the grey "put in" line is drawn only when it is near the value: far away, it would squash the shape of the prices into a flat line
+  const vv=pts.map(p=>p[1]).filter(x=>x>0), pv=pts.map(p=>p[2]).filter(x=>x>0), vlo=Math.min(...vv), vhi=Math.max(...vv), room=Math.max(vhi-vlo, vhi*0.02);
+  const drawPut=!!S.put && Math.min(...pv)>=vlo-room*0.8 && Math.max(...pv)<=vhi+room*0.8;
+  const W=640, H=200, vals=drawPut?vv.concat(pv):vv, saved=pts.filter(p=>!p[3]), mixed=saved.length>0 && saved.length<n;
   let lo=Math.min(...vals), hi=Math.max(...vals); if(hi-lo<hi*0.02){ lo*=0.985; hi*=1.015; }
   const pad=(hi-lo)*0.12; lo=Math.max(0,lo-pad); hi=hi+pad;
   const t0=pts[0][0], t1=pts[n-1][0], X=d=>t1>t0?(d-t0)/(t1-t0)*W:W, Y=v=>H-(v-lo)/(hi-lo)*H;
-  _ivh.ch={pts,X,Y,W,H,put:!!S.put};
+  _ivh.ch={pts,X,Y,W,H,put:drawPut};
   const ticks=ivNiceTicks(lo,hi).filter(v=>v>lo && v<hi);
   const grid=ticks.map(v=>`<line x1="0" x2="${W}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" class="g" vector-effect="non-scaling-stroke"/>`).join('');
   const ylab=ticks.map(v=>`<span style="top:${(Y(v)/H*100).toFixed(2)}%">${ivCompact(v)}</span>`).join('');
   const line=pts.map((p,i)=>`${i?'L':'M'}${X(p[0]).toFixed(1)} ${Y(p[1]).toFixed(1)}`).join('');
-  let put=''; if(S.put) pts.forEach((p,i)=>{ const x=X(p[0]).toFixed(1), y=Y(p[2]).toFixed(1); put+=i?`H${x}V${y}`:`M${x} ${y}`; });   // steps: money goes in on a day, not gradually
-  const dots=S.mode==='saved'&&n<=40?pts.map(p=>`<circle cx="${X(p[0]).toFixed(1)}" cy="${Y(p[1]).toFixed(1)}" r="2.4" class="pt"/>`).join(''):'';
+  // the worked-out parts are drawn lighter than the parts between two saved days
+  let own='', est='', pen=null; if(mixed) for(let i=1;i<n;i++){ const e=pts[i][3]||pts[i-1][3]?1:0, a=pts[i-1], b=pts[i], seg1=(pen===e?'':`M${X(a[0]).toFixed(1)} ${Y(a[1]).toFixed(1)}`)+`L${X(b[0]).toFixed(1)} ${Y(b[1]).toFixed(1)}`; if(e) est+=seg1; else own+=seg1; pen=e; }
+  let put=''; if(drawPut) pts.filter(p=>p[2]>0).forEach((p,i)=>{ const x=X(p[0]).toFixed(1), y=Y(p[2]).toFixed(1); put+=i?`H${x}V${y}`:`M${x} ${y}`; });   // steps: money goes in on a day, not gradually
+  const dots=S.mode==='saved'&&saved.length<=40?saved.map(p=>`<circle cx="${X(p[0]).toFixed(1)}" cy="${Y(p[1]).toFixed(1)}" r="2.4" class="pt"/>`).join(''):'';
   const d0=ivDayToDate(t0), long=(t1-t0)>200, from=groveMarketDay()-IV_RANGES[_ivh.range];
   const startL=(t0>from+3?'Since ':'')+ivDateLbl(d0, long || d0.getFullYear()!==new Date().getFullYear());
-  const note=S.mode==='rebuilt'?'This uses what you hold now, at each day\'s closing price. Your own history, with what you put in, fills in as prices are saved each day.'
-    :S.put?'Each point is a day your total was saved. The grey line is what you put in, from what you entered.':'Each point is a day your total was saved. What you put in shows once every holding has a price and a currency.';
+  const early=mixed && pts[0][3], gaps=mixed && pts.some((p,i)=>p[3] && pts.slice(0,i).some(q=>!q[3]));
+  const lined=`worked out from your holdings and each day's closing price`;
+  const note=S.mode==='rebuilt'?'This uses what you hold now, at each day\'s closing price. Your own history, with what you put in, fills in as your total is saved each day you visit.'
+    :`${dots?'Dots are days your total was saved.':`The ${mixed?'brighter ':''}line joins the days your total was saved.`} ${early&&!gaps?`The lighter line before ${escHtml(ivDateLbl(ivDayToDate(saved[0][0])))} is ${lined}. `:mixed?`The lighter parts are ${lined}. `:''}${drawPut?'The grey line is what you put in.':S.put?'':'What you put in shows once every holding has a price and a currency.'}`;
   const first=pts[0], last=pts[n-1];
   box.innerHTML=`<div class="ivhd-chart-top"><div class="ivhd-read" id="ivhd-read" aria-live="polite"></div>${seg}</div>
-    <div class="ivc" id="ivc" tabindex="0" role="group" aria-roledescription="chart" aria-label="Chart of your total value${S.put?' and what you put in':''}, in Canadian dollars, from ${escHtml(ivDateLbl(d0,true))} to today. Value went from ${ivM(first[1])} to ${ivM(last[1])}. Use the left and right arrow keys to read each day.">
+    <div class="ivc" id="ivc" tabindex="0" role="group" aria-roledescription="chart" aria-label="Chart of your total value${drawPut?' and what you put in':''}, in Canadian dollars, from ${escHtml(ivDateLbl(d0,true))} to today. Value went from ${ivM(first[1])} to ${ivM(last[1])}. Use the left and right arrow keys to read each day.">
       <div class="ivc-plot" id="ivc-plot"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
         <defs><linearGradient id="ivc-g" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#4ade80" stop-opacity="0.32"/><stop offset="1" stop-color="#4ade80" stop-opacity="0"/></linearGradient></defs>
         ${grid}<path d="${line}L${X(t1).toFixed(1)} ${H}L${X(t0).toFixed(1)} ${H}Z" fill="url(#ivc-g)"/>
-        ${put?`<path d="${put}" class="c" vector-effect="non-scaling-stroke"/>`:''}<path d="${line}" class="v" vector-effect="non-scaling-stroke"/>${dots}</svg>
+        ${put?`<path d="${put}" class="c" vector-effect="non-scaling-stroke"/>`:''}${mixed?`<path d="${est}" class="v e" vector-effect="non-scaling-stroke"/><path d="${own}" class="v" vector-effect="non-scaling-stroke"/>`:`<path d="${line}" class="v" vector-effect="non-scaling-stroke"/>`}${dots}</svg>
         <div class="ivc-x" id="ivc-x" hidden><i class="v"></i><i class="c"></i></div></div>
       <div class="ivc-y" aria-hidden="true">${ylab}</div>
     </div>
@@ -202,7 +266,7 @@ function ivChartRender(T, force){
 function ivReadShow(i){
   const ch=_ivh.ch, el=document.getElementById('ivhd-read'); if(!ch||!el) return; const p=ch.pts[i]; if(!p) return;
   const isToday=i===ch.pts.length-1, dt=ivDayToDate(p[0]);
-  el.innerHTML=`<span class="d">${isToday?'Today':escHtml(ivDateLbl(dt, dt.getFullYear()!==new Date().getFullYear()))}</span><span class="k v"><i></i>Value <b>${ivM(p[1])}</b></span>${ch.put&&p[2]>0?`<span class="k c"><i></i>Put in <b>${ivM(p[2])}</b></span>`:''}`;
+  el.innerHTML=`<span class="d">${isToday?'Today':escHtml(ivDateLbl(dt, dt.getFullYear()!==new Date().getFullYear()))}</span><span class="k v"><i></i>${p[3]&&!isToday?'Worked out':'Value'} <b>${ivM(p[1])}</b></span>${p[2]>0?`<span class="k c">${ch.put?'<i></i>':''}Put in <b>${ivM(p[2])}</b></span>`:''}`;
 }
 function ivScrubAt(i){
   const ch=_ivh.ch, x=document.getElementById('ivc-x'); if(!ch||!x) return; const p=ch.pts[i]; if(!p) return;
@@ -237,13 +301,108 @@ function ivSourcesRender(T){
   if(onlyNamed) it.push(['Price growth','Not tracked','These are amounts you typed, so there is no market price to follow','']);
   if(gs.known) it.push(['Price growth', flat?'No change':`<i class="iv-ar" aria-hidden="true">${ivAr(growth)}</i> ${ivSM(growth)}`, flat?'Prices have not moved since you bought':`${ivSP(pct)} on what you put ${gs.named?'into priced holdings':'in'}. Real only when you sell.`, flat?'':ivUD(growth)]);
   if(T.usd.length){ const paidCad=T.usd.some(h=>costCurOf(h)==='CAD');
-    it.push(T.usdPaidUsd?['Currency','Not split out','What you paid in US$ is counted at today\'s rate, so exchange rate moves since you bought are left out','']
-      : paidCad?['Currency','Part of price growth','You paid C$ for your US$ holdings, so exchange rate moves are part of price growth','']
+    const est=T.usd.filter(h=>costCurOf(h)==='USD' && h.costFxEst).length;
+    it.push(T.usdPaidUsd?['Currency','Part of price growth',`US$ buys keep the exchange rate saved with them.${est?` For ${est===1?'1 older holding':est+' older holdings'}, that rate is an estimate.`:''}`,'txt']
+      : paidCad?['Currency','Part of price growth','You paid C$ for your US$ holdings, so exchange rate moves are part of price growth','txt']
       : ['Currency','After your answer','Tell us the currency you paid in and this fills in','']); }
   const note=miss?`<p class="ivs-note">${gs.unknown?`${gs.unknown} holding${gs.unknown===1?' needs':'s need'} a quick answer about the currency you paid in before ${gs.unknown===1?'it counts':'they count'} here. `:''}${gs.skip?`${gs.skip} holding${gs.skip===1?' has':'s have'} no market price yet, so ${gs.skip===1?'it is':'they are'} left out here.`:''}</p>`:'';
   const namedNote=gs.named && !onlyNamed?`<p class="ivs-note">${gs.named} holding${gs.named===1?' is':'s are'} tracked by name (${ivM(nV)}). ${gs.named===1?'It counts':'They count'} as put in at the amount you typed, and ${gs.named===1?'is':'are'} left out of price growth and its percent.</p>`:'';
   const html=`<div class="ivs-h">Where your money came from</div><div class="ivs-grid">${it.map(([l,v,s,c])=>`<div class="ivs-i"><span>${l}</span><b class="${c}">${v}</b><em>${s}</em></div>`).join('')}</div>${note}${namedNote}`;
   if(el.dataset.h!==html){ el.innerHTML=html; el.dataset.h=html; }
+}
+// ── Your buys: every buy logged with a date, from the lots saved on each holding ──
+function ivBuys(){
+  const out=[], today=ivIsoOf(new Date()), acc=Object.fromEntries((state.accounts||[]).map(a=>[a.id,a]));
+  (state.portfolio||[]).forEach(h=>{ const a=h && acc[h.accountId]; if(!a || !Array.isArray(h.lots)) return;
+    h.lots.forEach((l,i)=>{ if(!l || !/^\d{4}-\d{2}-\d{2}$/.test(l.d||'') || l.d>today || !(hNum(l.sh)*hNum(l.px)>0) || hNum(l.sh)*hNum(l.px)>1e12) return;
+      const usd=(l.cur||costCurOf(h))==='USD';
+      out.push({h, l, i, d:l.d, tk:String(h.ticker||''), acct:a.unsure?'Not sure':ivAcctLabel(a), cad:ivLotCad(h,l), est:usd && (!!l.fe || !qsFxOk(l.fx)), usd}); }); });
+  return out.map((b,n)=>[b,n]).sort((x,y)=>x[0].d<y[0].d?1:x[0].d>y[0].d?-1:y[1]-x[1]).map(x=>x[0]);
+}
+function ivBuySum(L){ const by={}; let cad=0, est=false, cash=false; L.forEach(b=>{ cad+=b.cad; if(b.l.nm===0) cash=true; by[b.acct]=(by[b.acct]||0)+b.cad; if(b.est) est=true; }); return {n:L.length, cad, by, est, cash}; }   // cash: some of it was bought with money already in the account, so it is not called put in
+function ivMonthName(k,now){ const [y,m]=k.split('-').map(Number); return GROVE_MONTHS[m-1]+(y!==now.getFullYear()?' '+y:''); }
+function ivBuyWhat(b){ return b.h.byName ? `${ivB0(b.cad)} of ${escHtml(b.tk)}` : `${hShares(b.l.sh)} ${escHtml(b.tk)}`; }
+function ivB0(v){ return ivM(v,{cents:Math.abs(v)<10 && Math.abs(v)>=0.005}); }
+function ivBuysN(n){ return `${n} buy${n===1?'':'s'}`; }
+// this month in a few words, for the message right after a buy: "January so far: CA$862 over 2 buys."
+function ivBuysNow(){ try{ const now=new Date(), k=ivIsoOf(now).slice(0,7), S=ivBuySum(ivBuys().filter(b=>b.d.slice(0,7)===k)); return S.n?`${ivMonthName(k,now)} so far: ${S.est?'about ':''}${ivB0(S.cad)} over ${ivBuysN(S.n)}.`:''; }catch(e){ return ''; } }
+function ivBuysCardHtml(){
+  const L=ivBuys(), now=new Date(), k=ivIsoOf(now).slice(0,7), mo=ivMonthName(k,now);
+  if(!L.length) return `<p class="ivb-none"><b>Your buys.</b> Tap Log a buy the next time you buy, and your total for each month starts here.</p>`;
+  const S=ivBuySum(L.filter(b=>b.d.slice(0,7)===k)), last=L[0];
+  const types=[...new Set((state.accounts||[]).filter(a=>a && a.type!=='Gold').map(a=>a.unsure?'Not sure':ivAcctLabel(a)))].sort((a,b)=>(S.by[b]||0)-(S.by[a]||0)), show=types.filter((t,i)=>S.by[t]>0 || i<3);
+  const split=S.n && show.length>1 ? show.map(t=>`${escHtml(t)} ${ivB0(S.by[t]||0)}`).join(', ')+'. ' : '';
+  return `<button type="button" class="ivb-main" onclick="ivBuysOpen()" aria-label="Your buys. See the full list by month"><span class="ivb-h"><b>Your buys</b><i>See all</i></span>
+    <span class="ivb-l">${S.n?`${mo}: ${S.cash?'you bought':'you put in'} <b>${S.est?'about ':''}${ivB0(S.cad)}</b> over ${ivBuysN(S.n)}.`:`${mo}: no buys logged yet.`}</span>
+    <span class="ivb-s">${split}Last buy: ${ivBuyWhat(last)} on ${escHtml(ivDateLbl(new Date(last.d+'T12:00:00'), last.d.slice(0,4)!==String(now.getFullYear())))}.</span></button>`;
+}
+function ivBuysOpen(quiet){
+  if(window._lpSandbox) return;
+  const sh=document.getElementById('inv-sheet'), ov=document.getElementById('inv-overlay'); if(!sh||!ov) return;
+  const L=ivBuys(), now=new Date(), M=new Map(); L.forEach(b=>{ const k=b.d.slice(0,7); if(!M.has(k)) M.set(k,[]); M.get(k).push(b); });
+  if(!quiet){ try{ QA.log('iv_buys_open',{n:L.length, months:M.size}); }catch(e){} window._ivbBack=document.activeElement; }
+  window._ivBuyL=L; sh.classList.remove('iv-quick','iv-own'); sh.setAttribute('aria-label','Your buys');
+  let n=0;
+  const body=[...M].map(([k,bs])=>{ const S=ivBuySum(bs), sp=Object.keys(S.by).length>1?Object.keys(S.by).map(t=>`${escHtml(t)} ${ivM(S.by[t])}`).join(', '):escHtml(Object.keys(S.by)[0]||'');
+    return `<section class="ivb-mo"><h3><span>${ivMonthName(k,now)}</span><b>${S.est?'about ':''}${ivM(S.cad)}</b></h3><p>${ivBuysN(S.n)}. ${sp}</p>${bs.map(b=>{ const i=n++;
+      return `<div class="ivb-row" data-i="${i}"><span class="ivb-w"><b>${ivBuyWhat(b)}</b><small>${escHtml(ivDateLbl(new Date(b.d+'T12:00:00')))} · ${escHtml(b.acct)}${b.h.byName?'':` · ${ivPxTxt(b.l.px,(b.l.cur||costCurOf(b.h))||'CAD')} each`}${b.l.nm===1?' · new money':b.l.nm===0?' · cash already there':''}</small></span><b class="ivb-a">${b.est?'about ':''}${ivM(b.cad)}</b><button type="button" class="ivb-x" onclick="ivBuyAsk(${i})" aria-label="Remove the ${escHtml(ivDateLbl(new Date(b.d+'T12:00:00')))} buy of ${escHtml(b.tk)}">Remove</button></div>`; }).join('')}</section>`; }).join('');
+  sh.innerHTML=`<div class="inv-head"><div class="inv-title">Your buys</div><button type="button" class="inv-x" data-first onclick="closeInvest()" aria-label="Close">×</button></div>
+    ${body||'<p class="ivb-none">No buys logged with a date yet. Tap Log a buy the next time you buy.</p>'}
+    <p class="ivb-note">Buys you logged with a date, in Canadian dollars, across all your accounts.${L.some(b=>b.usd)?' US$ buys use the exchange rate saved with each one.':''}${L.some(b=>b.est)?' "About" means that rate is an estimate, because it was not saved on the day of the buy.':''} If you delete a holding, its buys leave this list.</p>`;
+  ov.classList.add('open'); if(!quiet) setTimeout(()=>{ const f=sh.querySelector('[data-first]'); if(f) f.focus(); },50);
+}
+// Remove one buy that was logged by mistake: asks first, takes its shares back out of the holding, and can be undone
+function ivBuyAsk(i){
+  const b=(window._ivBuyL||[])[i], row=document.querySelector(`#inv-sheet .ivb-row[data-i="${i}"]`); if(!b || !row) return;
+  const left=hNum(b.h.shares)-hNum(b.l.sh), more=left>1e-6 ? `Your ${escHtml(b.tk)} goes down by the same amount.` : left<-1e-6 ? `Your ${escHtml(b.tk)} stays as it is, because you now hold less than this buy.` : `This is all of your ${escHtml(b.tk)}, so the holding goes too.`;
+  row.classList.add('ask'); row.innerHTML=`<p>Logged by mistake? This takes ${ivBuyWhat(b)} out. ${more}</p><button type="button" class="ivb-x" onclick="ivBuysOpen(1)">Keep it</button><button type="button" class="ivb-x del" onclick="ivBuyRemove(${i})">Remove</button>`;
+  row.querySelector('button').focus();
+}
+function ivBuyRemove(i){
+  const b=(window._ivBuyL||[])[i]; if(!b || window._lpSandbox) return; const {h,l}=b;
+  if(!(state.portfolio||[]).includes(h) || !(h.lots||[]).includes(l)){ ivBuysOpen(1); return; }
+  const snap=ivSnap(), usd=costCurOf(h)==='USD', c0=hBV(h), sh=parseFloat((hNum(h.shares)-hNum(l.sh)).toFixed(6));
+  try{ groveTrack(groveTotals()); }catch(e){} let before=null; try{ before=ivPlotContribs(); }catch(e){}
+  h.lots=h.lots.filter(x=>x!==l);
+  if(l.nk && Array.isArray(state.tfsaIn)) state.tfsaIn=state.tfsaIn.filter(x=>!x || x.k!==l.nk);
+  if(Math.abs(sh)<=1e-6) state.portfolio=state.portfolio.filter(x=>x!==h);
+  else if(sh>0 && h.byName) h.shares=parseFloat(sh.toFixed(2));
+  else if(sh>0){ const lc=b.cad, own=usd?((l.cur||'USD')==='USD'?hNum(l.sh)*hNum(l.px):lc/(qsFxRate()||1)):((l.cur||'CAD')==='USD'?lc:hNum(l.sh)*hNum(l.px)), left=hNum(h.cost)*hNum(h.shares)-own;
+    if(left>0){ h.cost=parseFloat((left/sh).toFixed(4)); const r=(c0-lc)/(h.cost*sh); if(usd && qsFxOk(r)) h.costFx=parseFloat(r.toFixed(6)); } h.shares=sh; }
+  try{ groveRebase(before); }catch(e){}
+  save(); renderPortfolio(); renderAllocator(); ivBuysOpen(1);
+  try{ QA.log('iv_buy_removed',{}); }catch(e){}
+  ivUndoOffer(`<strong>Removed that ${escHtml(b.tk)} buy.</strong>`, snap);
+}
+// ── Is this new money into your TFSA? ── Only the person knows, so it is asked, never worked out from what holdings cost.
+// state.tfsaIn = [{k, d, a (C$), t (when it was logged)}] is kept apart from the holdings: selling or deleting a holding never gives room back.
+let _ivNm=null;
+function ivNmHtml(){ return `<div class="iv-nm" id="iv-nm" role="group" aria-labelledby="iv-nm-q"><div class="iv-nm-q" id="iv-nm-q">Is this new money into your TFSA?</div><div class="iv-nm-b">${[[1,'New money'],[0,'Cash already there']].map(([v,t])=>`<button type="button" data-nm="${v}" class="${_ivNm===v?'on':''}" aria-pressed="${_ivNm===v}" onclick="ivNmPick(${v})">${t}</button>`).join('')}</div></div>`; }
+function ivNmPick(v){ _ivNm=v?1:0; document.querySelectorAll('#iv-nm [data-nm]').forEach(b=>{ const on=+b.dataset.nm===_ivNm; b.classList.toggle('on',on); b.setAttribute('aria-pressed',on?'true':'false'); }); ['inv-err','ivo-err'].forEach(id=>{ const e=document.getElementById(id); if(e && /TFSA/.test(e.textContent)) e.textContent=''; }); }
+// asked for every TFSA buy, and for any new TFSA holding once a room amount for this year is saved
+function ivNmAsk(accType, buy){ if(accType!=='TFSA') return false; if(buy) return true; try{ const r=groveTfsaRoomOf(); return !!(r && r.y===new Date().getFullYear()); }catch(e){ return false; } }
+const IV_NM_ERR='One tap first: is this new money into your TFSA, or cash that was already there?';
+// us: the US$ amount, given only when no exchange rate had loaded yet. Until one does, the buy counts at a high rate, so the room shown is never too big.
+const IV_FX_SAFE=1.6;
+function ivTfsaNew(d, cad, lot, us){
+  if(us>0 && isFinite(us)) cad=us*IV_FX_SAFE; else us=0;
+  if(window._lpSandbox || !(cad>0) || !isFinite(cad)) return; const k=Date.now().toString(36)+Math.floor(Math.random()*1296).toString(36);
+  if(!Array.isArray(state.tfsaIn)) state.tfsaIn=[]; state.tfsaIn.push(Object.assign({k, d, a:Math.round(cad*100)/100, t:Date.now()}, us?{us:Math.round(us*100)/100}:null)); if(state.tfsaIn.length>600) state.tfsaIn=state.tfsaIn.slice(-600);
+  if(lot) lot.nk=k;
+}
+function ivTfsaMarks(){ try{ const fx=qsFxRate(); if(fx>0 && Array.isArray(state.tfsaIn)) state.tfsaIn.forEach(x=>{ if(x && +x.us>0){ x.a=Math.round(+x.us*fx*100)/100; delete x.us; } }); }catch(e){} return (Array.isArray(state.tfsaIn)?state.tfsaIn:[]).filter(x=>x && +x.a>0 && isFinite(+x.a) && +x.a<1e10 && /^\d{4}-\d{2}-\d{2}$/.test(x.d||'')); }
+
+// ── True facts for the upgrade screen: what this person has saved here. {holdings, buys, since:'Dec 17'}; zeros and '' when there is nothing ──
+function ivTrialUse(){
+  const none={holdings:0, buys:0, since:''};
+  try{
+    if(!currentUser || currentUser.isDemo || window._lpSandbox) return none;
+    const H=ivValidH(), days=[]; if(!H.length) return none;
+    H.forEach(h=>{ if(+h.gAdded>0) days.push(+h.gAdded); }); (Array.isArray(state.ivDaily)?state.ivDaily:[]).forEach(p=>{ if(Array.isArray(p) && p[0]>0) days.push(p[0]); });
+    let since=''; if(days.length){ let d=new Date(Math.min(...days)*864e5+5*36e5); const c=new Date(currentUser.createdAt||NaN); if(+c>+d || (d-c>0 && d-c<36*36e5)) d=c;   // saved days are counted in UTC: an evening sign-up is the day before
+      since=ivDateLbl(d, d.getFullYear()<new Date().getFullYear()-1); }
+    return {holdings:H.length, buys:ivBuys().length, since};
+  }catch(e){ return none; }
 }
 function ivHeroValueHtml(v){ const s=ivM(v,{cur:''}); return `<span class="ivhd-cur">CA$</span>${s.replace(/\.(\d\d)$/,'<span class="cents">.$1</span>')}`; }
 function ivHeaderRender(){
@@ -252,8 +411,7 @@ function ivHeaderRender(){
   hero.classList.toggle('iv-empty',!has);
   const hv=document.getElementById('iv-hero-value'); if(hv){ const t=ivHeroValueHtml(T.mv); if(hv.dataset.v!==t){ hv.innerHTML=t; hv.dataset.v=t; } }
   if(!has) return;
-  if(!_ivh.visitAt || _ivh.uid!==(currentUser&&currentUser.id)) ivVisitStart();
-  if(!_ivh.base && !_ivh.stored && state.ivSeen && state.ivSeen.v>0) _ivh.base={...state.ivSeen};   // the saved data arrived after the page opened
+  if(!window._lpSandbox && (!_ivh.visitAt || _ivh.uid!==(currentUser&&currentUser.id) || _ivh.st!==state)) ivVisitStart();   // also when the saved data arrived after the page opened
   ivRecordDay(T);
   const s=document.getElementById('ivhd-since'); if(s){ const h=ivSinceHtml(T); if(s.dataset.h!==h){ s.innerHTML=h; s.dataset.h=h; } }
   ivChartRender(T);
@@ -271,6 +429,8 @@ function ivPriceDetails(F){
   if(F.named && F.named.length) out.push(`${F.named.length} ${n(F.named.length,'holding is','holdings are')} tracked by name, at the amount you typed. ${n(F.named.length,'It does','They do')} not move with the market.`);
   if(F.noPrice.length) out.push(`${F.noPrice.length} ${n(F.noPrice.length,'holding has','holdings have')} no price yet, so ${n(F.noPrice.length,'it counts','they count')} at what you paid.`);
   if(F.usd.length) out.push(F.rate?`US$ holdings are shown in CA$ at 1 US$ = ${F.rate.toFixed(4)} CA$${F.fx&&F.fx.day?` (${escHtml(ivDayLabel(F.fx.day))})`:''}.`:'No exchange rate yet, so US$ holdings count as if 1 US$ = 1 CA$. Tap Refresh prices to fix this.');
+  { const e=F.usd.filter(h=>costCurOf(h)==='USD' && h.costFxEst), all=e.filter(h=>h.costFxEst===true), rs=[...new Set(all.map(h=>hCostFx(h).toFixed(4)))];
+    if(e.length) out.push(`What you put in for ${e.length<=4?e.map(h=>escHtml(String(h.ticker))).join(', '):e.length+' US$ holdings'} uses an estimated exchange rate${rs.length===1&&all.length===e.length?`, 1 US$ = ${rs[0]} CA$`:''}, because the rate was not saved when you bought. New US$ buys save it.`); }
   if(F.other.length) out.push(`${F.other.length} ${n(F.other.length,'holding is','holdings are')} priced in another currency and counted without conversion.`);
   return out;
 }
@@ -311,10 +471,11 @@ function ivAfterAdd(before){
   if(!best) return;
   try{ QA.log('iv_planted',{plot:best.id, demo:!!currentUser?.isDemo}); }catch(e){}
   _grove.celebrate={id:best.id, amt:best.d, from:before[best.id]||0};
-  ivGlancePick(best.id);
-  if(!groveReduce && document.getElementById('page-investments')?.offsetParent!==null && (_grove.plots||{})[best.id]) setTimeout(groveCelebrateBig, 450);
-  else setTimeout(groveCelebrate, 500);
+  if(document.getElementById('page-investments')?.dataset.ivtab==='grove') setTimeout(groveCelebrate, 500);   // the grove is in view: the leaves grow in place
 }
+// The saved message after a buy has "See it grow": the full-screen moment opens only when someone asks for it, and the page stays where it was.
+function ivGrowBtn(){ const c=_grove.celebrate; return c && (_grove.plots||{})[c.id] && document.getElementById('page-investments')?.dataset.ivtab!=='grove' ? ' <button type="button" class="ivb-grow" onclick="ivSeeGrow()">See it grow</button>' : ''; }
+function ivSeeGrow(){ try{ QA.log('iv_grow_tap',{}); }catch(e){} try{ dismissToast(); }catch(e){} groveCelebrateBig(); }
 // A calm growth moment: the new leaves grow in over about 400 ms and one soft ring of light. No confetti, no coins.
 function groveCelebrate(){
   const c=_grove.celebrate; _grove.celebrate=null; if(!c) return;
@@ -438,7 +599,7 @@ function ivAnalysisRender(){
   const since=T.filter(o=>o.b>0 && !o.unk).map(o=>({t:o.t, r:(o.v-o.b)/o.b*100, d:o.v-o.b})).sort((a,b)=>b.r-a.r);
   const today=T.filter(o=>o.hasPrev && o.prev>0).map(o=>({t:o.t, r:(o.now-o.prev)/o.prev*100, d:o.now-o.prev})).sort((a,b)=>b.r-a.r);
   const mrow=o=>`<div class="iva-m"><span>${escHtml(o.t)}</span><span class="${ivUD(o.r)}"><i class="iv-ar" aria-hidden="true">${ivAr(o.r)}</i> ${ivSP(o.r)} <small style="display:inline">(${ivSM(o.d)})</small></span></div>`;
-  const best=since.slice(0,3), worst=since.slice(Math.max(3,since.length-3)).reverse(); // never repeats a holding from the gains list
+  const best=since.filter(o=>o.r>0).slice(0,3), worst=since.filter(o=>o.r<0).slice(-3).reverse();   // a gain is never listed as a drop
   const todayList=today.length?[...today.slice(0,2),...(today.length>2?today.slice(-2).reverse():[])].filter((o,i,a)=>a.findIndex(x=>x.t===o.t)===i):[];
   // facts
   const sorted=[...T].sort((a,b)=>b.v-a.v), top=sorted[0], top3=sorted.slice(0,3).reduce((s,o)=>s+o.v,0);
@@ -464,7 +625,7 @@ function ivAnalysisRender(){
     <div class="iva-card" data-k="movers">
       <div class="iva-h">What is moving</div>
       <div class="iva-two" style="margin-top:0.6rem">
-        <div><div class="iva-lab">Since you bought</div><div class="iva-sub" style="margin:0 0 0.1rem">Biggest gains</div>${best.map(mrow).join('')}${worst.length?`<div class="iva-sub" style="margin:0.7rem 0 0.1rem">${worst[0].r<0?'Biggest drops':'Smallest gains'}</div>${worst.map(mrow).join('')}`:''}</div>
+        <div><div class="iva-lab">Since you bought</div>${best.length?`<div class="iva-sub" style="margin:0 0 0.1rem">Biggest gains</div>${best.map(mrow).join('')}`:''}${worst.length?`<div class="iva-sub" style="margin:${best.length?'0.7rem':'0'} 0 0.1rem">Biggest drops</div>${worst.map(mrow).join('')}`:since.length?`<div class="iva-fact" style="color:var(--muted)">${best.length?'Drops: none. No holding we can compare is below what you paid.':'No change yet from what you paid.'}</div>`:'<div class="iva-fact" style="color:var(--muted)">Shows once a holding has a market price and what you paid.</div>'}</div>
         <div><div class="iva-lab">Last market day</div>${todayList.length?'<div class="iva-sub" style="margin:0 0 0.1rem">Up and down the most</div>':''}${todayList.length?todayList.map(mrow).join(''):'<div class="iva-fact" style="color:var(--muted)">Shows up after the first full day of prices.</div>'}</div>
       </div>
       <div class="iva-note">Gains are in CA$, from what you entered. They are only real when you sell.</div>
@@ -1689,8 +1850,8 @@ function swData(){
   let remain=goal-monthSpent, perDay=remain>0?remain/left:0; const spentOver=goal>0 && monthSpent>=goal;
   // the same number the Budget page hero shows: plan minus spending, bills still due and fixed costs still to come
   try{ if(typeof bdSafe==='function'){ const S=bdSafe(); if(S.plan>0){ goal=Math.max(goal,S.plan); remain=S.avail; perDay=Math.max(0,S.perDay); } } }catch(e){}
-  let cap=Infinity; try{ if(typeof bdSafe==='function'){ const S=bdSafe(); if(S.plan>0) cap=Math.max(0,+S.safe||0); } }catch(e){}
-  const safe=Math.min(perDay*wkLeft, cap);   // never more than what is safe until payday or month end
+  let cap=Infinity, span=null; try{ if(typeof bdSafe==='function'){ const S=bdSafe(); if(S.plan>0){ cap=Math.max(0,+S.safe||0); if(S.avail>=0 && typeof bdSpan==='function') span=bdSpan(S,Math.min(S.days,7-dow)); } } }catch(e){}
+  const safe=span!=null?Math.max(0,span):Math.min(perDay*wkLeft, cap);   // never more than what is safe until payday or month end
   return {goal, remain, safe, wkLeft, wkSpent, top, perDay, dated:ex.some(e=>e.d), spentOver, income:(state.income||[]).reduce((t,x)=>t+(+x.actual||0),0)};
 }
 function swRender(fresh){
@@ -1741,7 +1902,8 @@ function mcCopy(){
 // and how many whole days ago that was (0 on the 1st). The check-in itself stays reachable either way.
 function mcDueSince(){ try{ return mcDue() ? mcMonth()+'-01' : null; }catch(e){ return null; } }
 function mcDueDays(){ return mcDueSince() ? new Date().getDate()-1 : null; }
-function mcDue(){ const S=mcS(), now=mcMonth(); return mcHasPlan() && S.since && S.since<now && S.last!==now && S.later!==now; }
+// A person with debts gets one question a month, the month check (dcAsk in app.js), so this one is only for a home fund without debts.
+function mcDue(){ const S=mcS(), now=mcMonth(); if(typeof dcAsk==='function' && mcLiveDebts().length) return false; return mcHasPlan() && S.since && S.since<now && S.last!==now && S.later!==now; }
 function mcRender(fresh){
   const el=document.getElementById('mc-card'); if(!el) return;
   if(fresh===true || (typeof currentUser!=='undefined' && currentUser && currentUser.isDemo)){ el.innerHTML=''; return; }
@@ -1770,7 +1932,7 @@ function mcNoRemind(){ mcS().noRemind=true; try{ QA.log('mc_email',{on:false,fro
 let _mcParamDone=false;
 function mcParam(){ if(_mcParamDone) return; _mcParamDone=true;
   try{ const q=new URLSearchParams(location.search); if(q.get('checkin')!=='1') return; q.delete('checkin'); history.replaceState(null,'',location.pathname+(q.toString()?'?'+q:'')+location.hash);
-    if(mcHasPlan()) setTimeout(()=>mcOpen('email'),300); }catch(e){} }
+    if(mcHasPlan() && !(typeof dcDue==='function' && dcDue())) setTimeout(()=>mcOpen('email'),300); }catch(e){} }
 let _mc=null;
 function mcOpen(from){
   try{ QA.log('mc_open',{from:from||''}); }catch(e){}
@@ -1780,7 +1942,7 @@ function mcOpen(from){
   // The home box holds the whole total: money outside the FHSA plus the FHSA (from Investments when it has holdings, otherwise the typed amount; never both).
   let fh=0, linked=false; try{ if(h){ fh=n2(hqFhsaBalance()); linked=hqFhsaLinked(); } }catch(e){}
   const homeTot=h?n2((+h.saved||0)+fh):0;
-  _mc={before:mcDebt(), beforeHome:mcHome(), from:from||'', fhsa:fh, linked, homeWas:homeTot};
+  _mc={before:mcDebt(), owedWas:mcLiveDebts().reduce((t,x)=>t+(+x.d.balance||0),0), beforeHome:mcHome(), from:from||'', fhsa:fh, linked, homeWas:homeTot};
   const homeNote=fh>0 ? `Everything set aside for the down payment. This already counts the ${fmtPlain(fh)} in your FHSA${linked?' from your Investments page':''}, so do not add it again.`
     : 'Everything set aside for the down payment. Have an FHSA? Add it on the Housing page, not here.';
   const rows=ds.map(({d,i})=>`<div class="mc-row"><label for="mc-d${i}">${escHtml(d.name||'Debt')}</label><div class="mc-in"><span aria-hidden="true">$</span><input id="mc-d${i}" type="number" inputmode="decimal" min="0" step="0.01" value="${n2(d.balance)}"></div><small>Owed now. Check your app or statement. Type 0 if it is paid off.</small></div>`).join('')
@@ -1832,6 +1994,7 @@ function mcSave(){
   S.hist=(S.hist||[]).filter(x=>x.m!==S.last).concat([{m:S.last, a:after?after.a:null}]).slice(-24);
   try{ recordActivity(); }catch(e){}
   try{ QA.log('mc_done',{from:_mc.from, changed, sooner, cleared:nowClear}); }catch(e){}
+  try{ if(typeof dcTyped==='function') dcTyped(_mc.owedWas); }catch(e){}   // balances typed here answer the month check too
   // The welcome back compares with the date at the last visit. With the paid offer open, the date counts this month's payment
   // as still to come although the typed balance may already include it, so take the date as it stands now: Done without
   // marking never shows up later as "moved closer".

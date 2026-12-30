@@ -188,6 +188,7 @@ function save(){
   if(!currentUser || currentUser.isDemo || window._lpSandbox) return;
   // Only write once this account's own data has loaded, so an empty or another account's state can never overwrite it
   if(!currentUser.id || window._qsLoadedFor!==currentUser.id) return;
+  const n=window._qsUnsaved=(window._qsSaveNo=(window._qsSaveNo||0)+1);   // stays set until this save has landed
   (async()=>{
     const { error } = await sb
       .from('user_data')
@@ -197,7 +198,7 @@ function save(){
         data:       state,
         updated_at: new Date().toISOString()
       }, { onConflict: 'user_id' });
-    if(error) console.error('save error', error); else { try{ mcPush(); }catch(e){} }
+    if(error) console.error('save error', error); else { if(window._qsUnsaved===n) window._qsUnsaved=0; try{ mcPush(); }catch(e){} }
   })();
 }
 
@@ -475,7 +476,7 @@ function qsNextOpen(n){
   else if(n==='nospend'){ showPage('monthly'); window.scrollTo(0,0);
     // outside the No-Spend January window (or with no card yet) this opens the log box, where "I spent nothing today" also lives
     setTimeout(()=>{ try{ const nsj=document.querySelector('#bdj-top .bd-nsj'); if(!nsj){ const i=document.getElementById(bdFirstStep()==='pay'?'bm-qs-pay':'ql-in'); if(i){ i.scrollIntoView({block:'center'}); i.focus({preventScroll:true}); } return; } const t=nsj; if(t){ t.scrollIntoView({behavior:'smooth',block:'center'}); const b=t.matches('button')?t:t.querySelector('button'); if(b) b.focus({preventScroll:true}); } }catch(e){} },350); }
-  else if(n==='checkin'){ if(typeof mcHasPlan==='function' && mcHasPlan()){ showPage('dashboard'); setTimeout(()=>{ try{ mcOpen('email'); }catch(e){} },200); } else { showPage('monthly'); window.scrollTo(0,0); focus('ql-in',350); } }
+  else if(n==='checkin'){ if(typeof mcHasPlan==='function' && mcHasPlan()){ showPage('dashboard'); if(typeof dcDue==='function' && dcDue()){ window.scrollTo(0,0); } else setTimeout(()=>{ try{ mcOpen('email'); }catch(e){} },200); } else { showPage('monthly'); window.scrollTo(0,0); focus('ql-in',350); } }
 }
 // ?page=debt (or budget, home, investments, dashboard) opens that page after sign-in
 function qsPageParam(){
@@ -618,7 +619,8 @@ function fbAsk(k){
   try{
     const Q=FB_Q[k]; if(!Q || !fbReal()) return false;
     const A=fbAskS(); if(A[Q.flag] || document.getElementById('fb-sheet')) return false;
-    if(!fbLaterDay() || fbBusy()) return false;   // never in the first session, never stacked on anything
+    if(!fbLaterDay() || fbBusy()) return false;
+    try{ const d=document.getElementById('dc-dash'); if(d && d.firstElementChild && d.offsetParent!==null) return false; }catch(e){}   // one ask at a time: the month check or payday card comes first   // never in the first session, never stacked on anything
     A[Q.flag]=Date.now(); fbMark(k); try{ save(); }catch(e){}
     const el=document.createElement('div'); el.id='fb-sheet'; el.className='fb-sheet'; el.dataset.k=k;
     el.setAttribute('role','dialog'); el.setAttribute('aria-labelledby','fb-sheet-q');
@@ -1006,6 +1008,31 @@ function toastNext(){
   return null;
 }
 
+// The app was left open and a new month began: load it again, so last month is closed properly and today's numbers show.
+// Never while something is typed but not saved, a sheet is open, or a save has not landed. At most once a minute.
+const _qsTouched=new WeakSet();
+function qsTyping(){
+  const seen=e=>{ try{ return e.checkVisibility ? e.checkVisibility({opacityProperty:true,visibilityProperty:true}) : e.getClientRects().length>0; }catch(x){ return true; } };
+  if([...document.querySelectorAll('input,textarea,select')].some(e=>_qsTouched.has(e) && e.value!=='' && seen(e))) return true;
+  return [...document.querySelectorAll('[role="dialog"],[aria-modal="true"],[id$="-overlay"],[id$="-ov"]')].some(seen);
+}
+function qsNewMonth(idle){
+  try{
+    if(document.hidden || !currentUser || currentUser.isDemo || window._lpSandbox || window._qsLoadedFor!==currentUser.id || !state.activeMonth || state.activeMonth===currentMonthKey()) return false;
+    if(window._pwWait || (idle && Date.now()-(window._qsTapAt||0)<60000)) return false;
+    if(window._qsUnsaved){ save(); return false; }   // try the save again first, and look again in a minute
+    if(qsTyping()) return false;
+    const k='qs_newmonth', last=+sessionStorage.getItem(k)||0; if(Date.now()-last<60000) return false; sessionStorage.setItem(k,String(Date.now()));
+    window.location.reload(); return true;
+  }catch(e){ return false; }
+}
+try{
+  ['pointerdown','keydown'].forEach(n=>document.addEventListener(n,()=>{ window._qsTapAt=Date.now(); },{passive:true,capture:true}));
+  ['input','change'].forEach(n=>document.addEventListener(n,e=>{ if(e.isTrusted && e.target) _qsTouched.add(e.target); },{passive:true,capture:true}));
+  document.addEventListener('visibilitychange',()=>{ if(!document.hidden) qsNewMonth(); });
+  setInterval(()=>qsNewMonth(true),60000);
+}catch(e){}
+
 function checkAndRollover(){
   if(!currentUser || currentUser.isDemo) return false;
 
@@ -1087,6 +1114,7 @@ function checkAndRollover(){
   // a different-sized cheque marked on the payday sheet: the share for this new month's days arrives now, for this month only
   try{ state.income.forEach(x=>{ if(x && x.rec===false && x.pdAdj && +x.nextAmt) carried.push({name:x.name, actual:+x.nextAmt, rec:false, pdAdj:1}); }); }catch(e){}
   state.income    = carried;
+  try{ bdPrevKeep(lastKey, state.expenses); }catch(e){ console.warn('keep last month',e); }
   state.expenses  = [];
   state.activeMonth = now;
 
@@ -1381,7 +1409,199 @@ function obChqMonthDay(){
     return evG>0?Math.round(evG/dim):0; }catch(e){ return 0; }
 }
 // bdSafe is the one safe-to-spend source; the try-it period sits on top of it without changing it
-bdSafe=(function(orig){ return function(){ return obChqSafe(orig.apply(this, arguments)); }; })(bdSafe);
+bdSafe=(function(orig){ return function(){ return bdCap(obChqSafe(orig.apply(this, arguments))); }; })(bdSafe);
+// ── What one pay can cover (Dec 30, 2026) ──
+// The month plan alone can say too much near a month end: someone who starts on the 28th gets the whole month's plan over 4 days, and rent
+// due on the 1st, before the next pay, is not in it. bdCap only ever LOWERS the number from bdSafe:
+//  1. a plan that started this month spends at its own normal everyday pace (everyday jars over the days in the month), counted from the day it started;
+//  2. until payday it is never more than one pay, less everything that came out since that pay landed, less the bills still to come out before the next pay.
+// With no pay amount or no rent date on the list, the normal pace is used too, and bdCapNotes says so under the number.
+// S.avail stays the month plan's own balance (the emails' pace word and the "over" screens read it).
+function bdPrevPay(d,k,md){ const y=d.getFullYear(), m=d.getMonth(), n=d.getDate();
+  if(k==='w'||k==='2w') return new Date(y,m,n-(k==='w'?7:14),12);
+  if(k==='m') return new Date(y,m-1,Math.min(pdMday(md)||n,pdLast(y,m-1)),12);
+  if(k==='sm') return n>15?new Date(y,m,15,12):new Date(y,m,0,12);
+  return n>1 ? new Date(y,m,n>15?15:1,12) : new Date(y,m-1,15,12); }
+// The day the pay people are living on now landed: the last payday before the next one, on the day the money came in
+function bdPayFrom(real){ const S=state.fr||{}, k=pdKind(S), t=frIso(frToday()); if(!k || !real || isNaN(real)) return null;
+  let p=real; for(let i=0;i<60;i++){ p=bdPrevPay(p,k,S.mday); if(isNaN(p)) return null; const l=qsLandRaw(p); if(frIso(l)<=t) return l; } return null; }
+// Last month's spending, kept in short form when a month closes (state.bdPrev), so a pay period or a week that crosses the 1st stays whole
+function bdPrevRows(){ const V=state.bdPrev; if(!V || typeof V!=='object' || V.mk!==bdPrevMk() || !Array.isArray(V.ex)) return null;
+  return V.ex.filter(e=>e && /^\d{4}-\d{2}-\d{2}$/.test(String(e.d||'')) && isFinite(+e.a)); }
+function bdPrevKeep(mk, ex){ state.bdPrev={mk, ex:(ex||[]).filter(e=>e && e.d && isFinite(+e.actual)).slice(-600).map(e=>{ const r={d:String(e.d).slice(0,10), c:String(e.cat||''), a:+e.actual};
+  if(e.billId) r.b=e.billId; if(e.auto) r.x=1; const dn=(e.debtPay&&e.debtPay.name)||e.debtName; if(dn) r.dn=String(dn); return r; })}; }
+// Bills and debt payments that come out of this pay (from the day it landed up to, not counting, the next one).
+// items: still to pay, so the money is taken out. A debt with no due date counts what is left of this month's payment, like the payday sheet (pdDebtsBefore).
+//   how: '' comes out before the next pay, 'late' was due since this pay landed and is not marked paid, 'owe' the person said it is not paid,
+//   'last' was due last month since this pay landed and nothing says it was paid (counted as paid from this pay), 'new' the same in the month a person starts, 'nd' a debt with no due date.
+// old: this month's, due before this pay landed and not marked paid. Most are paid and just not marked, so they are named, not taken out.
+// debts: names whose payments are counted here (paidDebt: what was paid on them since this pay landed), so bdPaySpent leaves them out.
+// was: last month's that were paid from this pay, for the words.
+function bdDebtKey(t){ return subsKey(t).replace(/\b(payment|bill|minimum|min|debt)\b/g,'').replace(/\s+/g,' ').trim(); }
+function bdPayBills(from, land){
+  const out={items:[], old:[], was:[], debts:new Set(), paidDebt:0}, t=frToday(), y=t.getFullYear(), m=t.getMonth(), PV=bdPrevRows()||[], first=new Date(y,m,1,12), fresh=bdPlanStart()>0, linked=new Set();
+  const day=v=>Math.max(1,Math.min(31,parseInt(v,10)||1)), at=(k,d)=>new Date(y,m+k,Math.min(d,pdLast(y,m+k)),12), k0=from<first?-1:0, r2=v=>Math.round(v*100)/100;
+  (state.bills||[]).forEach(b=>{ if(!b || !(+b.amt>0)) return; if(b.debt) linked.add(String(b.debt)); { const k=bdDebtKey(b.name), d=k&&(state.debts||[]).find(x=>x && bdDebtKey(x.name)===k); if(d) linked.add(String(d.name)); }
+    for(let k=k0;k<=2;k++){ const on=at(k,day(b.day)); if(on>=land) break; const row={name:String(b.name||'Bill'), amt:+b.amt, on, id:b.id}, owe=b.owe && b.owe===frIso(on).slice(0,7);
+      if(k===0 && bmBillPaid(b)) continue;   // paid: counted with what came out (bdPaySpent)
+      if(k<0){ const e=PV.find(x=>x.b===b.id); if(e){ if(on>=from && e.d>=frIso(from)) out.was.push(row); continue; } }
+      if(on>=from || owe) out.items.push(Object.assign(row,{how:on>=t?'':owe?'owe':k<0?(fresh?'new':'last'):'late'})); else if(k===0) out.old.push(row); } });
+  try{ if((state.debts||[]).length){ const fi=frIso(from), ym=frIso(t).slice(0,7), pm=bdPrevMk();
+    // what was paid on each debt since this pay landed: its own payments, or the budget entries for it, whichever is more
+    const paid=(d,a,b)=>{ const tx=(d.transactions||[]).reduce((s,x)=>s+(x && x.type==='payment' && !dtIsMatch(x) && String(x.date||'')>=a && String(x.date||'')<=b ? (+x.amount||0) : 0),0);
+      const ex=(state.expenses||[]).reduce((s,e)=>s+(e && ((e.debtPay&&e.debtPay.name)||e.debtName)===d.name && String(e.d||'')>=a && String(e.d||'')<=b ? (+e.actual||0) : 0),0)+PV.reduce((s,e)=>s+(e.dn===String(d.name) && e.d>=a && e.d<=b ? +e.a : 0),0);
+      return Math.max(tx,ex); };
+    (state.debts||[]).forEach(d=>{ if(!d || linked.has(String(d.name))) return; out.debts.add(String(d.name)); out.paidDebt+=paid(d,fi,'9999'); });
+    const P=pdDebtPlan();
+    ((P&&P.rows)||[]).forEach(r=>{ const d=r.d; if(!d || !(r.pay>0.004) || linked.has(String(d.name))) return; const nm=String(d.name||'Debt')+' payment', due=+d.due||0;
+      if(!due){ if(r.left>0.004) out.items.push({name:nm, amt:r2(r.left), on:null, how:'nd', debt:true}); return; }
+      for(let k=k0;k<=2;k++){ const on=at(k,day(due)); if(on>=land) break; const row={name:nm, amt:r2(k===0?r.left:r.pay), on, debt:true}; if(!(row.amt>0.004)) continue;
+        if(on<from){ if(k===0) out.old.push(row); continue; }
+        if(k<0){ const p=paid(d,pm+'-01',pm+'-31'); if(p>0.004){ const q=paid(d,fi,pm+'-31'); if(q>0.004) out.was.push(Object.assign(row,{amt:r2(q)})); continue; } if(dtAddedNow(d)) continue; }
+        out.items.push(Object.assign(row,{how:on>=t?'':k<0?(fresh?'new':'last'):'late'})); } });
+    // money logged in the debt jar without naming a debt is that payment, not a second one
+    let pool=(state.expenses||[]).reduce((s,e)=>s+(e && !e.billId && !((e.debtPay&&e.debtPay.name)||e.debtName) && String(e.d||'')>=fi && String(e.d||'').slice(0,7)===ym && bmCanonKey(e.cat)==='debt' ? (+e.actual||0) : 0),0);
+    out.items.forEach(b=>{ if(!(pool>0.004) || !b.debt || (b.on && b.on.getMonth()!==m)) return; const u=Math.min(pool,b.amt); b.amt=r2(b.amt-u); pool-=u; }); out.items=out.items.filter(b=>b.amt>0.004); } }catch(e){ console.warn('pay debts',e); }
+  out.paidDebt=r2(out.paidDebt);
+  out.items.sort((a,b)=>(a.on?+a.on:Infinity)-(b.on?+b.on:Infinity)); return out;
+}
+// Everything that came out since this pay landed. A bill counts on the day it was marked paid. One the app logged by itself counts on its due date,
+// and so does one the person said came out of an earlier pay (bdPaidEarlier).
+function bdPaySpent(from, debts){
+  const fi=frIso(from), by={}, late=[]; (state.bills||[]).forEach(b=>{ if(b) by[b.id]=b; }); let every=0, bills=0;
+  const add=(d,a,bid,dn,auto,e)=>{ d=String(d||'').slice(0,10); if(!/^\d{4}-\d{2}-\d{2}$/.test(d) || !isFinite(a) || (dn && !bid && debts.has(String(dn)))) return;
+    let due=''; const b=bid&&by[bid]; if(b){ const yy=+d.slice(0,4), mm=+d.slice(5,7)-1; due=d.slice(0,8)+String(Math.min(Math.max(1,parseInt(b.day,10)||1),pdLast(yy,mm))).padStart(2,'0'); if(auto && due<d) d=due; }
+    if(d<fi) return; if(bid) bills+=a; else every+=a;
+    if(e && b && due<fi) late.push({id:bid, name:String(b.name||'Bill'), amt:a, d, ask:!e.imp && b.owe!==d.slice(0,7)}); };
+  (state.expenses||[]).forEach(e=>{ if(e) add(e.d, +e.actual, e.billId, (e.debtPay&&e.debtPay.name)||e.debtName, e.auto, e); });
+  (bdPrevRows()||[]).forEach(e=>add(e.d, +e.a, e.b, e.dn, e.x));
+  return {every, bills, late}; }
+// "It came out of an earlier pay": the bill's own entry moves to its due date
+function bdPaidEarlier(id){
+  const b=(state.bills||[]).find(x=>x && String(x.id)===String(id)), e=(state.expenses||[]).filter(x=>x && x.billId===(b&&b.id)).pop(); if(!b || !e) return;
+  const t=bmToday(), d=t.slice(0,8)+String(Math.min(Math.max(1,parseInt(b.day,10)||1),pdLast(+t.slice(0,4),+t.slice(5,7)-1))).padStart(2,'0'); if(d<e.d) e.d=d; if(b.owe) delete b.owe;
+  try{ QA.log('bd_paid_earlier',{}); }catch(_){}
+  save(); renderMonthly(); try{ renderDashboard(); }catch(_){}
+}
+// One pay ahead: when the bills in the next pay period come to more than that pay, part of this pay is kept for them, so the two pays carry the bills together.
+// keep = what the next pay is short, plus a fair share of the money left over both periods for that period's own everyday spending (never above the plan's normal pace).
+// It is set by the whole pay period, not by today, so it does not move from day to day.
+function bdNextShort(from, land, real, room0, norm){
+  const k=pdKind(state.fr); if(!k || k==='m' || !(room0>0)) return null; const per=pdUsualPay(true); if(!(per>0)) return null;
+  const n=pdAdvance(real, k, pdMday(state.fr.mday), real, true); if(!n || isNaN(n)) return null; const end=qsLandRaw(n), t=frToday(), y=t.getFullYear(), m=t.getMonth(), list=[], days=(a,b)=>Math.max(1,Math.round((b-a)/864e5));
+  const add=(name,day,amt0,amt)=>{ for(let q=0;q<=2;q++){ const on=new Date(y,m+q,Math.min(Math.max(1,Math.min(31,parseInt(day,10)||1)),pdLast(y,m+q)),12), a=q===0?amt0:amt; if(on>=land && on<end && a>0.004) list.push({name, amt:a, on}); } };
+  const names=new Set(); (state.bills||[]).forEach(b=>{ if(!b || !(+b.amt>0)) return; if(b.debt) names.add(String(b.debt)); names.add('k:'+bdDebtKey(b.name)); add(String(b.name||'Bill'), b.day, bmBillPaid(b)?0:+b.amt, +b.amt); });
+  if((state.debts||[]).some(d=>d && +d.due>0 && dtBal(d)>0)){ const P=pdDebtPlan(); ((P&&P.rows)||[]).forEach(r=>{ const d=r.d; if(d && +d.due>0 && !names.has(String(d.name)) && !names.has('k:'+bdDebtKey(d.name))) add(String(d.name||'Debt')+' payment', d.due, r.left, r.pay); }); }
+  const sum=list.reduce((s,b)=>s+b.amt,0), short=Math.round((sum-per)*100)/100; if(!(short>=1)) return null;
+  const d1=days(from,land), d2=days(land,end), even=Math.max(0,(room0-short)/(d1+d2)), food=Math.round(Math.min(norm,even)*d2*100)/100;
+  list.sort((a,b)=>b.amt-a.amt); return {list, sum, per, short, food, want:Math.round((short+food)*100)/100, d2, land, end};
+}
+// This pay: the usual one, plus extra money logged since it landed, or the size typed on the payday sheet
+function bdPayPer(from){
+  const fi=frIso(from), ym=bmToday().slice(0,7), I=state.income||[]; let per=pdUsualPay(true);
+  const inn=(state.payIn||[]).filter(x=>x && String(x.d||'')>=fi && +x.amt>0 && !(x.gid && String(x.d).slice(0,7)===ym && !I.some(r=>r && r.gid===x.gid)));
+  if(!I.some(x=>x && x.rec!==false && +x.actual>0) && !((state.fr||{}).chq)){ const got=inn.reduce((t,x)=>t+(+x.amt),0); if(got>0) return got; }
+  else if(per>0) per+=inn.filter(x=>!x.part).reduce((t,x)=>t+(+x.amt),0);
+  if(!(per>0)) return 0;
+  try{ const P=(state.fr||{}).paid; if(P && isFinite(+P.diff) && +P.diff && frIso(qsLandRaw(new Date(P.was+'T12:00:00')))===fi) per+=+P.diff; }catch(e){}
+  I.forEach(x=>{ if(x && isFinite(+x.pv)) per+=+x.pv; });   // the payday sheet trying a different size (pdWithPay)
+  return Math.max(0,per); }
+// The day of this month the plan started, or 0 when it is older. A budget with no closed month behind it also started this month.
+function bdPlanStart(){
+  const t=bmToday(), ym=t.slice(0,7), dayOf=x=>x && x.slice(0,7)===ym && x<=t ? +x.slice(8,10) : 0;
+  const F=state.bdFirst; if(F && F.at) return dayOf(String(F.at).slice(0,10));
+  try{ if(typeof currentUser!=='undefined' && currentUser && currentUser.createdAt && !currentUser.isDemo){ const c=new Date(currentUser.createdAt); if(!isNaN(c) && dayOf(frIso(c))) return dayOf(frIso(c)); } }catch(e){}
+  if((state.yearly||[]).some(r=>r && (r.monthly||[]).some(v=>+v>0))) return 0;
+  let f=t; (state.expenses||[]).forEach(e=>{ const d=String((e&&e.d)||''); if(d && !e.pre && d<f && d.slice(0,7)===ym) f=d; }); return dayOf(f)||1; }
+// This month's planned debt payments that are not on the bill list: the whole month (pay) and what is left (left)
+function bdDebtMonth(){ const o={pay:0, left:0, items:[]}; try{ const P=pdDebtPlan(); if(!P) return o; const K=new Set((state.bills||[]).filter(b=>b && +b.amt>0).map(b=>bdDebtKey(b.name))), L=new Set((state.bills||[]).filter(b=>b && b.debt).map(b=>String(b.debt)));
+  P.rows.forEach(r=>{ if(!r.d || L.has(String(r.d.name)) || K.has(bdDebtKey(r.d.name))) return; o.pay+=r.pay; if(r.left>0.004){ o.left+=r.left; o.items.push({name:String(r.d.name||'Debt')+' payment', amt:r.left, on:null, how:'nd', debt:true}); } }); }catch(e){} return o; }
+function bdCap(R){
+  try{
+    if(!R || !(R.plan>0) || !(R.avail>=0) || !(R.left>0)) return R;
+    const B=(state.budgets||[]).filter(b=>b), r2=v=>Math.round(v*100)/100;
+    const ev=R.tg>0 ? B.reduce((t,b)=>t+(bmFixedCat(b.cat)?0:+b.goal||0),0)+(+R.unsplit||0) : Math.max(0,R.ti-(state.bills||[]).reduce((t,b)=>t+(+(b&&b.amt)||0),0)-bdDebtMonth().pay);
+    const norm=ev/R.dim, C={norm, why:'', pace:false, pay:false, per:0, items:[], old:[], spent:0, from:null};
+    let safe=R.safe, per=R.perDay, cross=R.cross;
+    const kind=pdKind(state.fr), dt=R.pd && !isNaN(R.pd) ? frDaysTo(R.pd) : 0, toPay=!!kind && dt>=1 && (R.mode==='payday' || dt===R.left);
+    const from=toPay?bdPayFrom(R.pdReal||R.pd):null; if(from){ C.from=from; C.per=R.chq?+R.chqPer||0:bdPayPer(from); }
+    // 1. the plan's normal everyday pace
+    if(!R.chq){
+      let st=bdPlanStart(), p=per; const rent=B.some(b=>+b.goal>0 && bmCanonKey(b.cat)==='rent' && !(state.bills||[]).some(x=>x && x.cat===b.cat));
+      if(st){ if(R.chqPost){ try{ const l=qsLandRaw(new Date(state.fr.chq.next+'T12:00:00')); if(frIso(l).slice(0,7)===bmToday().slice(0,7)) st=Math.max(st,l.getDate()); }catch(e){} }
+        const ym=bmToday().slice(0,8), used=obChqSpent(ym+String(st).padStart(2,'0'), ym+'31');
+        C.why='new'; C.ahead=r2(norm*(R.dim-st+1)-used-norm*R.left); p=Math.min(p, norm, Math.max(0,norm*(R.dim-st+1)-used)/R.left); }
+      if(from && !(C.per>0)){ C.miss='pay'; p=Math.min(p,norm); } else if(from && rent){ C.miss='rent'; p=Math.min(p,norm); }
+      if(!C.why && C.miss) C.why='miss';
+      if(isFinite(p) && p<per-0.005){ C.pace=true; per=p; safe=cross ? per*R.left+cross.amt : per*R.days; }
+    }
+    // 2. what this one pay leaves
+    if(from && C.per>0){
+      const L=bdPayBills(from,R.pd), sp=bdPaySpent(from,L.debts); C.items=L.items; C.old=L.old; C.was=L.was; C.marked=sp.late; C.spent=r2(sp.every); C.paid=r2(sp.bills+L.paidDebt); C.debt=L.items.some(b=>b.debt)||L.paidDebt>0;
+      C.out=r2(L.items.reduce((t,b)=>t+b.amt,0)); C.room=r2(C.per-C.spent-C.paid-C.out);
+      // the plan's own pace over an average month, so the money kept is the same on both sides of the 1st
+      if(!R.chq) try{ C.next=bdNextShort(from, R.pd, R.pdReal||R.pd, C.per-C.paid-C.out, ev*12/365); }catch(e){ console.warn('next pay',e); }
+      C.keep=0; if(C.next){ const N=C.next, open=C.room-N.short; C.keep=r2(Math.max(0, open>0 ? Math.min(N.want, N.short+open*N.d2/(R.days+N.d2)) : C.room)); }   // spent faster than planned: what is left is shared over the days still to come
+      const lim=Math.max(0,r2(C.room-C.keep));
+      if(isFinite(lim) && lim<safe-0.005){ C.pay=true; const u=lim/R.days, j=cross?(lim-cross.amt)/R.left:0;
+        if(cross && j<=per && cross.parts.every(q=>j>=q.perDay)) per=j;   // next month's days keep their own pace, this month's days take the difference
+        else if(!cross || u<=per){ per=R.chq?Math.floor(u):u; cross=null; }   // one even pace to payday
+        else { const f=lim/safe; per*=f; cross=Object.assign({}, cross, {amt:cross.amt*f, parts:cross.parts.map(q=>Object.assign({}, q, {perDay:q.perDay*f, amt:q.amt*f}))}); }
+        safe=lim; } }
+    // no payday set and no goals: the whole income is the plan, so this month's debt payments still to make come out of it here
+    else if(!R.chq && !from && !(R.tg>0)){ const D=bdDebtMonth(); if(D.left>0){ C.items=D.items; C.debt=true; const lim=Math.max(0,r2(R.avail-D.left)); if(lim<R.avail-0.005){ C.month=true; const p=Math.min(per,lim/R.left); if(p<per){ per=p; safe=per*R.left; } } } }
+    // this month's share is used up but there is money for next month's days: one even pace to payday, never "$0 a day" under a number with money in it
+    if(cross && per<1 && safe>=1 && R.days>0){ C.even=true; per=safe/R.days; cross=null; }
+    return Object.assign({}, R, {cap:C}, C.pace||C.pay||C.month||C.even ? {safe, perDay:per, cross} : {});
+  }catch(e){ console.warn('safe cap',e); return R; }
+}
+// The words that go with the number. "Already taken out" is only ever said about money the number really leaves out (items here, bdKeptNotes for the rest).
+function bdCapNotes(S){
+  const C=S&&S.cap, out=[]; out.main=''; out.warn=''; if(!C || S.avail<0) return out;
+  const t=frToday(), sd=d=>(typeof d==='string'?new Date(d+'T12:00:00'):d).toLocaleDateString('en-CA',{month:'short',day:'numeric'}), nm=b=>escHtml(b.name), I=C.items||[], of=h=>I.filter(b=>(b.how||'')===h), mon=t.toLocaleDateString('en-CA',{month:'long'});
+  const list=(L,f)=>bdList(L.slice(0,3).map(f).concat(L.length>3?[`${L.length-3} more (${fmtC(L.slice(3).reduce((s,b)=>s+b.amt,0))})`]:[])), dated=b=>`${nm(b)} from ${sd(b.on)} (${fmtC(b.amt)})`, plain=b=>`${nm(b)} (${fmtC(b.amt)})`;
+  const up=of(''), late=of('late'), owe=of('owe'), last=of('last'), fresh=of('new'), nd=of('nd'), N=C.next;
+  if(N && C.keep>=1){ const L=N.list, one=L.length===1, food=Math.max(0,C.keep-N.short), gap=N.short-C.keep, pay=fmtW(N.per);
+    out.push(`${one?plain(L[0]):`${list(L,plain)}, ${fmtC(N.sum)} together,`} ${one?'is':'are'} ${fmtW(N.short)} more than your next pay of ${pay}. ${gap>=1?`Keep what is left of this pay (${fmtW(C.keep)}) for ${one?'it':'them'}. You still need ${fmtW(gap)} more.`:`Keep ${fmtW(C.keep)} of this pay: ${fmtW(N.short)} for ${one?'it':'them'}${food>=1?` and ${fmtW(food)} to live on after ${sd(N.land)}`:''}.`} It is already taken out.`); out.main=out.warn=out[0]; }
+  if(up.length===1) out.push(`${nm(up[0])} of ${fmtC(up[0].amt)} comes out before your next pay, so it is already taken out.`);
+  else if(up.length) out.push(`${list(up,plain)} come out before your next pay, so they are already taken out.`);
+  if(nd.length) out.push(nd.length===1?`Your ${nm(nd[0])} has no due date, so the ${fmtC(nd[0].amt)} left for ${mon} is already taken out.`:`${list(nd,plain)} have no due date, so what is left for ${mon} is already taken out.`);
+  if(owe.length) out.push(`${list(owe,dated)} ${owe.length===1?'is':'are'} still to pay, so ${owe.length===1?'it is':'they are'} already taken out.`);
+  if(late.length) out.push(`${list(late,dated)} ${late.length===1?'is':'are'} not marked paid yet. The money is already taken out, paid or not.`);
+  if(last.length) out.push(`${list(last,dated)} ${last.length===1?'is':'are'} counted as paid from this pay.`);
+  if(fresh.length) out.push(`Your last pay landed ${sd(C.from)}, so this leaves room for ${list(fresh,b=>`${nm(b)} (${fmtC(b.amt)}, ${sd(b.on)})`)} from it.`);
+  if((C.was||[]).length) out.push(`${list(C.was,dated)} came out of this pay.`);
+  (C.marked||[]).slice(0,3).forEach(b=>out.push(`${nm(b)} (${fmtC(b.amt)}), marked paid ${sd(b.d)}, came out of this pay.`));
+  const pre=(state.bdFirst||{}).pre, asked=pre&&pre.ask&&(C.old||[]).length===1&&C.old[0].id===pre.bill;
+  if(asked) out.push(`This number counts ${mon}'s ${nm(C.old[0]).toLowerCase()} as paid.`);
+  else if((C.old||[]).length){ const o=C.old, one=o.length===1; out.push(`${one?`${nm(o[0])} from ${sd(o[0].on)}`:`${bdList(o.slice(0,3).map(nm).concat(o.length>3?[`${o.length-3} more`]:[]))} from earlier this month`} ${one?'is':'are'} not marked paid. This number counts ${one?'it':'them'} as paid already.`); }
+  if(C.pay){ const gone=C.per-C.room, bills=C.out+(C.paid||0), kept=C.keep>=1?C.keep:0, bits=[bills>0?`${fmtC(bills)} of bills${C.debt?' and debt payments':''}`:'', C.spent>0?`${fmtC(C.spent)} spent since ${sd(C.from)}`:'', kept?`${fmtW(kept)} kept for your next pay`:''].filter(Boolean);
+    const line=C.room>=1 ? `This pay of ${fmtW(C.per)}, less ${bdList(bits)}, leaves ${fmtW(Math.max(0,C.room-kept))}.`
+      : `${bits.length>1?`${bdList(bits)} add`:`${bits[0]} adds`} up to ${gone-C.per>=1?`${fmtW(gone-C.per)} more than`:'all of'} this pay of ${fmtW(C.per)}. Money you kept from earlier pays can cover it.`;
+    out.push(line); if(!out.main) out.main=line; if(C.room<1) out.warn=line; }
+  if(!out.main) out.main=out[0]||'';
+  if(C.pace && !C.pay){ const a=`${fmtW(C.norm)} a day`;
+    if(C.why==='new') out.push(`Your plan started this month, so this is its normal daily pace (${a}), not the whole month's money.${C.ahead>=5?` You are ${fmtW(C.ahead)} ahead of that pace, so a small buy may not change it.`:''}`);
+    else out.push(`This uses your plan's normal daily pace (${a}).`); }
+  if(C.miss==='rent') out.push('Your rent date is not on your bill list. Add it under Monthly bills to make this exact.');
+  else if(C.miss==='pay') out.push('Your pay amount is not saved here. Add your income to make this exact.');
+  if(!out.main) out.main=out[0]||'';
+  return out;
+}
+// Money the month plan keeps for rent, debt and other fixed jars, and bills due after the next pay. Said to be taken out only when the
+// number leaves room for it: with a payday, this pay less everything else must still cover it.
+function bdKeptNotes(S){
+  const C=S.cap||{}, out=[], known=!!C.from && C.per>0, ids=new Set((C.items||[]).concat(C.old||[]).map(b=>b.id).filter(Boolean)); let room=known?C.room-(C.keep||0)-S.safe:Infinity;
+  const D=bdDebtMonth(), done=known?D.pay:0;   // a debt that is entered is counted by itself: its jar is not named again
+  const K=(S.fixedCats||[]).map(f=>bmCanonKey(f.cat)==='debt' && done>0 ? {cat:f.cat, r:Math.max(0,f.r-done)} : f).filter(f=>f.r>=5), kept=K.reduce((t,f)=>t+f.r,0);
+  if(kept>=20){ const nm=K.slice(0,3).map(f=>escHtml(bgShort(f.cat))), who=K.length>3?nm.join(', ')+' and more':bdList(nm), ok=kept<=room+0.5; if(ok) room-=kept;
+    out.push(ok?`${fmtW(kept)}${ids.size?' more':''} is kept for ${who}. That is already taken out.`:`Your plan has ${fmtW(kept)} for ${who} with no dates, so it is not taken out of this number. Add ${K.length===1?'it':'them'} under Monthly bills.`); }
+  const rest=(state.bills||[]).filter(b=>b && !bmBillPaid(b) && !ids.has(b.id)), amt=rest.reduce((t,b)=>t+(+b.amt||0),0);
+  if(amt>0) out.push(amt<=room+0.5 ? `${fmtC(amt)} of bills ${rest.length===1?'is':'are'} still due${known?' later':''}. That is already taken out.` : `${fmtC(amt)} of bills ${rest.length===1?'is':'are'} due after your next pay, so ${rest.length===1?'it is':'they are'} not in this number.`);
+  return out; }
+// A jar's own daily figure: never faster than the main number, and at the normal pace in the month a plan starts
+function bdJarDay(left, days, goal){ let v=Math.max(0,+left||0)/Math.max(1,days);
+  try{ const S=bdSafe(); if(S.plan>0 && S.avail>=0){ if(S.cap && S.cap.why==='new' && goal>0) v=Math.min(v,goal/S.dim); v=Math.min(v,Math.max(0,S.perDay)); } }catch(e){} return v; }
 function obBudgetDone(){ frDone(true); try{ showPage('monthly'); window.scrollTo(0,0); }catch(e){}
   if(typeof showToast==='function') showToast(bdShortfall()>0?'<strong>Your budget is saved.</strong> Trim a jar or two so your plan fits your pay.':'<strong>Your budget is saved.</strong> Log one thing you bought today and watch the jar move.'); }
 // The imported plan is more than the pay: save it, then open the goals to trim
@@ -1617,13 +1837,14 @@ function pdDashRefresh(){ try{ renderDashboard(); }catch(e){} try{ renderDashboa
 // month's plan (dtMonthPlan), and with no budget yet the home page's one-cheque sum (qsTryCalc). ──
 function pdShort(d){ return d.toLocaleDateString('en-CA',{weekday:'short',month:'short',day:'numeric'}); }
 // One usual cheque: the try-it cheque, the pay typed when the budget was set up, or the monthly income over the cheques in a month
-function pdUsualPay(){
-  try{ const S=state.fr||{}, k=pdKind(S), kk=k==='sm1'?'sm':k;
-    if(S.chq && S.chq.per>0) return Math.round(S.chq.per);
-    const P=state.bdFirst&&state.bdFirst.pay; if(P && P.per>0 && P.f===kk) return Math.round(P.per);
+function pdUsualPay(raw){
+  try{ const rd=v=>raw?v:Math.round(v), S=state.fr||{}, k=pdKind(S), kk=k==='sm1'?'sm':k;
     const ti=(state.income||[]).filter(x=>x&&x.rec!==false).reduce((t,x)=>t+(+x.actual||0),0);
-    if(ti>0 && OB_CHQ_K[kk]) return Math.round(ti/OB_CHQ_K[kk]);
-    return S.per>0?Math.round(S.per):0; }catch(e){ return 0; }
+    const fits=v=>v>0 && (!(ti>0) || !OB_CHQ_K[kk] || Math.abs(ti-v*OB_CHQ_K[kk])<=Math.max(2,ti*0.02));   // the income was changed since: the typed cheque is out of date
+    if(S.chq && fits(+S.chq.per)) return rd(+S.chq.per);
+    const P=state.bdFirst&&state.bdFirst.pay; if(P && P.f===kk && fits(+P.per)) return rd(+P.per);
+    if(ti>0 && OB_CHQ_K[kk]) return rd(ti/OB_CHQ_K[kk]);
+    return S.per>0?rd(+S.per):0; }catch(e){ return 0; }
 }
 // Bills from the Budget list that come out before the next pay lands: not paid yet this month, and next month's when the period runs into it
 function pdBillsBefore(land){
@@ -1655,15 +1876,17 @@ function pdDebtsBefore(land){
 }
 // The safe-to-spend number as it would be with this cheque a different size, from bdSafe itself
 function pdPaySplit(diff, R){ const now=R && R.cross && R.days>0 ? Math.round(diff*R.left/R.days*100)/100 : diff; return {now, next:Math.round((diff-now)*100)/100}; }
-function pdWithPay(diff, R){ const I=state.income||(state.income=[]), P=pdPaySplit(diff,R), row={name:'', actual:P.now, rec:false}; if(P.next) row.nextAmt=P.next; I.push(row); try{ return bdSafe(); } finally{ const i=I.indexOf(row); if(i>=0) I.splice(i,1); } }
+function pdWithPay(diff, R){ const I=state.income||(state.income=[]), P=pdPaySplit(diff,R), row={name:'', actual:P.now, rec:false, pv:diff}; if(P.next) row.nextAmt=P.next; I.push(row); try{ return bdSafe(); } finally{ const i=I.indexOf(row); if(i>=0) I.splice(i,1); } }
 function pdSheetData(pay){
   const D=pdDue(); if(!D) return null;
   const was=new Date(D.was+'T12:00:00'), land=qsLandRaw(was), today=frToday(), late=frIso(land)<frIso(today);
   let R=null; try{ R=bdSafe(); }catch(e){}
   const has=!!(R && R.plan>0), usual=pdUsualPay(); if(pay==null) pay=usual;
   const next=R && R.pd && !isNaN(R.pd) && frDaysTo(R.pd)>=1 ? R.pd : null, days=next?frDaysTo(next):0;
-  const debts=next?pdDebtsBefore(next):[], debtAmt=debts.reduce((t,b)=>t+b.amt,0);
-  const bills=(next?pdBillsBefore(next):[]).concat(debts).sort((p,q)=>(p.on?+p.on:0)-(q.on?+q.on:0)), billsAmt=bills.reduce((t,b)=>t+b.amt,0)-debtAmt;
+  // with a budget the list is the number's own (bdCap: items taken out, and old ones only named); with none, the bills and debts as they stand
+  const cap=has&&next&&R.cap&&R.cap.from&&R.cap.per>0?R.cap:null, own=cap?cap.items.concat(cap.old.map(b=>Object.assign({},b,{old:true}))).map(b=>Object.assign({},b,{late:!!b.on&&b.on<today, tag:b.on?(b.how==='last'||b.how==='new'?b.on.toLocaleDateString('en-CA',{month:'short',day:'numeric'}):''):'left for '+today.toLocaleDateString('en-CA',{month:'long'})})):null;
+  const debts=own?own.filter(b=>b.debt):next?pdDebtsBefore(next):[], debtAmt=debts.reduce((t,b)=>t+b.amt,0);
+  const bills=(own?own.filter(b=>!b.debt):next?pdBillsBefore(next):[]).concat(debts).sort((p,q)=>(p.on?+p.on:0)-(q.on?+q.on:0)), billsAmt=bills.reduce((t,b)=>t+b.amt,0)-debtAmt;
   const debt=debts.length>0;
   let diff=0, R2=R; if(has && usual>0 && pay>0 && Math.abs(pay-usual)>=1){ diff=Math.round((pay-usual)*100)/100; try{ R2=pdWithPay(diff,R); }catch(e){ R2=R; } }
   const T=!has && pay>0 && next ? qsTryCalc(pay, billsAmt+debtAmt, days) : null;
@@ -1671,11 +1894,11 @@ function pdSheetData(pay){
 }
 function pdSheetBodyHtml(X){
   const mon=d=>d.toLocaleDateString('en-CA',{month:'long'}), sd=d=>d.toLocaleDateString('en-CA',{month:'short',day:'numeric'});
-  const rows=[], show=X.bills.slice(0,6), more=X.bills.slice(6);
+  const old=X.bills.filter(b=>b.old), L=X.bills.filter(b=>!b.old), rows=[], show=L.slice(0,6), more=L.slice(6);
   show.forEach(b=>rows.push(`<div class="pds-row"><span>${escHtml(b.name)} <small>${b.tag||(b.late?'still due':sd(b.on))}</small></span><b>${fmtC(b.amt)}</b></div>`));
   if(more.length) rows.push(`<div class="pds-row"><span>${more.length} more</span><b>${fmtC(more.reduce((t,b)=>t+b.amt,0))}</b></div>`);
-  const tot=X.billsAmt+X.debtAmt;
-  const out=X.next ? `<div class="pds-out"><h3>Comes out before ${pdShort(X.next)}</h3>${rows.length?rows.join('')+(rows.length>1?`<div class="pds-row tot"><span>Together</span><b>${fmtC(tot)}</b></div>`:''):'<p class="pds-none">No bills or debt payments on your lists before then.</p>'}</div>` : '';
+  const tot=L.reduce((t,b)=>t+b.amt,0), oldTxt=old.length?`<p class="pds-note">${bdList(old.slice(0,3).map(b=>`${escHtml(b.name)} (${fmtC(b.amt)}, ${sd(b.on)})`).concat(old.length>3?[`${old.length-3} more`]:[]))} ${old.length===1?'is':'are'} not marked paid. If you still owe ${old.length===1?'it':'them'}, keep that much of this pay too.</p>`:'';
+  const out=X.next ? `<div class="pds-out"><h3>Comes out before ${pdShort(X.next)}</h3>${rows.length?rows.join('')+(rows.length>1?`<div class="pds-row tot"><span>Together</span><b>${fmtC(tot)}</b></div>`:''):'<p class="pds-none">No bills or debt payments on your lists before then.</p>'}${oldTxt}</div>` : '';
   let left='';
   if(X.has){ const S=X.R2, pdTxt=S.pd?pdShort(S.pd):''; let short=0; try{ short=bdShortfall(); }catch(e){}
     if(X.diff<0){ try{ const ti=S.ti+X.diff, v=Math.round(S.tg+(+state.bdSaveKeep||0)-ti); if(S.tg>0 && ti>0 && v>=1) short=Math.max(short,v); }catch(e){} }
@@ -1686,7 +1909,7 @@ function pdSheetBodyHtml(X){
         note = same ? (X.diff>0?`This pay is ${a} more than usual. It is not in a jar yet, so the number above stays the same.`:`This pay is ${a} less than usual. Your jars stay the same, so check that your plan still fits.`)
                     : `Counts this pay as ${a} ${X.diff>0?'more':'less'} than usual, for this pay period only.`; }
       left=`<div class="pds-k">${S.mode==='payday'?`Safe to spend until payday (${pdTxt})`:`Safe to spend until the end of ${S.month}`}</div><div class="pds-big">${fmtW(S.safe)}</div><p>${bdPaceHtml(S)}</p>
-        <p class="pds-note">${note||'From your monthly plan, which spreads rent and bills across all your paydays. So it will not match this one cheque to the dollar.'}</p>`; }
+        <p class="pds-note">${note?note+(S.cap&&S.cap.keep>=1?' '+bdCapNotes(S).main:''):(S.cap&&S.cap.pay?(()=>{ const n=bdCapNotes(S); return n.main+(S.cap.keep>=1?' '+(n.find(x=>/^This pay of/.test(x))||''):''); })():'From your monthly plan, which spreads rent and bills across all your paydays. It is never more than this pay leaves after the bills before your next one.')}</p>`; }
   } else if(X.T){ const T=X.T, day=X.next?pdShort(X.next):'';
     if(T.spend>0) left=`<div class="pds-k">Left for everyday spending until ${day}</div><div class="pds-big">${T.daily>=1?`${obMoney(T.daily)} <span>a day</span>`:'Under $1 <span>a day</span>'}</div>
       <p>That is ${obMoney(T.spend)} ${T.days===1?'for today':`for the next ${T.days} days`}${T.bills>0?`, after ${obMoney(T.bills)} comes out`:''}${T.buf>0?`${T.bills>0?' and':', after'} a ${obMoney(T.buf)} buffer is kept back`:''}.</p>`;
@@ -1741,7 +1964,7 @@ function pdSheetDone(){
   if(pay>200000){ if(er) er.textContent='Check the amount. Type the take-home pay for this one cheque, like 1,600.'; document.getElementById('pds-pay')?.focus(); return; }
   const X=pdSheetData(pay); if(!X){ pdSheetClose(); return; }
   const S=frS(), k=pdKind(S)||'';
-  S.paid={was:X.D.was, on:frIso(frToday())}; delete S.due;
+  S.paid={was:X.D.was, on:frIso(frToday())}; if(X.has && X.diff) S.paid.diff=X.diff; delete S.due;
   if(X.has && X.diff){ if(!Array.isArray(state.income)) state.income=[];
     // one "this month only" line per kind (so the yearly archive keeps one row); the share for next month's days waits in nextAmt and moves over at the rollover
     const P=pdPaySplit(X.diff, X.R), nm=X.diff>0?'Extra pay':'Smaller pay'; let row=state.income.find(x=>x && x.rec===false && x.name===nm && x.pdAdj);
@@ -2372,7 +2595,7 @@ function frMark(goal,est){
 function frCommitDebt(rate,pay,est){
   const T=OB_DEBT_TYPES.find(x=>x[0]===_fr.v.type)||OB_DEBT_TYPES[0];
   dtFreshStart(); state.debts.push({name:T[1], type:T[0], balance:_fr.v.bal, origBalance:_fr.v.bal, min:pay, rate, intYm:dtYm(), addedYm:dtYm()});
-  if(est && _fr.quick) state.debts[state.debts.length-1].payEst=pay;   // the Debt page says "Typical payment" until they confirm or change it
+  if(est && _fr.quick){ const q=state.debts[state.debts.length-1]; q.payEst=pay; if(rate>0) q.rateEst=rate; }   // the Debt page says "Typical payment" until they confirm or change it; both guesses let the first plan be fixed later (ppBaseFresh)
   _fr.fix={pay:false, rate:false};
   try{ if(!window._lpSandbox && currentUser && !currentUser.isDemo) localStorage.removeItem('qs_calc_plan'); }catch(e){}   // typed by hand instead: the waiting debt plan is not offered again
   if(Array.isArray(state.budgets) && !state.budgets.some(x=>x.cat==='Debt Payment')) state.budgets.push({cat:'Debt Payment',goal:0});
@@ -2405,6 +2628,7 @@ function frFix(){
   if(same){ const fb=document.getElementById('fr-fix-b'); if(fb) fb.hidden=true; return true; }
   q.min=pay; q.rate=rate; F.pay=gavePay; F.rate=gaveRate;
   if(gavePay) delete q.payEst; else q.payEst=pay;
+  if(gaveRate || !(rate>0)) delete q.rateEst; else q.rateEst=rate;
   const est=!(gavePay && gaveRate); try{ frS().est=est; }catch(e){}
   frLog('fr_fix',{g:'debt',pay:gavePay,rate:gaveRate});
   save(); _fr.again=true; frResult(); _fr.again=false;
@@ -2479,10 +2703,10 @@ function frMailHtml(now){
   if(!_mcReady || typeof mcReal!=='function' || !mcReal()) return '';
   if(!now && !mcS().email && qsOffersHeld()) return '';
   if(mcS().email) return `<div class="pay-cal done" id="mc-fr">Done. Your first money note comes Monday. You can stop it any time in Settings.</div>`;
-  const g=_fr.goal||(state.fr||{}).goal, what=g==='debt'?'your debt-free date':g==='home'?'your down payment date':'what is safe to spend';
+  const g=_fr.goal||(state.fr||{}).goal, what=g==='debt'?'your debt-free date':g==='home'?'your down payment date':'how your spending pace is going';
   // remember when it was offered here, so the same ask is not repeated on the dashboard or the Debt page that day
   if(now){ try{ const S=mcS(); if(!S.frAt) S.frAt=Date.now(); }catch(e){} if(!window._frMailSeen){ window._frMailSeen=true; try{ QA.log('mc_offer',{from:'fr'}); }catch(e){} } }
-  return `<div class="pay-cal" id="mc-fr"><div class="pay-cal-t"><b>${now?'Keep this date in front of you':'Want a reminder by email?'}</b><span>A short note every Monday and a check-in on the 1st with ${what}. No dollar amounts. Stop any time.</span></div>
+  return `<div class="pay-cal" id="mc-fr"><div class="pay-cal-t"><b>${now?'Keep this date in front of you':'Want a reminder by email?'}</b><span>A short note every Monday and a check-in on the 1st with ${what}. Dates and words only, no dollar amounts. Stop any time.</span></div>
     <div class="pay-cal-row"><button type="button" class="pay-cal-go" onclick="mcEmail(true,'fr')">Yes, email me</button></div><div class="mc-err" id="mc-fr-err" aria-live="polite"></div></div>`;
 }
 function frMailFill(){ const el=document.getElementById('mc-fr-slot'); if(el) el.innerHTML=frMailHtml(el.dataset.now==='1'); }
@@ -2535,7 +2759,7 @@ function frResult(){
     head=`About <span id="fr-day">${obMoney(P.perDay)} a day</span> is safe to spend${P.next?' until payday':''}`;
     big=P.next?frDayLabel(P.next):''; bigL=P.next?`Your next payday, ${frInDays(P.days)}`:'';
     extra=`${P.total!=null?`That is about <b>${obMoney(P.total)}</b> for the next ${P.days} day${P.days===1?'':'s'}. `:''}We split your pay of about <b>${obMoney(P.income)} a month</b> into nine jars. This number is the everyday jars: food, getting around, fun, shopping and other. Rent and bills are planned for separately.`;
-    note='The split is a common starting point, not a rule, and you can change any jar. It assumes you have not spent on everyday things yet this month. Log what you spend and the number updates.';
+    note='The split is a common starting point, not a rule, and you can change any jar. It uses your plan\'s normal everyday pace. Log what you spend and the number updates.';
   }
   if(g==='home'){
     const H=frHomeFacts();
@@ -2578,6 +2802,7 @@ function frResult(){
         <div class="ob2-err" id="ob-err" role="alert"></div>
         <button type="button" class="fr-fix-b" id="fr-fix-b" onclick="frFix()" hidden>Update my date</button></div>`:''}
       <button type="button" class="ob2-go" id="fr-see" onclick="frSee()">See my dashboard</button>
+      ${n===1?'<button type="button" class="dt-linkbtn fr-more" onclick="frMoreDebt()">Have another debt? Add it to get your real date.</button>':''}
       ${fine?`<div class="ob2-safe ob2-assume" id="fr-assume">${fine}</div>`:''}
       ${D.ok?`<div id="mc-fr-slot" class="fr-mail-slot" data-now="1">${frMailHtml(true)}</div>`:''}</div>`;
     if(fix){ try{ const q=d0q(); document.getElementById('ob-b').value=Number(q.min||0).toLocaleString('en-CA',{maximumFractionDigits:2}); document.getElementById('ob-c').value=String(q.rate); }catch(e){} }
@@ -2666,9 +2891,11 @@ function frDone(silent){
   dismissOnboarding(true,'finished');
   frLog('onb_done',{q:G?G.quest:''}); frLog('fr_done',{g:G?G.id:'none', real:true});
   renderAll(); showPage('dashboard'); window.scrollTo(0,0);
-  if(!silent && typeof showToast==='function') showToast(`<strong>Saved.</strong> Your number is at the top of your dashboard.${(_mcReady && typeof mcReal==='function' && mcReal() && !mcS().email && !qsOffersHeld())?`<br><button type="button" class="toast-btn" onclick="mcEmail(true,'onboard')">Email me a Monday money note</button>`:''}`);
+  if(!silent && typeof showToast==='function') showToast(`<strong>Saved.</strong> Your number is on your dashboard.${(_mcReady && typeof mcReal==='function' && mcReal() && !mcS().email && !qsOffersHeld())?`<br><button type="button" class="toast-btn" onclick="mcEmail(true,'onboard')">Email me a Monday money note</button>`:''}`);
 }
 // The coach can record spending from a sentence. Open it with an example typed in, but never send it for them.
+// "Have another debt?" on the first result (Dec 30, 2026): saves what is typed, then opens the add form on the Debt page
+function frMoreDebt(){ frLog('fr_more_debt',{}); try{ const fb=document.getElementById('fr-fix-b'); if(fb && !fb.hidden && frFix()===false) return; }catch(e){} frDone(); showPage('debt'); setTimeout(()=>{ try{ addDebt('result'); }catch(e){} },200); }
 async function frCoach(){
   frLog('fr_coach',{g:_fr.goal||''});
   frDone(true);
@@ -2696,6 +2923,7 @@ function frNextInfo(){
       if(short>0){ what=qsFirstWeek()?`Fit your jars to your pay first. Then log what you spend until ${when} and see where it goes.`:`Your plan is <b>${fmtW(short)} more than your pay</b> each month. Trim a jar or two to make it fit, then log what you spend until ${when}.`; btn='Adjust my goals'; go='monthly'; var fn='goals'; }
       else { what=S.avail<0 ? (S.chq?'Everyday spending is past this cheque\'s plan. Keep the days until payday to must-haves.':'Everyday spending is past this month\'s plan. Log what you spend until then and start the new month ahead.')
         : S.cross || S.days<=1 ? `${bdPaceHtml(S)} Log what you spend and on ${when} you will see if you stayed under it.`
+        : S.cap && S.cap.pay && S.safe<1 ? `${bdPaceHtml(S)} Log what you spend so your next pay starts right.`
         : `Until then about <b>${fmtW(S.perDay)} a day</b> is safe to spend. Log what you spend and on ${when} you will see if you stayed under it.`;
       btn='Log spending'; go='monthly'; }
     } else if(F.goal==='home' && state.homeFund && state.homeFund.price>0){
@@ -3384,7 +3612,8 @@ function fmtRet(a,b){ if(!b) return 'n/a'; const r=((a-b)/b*100); return (r>=0?'
 // ── Holding math: one place for value, cost and currency ──
 // Prices from the daily feed come in the listing's own currency, so a US share is priced in US dollars.
 // Totals are shown in Canadian dollars: a US-dollar holding is converted at the USD/CAD rate the feed stores
-// in state.fx. Its cost is converted at the same rate, so gains leave out exchange rate moves (the page says so).
+// in state.fx. What was paid in US dollars keeps the rate saved with the buy (h.costFx), so "put in" moves only when
+// something is bought, and exchange rate moves since then are part of the gain (the page says so).
 // A holding with no usable price counts at what was paid, and the page says that too.
 function hNum(x){ const n=+x; return isFinite(n) && n>0 ? n : 0; }
 // The currency of the price the value is worked out from. A feed price uses its listing's currency. A typed
@@ -3424,7 +3653,23 @@ function hGainShow(h){
   return vc===cc || !!qsFxRate();
 }
 // What was paid, in C$. With no answer yet it is the number as typed (only used where a steady figure is needed, like the grove's "put in").
-function hBV(h){ if(!h) return 0; const cc=costCurOf(h), r=cc==='USD' ? (qsFxRate()||1) : 1; return hNum(h.cost)*hNum(h.shares)*r; }
+function hBV(h){ if(!h) return 0; const r=costCurOf(h)==='USD' ? hCostFx(h) : 1; return hNum(h.cost)*hNum(h.shares)*r; }
+// The rate a US$ cost is counted at: the average of the rates saved with its buys (h.costFx). h.costFxEst is true, or 'part', when some of
+// it was bought before rates were saved, or on a day far from the rate we had: that rate is an estimate and the page says so.
+function qsFxOk(r){ return +r>0.5 && +r<3; }
+function hCostFx(h){ const now=qsFxRate(); return !now ? 1 : qsFxOk(h&&h.costFx) ? +h.costFx : now; }
+function qsFxNear(iso){ if(!/^\d{4}-\d{2}-\d{2}$/.test(String(iso||''))) return false;
+  const a=Date.parse(iso+'T12:00:00'), b=Date.parse(String((state.fx&&state.fx.day)||groveTfsaToday()).slice(0,10)+'T12:00:00'); return Math.abs(a-b)<=5*864e5; }
+// Saves a rate on a US$ holding (and its buys) that has none yet: the rate on file now, the one its cost was already shown at, so no total changes.
+function hFxStamp(h){
+  if(!h || h.byName || window._lpSandbox || (currentUser && currentUser.isDemo)) return false;
+  const r=qsFxRate(), cc=costCurOf(h), L=Array.isArray(h.lots)?h.lots.filter(Boolean):[]; let ch=false; if(!r || !cc) return false;
+  if(cc==='USD' && !qsFxOk(h.costFx)){ h.costFx=r; if(!(L.length && L.every(l=>qsFxNear(l.d)))) h.costFxEst=true; ch=true; }
+  if(cc==='CAD' && h.costFx!=null){ delete h.costFx; delete h.costFxEst; ch=true; }
+  L.forEach(l=>{ if(l.d && (l.cur||cc)==='USD' && !qsFxOk(l.fx)){ l.fx=r; if(!qsFxNear(l.d)) l.fe=1; ch=true; } });
+  return ch;
+}
+function qsFxStampAll(){ let ch=false; (state.portfolio||[]).forEach(h=>{ if(h && h.lots!=null){ if(!Array.isArray(h.lots)) delete h.lots; else if(h.lots.some(l=>!l || typeof l!=='object')) h.lots=h.lots.filter(l=>l && typeof l==='object'); } if(hFxStamp(h)) ch=true; }); return ch; }
 // Value and cost over the holdings whose gain can be shown, and how many are waiting for an answer
 // unknown: waiting for the currency answer. skip: no market price, or no exchange rate to compare in one currency.
 // named, namedV: holdings tracked by name (h.byName) and their typed amounts. They are left out of mv, bv and known,
@@ -3855,7 +4100,7 @@ function gpSubmit(){
   const L=Array.isArray(state.payIn)?state.payIn:(state.payIn=[]), cut=new Date(Date.now()-100*864e5);
   L.push(Object.assign({d:today, amt, name, part:k==='part'?1:0}, gid?{gid}:{}));
   state.payIn=L.filter(x=>x && new Date(x.d+'T12:00')>=cut).slice(-60);
-  save(); gpClose(); renderMonthly(); try{ renderDashboard(); }catch(e){}
+  bdWbClear(); save(); gpClose(); renderMonthly(); try{ renderDashboard(); }catch(e){}
   try{ QA.log('got_paid',{kind:k, plan:pl>0}); }catch(e){}
   const G=gpSoFar(); let msg;
   if(k==='part') msg=`<strong>Logged ${fmtX(amt)} of pay.</strong> ${fmtX(G.part)} of your ${fmtX(pl)} has come in this month. Your budget already counts it.`;
@@ -3894,7 +4139,7 @@ function updateDebtRate(i, val){
   if(!Number.isFinite(v) || v<0 || v>DT_MAX_RATE){ if(err) err.textContent='The interest rate has to be between 0% and 100%. For 19.99%, type 19.99.'; return; }
   if(err) err.textContent='';
   if(v === debt.rate) return;
-  debt.rate = v;
+  debt.rate = v; delete debt.rateEst;
   try{ QA.log('dt_rate_edit',{}); }catch(e){}
   save(); renderDebt(); try{ renderDashboard(); }catch(e){}
 }
@@ -4095,7 +4340,7 @@ function linkExpenseToCC(gi){
   if(!debt.origBalance || debt.balance > debt.origBalance) debt.origBalance = debt.balance;
   if(!debt.transactions) debt.transactions = [];
   debt.transactions.unshift({ type:'charge', amount:expense.actual, date:dpTodayIso(), note:expense.name, balance:debt.balance });
-  if(debt.transactions.length > 20) debt.transactions = debt.transactions.slice(0,20);
+  dtTrim(debt);
 
   // Mark expense as linked so button changes to a green tick
   expense.linkedCard = debt.name; expense.cc={name:debt.name, amt:expense.actual};
@@ -4217,7 +4462,7 @@ function addExpenseWithCC(){
     if(!debt.origBalance || debt.balance > debt.origBalance) debt.origBalance = debt.balance;
     if(!debt.transactions) debt.transactions = [];
     debt.transactions.unshift({ type:'charge', amount:actual, date:dpTodayIso(), note:name, balance:debt.balance });
-    if(debt.transactions.length > 20) debt.transactions = debt.transactions.slice(0,20);
+    dtTrim(debt);
     const _ce=state.expenses[state.expenses.length-1]; _ce.linkedCard=debt.name; _ce.cc={name:debt.name, amt:actual};
     msg=`<strong>${escHtml(name)}</strong> (${fmt(actual)}) charged to ${escHtml(debt.name)}. Balance: ${fmt(debt.balance)}.`;
   }
@@ -4955,7 +5200,7 @@ function bgTips(S){
   const over=S.jars.filter(j=>j.over).sort((a,b)=>(b.spent-b.goal)-(a.spent-a.goal));
   if(over.length) tips.push(`${bgShort(over[0].cat)} is over by ${fmtW(over[0].spent-over[0].goal)} this month. A jar with room can cover it.`);
   const ev=S.jars.filter(j=>!BM_FIXED.test(bdKind(j.cat)) && !j.over).sort((a,b)=>a.frac-b.frac);
-  if(ev.length && ev[0].frac<0.35) tips.push(`${bgShort(ev[0].cat)} has ${fmtW(Math.max(0,ev[0].left))} left for ${left} day${left===1?'':'s'}. That is about ${fmtC(Math.max(0,ev[0].left)/left)} a day.`);
+  if(ev.length && ev[0].frac<0.35) tips.push(`${bgShort(ev[0].cat)} has ${fmtW(Math.max(0,ev[0].left))} left for ${left} day${left===1?'':'s'}. That is about ${fmtC(bdJarDay(ev[0].left,left,ev[0].goal))} a day.`);
   const due=(state.bills||[]).filter(b=>!bmBillPaid(b)); if(due.length) tips.push(`${due[0].name} (${fmtW(due[0].amt)}) is still to pay this month.`);
   const st=typeof currentStreak==='function'?currentStreak():0, today=bmToday();
   const logged=(state.expenses||[]).some(e=>e.d===today) || (state.noSpendDays||[]).includes(today);
@@ -4977,7 +5222,7 @@ function bgClick(e){
   if(hit.kind==='jar'){ const j=S.jars.find(q=>q.cat===hit.cat); if(j){ _bg.burst[j.cat]=0.6; bgCardOpen(j.idx,'jar'); return; } }
   if(hit.kind==='jar'){ const j=S.jars.find(q=>q.cat===hit.cat); if(!j) return;
     const last=(state.expenses||[]).filter(q=>q.cat===j.cat).slice(-1)[0];
-    txt=`${j.cat}: ${fmtW(j.spent)} of ${fmtW(j.goal)}. `+(j.over?`Over by ${fmtW(j.spent-j.goal)}.`:`${fmtC(j.left)} left${BM_FIXED.test(bdKind(j.cat))?'.':`, about ${fmtC(j.left/left)} a day.`}`)+(last?` Last: ${last.name}, ${fmtW(last.actual)}.`:'');
+    txt=`${j.cat}: ${fmtW(j.spent)} of ${fmtW(j.goal)}. `+(j.over?`Over by ${fmtW(j.spent-j.goal)}.`:`${fmtC(j.left)} left${BM_FIXED.test(bdKind(j.cat))?'.':`, about ${fmtC(bdJarDay(j.left,left,j.goal))} a day.`}`)+(last?` Last: ${last.name}, ${fmtW(last.actual)}.`:'');
     ax=hit.x+hit.w/2; ay=hit.y+4; _bg.sel={cat:j.cat, life:1.2}; if(hit.y<_bg.H*0.4) _bg.under=hit.y+hit.h; }
   else if(hit.kind==='chest' && S.ti>0){ bgChestOpen(); return; }
   else if(hit.kind==='chest') txt = S.ti<=0 ? 'Add your income and whatever you do not spend lands in here.' : S.net>0 ? `${fmtW(S.net)} not spent yet this month, ${Math.round(S.sr*100)}% of your income.` : `This month you have spent ${fmtW(-S.net)} more than your income so far.`;
@@ -5289,7 +5534,7 @@ function bmDropTx(d,type,amt){ const tx=d.transactions||[]; const k=tx.findIndex
 let _bmUndo=null, _bmUndoSig='', _bmUndoTxt='';
 // The undo snapshot covers the streak and no-spend days too, so undoing a log puts the day back the way it was
 function bmSnap(){ try{ ensureEngagementFields(); }catch(e){} return JSON.parse(JSON.stringify({expenses:state.expenses||[], income:state.income||[], yearly:state.yearly||[], debts:state.debts||[], bills:state.bills||[], budgets:state.budgets||[],
-  noSpendDays:state.noSpendDays||[], lastActivityDate:state.lastActivityDate||null, ck:state.ck||null, streakCount:state.streakCount||0, longestStreak:state.longestStreak||0, shields:state.shields||0, qlHist:state.qlHist||[], bdFirst:state.bdFirst||null, payIn:state.payIn||[]})); }
+  noSpendDays:state.noSpendDays||[], lastActivityDate:state.lastActivityDate||null, ck:state.ck||null, streakCount:state.streakCount||0, longestStreak:state.longestStreak||0, shields:state.shields||0, qlHist:state.qlHist||[], bdFirst:state.bdFirst||null, payIn:state.payIn||[], bdPrev:state.bdPrev||null, wrap:state.wrap||null, bdWb:state.bdWb||null, bdLastExp:state.bdLastExp||null})); }
 // A short fingerprint of what an undo would put back, so a later change is never thrown away by an old Undo
 function bdSig(){ const s=a=>(a||[]).reduce((t,x)=>t+(+x.actual||+x.amt||+x.balance||0),0).toFixed(2); return [(state.expenses||[]).length,s(state.expenses),(state.income||[]).length,s(state.income),(state.bills||[]).length,s(state.debts),(state.budgets||[]).map(b=>b.cat+':'+(+b.goal||0)).join(','),(state.payIn||[]).length].join('|'); }
 function bmUndoOffer(msg,snap){
@@ -5332,6 +5577,7 @@ function bmUnpayBill(id){ let i=-1; (state.expenses||[]).forEach((e,k)=>{ if(e.b
   bmBillUndoGone(id);
   try{ QA.log('bm_bill_unpaid',{pre:!!state.expenses[i].pre}); }catch(e){}
   try{ const F=state.bdFirst; if(F && F.pre && F.pre.bill===id && state.expenses[i].pre) delete F.pre; }catch(e){}
+  { const b=(state.bills||[]).find(x=>x && x.id===id); if(b) b.owe=bmToday().slice(0,7); }   // said to be unpaid: the safe-to-spend number keeps the money for it
   removeExpense(i); try{ renderDashboardPlus(); }catch(e){} }
 function bmPayBill(id){
   const b=(state.bills||[]).find(x=>x.id===id); if(!b || bmBillPaid(b)) return;
@@ -5644,11 +5890,13 @@ function bdSafe(){
 }
 // The sentence under the number: a daily figure with the days stated, or what "today" means when one day is left
 function bdPaceHtml(S){
-  if(S.cross){ const dn=n=>n===1?'1 day':n+' days', head=fmtW(S.left>1?S.perDay:S.avail);
+  if(S.cap && S.cap.pay && S.safe<1) return S.cap.keep>=1?'What is left of this pay is needed for bills in your next pay period.':'Nothing from this pay is left for everyday things before your next payday.';
+  if(S.cap && S.cap.month && S.safe<1) return 'Nothing is left for everyday things after this month\'s debt payments.';
+  if(S.cross){ const dn=n=>n===1?'1 day':n+' days', head=fmtW(S.perDay);
     if(S.cross.parts.every(p=>fmtW(p.perDay)===head)) return `About <b>${head} a day</b> for the next ${S.days} days.`;
-    const first=S.left>1?`About <b>${fmtW(S.perDay)} a day</b> for the last ${S.left} days of ${S.month}`:`<b>${fmtW(S.avail)}</b> for today, the last day of ${S.month}`;
+    const first=S.left>1?`About <b>${fmtW(S.perDay)} a day</b> for the last ${S.left} days of ${S.month}`:`<b>${fmtW(S.perDay)}</b> for today, the last day of ${S.month}`;
     const rest=S.cross.parts.map(p=>`about <b>${fmtW(p.perDay)} a day</b> ${p.full?`for all of ${p.month}`:`for ${dn(p.days)} in ${p.month}`}`);
-    return `${first}, then ${rest.join(', then ')}. What is left of ${S.month} does not carry over.`; }
+    return `${first}, then ${rest.join(', then ')}.`; }
   if(S.days>1) return `About <b>${fmtW(S.perDay)} a day</b> for the next ${S.days} days.`;
   if(S.mode==='payday') return 'That is for today. Your next pay lands tomorrow.';
   return `That is for today, the last day of ${S.month}. Your plan starts fresh tomorrow.`;
@@ -5685,9 +5933,13 @@ function bmHeroHtml(ti,te,tg,net,sr){
   const parts=[];
   if(S.overs.length===1) parts.push(`the ${escHtml(bgShort(S.overs[0].cat))} jar is over by ${fmtW(S.overs[0].by)}`);
   else if(S.overs.length>1) parts.push(`${S.overs.length} jars are over (${S.overs.slice(0,3).map(o=>`${escHtml(bgShort(o.cat))} by ${fmtW(o.by)}`).join(', ')}${S.overs.length>3?', and more':''})`);
-  if(S.dueAmt>0) parts.push(`${fmtC(S.dueAmt)} of bills ${S.dueN===1?'is':'are'} still due`);
-  if(S.fixedRes>=20){ const nm=S.fixedCats.slice(0,3).map(f=>escHtml(bgShort(f.cat))); parts.push(`${fmtW(S.fixedRes)} is kept for ${!nm.length?'fixed costs':S.fixedCats.length>3?nm.join(', ')+' and more':bdList(nm)}`); }
+  // bills named one by one in bdCapNotes are not said twice
+  const cn=S.cap&&!over?bdCapNotes(S):[];
+  if(over && S.dueAmt>0) parts.push(`${fmtC(S.dueAmt)} of bills ${S.dueN===1?'is':'are'} still due`);
+  if(over && S.fixedRes>=20){ const nm=S.fixedCats.slice(0,3).map(f=>escHtml(bgShort(f.cat))); parts.push(`${fmtW(S.fixedRes)} is kept for ${!nm.length?'fixed costs':S.fixedCats.length>3?nm.join(', ')+' and more':bdList(nm)}`); }
   const said=parts.length?bdList(parts):'', cap=t=>t.charAt(0).toUpperCase()+t.slice(1);
+  const firstMo=!(S.cap&&(S.cap.pace||S.cap.pay)) && !S.chqPost && new Date().getDate()>1 && bdSetupThisMonth() && (state.expenses||[]).filter(e=>!e.billId).length<3 && !(currentUser&&currentUser.isDemo)
+    ? `<p>This assumes you have not spent on everyday things yet this month. Add what you have spent to be exact.</p>` : '';
   let body;
   if(over){
     const spentOver=S.te>S.plan+0.5, comm=S.dueAmt>0||S.fixedRes>=20;
@@ -5699,20 +5951,33 @@ function bmHeroHtml(ti,te,tg,net,sr){
     const pace=bdPaceHtml(S);
     body=`<div class="bdh-big">${fmtW(S.safe)}</div>
       <p class="bdh-pace">${pace}</p>
-      ${said?`<p class="bdh-honest">${cap(said)}. ${parts.length>1?'These are':'That is'} already taken out.</p>`:''}
-      ${S.unsplit>0?`<p class="bdh-honest">You have not split this into jars yet. ${fmtW(S.unsplit)} of it is not in any jar. <button type="button" class="bd-link" onclick="bdSplitNow()">Split it into jars</button></p>`:''}
-      ${S.cross?'':'<p class="bdh-roll">Anything you do not spend stays yours next period.</p>'}
-      ${S.mode==='payday'&&S.pdReal&&pdHolNote(S.pdReal)?`<p class="bdh-roll">${pdHolNote(S.pdReal)}</p>`:''}`;
+      ${bdHeroNotes(S, cn, said?`${cap(said)}.`:'', [S.unsplit>0?`<p>You have not split your plan into jars yet. ${fmtW(S.unsplit)} is not in any jar. <button type="button" class="bd-link" onclick="bdSplitNow()">Split it into jars</button></p>`:'', firstMo])}`;
   }
   const nb=S.tg>0&&S.ti>S.tg+0.5?S.ti-S.tg:0;
   const facts=`<div class="bdh-facts"><span>${S.tg>0?'Plan':'Income'} <b>${fmtW(S.plan)}</b></span><span>Spent <b>${fmtC(S.te)}</b></span>${nb?`<span>Not in any jar: <b>${fmtW(nb)}</b></span>`:''}<span><b>${S.left}</b> day${S.left===1?'':'s'} left in ${month}</span></div>`;
-  const firstMo=!S.chqPost && new Date().getDate()>1 && bdSetupThisMonth() && (state.expenses||[]).filter(e=>!e.billId).length<3 && !(currentUser&&currentUser.isDemo)
-    ? `<p class="bdh-roll">This assumes you have not spent on everyday things yet this month. Add what you have spent to be exact.</p>` : '';
   const open=!!window._bdDays;
-  return `<div class="bdh-k" id="bdh-label">${label}</div>${body}${bdPreHtml()}${firstMo}${facts}
+  return `<div class="bdh-k" id="bdh-label">${label}</div>${body}${bdPreHtml()}${facts}
     <button type="button" class="bdh-more" aria-expanded="${open}" aria-controls="bdh-detail" onclick="bdDays(this)">${month} day by day</button>
     <div id="bdh-detail"${open?'':' hidden'}>${bdDaysHtml(ti,te,tg)}</div>`;
 }
+// Under the number: the pace (above this), one sentence on what is already taken out, and one warning when there is one.
+// Everything else opens with "How we work this out". A second warning is never dropped quietly: the button says there is more to check.
+function bdHeroNotes(S, cn, said, more){
+  const C=S.cap||{}, I=C.items||[], sd=d=>d.toLocaleDateString('en-CA',{month:'short',day:'numeric'}), T=x=>/already taken out/.test(x), kept=S.chq?[]:bdKeptNotes(S), p=x=>x?`<p>${x}</p>`:'';
+  let out='', skip='';
+  const one=I.length===1?cn.find(x=>x!==cn.warn && T(x)):'';
+  if(I.length>1 || (I.length===1 && !one)){ const L=I.slice(0,4).map(b=>`${escHtml(b.name)} (${fmtC(b.amt)}${b.on?`, ${sd(b.on)}`:''})`); if(I.length>4) L.push(`${I.length-4} more (${fmtC(I.slice(4).reduce((t,b)=>t+b.amt,0))})`); out=`Already taken out: ${bdList(L)}.`; skip=cn.find(x=>/comes? out before your next pay/.test(x))||''; }
+  else { out=one||(C.pay?cn.find(x=>x!==cn.warn && /^This pay of/.test(x)):'')||kept.find(T)||''; skip=out; }
+  const ask=(C.marked||[]).filter(b=>b.ask && /^[\w-]+$/.test(String(b.id))), mk=ask.length?cn.find(x=>/, marked paid .* came out of this pay/.test(x)):'';
+  const W=[cn.warn, mk, kept.find(x=>/not taken out of this number|not in this number/.test(x)), said, cn.find(x=>/not marked paid/.test(x))].filter(Boolean), w=W[0]||'';
+  const rest=cn.concat(kept, said?[said]:[]).filter(x=>x!==w && x!==skip && x!==out), extra=W.slice(1).length;
+  const btn=w && w===mk ? ` <button type="button" class="bd-link" onclick="bdPaidEarlier('${ask[0].id}')">It came out of an earlier pay</button>` : '';
+  const how=rest.map(p).join('')+(S.chq?'':bdNoDebtNote(S))+(more||[]).filter(Boolean).join('')
+    +(S.cross?`<p>What is left of ${S.month} does not carry over.</p>`:S.safe<1?'':'<p>Anything you do not spend stays yours next period.</p>')+(S.mode==='payday'&&S.pdReal&&pdHolNote(S.pdReal)?`<p>${pdHolNote(S.pdReal)}</p>`:'');
+  return `${out?`<p class="bdh-honest" id="bdh-out">${out}</p>`:''}${w?`<p class="bdh-honest bdh-warn" id="bdh-warn">${w}${btn}</p>`:''}${how?`<details class="bdh-how" id="bdh-how"${window._bdHow?' open':''} ontoggle="window._bdHow=this.open"><summary>How we work this out${extra?` <span>(${extra} more to check)</span>`:''}</summary>${how}</details>`:''}`; }
+// The starting split puts money in a Debt jar for everyone. With no debts entered, say why it is kept and that it can be changed.
+function bdNoDebtNote(S){ try{ if((state.debts||[]).some(d=>d && dtBal(d)>0) || (state.bills||[]).some(b=>b && bmCanonKey(b.cat)==='debt')) return '';
+  const f=S.fixedRes>=20&&S.fixedCats.find(x=>bmCanonKey(x.cat)==='debt'); return f?`<p>${fmtW(f.r)} of your plan is for debt, but no debts are entered here. If you owe nothing, use it elsewhere. <button type="button" class="bd-link" onclick="showQuickSetup();bdGoalsInView()">Change my jars</button></p>`:''; }catch(e){ return ''; } }
 // The Budget hero while the try-it cheque is running: the cheque's own facts, not the month's, so only one daily number shows
 function bdChqHeroHtml(S, pdTxt, ti, te, tg){
   const month=S.month, sd=new Date(S.chqStart+'T12:00:00'), since=isNaN(sd)?'':sd.toLocaleDateString('en-CA',{month:'short',day:'numeric'});
@@ -5724,8 +5989,7 @@ function bdChqHeroHtml(S, pdTxt, ti, te, tg){
     const pace=bdPaceHtml(S);
     body=`<div class="bdh-big">${fmtW(S.safe)}</div>
       <p class="bdh-pace">${pace}</p>
-      ${S.cross?'':'<p class="bdh-roll">Anything you do not spend stays yours next period.</p>'}
-      ${S.pdReal&&pdHolNote(S.pdReal)?`<p class="bdh-roll">${pdHolNote(S.pdReal)}</p>`:''}`;
+      ${bdHeroNotes(S, S.cap&&S.cap.pay?bdCapNotes(S):[], '')}`;
   }
   const facts=`<div class="bdh-facts"><span>Pay <b>${fmtW(S.chqPer)}</b></span><span>Bills <b>${fmtW(S.chqBills)}</b></span>${S.chqBuf>0?`<span>Buffer <b>${fmtW(S.chqBuf)}</b></span>`:''}<span>Spent${since?` since ${since}`:''} <b>${fmtC(S.chqSpent)}</b></span></div>`;
   const open=!!window._bdDays;
@@ -5742,7 +6006,7 @@ function bdDaysHtml(ti,te,tg){
   const ym=y+'-'+String(m+1).padStart(2,'0'), byDay=Array(dim+1).fill(0); let undated=0;
   (state.expenses||[]).forEach(e=>{ if(bmFixedCat(e.cat)||e.billId) return; if(e.d && e.d.slice(0,7)===ym){ const d=+e.d.slice(8,10); if(d>=1&&d<=dim) byDay[d]+=(+e.actual||0); } else undated++; });
   let evGoal=0; (state.budgets||[]).forEach(b=>{ if(b.goal>0 && !bmFixedCat(b.cat)) evGoal+=b.goal; });
-  let per=evGoal>0?evGoal/dim:0, chqDay=false; try{ const S=bdSafe(); if(S.chq && S.chqDaily>0){ per=S.chqDaily; chqDay=true; } }catch(e){}
+  let per=evGoal>0?evGoal/dim:0, chqDay=false, less=null; try{ const S=bdSafe(); if(S.chq && S.chqDaily>0){ per=S.chqDaily; chqDay=true; } if(S.cap && S.avail>=0 && S.perDay<per-0.5) less=S; }catch(e){}
   const maxv=Math.max(per*1.7, ...byDay.slice(1), 1);
   let cols='', nums='', nOver=0; const fr=state.bdFreshFrom&&String(state.bdFreshFrom).slice(0,7)===ym?+String(state.bdFreshFrom).slice(8,10):0;
   for(let d=1; d<=dim; d++){
@@ -5754,7 +6018,7 @@ function bdDaysHtml(ti,te,tg){
   }
   const dated=byDay.some(v=>v>0), total=byDay.reduce((a,b)=>a+b,0);
   const paceLine = per>0 ? `<div class="bmh-pace" style="bottom:${(per/maxv*100).toFixed(1)}%"><span>Plan: ${fmtW(per)} a day${chqDay?' until payday':''}</span></div>` : '';
-  const cap = (fr>1?`Your fresh start began on ${new Date(y,m,fr).toLocaleDateString('en-CA',{month:'short',day:'numeric'})}, so days before it are not marked. `:'') + (!dated ? 'Each day fills in as you log everyday spending.' : `Everyday spending per day. Rent, bills and debt payments are left out.${nOver?' A + marks a day over the daily plan.':''}${undated?' Expenses with no date are not shown by day.':''}`);
+  const cap = (fr>1?`Your fresh start began on ${new Date(y,m,fr).toLocaleDateString('en-CA',{month:'short',day:'numeric'})}, so days before it are not marked. `:'') + (!dated ? 'Each day fills in as you log everyday spending.' : `Everyday spending per day. Rent, bills and debt payments are left out.${nOver?' A + marks a day over the daily plan.':''}${undated?' Expenses with no date are not shown by day.':''}`) + (less&&per>0?` The line is your plan for a normal day. ${less.safe<1?'Nothing from this pay is left for everyday things right now':`Right now about ${fmtW(less.perDay)} a day is safe to spend`}.`:'');
   return `<div class="bmh-days" role="img" aria-label="Everyday spending each day this ${month}: ${fmtW(total)} so far${per>0?`, about ${fmtW(per)} a day planned, ${nOver} day${nOver===1?'':'s'} over that`:''}">${cols}${paceLine}</div>
     <div class="bmh-dnums" aria-hidden="true">${nums}</div>
     <div class="bmh-cap">${cap}</div>
@@ -5770,6 +6034,7 @@ function bmPaceRender(ti,te,tg,fresh){
   else if(S.avail<0) parts.push(S.chq?`${fmtW(-S.avail)} over this cheque until payday`:`${fmtW(-S.avail)} over the plan for ${S.month}, counting bills still due`);
   else if(S.cross) parts.push(`Safe to spend until payday: ${fmtW(S.safe)}. ${String(bdPaceHtml(S)).replace(/<[^>]+>/g,'').replace(/\.$/,'')}`);   // a period that runs past the month end: each month at its own pace, never one blended figure
   else parts.push(`Safe to spend ${S.mode==='payday'?'until payday':'until month end'}: ${fmtW(S.safe)}, about ${fmtW(S.perDay)} a day for ${S.days} day${S.days===1?'':'s'}${S.mode==='payday'?'':` left in ${S.month}`}`);
+  if(!(short>0)) bdCapNotes(S).forEach(x=>parts.push(String(x).replace(/<[^>]+>/g,'').replace(/\.$/,'')));
   if(S.dueAmt>0) parts.push(`Bills still to pay: ${fmtW(S.dueAmt)}`);
   if(S.overs.length) parts.push(`${S.overs.length} jar${S.overs.length===1?' is':'s are'} over: ${S.overs.map(o=>`${o.cat} by ${fmtW(o.by)}`).join(', ')}`);
   el.textContent=parts.join('\n');
@@ -5777,13 +6042,15 @@ function bmPaceRender(ti,te,tg,fresh){
 
 // ══ Quick log: type "coffee 4.50", it lands in the right jar ══
 const QL_RULES=[
+  ['food',/\buber\W*(canada\W*)?(uber)?\W*eats?\b/i],   // before transit: "uber" alone is a ride
+  ['shopping',/\bcanadian tire\b(?!.*\bgas)/i],   // before transit: "tire" alone is for the car
   ['shopping',/\b(phone case|phone cases|phone charger|chargers?|charging cable|usb cable|phone cable|earbuds|headphones|screen protector|power adapter)\b/i],
   ['rent',/\b(rent|mortgage|landlord|condo fee|property tax)\b/i],
   ['debt',/\b(credit card payment|loan payment|osap|line of credit|loc payment)\b/i],
   ['insurance',/\b(insurance|intact|aviva|desjardins ins|belair|td insurance|cooperators)\b/i],
   ['utilities',/\b(hydro|electric|enbridge|gas bill|water bill|internet|wifi|cable|cable tv|rogers|bell|telus|fido|koodo|freedom|virgin|public mobile|phone bill|phone|mobile|cell|cellphone)\b/i],
   ['transport',/\b(gas|petro|esso|shell|ultramar|pioneer|husky|uber(?! ?eats)|lyft|presto|ttc|go transit|go train|oc transpo|stm|translink|transit|bus|parking|impark|green p|407|oil change|car wash|via rail|tire)\b/i],
-  ['food',/\b(grocer\w*|groceries|loblaws?|no ?frills|metro|sobeys|food ?basics|freshco|costco|farm boy|longos?|t&t|superstore|fortinos|zehrs|iga|safeway|save ?on|walmart|food|coffee|tim ?hortons|tims|starbucks|second cup|lunch|dinner|breakfast|restaurant|pizza|sushi|mcdonald\w*|a&w|subway|wendy\w*|harvey\w*|uber ?eats|skip ?the ?dishes|skip|doordash|cafe|bakery|deli|takeout|snack)\b/i],
+  ['food',/\b(grocer\w*|groceries|loblaws?|no ?frills|metro|sobeys|food ?basics|freshco|costco|farm boy|longos?|t&t|superstore|fortinos|zehrs|iga|safeway|save ?on|wal-?mart|food|coffee|tim ?hortons|tims|starbucks|second cup|lunch|dinner|breakfast|restaurant|pizza|sushi|mcdonald\w*|a&w|subway|wendy\w*|harvey\w*|uber ?eats|skip ?the ?dishes|skip|doordash|cafe|bakery|deli|takeout|snack)\b/i],
   ['fun',/\b(netflix|spotify|disney|crave|prime video|youtube|apple music|movie|cineplex|concert|show|game|steam|playstation|xbox|nintendo|bar|pub|beer|lcbo|saq|bc liquor|wine|club|tickets?|bowling|golf|gym|fitness|goodlife)\b/i],
   ['shopping',/\b(amazon|winners|marshalls|homesense|clothes|clothing|shoes|zara|h&m|uniqlo|old navy|gap|best buy|canadian tire|ikea|shoppers|indigo|dollarama|sephora|lululemon|sport chek|gift|hardware|home depot|rona|staples)\b/i],
 ];
@@ -5796,7 +6063,7 @@ function bdSetupThisMonth(){ const ym=bmToday().slice(0,7), F=state.bdFirst; if(
 function fmtC(n){ n=+n||0; return (Math.abs(n)<100 && Math.round(n*100)%100!==0) ? '$'+n.toFixed(2) : fmtW(n); }
 function qlCats(){ return (state.budgets||[]).map(b=>b.cat); }
 function qlCanonCat(c){ const cats=qlCats(), re=QL_CANON[c]; if(!re) return null; return cats.find(x=>re.test(bdKindOf(x))) || cats.find(x=>re.test(x)) || null; }
-function qlKey(name){ return (String(name).toLowerCase().match(/[a-z&]+(?: ?[a-z&]+)?/)||[''])[0].split(' ')[0]; }
+function qlKey(name){ if(QL_RULES[0][1].test(String(name))) return 'ubereats'; return (String(name).toLowerCase().match(/[a-z&]+(?: ?[a-z&]+)?/)||[''])[0].split(' ')[0]; }
 function qlGuess(name){
   const cats=qlCats(), k=qlKey(name), nm=String(name).toLowerCase().trim(), nm2=nm.replace(/^\d+\s*x?\s+/,'').replace(/\b([a-z]{3,}?)(e?s)\b/g,(m,a,b)=>/(ss|us|is)$/.test(m)?m:a+(b==='es'&&!/(ch|sh|x)$/.test(a)?'e':''));
   if(state.catMap && state.catMap[k] && cats.includes(state.catMap[k])) return state.catMap[k];
@@ -5982,10 +6249,10 @@ function bgCardRender(S){
   if(s.k==='over') say=`${short} is over by ${fmtC(j.spent-j.goal)}. It happens. Take it from a jar with room, or raise this goal if it was too low.`;
   else if(s.k==='paid') say='Paid for this month. Nothing more to do here.';
   else if(s.k==='due') say=`${fmtC(j.left)} left in this jar this month. Bills like this one are not judged on pace.`;
-  else if(s.k==='fast') say=`You are ${fmtC(j.spent-s.even)} past an even pace. Keep it to about <b>${fmtC(j.left/s.dl)} a day</b> for the last ${s.dl} day${s.dl>1?'s':''} to finish on goal.`;
-  else if(j.spent<0.5) say=`Nothing spent here yet this month. That is about <b>${fmtC(j.left/s.dl)} a day</b> for the last ${s.dl} day${s.dl>1?'s':''}.`;
-  else if(s.k==='good') say=`You are ${fmtC(s.even-j.spent)} under an even pace. You can spend about <b>${fmtC(j.left/s.dl)} a day</b> for the last ${s.dl} day${s.dl>1?'s':''}.`;
-  else say=`Right on pace. About <b>${fmtC(j.left/s.dl)} a day</b> for the last ${s.dl} day${s.dl>1?'s':''}.`;
+  else if(s.k==='fast') say=`You are ${fmtC(j.spent-s.even)} past an even pace. Keep it to about <b>${fmtC(bdJarDay(j.left,s.dl,j.goal))} a day</b> for the last ${s.dl} day${s.dl>1?'s':''} to finish on goal.`;
+  else if(j.spent<0.5) say=`Nothing spent here yet this month. That is about <b>${fmtC(bdJarDay(j.left,s.dl,j.goal))} a day</b> for the last ${s.dl} day${s.dl>1?'s':''}.`;
+  else if(s.k==='good') say=`You are ${fmtC(s.even-j.spent)} under an even pace. You can spend about <b>${fmtC(bdJarDay(j.left,s.dl,j.goal))} a day</b> for the last ${s.dl} day${s.dl>1?'s':''}.`;
+  else say=`Right on pace. About <b>${fmtC(bdJarDay(j.left,s.dl,j.goal))} a day</b> for the last ${s.dl} day${s.dl>1?'s':''}.`;
   const mine=(state.expenses||[]).filter(e=>e.cat===j.cat);
   const seen=new Set(), quick=[];
   for(let i=mine.length-1;i>=0&&quick.length<3;i--){ const e=mine[i], key=(e.name||'')+'|'+e.actual; if(seen.has(key)||!(e.actual>0)||e.actual>Math.min(150,j.goal*0.5)) continue; seen.add(key); quick.push({n:e.name||bgShort(j.cat), a:+e.actual}); }
@@ -6022,7 +6289,7 @@ function bgCardDoLog(cat,name,a,src){
     _bg.cardFlash = s.k==='over' ? `Logged ${fmtC(a)}. This jar is now over. Tomorrow is a fresh day.`
       : s.k==='paid' ? `Logged ${fmtC(a)}. Paid for the month.`
       : (s.k==='fast' && k0!=='fast') ? `Logged ${fmtC(a)}. Now a little fast, so go easy here.`
-      : s.fixed ? `Logged ${fmtC(a)}.` : `Logged ${fmtC(a)}. ${fmtW(j.left)} left, about ${fmtC(j.left/s.dl)} a day.`;
+      : s.fixed ? `Logged ${fmtC(a)}.` : `Logged ${fmtC(a)}. ${fmtW(j.left)} left, about ${fmtC(bdJarDay(j.left,s.dl,j.goal))} a day.`;
     bgCardRender(S); }
   setTimeout(()=>document.getElementById('bg-card-amt')?.focus({preventScroll:true}),30);
 }
@@ -6038,7 +6305,7 @@ function bgCardGoal(dir){
 function bgPopOpen(j,hit,stage){
   bgPopClose();
   const left=bgDaysLeft(), pop=document.createElement('div'); pop.className='bg-pop'; pop.id='bg-pop'; pop.setAttribute('role','dialog'); pop.setAttribute('aria-label','Spend from '+j.cat);
-  pop.innerHTML=`<h4>Spend from ${escHtml(bgShort(j.cat))}</h4><p>${j.over?`${fmtW(j.spent-j.goal)} over this month`:`${fmtC(j.left)} left${bmFixedCat(j.cat)?'':`, about ${fmtW(Math.max(0,Math.min(j.left/left, (()=>{ try{ return bdSafe().perDay; }catch(e){ return j.left/left; } })())))} a day`}`}</p>
+  pop.innerHTML=`<h4>Spend from ${escHtml(bgShort(j.cat))}</h4><p>${j.over?`${fmtW(j.spent-j.goal)} over this month`:`${fmtC(j.left)} left${bmFixedCat(j.cat)?'':`, about ${fmtW(bdJarDay(j.left,left,j.goal))} a day`}`}</p>
     <input id="bg-pop-amt" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Amount, like 12.50" aria-label="Amount">
     <input id="bg-pop-note" placeholder="What for? (optional)" aria-label="What it was for" autocomplete="off">
     <div class="er" id="bg-pop-er" role="alert"></div>
@@ -6179,24 +6446,84 @@ function impFile(input){
 function impLoad(text,src){
   { let R; try{ R=impRead(text); if(R.err && src==='paste') R=impReadLines(text); }catch(e){ R={err:'Could not read that.'}; }
     if(R.err){ try{ QA.log('imp_fail',{src}); }catch(e){} showToast(src==='paste'?`<strong>Could not find purchases in that text.</strong> Copy the list of transactions with their dates and amounts, then paste again.`:`<strong>${R.err}</strong> Your bank's website usually has a "Download transactions" button that makes a CSV file. <a href="/download-bank-transactions-csv/" target="_blank" rel="noopener">Steps for each bank</a>`); return; }
-    const mk=bmToday().slice(0,7), now=R.rows.filter(x=>x.d.slice(0,7)===mk), older=R.rows.length-now.length;
-    if(!now.length){ showToast(`<strong>Nothing from this month in that file.</strong> It has ${R.rows.length} older transaction${R.rows.length===1?'':'s'}. The budget is for this month, so download this month's.`); return; }
-    const seen=(state.expenses||[]);
-    _imp={older, rows:now.sort((a,b)=>a.d<b.d?-1:1).map(x=>{ const dup=seen.some(e=>e.d===x.d && Math.abs(e.actual-x.amt)<0.01); const skip=/payment.*thank|thank you|transfer|tfr|e-?transfer|interac|deposit|refund/i.test(x.raw);
-      return {...x, cat:qlGuess(x.name), on:!dup && !skip, note:dup?'Already logged':skip?'Looks like a transfer or payment':''}; })};
-    try{ QA.log('imp_read',{n:_imp.rows.length, src}); }catch(e){}
-    impShow();
+    const mk=bmToday().slice(0,7);
+    _impAll={rows:R.rows, src};
+    if(!R.rows.some(x=>x.d.slice(0,7)===mk)){ try{ QA.log('imp_read',{n:0, src, other:R.rows.length}); }catch(e){} impOther(); return; }
+    impMonth(mk);
   }
+}
+let _impAll=null;
+function impMoName(mk){ const d=new Date(mk+'-01T12:00:00'); return isNaN(d)?mk:(()=>{ const n=new Date(), ago=(n.getFullYear()-d.getFullYear())*12+n.getMonth()-d.getMonth(); return d.toLocaleDateString('en-CA',ago>-6&&ago<11?{month:'long'}:{month:'long',year:'numeric'}); })(); }
+function impMonths(){ const by={}; ((_impAll&&_impAll.rows)||[]).forEach(x=>{ const k=x.d.slice(0,7); by[k]=(by[k]||0)+1; }); return Object.entries(by).sort((a,b)=>a[0]<b[0]?1:-1); }
+// Last month's rows can go into its record (the year view) when they cannot be counted twice: nothing is on record yet, or the rows logged then were kept to compare with
+function impPrevOk(){ return !!bdPrevRows() || !(bdPrevSpent()>0); }
+// The rows of one month, ready to review. This month: rows that are a bill on the list are matched to it. Last month: only compared with what was logged.
+function impMonth(mk){
+  if(!_impAll) return; const cur=mk===bmToday().slice(0,7), now=_impAll.rows.filter(x=>x.d.slice(0,7)===mk); if(!now.length) return;
+  const seen=cur ? (state.expenses||[]).map(e=>({d:e.d, a:+e.actual})) : (bdPrevRows()||[]).map(e=>({d:e.d, a:+e.a}));
+  _imp={mk, cur, rows:now.sort((a,b)=>a.d<b.d?-1:1).map(x=>{ const dup=seen.some(e=>e.d===x.d && Math.abs(e.a-x.amt)<0.01); const skip=/payment.*thank|thank you|transfer|tfr|e-?transfer|interac|deposit|refund/i.test(x.raw);
+    return {...x, cat:qlGuess(x.name), on:!dup && !skip, dup, skip, note:dup?'Already logged':skip?'Looks like a transfer or payment':''}; })};
+  if(cur) try{ impBills(_imp.rows); }catch(e){ console.warn('bill match',e); }
+  try{ QA.log('imp_read',{n:_imp.rows.length, src:_impAll.src, cur, bills:_imp.rows.filter(x=>x.bq==='yes').length, ask:_imp.rows.filter(x=>x.bq==='ask').length}); }catch(e){}
+  impShow();
+}
+// ── A bank row that is really a bill on the list ──
+// yes: the name or kind fits, the amount is within $5 and the date within 5 days of the due date. ask: only part of that fits. Otherwise it is a normal purchase.
+const IMP_KIND=[['rent',/\b(rent|landlord|property m(gm?t|anagement)|apartments?|realty)\b/i],['mortgage',/\b(mortgage|mtg)\b/i],['phone',/\b(phone|mobile|mobility|cell\w*|wireless|rogers|fido|koodo|telus|freedom|virgin plus|virgin mobile|chatr|bell)\b/i],['net',/\b(internet|wi-?fi|cable|teksavvy|cogeco|shaw|videotron)\b/i],
+  ['power',/\b(hydro|electric\w*|enbridge|fortis\w*|natural gas|gas bill|water|alectra|epcor|enmax)\b/i],['ins',/\b(insurance|assurance|intact|aviva|belair\w*|desjardins ins\w*|co-?operators)\b/i]];
+function impKind(t){ const k=IMP_KIND.find(x=>x[1].test(String(t||''))); return k?k[0]:''; }
+function impBillFit(b,x){
+  const amt=+b.amt||0, diff=Math.abs(x.amt-amt), [y,m]=x.d.split('-').map(Number), due=new Date(y,m-1,Math.min(Math.max(1,parseInt(b.day,10)||1),pdLast(y,m-1)),12), days=Math.abs(Math.round((new Date(x.d+'T12:00:00')-due)/864e5));
+  const text=x.name+' '+(x.raw||''), words=t=>subsKey(t).split(' ').filter(w=>w.length>3 && !/^(bill|bills|payment|monthly|plan|canada|debit|preauthorized)$/.test(w));
+  const kb=impKind(b.name), kx=impKind(text), wx=words(text), hit=words(b.name).some(w=>wx.includes(w)), both=kb&&kx;
+  if(both && kb!==kx && !hit) return null;
+  const name=hit || (both && kb===kx), close=diff<=5, near=days<=5, fixed=bmFixedCat(b.cat);
+  if(name && close && near) return {q:'yes', s:100-diff-days/10};
+  if(name && diff<=amt*0.25) return {q:'ask', s:60-diff/amt*20-days/10};
+  if(close && near && fixed && (x.skip || x.cat===b.cat || (!kx && x.cat===(qlCanonCat('other')||'Other')))) return {q:'ask', s:40-diff-days/10};
+  return null; }
+function impBills(rows){
+  const L=[]; (state.bills||[]).forEach(b=>{ if(!b || !(+b.amt>0)) return; const paid=bmBillPaid(b);
+    if(paid){ const e=(state.expenses||[]).find(x=>x.billId===b.id); rows.forEach(x=>{ if(x.dup) return; const f=impBillFit(b,x); if(f && f.q==='yes' && (!e || Math.abs((+e.actual||0)-x.amt)<=5)){ x.on=false; x.dup=true; x.note=`${b.name} is already marked paid`; } }); return; }
+    rows.forEach((x,i)=>{ if(x.dup) return; const f=impBillFit(b,x); if(f) L.push({b,i,q:f.q,s:f.s}); }); });
+  const usedB=new Set(), usedR=new Set(); L.sort((p,q)=>q.s-p.s).forEach(f=>{ if(usedB.has(f.b.id) || usedR.has(f.i)) return; usedB.add(f.b.id); usedR.add(f.i);
+    const x=rows[f.i]; x.bill=f.b.id; x.bq=f.q; x.on0=x.on; if(f.q==='yes') x.on=true; });
+}
+function impBillAns(i,yes){ const x=_imp&&_imp.rows[i]; if(!x || !x.bill) return; x.bq=yes?'yes':'no'; x.on=yes?true:(x.skip?false:true); const el=document.getElementById('imp-r'+i); if(el) el.outerHTML=impRowHtml(x,i); impFoot(); try{ document.querySelector(`#imp-r${i} button, #imp-r${i} select`)?.focus({preventScroll:true}); }catch(e){} }
+function impRowHtml(x,i){
+  const cats=qlCats(), b=x.bill&&(state.bills||[]).find(q=>q.id===x.bill), due=b?bmOrd(b.day||1):'';
+  const slot = b && x.bq==='yes' ? `<div class="imp-bill"><span>Marks <b>${escHtml(b.name)}</b> paid (due the ${due}).</span><button type="button" onclick="impBillAns(${i},false)" aria-label="This is not my ${escHtml(b.name)} bill">Not this bill</button></div>`
+    : b && x.bq==='ask' ? `<div class="imp-bill ask" role="group" aria-label="Is this your ${escHtml(b.name)} bill?"><span>Is this your <b>${escHtml(b.name)}</b>? ${fmtC(b.amt)}, due the ${due}.</span><button type="button" onclick="impBillAns(${i},true)">Yes</button><button type="button" onclick="impBillAns(${i},false)">No</button></div>` : '';
+  const sel=`<select aria-label="Category for ${escHtml(x.name)}" onchange="impCat(${i},this.value)">${cats.map(c=>`<option${c===x.cat?' selected':''}>${escHtml(c)}</option>`).join('')}</select>`;
+  return `<div class="imp-row${x.on?'':' off'}" id="imp-r${i}"><input type="checkbox" ${x.on?'checked':''} aria-label="Import ${escHtml(x.name)}" onchange="impTog(${i},this.checked)">
+      <div class="n">${escHtml(x.name)}<small>${bmDayLabel(x.d)}${x.note?`, ${escHtml(x.note)}`:''}</small></div><div class="a">${fmtC(x.amt)}</div>
+      ${slot}${b&&x.bq==='yes'?'':sel}</div>`;
+}
+// Nothing in the file is from this month: say what it holds, and offer the one place last month's spending can go
+function impOther(){
+  document.getElementById('imp-ov')?.remove();
+  const M=impMonths(), n=_impAll.rows.length, cur=impMoName(bmToday().slice(0,7)), pk=bdPrevMk(), pn=(M.find(x=>x[0]===pk)||[])[1]||0, pm=impMoName(pk), ok=pn>0&&impPrevOk();
+  const what=bdList(M.slice(0,3).map(([k,c])=>`${c} from ${impMoName(k)}`).concat(M.length>3?['the rest from other months']:[]));
+  const ov=document.createElement('div'); ov.className='imp-ov'; ov.id='imp-ov';
+  ov.innerHTML=`<div class="imp-box" role="dialog" aria-modal="true" aria-labelledby="imp-t">
+    <div class="imp-head"><h3 id="imp-t">Nothing from ${cur} in this file</h3><p>It has ${M.length===1?`${n} purchase${n===1?'':'s'} from ${impMoName(M[0][0])}`:`${n} purchases: ${what}`}. Your budget is for ${cur}, so ${n===1?'it does':'they do'} not count in it.</p>
+    ${ok?`<p>You can add the ${pn} from ${pm} to ${pm}'s total in your year view.${bdPrevRows()&&bdPrevSpent()>0?' Rows that match what you logged on the same day are unticked, so check the rest.':''}</p>`:pn>0?`<p>${pm} already has ${fmtW(bdPrevSpent())} on record, so adding these could count the same purchases twice.</p>`:''}
+    <p>To fill in ${cur}, download a file with ${cur}'s dates from your bank.</p></div>
+    <div class="imp-foot"><button type="button" class="x" onclick="impClose()">Close</button>${ok?`<button type="button" class="go" id="imp-go" onclick="impMonth('${pk}')">Review ${pm}</button>`:`<button type="button" class="go" id="imp-go" onclick="impClose();impOpen()">Choose another file</button>`}</div></div>`;
+  ov.addEventListener('click',e=>{ if(e.target===ov) impClose(); });
+  document.body.appendChild(ov); document.getElementById('imp-go')?.focus();
 }
 function impShow(){
   document.getElementById('imp-ov')?.remove();
-  const R=_imp, cats=qlCats(), on=R.rows.filter(x=>x.on), tot=on.reduce((t,x)=>t+x.amt,0);
+  const R=_imp, on=R.rows.filter(x=>x.on), tot=on.reduce((t,x)=>t+x.amt,0), mo=impMoName(R.mk), others=impMonths().filter(x=>x[0]!==R.mk), oN=others.reduce((t,x)=>t+x[1],0), ck=bmToday().slice(0,7), pk=bdPrevMk();
+  const nm=q=>[...new Set(R.rows.filter(x=>x.bq===q).map(x=>((state.bills||[]).find(b=>b.id===x.bill)||{}).name||''))].filter(Boolean).map(escHtml), yes=nm('yes'), ask=nm('ask');
+  const sw=R.cur ? (others.some(x=>x[0]===pk) && impPrevOk() ? pk : '') : (others.some(x=>x[0]===ck) ? ck : '');
   const ov=document.createElement('div'); ov.className='imp-ov'; ov.id='imp-ov';
   ov.innerHTML=`<div class="imp-box" role="dialog" aria-modal="true" aria-labelledby="imp-t">
-    <div class="imp-head"><h3 id="imp-t">Review before importing</h3><p>${R.rows.length} purchase${R.rows.length===1?'':'s'} from this month. Check the categories, untick anything that is not spending.${R.older?` ${R.older} older one${R.older===1?' was':'s were'} left out.`:''} The file was read on your device and is not uploaded.</p></div>
-    <div class="imp-list">${R.rows.map((x,i)=>`<div class="imp-row${x.on?'':' off'}" id="imp-r${i}"><input type="checkbox" ${x.on?'checked':''} aria-label="Import ${escHtml(x.name)}" onchange="impTog(${i},this.checked)">
-      <div class="n">${escHtml(x.name)}<small>${bmDayLabel(x.d)}${x.note?`, ${x.note}`:''}</small></div><div class="a">${fmtC(x.amt)}</div>
-      <select aria-label="Category for ${escHtml(x.name)}" onchange="impCat(${i},this.value)">${cats.map(c=>`<option${c===x.cat?' selected':''}>${escHtml(c)}</option>`).join('')}</select></div>`).join('')}</div>
+    <div class="imp-head"><h3 id="imp-t">${R.cur?'Review before importing':`Add to ${mo}`}</h3><p>${R.rows.length} purchase${R.rows.length===1?'':'s'} from ${mo}. ${R.cur?'':`These go into ${mo}'s total in your year view, not this month's budget. `}Check the categories, untick anything that is not spending. The file was read on your device and is not uploaded.</p>
+      ${yes.length?`<p class="imp-bnote"><b>${bdList(yes)}</b> ${yes.length===1?'is a bill':'are bills'} on your list, so ${yes.length===1?'it gets':'they get'} marked paid and not counted twice.</p>`:''}${ask.length?`<p class="imp-bnote">Check below: is one of these your <b>${ask.join('</b> or your <b>')}</b>? If you skip it, that bill stays unpaid.</p>`:''}
+      ${oN?`<p>${bdList(others.slice(0,3).map(([k,c])=>`${c} from ${impMoName(k)}`))} ${oN===1?'is':'are'} left out${R.cur?`, because this budget is for ${mo}`:''}.${sw?` <button type="button" class="bd-link" onclick="impMonth('${sw}')">Review ${impMoName(sw)} instead</button>`:''}</p>`:''}</div>
+    <div class="imp-list">${R.rows.map((x,i)=>impRowHtml(x,i)).join('')}</div>
     <div class="imp-foot"><button type="button" class="x" onclick="impClose()">Cancel</button><button type="button" class="go" id="imp-go" onclick="impGo()">Import ${on.length} (${fmtW(tot)})</button></div></div>`;
   ov.addEventListener('click',e=>{ if(e.target===ov) impClose(); });
   document.body.appendChild(ov); document.getElementById('imp-go')?.focus();
@@ -6205,14 +6532,30 @@ function impTog(i,v){ _imp.rows[i].on=v; document.getElementById('imp-r'+i)?.cla
 function impCat(i,v){ const x=_imp.rows[i]; x.cat=v; (state.catMap=state.catMap||{})[qlKey(x.name)]=v;
   _imp.rows.forEach((y,j)=>{ if(j!==i && qlKey(y.name)===qlKey(x.name)){ y.cat=v; const s2=document.querySelector(`#imp-r${j} select`); if(s2) s2.value=v; } }); }
 function impFoot(){ const on=_imp.rows.filter(x=>x.on), b=document.getElementById('imp-go'); if(b) b.textContent=`Import ${on.length} (${fmtW(on.reduce((t,x)=>t+x.amt,0))})`; }
-function impClose(){ document.getElementById('imp-ov')?.remove(); _imp=null; }
+function impClose(){ document.getElementById('imp-ov')?.remove(); _imp=null; _impAll=null; }
 function impGo(){
   const on=(_imp&&_imp.rows||[]).filter(x=>x.on); if(!on.length){ impClose(); return; }
-  const snap=bmSnap();
-  on.forEach(x=>{ state.expenses.push({cat:x.cat, name:x.name, actual:x.amt, d:x.d, imp:true}); qlRemember(x.name,x.cat,x.amt); });
-  try{ QA.log('imp_done',{n:on.length}); qaAct('c','csv_import_done'); }catch(e){}
-  recordActivity(); impClose(); save(); renderMonthly(); try{ renderDashboard(); }catch(e){}
-  bmUndoOffer(`<strong>Imported ${on.length} purchase${on.length===1?'':'s'}</strong> (${fmt(on.reduce((t,x)=>t+x.amt,0))}).`, snap);
+  const snap=bmSnap(), paid=[];
+  if(!_imp.cur){ impToPrev(on, _imp.mk, snap); return; }
+  on.forEach(x=>{ const b=x.bill && x.bq==='yes' && (state.bills||[]).find(q=>q.id===x.bill);
+    if(b && !bmBillPaid(b)){ bmPayBillCore(b,false,x.amt); const e=state.expenses[state.expenses.length-1]; e.d=x.d; e.imp=true; if(b.owe) delete b.owe; paid.push(b.name); return; }   // the bill's own entry, on the day it came out
+    state.expenses.push({cat:x.cat, name:x.name, actual:x.amt, d:x.d, imp:true}); qlRemember(x.name,x.cat,x.amt); });
+  try{ QA.log('imp_done',{n:on.length, bills:paid.length}); qaAct('c','csv_import_done'); }catch(e){}
+  bdWbClear(on); recordActivity(); impClose(); save(); renderMonthly(); try{ renderDashboard(); }catch(e){}
+  bmUndoOffer(`<strong>Imported ${on.length} purchase${on.length===1?'':'s'}</strong> (${fmt(on.reduce((t,x)=>t+x.amt,0))}).${paid.length?` ${bdList(paid.map(escHtml))} ${paid.length===1?'is':'are'} marked paid.`:''}`, snap);
+}
+// Last month's rows go into its record in the year view, and into the kept rows a week or a pay period that crosses the 1st reads
+function impToPrev(on, mk, snap){
+  const y=+mk.slice(0,4), m=+mk.slice(5,7)-1, tot=Math.round(on.reduce((t,x)=>t+x.amt,0)*100)/100; if(!Array.isArray(state.yearly)) state.yearly=[];
+  on.forEach(x=>{ let r=state.yearly.find(q=>q.type==='Expense' && q.cat===x.cat && q.year===y); if(!r){ r={cat:x.cat, type:'Expense', year:y, monthly:Array(12).fill(0)}; state.yearly.push(r); }
+    r.monthly[m]=Math.round(((+r.monthly[m]||0)+x.amt)*100)/100; qlRemember(x.name,x.cat,x.amt); });
+  const had=bdPrevRows(); if(!had) state.bdPrev={mk, ex:[]};
+  on.forEach(x=>state.bdPrev.ex.push({d:x.d, c:x.cat, a:x.amt}));
+  try{ const w=state.wrap; if(w && w.mk===mk){ w.te=(+w.te||0)+tot; w.net=(+w.ti||0)-w.te; w.sr=w.ti>0?w.net/w.ti:0; w.n=(+w.n||0)+on.length;
+    w.top=state.yearly.filter(r=>r.type==='Expense' && r.year===y && +(r.monthly||[])[m]>0).map(r=>[r.cat,+r.monthly[m]]).sort((a,b)=>b[1]-a[1]).slice(0,3); if(w.tg>0 && w.te>w.tg+0.5){ w.tier=null; w.why=''; } } }catch(e){}
+  try{ QA.log('imp_prev_done',{n:on.length}); }catch(e){}
+  const mo=impMoName(mk); bdWbClear(on); recordActivity(); impClose(); save(); renderMonthly(); try{ renderYearly(); renderDashboard(); }catch(e){}
+  bmUndoOffer(`<strong>Added ${on.length} purchase${on.length===1?'':'s'} to ${mo}</strong> (${fmt(tot)}). Your budget for this month did not change.`, snap);
 }
 
 // ══ Coming back: today, next up, this week, welcome back ══
@@ -6300,16 +6643,21 @@ function bdTopPlace(){
   if(inWin && hidden && typeof bdTopRender==='function'){ if(!slot.contains(top)) slot.appendChild(top); try{ bdTopRender(); }catch(e){} }
   else if(slot.contains(top)){ mount.insertBefore(top, mount.firstChild); try{ if(typeof bdTopRender==='function') bdTopRender(); }catch(e){} }
 }
+// What last month's record in the year view adds up to
+function bdPrevSpent(){ const k=bdPrevMk(), y=+k.slice(0,4), m=+k.slice(5,7)-1; return (state.yearly||[]).reduce((t,r)=>t+(r && r.type==='Expense' && (r.year||y)===y ? (+(r.monthly||[])[m]||0) : 0),0); }
 function bdWeekStart(d){ const n=new Date(d||new Date()); n.setHours(12,0,0,0); n.setDate(n.getDate()-((n.getDay()+6)%7)); return n; }
 function bdWeekStats(ws){
   const a=frIso(ws), e=new Date(ws); e.setDate(e.getDate()+6); const b=frIso(e), inW=d=>d&&d>=a&&d<=b;
-  const ex=(state.expenses||[]).filter(x=>inW(x.d) && !x.auto);
+  // a week that began last month: the days before the 1st come from what was kept when the month closed. gap: they were not kept, so no total is claimed.
+  const m1=bmToday().slice(0,8)+'01', PV=a<m1?bdPrevRows():[];
+  const gap=a<m1 && !PV && (bdPrevSpent()>0 || !!((state.bdWeeks||{})[a] && ((state.bdWeeks[a].ds||[]).some(d=>d<m1) || (+state.bdWeeks[a].days||0)>0)));
+  const ex=(state.expenses||[]).concat((PV||[]).map(e=>({d:e.d, cat:e.c, actual:+e.a, auto:!!e.x, billId:e.b}))).filter(x=>inW(x.d) && !x.auto);
   const dset=new Set([...ex.map(x=>x.d), ...(state.noSpendDays||[]).filter(inW)]);
   // days logged earlier and kept in the week record count too (a week that crosses month end keeps its December days)
   const R=state.bdWeeks&&state.bdWeeks[a]; if(R && Array.isArray(R.ds)) R.ds.forEach(d=>{ if(inW(d)) dset.add(d); });
   const days=Math.max(dset.size, R?(Array.isArray(R.ds)?(+R.floor||0):(+R.days||0)):0);
   const byCat={}; ex.forEach(x=>{ if(x.billId||bmFixedCat(x.cat)) return; byCat[x.cat]=(byCat[x.cat]||0)+(+x.actual||0); });
-  return {a, b, A:ws, B:e, days, ds:[...dset].sort(), byCat, every:Object.values(byCat).reduce((t,v)=>t+v,0)};
+  return {a, b, gap, A:ws, B:e, days, ds:[...dset].sort(), byCat, every:Object.values(byCat).reduce((t,v)=>t+v,0)};
 }
 function bdWeekOk(st,g){ if(g && g.k==='days') return st.days>=g.target; if(g && g.k==='cut') return st.days>=1 && (st.byCat[g.cat]||0)<=g.target; return st.days>=3; }
 function bdFirstWeek(){ let f=''; (state.expenses||[]).forEach(e=>{ if(e.d && !e.pre && (!f||e.d<f)) f=e.d; }); (state.noSpendDays||[]).forEach(d=>{ if(!f||d<f) f=d; });
@@ -6365,7 +6713,7 @@ function bmWeekRender(){
       if(ok && dayN===7 && st.days>=1 && !window._bdMetLogged){ window._bdMetLogged=1; try{ QA.log('bd_week_goal',{act:'met',k:'cut'}); }catch(e){} }
       goal=`<div class="bd-goal"><div class="bd-goal-t">Your goal: under <b>${fmtW(G.target)}</b> on ${escHtml(bgShort(G.cat))} this week <small>(last week ${fmtW(G.base)})</small></div>
         <div class="bd-goal-bar" role="img" aria-label="${fmtW(sp)} of ${fmtW(G.target)} spent"><i style="width:${pct.toFixed(1)}%"></i></div>
-        <div class="bd-goal-s">${fmtW(sp)} so far. ${ok?`${fmtW(G.target-sp)} to go, <b>on track</b>.`:`<b>${fmtW(sp-G.target)} past it.</b> Next week is a fresh one.`}</div></div>`; }
+        <div class="bd-goal-s">${fmtW(sp)} so far. ${ok?`${fmtW(G.target-sp)} to go, <b>on track</b>.${st.gap?' Only days since the 1st are counted.':''}`:`<b>${fmtW(sp-G.target)} past it.</b> Next week is a fresh one.`}</div></div>`; }
     else { const ok=st.days>=G.target, pct=Math.min(100,st.days/G.target*100);
       if(ok && !window._bdMetLogged){ window._bdMetLogged=1; try{ QA.log('bd_week_goal',{act:'met',k:'days'}); }catch(e){} }
       goal=`<div class="bd-goal"><div class="bd-goal-t">Your goal: log on <b>${G.target} of 7 days</b> this week</div>
@@ -6377,12 +6725,12 @@ function bmWeekRender(){
     goal=`<div class="bd-goal-pick"><div class="bd-goal-t">Pick one goal for this week <small>(optional)</small></div>${sug.map((s,i)=>`<button type="button" onclick="bdWeekGoal(${i})">${escHtml(s.t)}</button>`).join('')}</div>`;
   }
   const L=bmWeekRange(), LS=bdWeekStats(bdWeekStart(L.A)), seen=state.weekSeen===L.a, fmtD=d=>d.toLocaleDateString('en-CA',{month:'short',day:'numeric'});
-  const lastLine = !seen && LS.days>0 ? `<div class="bd-wk-last"><p>Last week (${fmtD(L.A)} to ${fmtD(L.B)}): <b>${fmtW(LS.every)}</b> on everyday spending${evGoal>0?`, ${Math.abs(LS.every-plan)<5?'right on your plan':LS.every>plan?`<b>${fmtW(LS.every-plan)} over</b> your plan of ${fmtW(plan)}`:`<b>${fmtW(plan-LS.every)} under</b> your plan of ${fmtW(plan)}`}`:''}. You logged on ${LS.days} of 7 days.</p>
+  const lastLine = !seen && LS.days>0 ? `<div class="bd-wk-last"><p>Last week (${fmtD(L.A)} to ${fmtD(L.B)}): ${LS.gap?'a new month started, so there is no spending total for those days':`<b>${fmtW(LS.every)}</b> on everyday spending`}${evGoal>0&&!LS.gap?`, ${Math.abs(LS.every-plan)<5?'right on your plan':LS.every>plan?`<b>${fmtW(LS.every-plan)} over</b> your plan of ${fmtW(plan)}`:`<b>${fmtW(plan-LS.every)} under</b> your plan of ${fmtW(plan)}`}`:''}. You logged on ${LS.days} of 7 days.</p>
       <div class="bd-wk-acts"><button type="button" onclick="bmWeekDone()">Got it</button>${typeof coachAllowed==='function'&&coachAllowed()?`<button type="button" onclick="bmWeekDone(true)">Ask the coach about my week</button>`:''}</div></div>` : '';
   const streak = '';   // weeks are still recorded (bdWeekStreak), but the one streak people see is the logging streak
   el.innerHTML=`<div class="bd-week" role="region" aria-labelledby="bd-week-t">
     <div class="bd-week-top"><h3 class="bd-h3" id="bd-week-t">This week</h3><span class="bd-wk-streak">${streak}</span></div>
-    <p class="bd-wk-p">Everyday spending: <b>${fmtW(st.every)}</b>${evGoal>0?` of about ${fmtW(plan)} planned`:''}. Logged on <b>${st.days} of 7</b> days.</p>
+    <p class="bd-wk-p">${st.gap?`This week started in ${new Date(now.getFullYear(),now.getMonth()-1,1).toLocaleDateString('en-CA',{month:'long'})}. Everyday spending since ${fmtD(new Date(now.getFullYear(),now.getMonth(),1))}: <b>${fmtW(st.every)}</b>`:`Everyday spending: <b>${fmtW(st.every)}</b>${evGoal>0?` of about ${fmtW(plan)} planned`:''}`}. Logged on <b>${st.days} of 7</b> days.</p>
     ${goal}${lastLine}
     </div>`;
 }
@@ -6403,6 +6751,8 @@ function bmHistHtml(te,tg){
 // ── Welcome back: after 3 or more days with nothing logged. No guilt, two ways forward. ──
 // The last day an expense was logged (kept in state.bdLastExp too, so it survives the month rollover)
 function bdLastLogDay(){ let L=/^\d{4}-\d{2}-\d{2}$/.test(state.bdLastExp||'')?state.bdLastExp:''; (state.expenses||[]).forEach(e=>{ if(e.d && !e.auto && !e.imp && e.d>L) L=e.d; }); if(L) (state.noSpendDays||[]).forEach(d=>{ if(d>L && d<=bmToday()) L=d; }); return L||null; }
+// Something was added another way (an import, pay): the days up to it are filled in, so "Welcome back" has nothing left to ask
+function bdWbClear(rows){ try{ const t=bmToday(); (rows||[]).forEach(x=>{ const d=String((x&&x.d)||''); if(/^\d{4}-\d{2}-\d{2}$/.test(d) && d<=t && (!state.bdLastExp || d>state.bdLastExp)) state.bdLastExp=d; }); state.bdWb=bdLastLogDay(); window._bdWbRough=0; }catch(e){} }
 function bdWelcomeRender(){
   const el=document.getElementById('bd-welcome'); if(!el) return;
   if(window._lpSandbox || !currentUser || currentUser.isDemo || bdFirstStep()){ el.innerHTML=''; return; }
@@ -6484,13 +6834,14 @@ function bdRentAns(yes){
     bmPayBillCore(b,false,b.amt); const ex=state.expenses[state.expenses.length-1];
     if(ex && ex.billId===b.id){ ex.pre=true; ex.auto=true; ex.d=bmToday().slice(0,8)+String(Math.min(b.day||1,28)).padStart(2,'0'); }   // paid before they started: not a log, not a check-in day
     delete P.ask;
-  } else delete F.pre;
+  } else { if(b) b.owe=P.mk; delete F.pre; }
   save(); renderMonthly(); try{ renderDashboard(); }catch(e){}
 }
 function bdPreBills(){ try{ bdSec('bills',true); const s=document.getElementById('bd-sec-bills'); if(s) s.scrollIntoView({behavior:'smooth',block:'start'}); }catch(e){} }
 function bdPreUndo(){
   const F=state.bdFirst, P=F&&F.pre; if(!P) return;
   const i=(state.expenses||[]).findIndex(e=>e.billId===P.bill && e.pre); if(i>=0) state.expenses.splice(i,1);
+  { const b=(state.bills||[]).find(x=>x && x.id===P.bill); if(b) b.owe=P.mk; }
   delete F.pre; try{ QA.log('bd_rent_answer',{paid:false, undo:true}); }catch(e){}
   save(); renderMonthly(); try{ renderDashboard(); }catch(e){}
   const mo=new Date().toLocaleDateString('en-CA',{month:'long'});
@@ -7217,7 +7568,7 @@ function applyDebtTransaction(i, type){
     if(!debt.origBalance || debt.balance > debt.origBalance) debt.origBalance = debt.balance;
     if(!debt.transactions) debt.transactions = [];
     debt.transactions.unshift({ type, amount, date: dpTodayIso(), balance: debt.balance });
-    if(debt.transactions.length > 20) debt.transactions = debt.transactions.slice(0,20);
+    dtTrim(debt);
   }
 
   // Close form and clear
@@ -7234,7 +7585,7 @@ function applyDebtTransaction(i, type){
 function removeDebt(i){
   const d=state.debts[i]; if(!d) return;
   if(dtBal(d)>0){ dtRemoveAsk(i); return; }     // still owes money: ask "Did you pay this off?" first, and say what happens to the date
-  const f=dtFreedOf(d);
+  const f=dtFreedOf(d); ppPaidOff(d);
   if(f>0 && state.debts.some((x,k)=>k!==i && dtBal(x)>0)){
     state.debtFreed=dtR2(dtClamp(state.debtFreed,0,DT_MAX_MIN)+f);
     // Paid off this month, so this month's plan still has a row for it. Its row is kept (as numbers only) for the rest of this
@@ -7666,7 +8017,9 @@ function dtHoleTake(d, tx){ if(d.intHole!==undefined){ tx.holeFrom=dtHole(d); de
 function dtEstInt(d, months){ return dtR2(dtBal(d)*(Math.pow(1+dtRate(d)/1200, Math.max(0,months))-1)); }
 function dtPendingInt(d){ const b=dtBal(d); if(!(b>0) || !dtIntOpen(d)) return 0; return dtR2(b*dtRate(d)/1200); }
 function dtOwed(d){ return dtR2(dtBal(d)+dtPendingInt(d)); }
-function dtPushTx(d, tx){ if(!Array.isArray(d.transactions)) d.transactions=[]; d.transactions.unshift(tx); if(d.transactions.length>20) d.transactions=d.transactions.slice(0,20); }
+function dtPushTx(d, tx){ if(!Array.isArray(d.transactions)) d.transactions=[]; d.transactions.unshift(tx); dtTrim(d); }
+// The newest 120 rows are kept (20 before Dec 30, 2026). A typed balance outlives older payments, so the first-plan comparison never forgets it.
+function dtTrim(d){ const L=d.transactions; while(L.length>120){ let i=L.length-1; while(i>0 && dtIsMatch(L[i])) i--; L.splice(i>0?i:L.length-1,1); } }
 function dtMark(d, tx){ tx.intFrom=d.intYm||''; tx.atFrom=Number(d.intAt)||0; d.intYm=dtYm(); d.intAt=Date.now(); }       // settle this month, remembering what to put back
 // A balance the person just typed or confirmed (a monthly check-in, either one) is not "out of date": d.seenYm is the month of
 // that look. Months skipped before it are closed without guessing interest, and the current month stays open. A logged payment
@@ -7865,7 +8218,7 @@ function dtqOpen(title, sub, body, foot){
 // Gentle notes for the hero and the move card: a balance that has not been updated for a while, or one above the plan's limit.
 function dtCareHtml(brief){
   try{
-    const stale=[], over=[]; (state.debts||[]).forEach((d,i)=>{ if(!d) return; const n=dtStale(d); if(n) stale.push({d,i,n}); if(dtOverCap(d)) over.push(d); });
+    const stale=[], over=[], ask=dcAsk(), asked=ask&&(ask.k==='past'||ask.k==='old'||ask.k==='guess'); (state.debts||[]).forEach((d,i)=>{ if(!d) return; const n=dtStale(d); if(n && !asked) stale.push({d,i,n}); if(dtOverCap(d)) over.push(d); });
     const nm=d=>`<b>${escHtml(String(d.name||'A debt'))}</b>`;
     if(brief) return stale.length ? `<p class="dtq-care">${stale.length===1?`${nm(stale[0].d)} has`:`${stale.length} balances have`} not been updated for a while, so this date may be off. <button type="button" class="dt-move-link" onclick="dtStaleAsk(${stale[0].i})">Update ${stale.length===1?'this balance':'them'}</button></p>` : '';
     return stale.map(s=>`<p class="dtq-care">${nm(s.d)} was last updated ${s.n} months ago, so its balance may be out of date. <button type="button" class="dt-move-link" onclick="dtStaleAsk(${s.i})">Update this balance</button></p>`).join('')
@@ -8343,7 +8696,7 @@ function dpDraw(){
     return;
   }
   if(_dp.st==='error'){
-    el.innerHTML = `<section class="dp" aria-labelledby="dp-title">${head('', 'A monthly check-in, and tools to check offers and plan your paydays.')}
+    el.innerHTML = `<section class="dp" aria-labelledby="dp-title">${head('', 'Tools to check offers and plan your paydays.')}
       <p class="dp-note">We could not load your plan just now. Your debts are safe, and the free tools above still work. Check your connection, then try again.</p>
       <button type="button" class="btn dp-btn" onclick="dpRetry()">Try again</button></section>`;
     return;
@@ -8434,7 +8787,7 @@ function dpDraw(){
   const whatif = dpSec('wi','What if...', dpWhatIfHtml(D), 'A one-time payment, or a lower rate on one debt');
   const csvBtn = cur.canFinish ? `<button type="button" class="btn dp-btn dp-csv" onclick="dpCsv()">Download my whole plan (spreadsheet)</button><p class="dp-fine">Every month until you are debt-free: what to pay on each debt, the interest, and what is left. Opens in Excel, Numbers or Google Sheets.</p>` : '';
 
-  el.innerHTML = `<section class="dp dp2" aria-labelledby="dp-title">${head(tag, 'A 60-second check-in each month, and tools to check offers and plan your paydays.')}
+  el.innerHTML = `<section class="dp dp2" aria-labelledby="dp-title">${head(tag, 'Tools to check offers and plan your paydays.')}
     ${note}${stale}
     ${dpCkHtml(D, demo)}
     <div class="dp-tools">
@@ -8480,7 +8833,13 @@ function dpDayLong(iso){ try{ return new Date(iso+'T12:00:00').toLocaleDateStrin
 function dpEndsTxt(iso){ try{ if(!iso) return ''; const d=new Date(iso), o={month:'long',day:'numeric'}; if(d.getFullYear()!==new Date().getFullYear()) o.year='numeric'; return d.toLocaleDateString('en-CA',o); }catch(e){ return ''; } }
 function dpNum(v){ const raw=String(v==null?'':v).replace(/[, $%]/g,'').trim(); return raw==='' ? NaN : Number(raw); }
 function dpCk(){ if(!state.dpCk || typeof state.dpCk!=='object') state.dpCk={}; if(!Array.isArray(state.dpCk.log)) state.dpCk.log=[]; return state.dpCk; }
-function dpPay(){ const p=state.dpPay; return p && typeof p==='object' && p.f ? p : null; }
+// How the person is paid. state.fr is the one shared place (the Budget page, the payday split): when it holds a payday it wins, so
+// Debt Pro does not ask again. Two days a month that state.fr cannot hold stay in state.dpPay.
+function dpPay(){
+  const p=state.dpPay && typeof state.dpPay==='object' && state.dpPay.f ? state.dpPay : null;
+  try{ const S=state.fr, k=pdKind(S); if(k && dcIso(S.next) && !(p && p.f==='sm' && S.f==='sm')) return k==='w'||k==='2w' ? {f:k,anchor:S.next} : k==='m' ? {f:'m',d1:(x=>x>28?31:x)(pdMday(S.mday)||new Date(S.next+'T12:00:00').getDate())} : k==='sm' ? {f:'sm',d1:15,d2:31} : {f:'sm',d1:1,d2:15}; }catch(e){}
+  return p;
+}
 // Has this person ever logged a payment? Payment histories are trimmed, so once seen it is remembered.
 function dpHasPaid(){
   try{
@@ -8493,8 +8852,8 @@ function dpHasPaid(){
 function dpPaidThisMonth(){ try{ const ym=dtYm(); return (state.debts||[]).some(d=>d && (d.transactions||[]).some(t=>t && t.type==='payment' && !dtIsMatch(t) && String(t.date||'').startsWith(ym))); }catch(e){ return false; } }
 function dpSkip(){ try{ const P=dtMonthPlan(); return P ? P.rows.filter(r=>r.done).map(r=>r.idx) : []; }catch(e){ return []; } }
 function dpSeenDate(){ try{ return !!(state.act && state.act.p) || !!document.querySelector('#dt-hero .dt-hero-date'); }catch(e){ return false; } }
-// The upgrade prompt only shows once the person has seen their date and logged at least one payment.
-function dpCanUpsell(){ return dpSeenDate() && dpHasPaid(); }
+// The upgrade prompt shows once the person has seen their date. (Until Dec 30, 2026 it also needed a logged payment, so people who never log had no way to buy here.)
+function dpCanUpsell(){ return dpSeenDate(); }
 // The first plan, kept so every later check-in has something to compare with. An older "tracking" plan carries over.
 function dpBase(){
   try{
@@ -8538,7 +8897,7 @@ function dpPvLine(k, PV, locked){
       return b.saved>=1 ? `Example: ${ex} on ${escHtml(b.name)} would cost about <b>${fmtW(b.saved)} less</b>` : `Example: ${ex} on ${escHtml(b.name)} would cost about <b>${fmtW(-b.saved)} more</b>. Not every offer pays.`;
     }
     if(k==='pd'){ const p=PV.pd; if(!p) return 'Tell us when you are paid to see what each pay covers';
-      return p.total>0 ? `Next payday, ${dpDayLong(p.date)}: <b>${fmtPlain(p.total)}</b> to your plan${p.first?`, starting with ${escHtml(p.first.name)}`:''}` : `Next payday, ${dpDayLong(p.date)}: nothing has to come out of it`;
+      return p.total>0 ? `Next payday, ${dpDayLong(p.date)}: <b>${fmtPlain(p.total)}</b> to your plan${p.first?`, starting with ${escHtml(p.first.name)}`:''}` : `Next payday, ${dpDayLong(p.date)}: no debt payment is due before the pay after it`;
     }
     if(k==='roll'){ const r=PV.roll; if(!r) return 'Add an extra amount to give your plan an end date first';
       const s=r.step; return `${escHtml(s.name)} clears ${dpMonth(s.months)}, then its <b>${fmtPlain(s.frees)} a month</b> ${s.to?'moves to '+escHtml(s.to.name):'is yours again'}`;
@@ -8554,6 +8913,9 @@ function dpCkHtml(D, demo){
   const K=_dp.ck, mon=new Date().toLocaleDateString('en-CA',{month:'long'});
   if(K && K.step===1) return dpCkBalHtml();
   if(K && K.step===2) return dpCkResHtml(demo);
+  if(!demo){   // Dec 30, 2026: one monthly question, at the top of the page (dcAsk). Its result carries what this check-in showed.
+    const L=((state.dpCk||{}).log||[]).filter(x=>x&&x.ym); if(!L.length) return '';
+    return `<details class="dp-ck-hist"><summary>Your past check-ins (${L.length})</summary><ul>${L.slice().reverse().slice(0,12).map(x=>`<li><b>${dpYmLabel(x.ym)}</b><span>${dpCkWord(x)}</span><em>${fmtW(x.owed)} owed</em></li>`).join('')}</ul></details>`; }
   const C=state.dpCk||{}, log=(C.log||[]), ym=dtYm(), done=log.find(x=>x.ym===ym), streak=demo?0:dpStreak(log);
   const chip = streak>0 ? `<span class="dp-ck-streak" title="Months checked in, in a row">${dpPlural(streak,'month')} in a row</span>` : '';
   const pv = dpPvLine('ck', D && D.previews);
@@ -8835,12 +9197,23 @@ function dpPdSave(){
   else if(f==='sm'){ const a=parseInt(($('dpp-d1')||{}).value,10), b=parseInt(($('dpp-d2')||{}).value,10); if(!(a>=1)||!(b>=1)) return bad('Pick both days you are paid.'); if(a===b) return bad('Pick two different days.'); p={f,d1:Math.min(a,b),d2:Math.max(a,b)}; }
   else if(f==='m'){ const a=parseInt(($('dpp-d1')||{}).value,10); if(!(a>=1)) return bad('Pick the day you are paid.'); p={f,d1:a}; }
   else return bad('Pick how often you are paid.');
-  state.dpPay=p; _dp.pdEdit=false; _dp.pdIn=null; _dp.pd=null; _dp.pdKey='';
+  state.dpPay=p; try{ dpPayShare(p); }catch(e){} _dp.pdEdit=false; _dp.pdIn=null; _dp.pd=null; _dp.pdKey='';
   try{ save(); }catch(err){}
   dpLog('dp_payday_set',{ f });
+  window._pyAsk=0; try{ dcRender(); }catch(err){}   // the payday split above stops asking
   if(!_dp.open) _dp.open={}; _dp.open.pd=true;
   renderDebtPro();          // the plan request carries the pay schedule, so the one-line preview and the schedule both refresh
   dpDraw();
+}
+// The payday typed here goes in the shared place too, so the Budget page and the payday split use it
+function dpPayShare(p){
+  if(!currentUser || currentUser.isDemo) return; const S=frS(), t=frToday(); let d=null, f=p.f, md=0, last=false;
+  if(f==='w'||f==='2w') d=frRoll(p.anchor,f);
+  else if(f==='m'){ md=p.d1; d=pdAdvance(new Date(t.getFullYear(),t.getMonth()-1,1,12),'m',md,t,false); }
+  else if(f==='sm' && p.d1===15 && p.d2===31){ last=true; d=pdAdvance(new Date(t.getFullYear(),t.getMonth()-1,1,12),'sm',0,t,false); }
+  else if(f==='sm' && p.d1===1 && p.d2===15) d=pdAdvance(new Date(t.getFullYear(),t.getMonth()-1,2,12),'sm1',0,t,false);
+  if(!d || isNaN(d)) return; S.f=f; S.next=frIso(d); S.setOn=frIso(t); if(last) S.smLast=true; else delete S.smLast; if(f==='m') S.mday=md; else delete S.mday;
+  try{ window._pdPick=null; }catch(e){}
 }
 async function dpPdLoad(){
   const key=_dp.key; _dp.pdKey=key;
@@ -8897,7 +9270,7 @@ function dpRollHtml(D){
   if(R.fail) return `<p class="dp-note">We could not work this out just now. <button type="button" class="dp-link" onclick="_dp.rollKey='';dpAfterDraw()">Try again</button></p>`;
   if(!R.canFinish) return `<p class="dp-note">${R.long?'At these payments your plan takes more than 50 years, so there is no payoff order to show yet.':'Your payments do not cover the interest yet, so no debt clears on this plan.'} Add an extra amount with the buttons in the top card and this fills in.</p>`;
   const E=R.end, sp=+((state.dpCk||{}).spend)||0;
-  const steps=R.steps.map(s=>`<li><span class="dp-roll-when">${dpMonth(s.months)}</span><div><b>${escHtml(s.name)} is gone</b><p>${s.to?`Its ${fmtPlain(s.frees)} a month moves to <b>${escHtml(s.to.name)}</b>${s.toPay?`, which then gets ${fmtPlain(s.toPay)} a month`:''}.`:`That was the last one.`}</p></div></li>`).join('');
+  const steps=R.steps.map((s,si)=>`<li><span class="dp-roll-when">${dpMonth(s.months)}</span><div><b>${escHtml(s.name)} is gone</b><p>${s.to?`Its ${fmtPlain(s.frees)} a month moves to <b>${escHtml(s.to.name)}</b>${s.toPay?`, which then gets ${fmtPlain(s.toPay)} a month`:''}.`:si===R.steps.length-1?`That was the last one.`:`It clears in the same month as your last one.`}</p></div></li>`).join('');
   const cushion = E.cushion ? `<p>Your months cost about ${fmtW(E.cushion.spend)}. Setting the ${fmtPlain(E.monthly)} aside would build a 3-month cushion (${fmtW(E.cushion.target)}) in about <b>${dpPlural(E.cushion.months,'month')}</b>.</p>` : '';
   return `<ol class="dp-roll">${steps}<li class="end"><span class="dp-roll-when">${dpMonth(E.months)}</span><div><b>Debt-free. ${fmtPlain(E.monthly)} a month is yours again</b>
       <p>Set aside, that is <b>${fmtW(E.in6)}</b> in 6 months and <b>${fmtW(E.in12)}</b> in a year.</p>${cushion}
@@ -8996,11 +9369,10 @@ function dpFreeHtml(){
 // ══ 6. LOCKED: one real line per tool from the person's own debts, the rest behind the upgrade ══
 function dpLockedHtml(head){
   const L=_dp.lock||{}, t=L.teaser, PV=L.previews||null, ok=dpCanUpsell();
-  if(_dp.ck && _dp.ck.step) return `<section class="dp dp2 dp-locked" aria-labelledby="dp-title">${head('Premium', 'A 60-second check-in each month, and tools to check offers and plan your paydays.')}${dpCkHtml(null,false)}</section>`;
+  if(_dp.ck && _dp.ck.step) return `<section class="dp dp2 dp-locked" aria-labelledby="dp-title">${head('Premium', 'Tools to check offers and plan your paydays.')}${dpCkHtml(null,false)}</section>`;
   const mine = t && t.interest>0 ? `<p class="dp-save">On your numbers, ${t.vs==='no_extra'?'the extra you set':'your plan'} costs about <b>${fmtW(t.interest)} less interest</b>${t.months>0?` and ends <b>${t.months} month${t.months===1?'':'s'} sooner</b>`:''} than ${t.vs==='no_extra'?'paying no extra':'minimums with no roll-over'}.</p>` : '';
   const ex = PV && PV.bt ? ' The example fee is the one the Financial Consumer Agency of Canada uses.' : '';
   const defs = [
-    ['ck','Monthly check-in', dpPvLine('ck',PV)||'Confirm your balances and see if you are ahead of your plan or behind it.', 'the change itself, next month re-planned, and your streak'],
     ['bt','Balance transfer or loan: does it pay off?', dpPvLine('bt',PV), 'the break-even month, the payment that clears it in time, and your own offer.'+ex],
     ['pd','Your payday schedule', dpPvLine('pd',PV), 'every payday after this one, and the calendar file'],
     ['roll','Where your freed-up money goes', dpPvLine('roll',PV), 'every step after the first, and what the freed money adds up to'],
@@ -9258,14 +9630,14 @@ function renderDebtMove(){
   el.innerHTML=`<section class="dt-move" aria-labelledby="dt-move-h">
     ${note}${dtCareHtml()}
     <div class="dt-move-top"><div><div class="dt-move-k">Your move for ${mon}</div><h3 id="dt-move-h">${head}</h3>
-      <p>${how}</p>${wiNote}${stuck}</div>
-      <div class="dt-move-prog" aria-label="${done} of ${act.length} payments logged this month"><b>${done}/${act.length}</b><span>logged</span></div></div>
+      ${allDone&&!(P.freed>0||soon>0)?'':`<p>${how}</p>`}${wiNote}${stuck}</div>
+      <div class="dt-move-prog"${allDone?' hidden':''} aria-label="${done} of ${act.length} payments logged this month"><b>${done}/${act.length}</b><span>logged</span></div></div>
     ${freedEd}${offer}
     <div class="dt-move-rows">${P.rows.map(r=>{ const B=bank.get(r), nw=!r.done&&dtAddedNow(r.d); return `<div class="dt-move-row ${r.done?'done':''}${B?' bank':''}"><div class="dt-move-name"><b>${escHtml(String(r.d.name||'Debt'))}</b><span>${!r.done&&r.logged>0.004?`${fmtPlain(r.logged)} of ${fmtPlain(r.pay)} ${dtBankDone(r.d)>0?'counted':'logged'}`:r.extra>0?`${r.d===est?'Typical payment':'Minimum'} ${fmtPlain(dtR2(r.pay-r.extra))} + ${fmtPlain(r.extra)} more`:(r.d===est?'Typical payment':'Minimum')}${dtDueTxt(r.d)&&!r.done?' · '+dtDueTxt(r.d):''}</span>${nw&&!B?`<span>Added this month, so its plan starts next month. A payment now is a head start.</span>`:''}</div>
       ${B?`<div class="dt-move-bank"><p>Your check-in on ${dtBankDay(B.on)} already lowered this balance by ${fmtPlain(B.amt)}. Already paid ${escHtml(mon)} at your bank? Count it so it only comes off once.${dtBankPartTxt(B, r)}</p>
         <div class="dt-move-bank-acts"><button type="button" class="dt-move-log" onclick="dtBankCount(${r.idx})">Count it</button><button type="button" class="dt-move-link" onclick="dtQuickLog(${r.idx},${r.left})">Log a new payment</button></div></div>`
       :r.done?`<span class="dt-move-ok">Paid ✓</span>`:r.pay>0?`<button type="button" class="dt-move-log" onclick="dtQuickLog(${r.idx},${r.left})">Log ${fmtPlain(r.left)}</button>`:''}</div>`; }).join('')}</div>
-    ${toLog.length>1?`<button type="button" class="btn btn-primary dt-move-all" onclick="dtQuickLogAll()">${toLog.length<left.length?`I paid the other ${toLog.length}`:'I paid them all'}, log ${fmtPlain(dtR2(toLog.reduce((s,r)=>s+r.left,0)))}</button>`:''}
+    ${toLog.length>1&&!dcAsking()?`<button type="button" class="btn btn-primary dt-move-all" onclick="dtQuickLogAll()">${toLog.length<left.length?`I paid the other ${toLog.length}`:'I paid them all'}, log ${fmtPlain(dtR2(toLog.reduce((s,r)=>s+r.left,0)))}</button>`:''}
     ${allDone?`<p class="dt-move-fine"><b>All done for ${mon}.</b> Your date holds when you do this each month. Anything extra moves it closer.${canRemind&&!pdSetLabel()?' <button type="button" class="dt-linkbtn" onclick="pdSetGo(\'debt_move\')">Set your payday</button>':''}</p>`:`<p class="dt-move-fine">Paid a different amount? Tap the debt below and type it in.</p>`}
     ${intLine}
   </section>${dtJumpHtml()}`;
@@ -9317,19 +9689,24 @@ function dtQuickLog(i, amt, quiet){
   dtAfterPay(d, res, quiet);
   return true;
 }
-function dtQuickLogAll(){
-  const P=dtMonthPlan(); if(!P) return; const bank=dtBankRows(P).map(x=>x.r), left=P.rows.filter(r=>!r.done&&r.pay>0&&r.left>0&&bank.indexOf(r)<0); let n=0, t=0, int=0;
-  const old=left.find(r=>dtStale(r.d)); if(old){ dtStaleAsk(old.idx, old.left); return; }
+// O (the month check): rows to log (from its own dtMonthPlan) and quiet, when its card shows the answer. Returns {n, t, int, txs}.
+function dtQuickLogAll(O){
+  O=O&&O.rows?O:null; const P=O?null:dtMonthPlan(); if(!O && !P) return null; const bank=O?[]:dtBankRows(P).map(x=>x.r), left=O?O.rows:P.rows.filter(r=>!r.done&&r.pay>0&&r.left>0&&bank.indexOf(r)<0); let n=0, t=0, int=0; const txs=[];
+  const old=left.find(r=>dtStale(r.d)); if(old){ dtStaleAsk(old.idx, old.left); return null; }
+  if(!O) dcBefore();
   let gone=null, added=false;
-  left.forEach(r=>{ const res=dtPay(r.d, r.left); if(res){ n++; t+=res.pay; int+=res.int; if(res.cleared) gone=r.d; if(dtAddedNow(r.d)) added=true; } });
-  if(!n) return;
+  left.forEach(r=>{ const res=dtPay(r.d, r.left); if(res){ n++; t+=res.pay; int+=res.int; txs.push({d:r.d,tx:res.tx}); if(res.cleared) gone=r.d; if(dtAddedNow(r.d)) added=true; } });
+  if(!n) return null;
   const moved=dtMovedBy(), nowSim=dtHeroSim();
   if(moved>0) window._dtMoved={n:moved, until:Date.now()+6000};
   if(gone) dtCelebrate(gone);
   try{ QA.log('dt_quicklog_all',{n}); }catch(e){}
+  if(O && O.quiet) return {n,t,int,txs};
+  window._dcU=Object.assign(window._dcPre||{},{txs, yms:[dtYm()]}); window._dcPre=null;
   try{ recordActivity(); checkJourneyMilestone(); }catch(e){}
-  save(); renderDebt(); renderDashboard();
-  showToast(`<strong>${fmtPlain(dtR2(t))} logged across ${n} payment${n===1?'':'s'}.</strong>${int>0?` That counts about ${fmtPlain(dtR2(int))} of estimated interest for this month.`:''}${moved>0&&nowSim.canFinish&&orderedDebts().length?`<br>Your debt-free date moved <strong>${dtMo(moved)} closer</strong>: ${monthsToDateLabel(nowSim.months)}.${added?' A debt added this month starts its plan next month, so its payment is on top of it.':''}`:''}`);
+  save(); renderDebt(); renderDashboard(); dcAfterKeep();
+  showToast(`<strong>${fmtPlain(dtR2(t))} logged across ${n} payment${n===1?'':'s'}.</strong>${int>0?` That counts about ${fmtPlain(dtR2(int))} of estimated interest for this month.`:''}${moved>0&&nowSim.canFinish&&orderedDebts().length?`<br>Your debt-free date moved <strong>${dtMo(moved)} closer</strong>: ${monthsToDateLabel(nowSim.months)}.${added?' A debt added this month starts its plan next month, so its payment is on top of it.':''}`:''} <button type="button" class="toast-undo" onclick="dcUndo(this)">Undo</button>`);
+  return {n,t,int,txs};
 }
 // The "Payoff" chip on a debt card: when the plan clears it (the slider counts), or its own minimum if the plan cannot finish.
 function dtPayoffChip(d, idx){
@@ -9498,7 +9875,7 @@ function dtHeroHtml(sim, order, totalDebt){
     <div class="dt-h2-main">
       <div class="dt-hero-eyebrow">Your debt-free date</div>
       <div class="dt-h2-daterow"><div class="dt-hero-date ${canFinish?'':'never'}" id="dt-hero-date">${date}</div>${moved}</div>
-      <div class="dt-hero-sub">${sub}</div>${dtExNote()}${dtEstNote()}
+      <div class="dt-hero-sub">${sub}</div>${(n=>n?`<div class="dt-hero-sub dt-py-note">${n}</div>`:'')(canFinish||tooLong||sim.why?pyDateNote():'')}${dtExNote()}${dtEstNote()}
       ${dtCareHtml(true)}
       <div class="dt-h2-owed"><span><b class="dt-hero-stat-val">${fmtW(totalDebt)}</b> owed on ${order.length} debt${order.length===1?'':'s'}</span>${canFinish?`<span>about <b class="dt-hero-stat-val amb">${fmtW(sim.totalInterest)}</b> interest on this plan</span>`:''}</div>
       <div class="dt-h2-prog"><i role="img" aria-label="${pct}% of your debt paid off"><u style="width:${Math.max(2,pct)}%"></u></i><span>${pct}% paid off${cleared>0?`, ${cleared} of ${all.length} debts cleared`:''}</span></div>
@@ -9636,7 +10013,7 @@ function dtJumpHtml(){
     const sig=currentUser && !currentUser.isDemo, pro=!!currentUser;
     const b=(fn,t)=>`<button type="button" onclick="${fn}">${t}</button>`;
     const pl=sig?pdSetLabel():'';
-    return `<nav class="dt-jump" aria-label="More on this page">${sig?b("pdSetGo('debt')",pl?`Payday: ${pl}`:'Set your payday'):''}${b("dtJump('slider')",'Try any amount with the slider')}${pro?b("dtJump('pro')",'Debt Pro tools'+premTag('dp_chip','short')):''}</nav>`;
+    return `<nav class="dt-jump" aria-label="More on this page">${sig&&!pyView(false)?b("pdSetGo('debt')",pl?`Payday: ${pl}`:'Set your payday'):''}${b("dtJump('slider')",'Try any amount with the slider')}${pro?b("dtJump('pro')",'Debt Pro tools'+premTag('dp_chip','short')):''}</nav>`;
   }catch(e){ return ''; }
 }
 function dtJump(k){
@@ -9718,6 +10095,7 @@ function renderDebt(){
   try{ pdMount('dt', heroEl, canFinish && totalDebt>0); }catch(e){ console.warn('payday card', e); }
   try{ renderDebtPro(); }catch(e){ console.warn('debt pro', e); }
   try{ ppRender(); }catch(e){ console.warn('progress', e); }
+  try{ dcRender(typeof dbFresh==='function' && dbFresh()); }catch(e){ console.warn('month check', e); }
 
   try{ window._dtPlan = pitSim(_pit.extra||0); }catch(e){ window._dtPlan=null; }
   // The move card says which debt gets the extra, so the old "attack this one first" callout stays empty
@@ -10086,14 +10464,14 @@ async function refreshAllPrices(){
 
 // ── Undo for deletes on the investing page: one tap brings back exactly what was removed ──
 let _ivUndo=null;
-function ivSnap(){ return { portfolio:JSON.parse(JSON.stringify(state.portfolio||[])), accounts:JSON.parse(JSON.stringify(state.accounts||[])), trades:JSON.parse(JSON.stringify(state.trades||[])) }; }
+function ivSnap(){ return { portfolio:JSON.parse(JSON.stringify(state.portfolio||[])), accounts:JSON.parse(JSON.stringify(state.accounts||[])), trades:JSON.parse(JSON.stringify(state.trades||[])), tfsaIn:JSON.parse(JSON.stringify(state.tfsaIn||[])) }; }
 function ivUndoOffer(msg, snap){
   _ivUndo=snap;
   if(typeof showToast==='function') showToast(`${msg} <button type="button" onclick="ivUndo()" style="margin-left:0.5rem;background:none;border:1px solid currentColor;color:inherit;border-radius:8px;padding:0.25rem 0.7rem;font:inherit;font-weight:700;cursor:pointer;min-height:32px">Undo</button>`);
 }
 function ivUndo(){
   if(!_ivUndo) return;
-  state.portfolio=_ivUndo.portfolio; state.accounts=_ivUndo.accounts; state.trades=_ivUndo.trades; _ivUndo=null;
+  state.portfolio=_ivUndo.portfolio; state.accounts=_ivUndo.accounts; state.trades=_ivUndo.trades; if(_ivUndo.tfsaIn.length || state.tfsaIn) state.tfsaIn=_ivUndo.tfsaIn; _ivUndo=null;
   save(); renderPortfolio(); renderAllocator(); try{ renderTrades(); }catch(e){}
   try{ QA.log('iv_undo',{}); }catch(e){}
   if(typeof showToast==='function') showToast('<strong>Restored.</strong> Everything is back.');
@@ -10110,6 +10488,7 @@ function removeHolding(ticker, accountId){
 
 function renderPortfolio(){
   try{ asInit(); }catch(e){}
+  try{ if(qsFxStampAll() && currentUser && !currentUser.isDemo){ clearTimeout(window._fxSaveT); window._fxSaveT=setTimeout(save,900); } }catch(e){}
   // Only count holdings that belong to a real account
   const validIds   = new Set((state.accounts||[]).map(a=>a.id));
   const validHoldings = state.portfolio.filter(h=>h.accountId && validIds.has(h.accountId));
@@ -10756,7 +11135,7 @@ function buildContext(){
     const spent=state.expenses.filter(e=>e.cat===b.cat).reduce((s,x)=>s+x.actual,0);
     const over=spent>b.goal;
     let pace='';
-    try{ const S=bgMonthStats(), j=S.jars.find(x=>x.cat===b.cat); if(j){ const st=bgJarState(j,S); pace = st.fixed ? (st.k==='paid'?' | bill paid':'') : ` | ${st.pill.toLowerCase()} for this point in the month | about $${Math.max(0,j.left/st.dl).toFixed(2)} a day left for ${st.dl} days`; } }catch(e){}
+    try{ const S=bgMonthStats(), j=S.jars.find(x=>x.cat===b.cat); if(j){ const st=bgJarState(j,S); pace = st.fixed ? (st.k==='paid'?' | bill paid':'') : ` | ${st.pill.toLowerCase()} for this point in the month | about $${bdJarDay(j.left,st.dl,j.goal).toFixed(2)} a day left for ${st.dl} days`; } }catch(e){}
     return `  ${b.cat}: $${spent.toFixed(2)} spent of $${b.goal.toFixed(2)} goal${over?'  OVER BUDGET':''}${pace}`;
   }).join('\n') || '  No budget goals set yet';
   // Monthly bills and the everyday spending pace the Budget page shows
@@ -12228,18 +12607,6 @@ const GROVE_TFSA_SRC  = 'https://www.canada.ca/en/revenue-agency/services/tax/in
 const GROVE_TFSA_ROOM_URL = 'https://www.canada.ca/en/revenue-agency/services/tax/individuals/topics/tax-free-savings-account/contributing/calculate-room.html';
 function groveTfsaToday(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 function groveTfsaDay(iso){ try{ const [y,m,d]=String(iso).split('-').map(Number); if(!y||!m||!d) return ''; return GROVE_MONTHS[m-1].slice(0,3)+' '+d; }catch(e){ return ''; } }
-// What was put in when we started counting this calendar year. Holdings have no dates,
-// so "added this year" is what grew in this app since that day, never a guess before it.
-function groveTfsaYear(contrib){
-  const y=new Date().getFullYear(), fresh={ y, base:Math.round((+contrib||0)*100)/100, since:groveTfsaToday() };
-  if(window._lpSandbox) return fresh;
-  try{
-    if(!state.grove) return fresh;
-    const cur=state.grove.tfsaYear;
-    if(!cur || cur.y!==y || !isFinite(+cur.base)) state.grove.tfsaYear=fresh;
-    return state.grove.tfsaYear;
-  }catch(e){ return fresh; }
-}
 function groveTfsaRoomOf(){
   try{
     const r=state.grove && state.grove.tfsaRoom;
@@ -12247,28 +12614,38 @@ function groveTfsaRoomOf(){
     return r;
   }catch(e){ return null; }
 }
+// Room is the figure the person typed, less the buys they marked as new money since (state.tfsaIn, kept apart from the holdings).
+// What holdings cost is never used: selling one stock and buying another inside the TFSA uses no room, and selling gives none back.
+// Rooms saved before Dec 30, 2026 have no ts: nothing was marked until then, so no "left" figure is shown for them, only what was typed.
+function groveTfsaUse(room){
+  const M=ivTfsaMarks(), y=new Date().getFullYear(), sum=L=>Math.round(L.reduce((s,x)=>s+(+x.a),0)*100)/100;
+  const since=room ? M.filter(x=>!(+room.ts>0) || +x.t>=+room.ts) : [], early=room ? since.filter(x=>x.d<String(room.at||'')) : [];
+  return {used:sum(since), n:since.length, early:sum(early), year:sum(M.filter(x=>x.d.slice(0,4)===String(y)))};
+}
 function groveTfsaRender(t){
   const el=document.getElementById('gp-tfsa-room'); if(!el || !t) return;
   // never wipe what someone is typing
   const ae=document.activeElement; if(ae && ae.tagName==='INPUT' && el.contains(ae)) return;
   const y=new Date().getFullYear(), lim=GROVE_TFSA_LIMITS[y], nextLim=GROVE_TFSA_LIMITS[y+1];
   const contrib=+t.contrib||0, value=+t.value||0;
-  const yr=groveTfsaYear(contrib), addedYr=Math.max(0, Math.round(contrib-(+yr.base||0)));
   const saved=groveTfsaRoomOf(), room=saved && saved.y===y ? saved : null, stale=saved && saved.y!==y ? saved : null;
-  const editing=!!_grove.tfsaEdit || !room;
+  const editing=!!_grove.tfsaEdit || !room, U=groveTfsaUse(room), addedYr=Math.round(U.year);
+  const craA=`<a href="${GROVE_TFSA_ROOM_URL}" target="_blank" rel="noopener">CRA My Account</a>`;
   const chip = lim ? `${y} limit ${groveFmt(lim)}` : `Check CRA for the ${y} limit`;
   let top='';
   if(room && !editing){
-    const amt=+room.amt, used=Math.max(0, Math.round(contrib-(+room.base||0))), left=Math.round(amt-used);
-    const over=left<0, near=!over && (left<=Math.max(500, amt*0.1));
+    const amt=+room.amt, used=Math.round(U.used), left=Math.round(amt-U.used), old=!(+room.ts>0);
+    const over=left<0, near=!old && !over && (left<=Math.max(500, amt*0.1));
     const pct = amt>0 ? Math.min(100, used/amt*100) : (used>0?100:0);
     const cls = over ? 'over' : near ? 'near' : 'ok';
-    const since=groveTfsaDay(room.at);
-    top = `<div class="gtf-big ${cls}">${over?`About <b>${groveFmt(-left)}</b> over the room you saved`:`About <b>${groveFmt(left)}</b> of room left, by your numbers`}</div>
-      <div class="gtf-meter ${cls}" role="meter" aria-valuemin="0" aria-valuemax="${Math.round(amt)}" aria-valuenow="${Math.min(used,Math.round(amt))}" aria-label="TFSA room used: ${groveFmt(used)} of ${groveFmt(amt)}"><i style="width:${pct.toFixed(1)}%"></i></div>
-      <div class="gtf-sub">You saved ${groveFmt(amt)} of room${since?` on ${since}`:''}. You've added ${groveFmt(used)} here since then.</div>
+    const since=groveTfsaDay(room.at), marked=`Since then you marked ${groveFmt(used)} of buys as new money.`;
+    top = `<div class="gtf-big ${cls}">${over?`About <b>${groveFmt(-left)}</b> over the room you typed, by your numbers`:old?`<b>${groveFmt(amt)}</b> of room typed${since?` on ${since}`:''}`:`About <b>${groveFmt(left)}</b> of room left, by your numbers`}</div>
+      ${old?'':`<div class="gtf-meter ${cls}" role="meter" aria-valuemin="0" aria-valuemax="${Math.round(amt)}" aria-valuenow="${Math.min(used,Math.round(amt))}" aria-label="TFSA room used: ${groveFmt(used)} of ${groveFmt(amt)}"><i style="width:${pct.toFixed(1)}%"></i></div>`}
+      <div class="gtf-sub">${old?`This is the number you typed, not what is left today. ${marked} Buys from before that question was added were never marked, so they are not taken off. If you put money in after ${since||'that day'}, your room is lower. Check ${craA} and type your room again.`
+        :`You typed ${groveFmt(amt)} of room${since?` on ${since}`:''}. ${marked}${U.early>0?` That includes ${groveFmt(U.early)} dated before you typed it. If you had already taken it off, update your room.`:''}`}</div>
+      <div class="gtf-sub">We only count buys you mark as new money here. Cash you moved in, changes made with Edit, and accounts not in Qualisight are not counted, so your real room may be lower. ${old?'':`${craA} has the official number.`}</div>
       ${over ? `<div class="gtf-warn over" role="alert"><b>You may be over your TFSA room.</b> CRA charges a tax of 1% of the extra amount for each month it stays in. Check CRA My Account and ask your bank how to fix it.</div>`
-        : near ? `<div class="gtf-warn near">${left<=0?'Your room is full.':'Getting close to your room.'} Check CRA My Account before your next deposit.</div>` : ''}
+        : near ? `<div class="gtf-warn near">${left<=0?'Your room is full, by your numbers.':'Getting close to your room.'} Check CRA My Account before your next deposit.</div>` : ''}
       <button type="button" class="gtf-link" onclick="groveTfsaRoomEdit()">Update my room</button>`;
   } else {
     const prev = room ? groveFmt(room.amt) : '';
@@ -12279,7 +12656,7 @@ function groveTfsaRender(t){
         <div class="gtf-row"><span class="gtf-dollar" aria-hidden="true">$</span><input id="gtf-room-in" type="text" inputmode="decimal" autocomplete="off" placeholder="7,000" value="${prev?String(Math.round(room.amt)):''}" aria-describedby="gtf-room-err"><button type="submit" class="gtf-save">Save</button>${room?`<button type="button" class="gtf-cancel" onclick="groveTfsaRoomCancel()">Cancel</button>`:''}</div>
         <div class="gtf-err" id="gtf-room-err" role="alert"></div>
       </form>
-      ${addedYr>0 ? `<div class="gtf-sub">You've added ${groveFmt(addedYr)} here since ${groveTfsaDay(yr.since)||'you started'}.${lim && addedYr>lim?` That's more than the ${groveFmt(lim)} limit for ${y}, which is fine only if you have unused room from past years.`:''}</div>` : ''}`;
+      ${addedYr>0 ? `<div class="gtf-sub">You marked ${groveFmt(addedYr)} of buys as new money in ${y}.${lim && addedYr>lim?` That's more than the ${groveFmt(lim)} limit for ${y}, which is fine only if you have unused room from past years.`:''}</div>` : ''}`;
   }
   const gain=value-contrib;
   // every TFSA holding is tracked by name: there is no market price, so no "+$0" growth line
@@ -12300,7 +12677,7 @@ function groveTfsaRender(t){
         ${GROVE_TFSA_TOTAL[y]?`<li>If you were 18 or older and lived in Canada every year since 2009, your total room is ${groveFmt(GROVE_TFSA_TOTAL[y])} through ${y}${GROVE_TFSA_TOTAL[y+1]?`, and ${groveFmt(GROVE_TFSA_TOTAL[y+1])} on January 1, ${y+1}`:''}. That total counts no deposits or withdrawals.</li>`:''}
         <li>Money you take out comes back as room on January 1 of the next year. Putting it back in the same year uses room.</li>
         <li>If you go over, CRA charges a tax of 1% of the extra amount for each month it stays in.</li>
-        <li>Qualisight counts what you add to TFSA holdings here. It can't see cash, withdrawals or accounts you haven't added. CRA My Account and your bank have the exact numbers.</li>
+        <li>When you log a TFSA buy, Qualisight asks if it is new money or cash already in the account. Only new money uses room. It can't see cash, withdrawals or accounts you haven't added. CRA My Account and your bank have the exact numbers.</li>
       </ul>
       ${room&&!editing?`<button type="button" class="gtf-link" onclick="groveTfsaRoomClear()">Remove my saved room</button>`:''}
       <a class="gtf-src" href="${GROVE_TFSA_SRC}" target="_blank" rel="noopener">Source: CRA, checked Dec 2026</a>
@@ -12323,7 +12700,7 @@ function groveTfsaRoomSave(){
   try{
     const tot=_grove.tot||groveTotals();
     if(!state.grove) state.grove={ history:{}, badges:[], levels:{}, plan:{} };
-    state.grove.tfsaRoom={ amt:Math.round(n*100)/100, at:groveTfsaToday(), y:new Date().getFullYear(), base:Math.round((+tot.tfsa.contrib||0)*100)/100 };
+    state.grove.tfsaRoom={ amt:Math.round(n*100)/100, at:groveTfsaToday(), ts:Date.now(), y:new Date().getFullYear(), base:Math.round((+tot.tfsa.contrib||0)*100)/100 };
     _grove.tfsaEdit=false;
     try{ inp.blur(); }catch(e){}
     groveTfsaRerender();
@@ -15058,10 +15435,10 @@ async function groveSyncPrices(opts){
       }
     });
     { const fr=rows.map[QS_FX_KEY], rate=fr?+fr.price:0;
-      if(fr && fr.status==='ok' && rate>0.5 && rate<3){ const f=state.fx||{}; if(f.usdcad!==rate || f.day!==(fr.day||null)){ state.fx={usdcad:rate, day:fr.day||null, at:fr.updated_at||null}; changed=true; } } }
+      if(fr && fr.status==='ok' && rate>0.5 && rate<3){ try{ qsFxStampAll(); }catch(e){} const f=state.fx||{}; if(f.usdcad!==rate || f.day!==(fr.day||null)){ state.fx={usdcad:rate, day:fr.day||null, at:fr.updated_at||null}; changed=true; } } }
     if(changed) groveRebase(fxBefore);
     _grove.priceSyncedAt=Date.now(); _grove.priceErr=0;
-    if(changed){ save(); renderPortfolio(); renderAllocator(); }
+    if(changed){ save(); renderPortfolio(); renderAllocator(); try{ dbPricesIn(); }catch(e){ console.warn('dash prices', e); } }
     const found=keys.filter(k=>rows.map[k] && rows.map[k].status==='ok').length;
     return {keys:keys.length, found, updated, fnError, newest:Object.values(rows.map).reduce((a,r)=>r.status==='ok'&&r.day>a?r.day:a,'')};
   })();
@@ -15167,7 +15544,8 @@ async function groveMaybeShowUpgrade(){
 // People on the free trial have nothing to cancel, so they see "Subscribe to Premium" instead.
 function qsSubDate(){
   const s=typeof serverSubscription!=='undefined'?serverSubscription:null;
-  return s&&s.current_period_end ? new Date(s.current_period_end).toLocaleDateString('en-CA',{month:'long',day:'numeric',year:'numeric'}) : null;
+  const at=s&&(s.cancel_at||s.renews_at||s.current_period_end);   // current_period_end holds 3 days of grace, so it is only a fallback for the screen
+  return at && new Date(at).getFullYear()<2090 ? new Date(at).toLocaleDateString('en-CA',{month:'long',day:'numeric',year:'numeric'}) : null;
 }
 function qsIsSubscriber(){ return !!(currentUser && !currentUser.isDemo && typeof isPremium==='function' && isPremium()); }
 
@@ -15175,7 +15553,7 @@ const _qsToggleSettings = typeof toggleSettingsMenu==='function' ? toggleSetting
 if(_qsToggleSettings) toggleSettingsMenu = function(){
   const r=_qsToggleSettings.apply(this, arguments);
   const b=document.querySelector('#settings-dropdown button[onclick="settingsCancelSub()"]');
-  if(b) b.innerHTML = qsIsSubscriber() ? ' Manage subscription' : ' Subscribe to Premium';
+  if(b) b.innerHTML = qsIsSubscriber() ? ' Manage subscription' : subPastDue() ? ' Fix my payment' : ' Subscribe to Premium';
   return r;
 };
 
@@ -15184,12 +15562,12 @@ settingsCancelSub = function(){
   if(currentUser?.isDemo){ showToast('Create a free account to manage a subscription.'); return; }
   if(!qsIsSubscriber()){ if(typeof showPaywall==='function') showPaywall(); return; }
   const ov=document.getElementById('cancel-sub-overlay'), box=ov&&ov.querySelector('.tos-box'); if(!box) return;
-  const date=qsSubDate();
+  const date=qsSubDate(), ends=!!(serverSubscription && serverSubscription.cancel_at), pl=serverSubscription&&serverSubscription.plan, prc=pl==='year'?', CA$99 a year':pl==='month'?', CA$12 a month':'', wait=!!(serverSubscription && serverSubscription.status==='trialing');   // subscribed during the free trial: nothing charged yet
   box.innerHTML=`
     <div class="tos-title">Your subscription</div>
-    <div style="font-size:0.9rem;color:var(--text);margin-bottom:0.3rem"><b>Premium</b> · CA$12 a month</div>
-    <div style="font-size:0.85rem;color:var(--muted);margin-bottom:1.1rem;line-height:1.6">${date?`Renews on ${date}. `:''}If you cancel, you keep Premium until ${date||'the end of the month you paid for'} and won't be charged again. Your budget, debt plan and all your data stay.</div>
-    <button class="tos-accept-btn" style="background:transparent;color:var(--red);border:1px solid rgba(248,113,113,0.5);margin-bottom:0.6rem" onclick="confirmCancelSub('cancel')">Cancel subscription</button>
+    <div style="font-size:0.9rem;color:var(--text);margin-bottom:0.3rem"><b>Premium</b>${prc}${ends?', cancelled':wait?', nothing charged yet':''}</div>
+    <div style="font-size:0.85rem;color:var(--muted);margin-bottom:1.1rem;line-height:1.6">${ends?`You keep Premium until ${date}. You will not be charged again. Changed your mind? Open the billing page below.`:wait?`${date?`Your first payment is on ${date}. `:''}Cancel before then and you pay nothing. You keep Premium until your free trial ends.`:`${date?`Renews on ${date}. `:''}If you cancel, you keep Premium until ${date||'the end of the time you paid for'} and won't be charged again.`} Your budget, debt plan and all your data stay.</div>
+    ${ends?'':`<button class="tos-accept-btn" style="background:transparent;color:var(--red);border:1px solid rgba(248,113,113,0.5);margin-bottom:0.6rem" onclick="confirmCancelSub('cancel')">Cancel subscription</button>`}
     <button class="tos-accept-btn" style="background:var(--card2);color:var(--text);border:1px solid var(--border);margin-bottom:0.6rem" onclick="confirmCancelSub('manage')">Update card or see receipts</button>
     <button class="tos-accept-btn" style="background:transparent;color:var(--muted);border:none" onclick="document.getElementById('cancel-sub-overlay').classList.remove('open')">Close</button>`;
   ov.classList.add('open');
@@ -15221,7 +15599,7 @@ async function qsMaybeBillingToast(){
   if(typeof loadSubscription==='function'){ try{ await loadSubscription(); }catch(e){} }
   if(typeof updateTrialBanner==='function') updateTrialBanner();
   const date=qsSubDate();
-  showToast(k==='cancelled' ? `<strong>Your subscription is cancelled.</strong> You keep Premium until ${date||'the end of your paid month'} and won't be charged again.` : '<strong>Billing updated.</strong> Changes can take a few seconds to show.');
+  showToast(k==='cancelled' ? `<strong>Your subscription is cancelled.</strong> ${isPremium()?`You keep Premium until ${date||'the end of the time you paid for'} and won't be charged again.`:'It can take a few seconds to show here.'}` : '<strong>Billing updated.</strong> Changes can take a few seconds to show.');
 }
 
 // ── Keep Investments simple for new users ──
@@ -15231,7 +15609,8 @@ function qsSimplifyInvestUI(){
   const r=document.getElementById('refresh-btn'), a=document.getElementById('add-account-btn'), b=document.getElementById('add-holding-btn');
   if(r) r.style.display=has?'':'none';
   if(a) a.style.display=has?'':'none';
-  if(b) b.textContent=has?'+ Add money or a holding':'+ Add your first investment';
+  const lb=document.getElementById('log-buy-btn'), can=has && ivBuyable().length>0; if(lb) lb.hidden=!can;   // Log a buy leads once there is something to buy more of
+  if(b){ b.textContent=can?'+ Add a holding':has?'+ Add money or a holding':'+ Add your first investment'; b.className=can?'btn-ghost':'btn'; }
   const tot=_grove.tot||{}, grown=Object.values(tot).some(t=>t && t.contrib>0);
   const s=document.querySelector('.grove-share-btn'); if(s) s.style.display=grown?'':'none';
 }
@@ -15271,7 +15650,7 @@ function invAccDef(type){ return INV_ACCOUNTS.find(a=>a.type===type) || INV_ACCO
 function invTypeOf(acc){ return ['TFSA','RRSP','FHSA','Gold','Crypto'].includes(acc.type) ? acc.type : 'Cash'; }
 
 function openInvest(opts={}){
-  _inv = { accType:null, accountId:null, cls:null, metal:'gold', edit:null };
+  _inv = { accType:null, accountId:null, cls:null, metal:'gold', edit:null }; _ivNm=null;
   try{ const sh=document.getElementById('inv-sheet'); sh?.classList.remove('iv-quick','iv-own'); sh?.setAttribute('aria-label', opts.edit?'Edit an investment':'Add an investment'); }catch(e){}
   if(opts.edit){
     const h=opts.edit, acc=(state.accounts||[]).find(a=>a.id===h.accountId);
@@ -15331,6 +15710,7 @@ function invRender(){
         </div>
         ${c.fetch?`<div class="inv-cc" id="inv-cc" role="group" aria-labelledby="inv-cc-q" style="margin-top:0.6rem"><div class="inv-note" id="inv-cc-q" style="margin:0 0 0.35rem">What currency did you pay in?</div><div class="inv-chips small"><button type="button" class="inv-chip" data-cc="CAD" onclick="invPickCc('CAD')">I paid in C$</button><button type="button" class="inv-chip" data-cc="USD" onclick="invPickCc('USD')">I paid in US$</button></div></div>
         <div class="inv-note">Prices update on their own every day. A ticker like AAPL means the real US share, priced in US dollars. Holding a Canadian CDR? Add .TO, like AAPL.TO.</div>`:''}`}
+      ${!_inv.edit && ivNmAsk(_inv.accType, !!_inv.quick) ? ivNmHtml() : ''}
     </div>`:''}
     <div class="inv-err" id="inv-err"></div>
     <div class="inv-foot">
@@ -15421,6 +15801,7 @@ function hMergeInto(keep,add){
   if(keep.byName || add.byName){
     if(!(keep.byName && add.byName)) return;
     const amt=+add.shares||0; if(!(amt>0)) return;
+    if(add.lots || keep.lots) keep.lots=((keep.lots&&keep.lots.length)?keep.lots:[{d:null, sh:+keep.shares||0, px:1, cur:'CAD'}]).concat(add.lots||[{d:null, sh:amt, px:1, cur:'CAD'}]).slice(-240);
     keep.shares=parseFloat(((+keep.shares||0)+amt).toFixed(2)); keep.cost=1; keep.price=1; delete keep.est; if(!keep.targetPct && add.targetPct) keep.targetPct=add.targetPct; return;
   }
   const tot=(+keep.shares||0)+(+add.shares||0); if(!(tot>0)) return;
@@ -15429,18 +15810,25 @@ function hMergeInto(keep,add){
   let addCost=+add.cost||0;
   if(kc && ac && kc!==ac){ const r=qsFxRate(); if(r) addCost = kc==='CAD' ? addCost*r : addCost/r; }
   if(!kc && ac) keep.costCur=ac;   // a repeat buy can answer the question for an older US holding
+  // a US$ holding: the average exchange rate moves only by what this buy cost, at this buy's own rate
+  const usd=costCurOf(keep)==='USD' && !!qsFxRate(), aCad=(ac||kc)==='CAD';
+  let cad=0, fxEst=false;
+  if(usd){ hFxStamp(keep); const al=(add.lots||[]).filter(Boolean);
+    cad=hBV(keep)+(+add.cost||0)*(+add.shares||0)*(aCad?1:qsFxOk(add.costFx)?+add.costFx:qsFxRate());
+    fxEst=!aCad && (qsFxOk(add.costFx) ? !!add.costFxEst : !(al.length && al.every(l=>qsFxNear(l.d)))); }
   // dated buys (lots) are kept when either side has them; the average cost below stays the number the app uses
   if((keep.lots&&keep.lots.length) || (add.lots&&add.lots.length)){
     const lk=(keep.lots&&keep.lots.length) ? keep.lots : [{d:null, sh:+keep.shares||0, px:+keep.cost||0, cur:kc||null}];
     const la=(add.lots&&add.lots.length) ? add.lots : [{d:null, sh:+add.shares||0, px:+add.cost||0, cur:ac||kc||null}];
     const L=lk.concat(la);
-    while(L.length>240){ const a=L[0], b=L[1], sh=(+a.sh||0)+(+b.sh||0); L.splice(0,2,{d:a.d||b.d||null, sh, px:sh>0?((+a.px||0)*(+a.sh||0)+(+b.px||0)*(+b.sh||0))/sh:(+a.px||0), cur:a.cur||b.cur||null}); }   // merge the oldest two, never drop the first
+    while(L.length>240){ const a=L[0], b=L[1], sh=(+a.sh||0)+(+b.sh||0); L.splice(0,2,{d:a.d||b.d||null, sh, px:sh>0?((+a.px||0)*(+a.sh||0)+(+b.px||0)*(+b.sh||0))/sh:(+a.px||0), cur:a.cur||b.cur||null, ...(qsFxOk(a.fx)||qsFxOk(b.fx)?{fx:+a.fx||+b.fx, fe:1}:{})}); }   // merge the oldest two, never drop the first
     keep.lots=L;
   }
   // an estimate stays flagged: 'part' when only some of the shares came from a dollar amount
   if(add.est || keep.est){ keep.est = (add.est && keep.est===true) ? true : 'part'; }
   keep.cost=parseFloat((((+keep.cost||0)*(+keep.shares||0)+addCost*(+add.shares||0))/tot).toFixed(4));
   keep.shares=parseFloat(tot.toFixed(6));
+  if(usd && keep.cost*keep.shares>0){ const r=cad/(keep.cost*keep.shares); if(qsFxOk(r)){ keep.costFx=parseFloat(r.toFixed(6)); if(keep.costFxEst || fxEst) keep.costFxEst=(keep.costFxEst===true && fxEst)?true:'part'; } }
   if(add.live||!keep.live){ if(+add.price>0) keep.price=add.price; if(add.live){ keep.live=true; keep.lastRefreshed=add.lastRefreshed||keep.lastRefreshed; } }
   if(/\.TO$/i.test(add.ticker||'') && !/\.TO$/i.test(keep.ticker||'')) keep.ticker=String(add.ticker).toUpperCase();
   if(!keep.targetPct && add.targetPct) keep.targetPct=add.targetPct;
@@ -15506,13 +15894,29 @@ async function invSave(){
       rec.lots=[{d, sh:q, px:cost, cur:rec.costCur || (/\.(TO|V|NE|CN)$/.test(t)?'CAD':null)}];
     }
   }
+  const askNm=!_inv.edit && !!document.getElementById('iv-nm'), lot=rec.lots&&rec.lots[0];
+  if(askNm && _ivNm==null){ err.textContent=IV_NM_ERR; try{ document.querySelector('#iv-nm button').focus(); }catch(e){} return; }
+  if(askNm && lot) lot.nm=_ivNm;
   const C=invCommit(rec, accDef, needNew?null:acc, _inv.edit, _ivBefore, {goldPx:rec.type==='Gold' && invVal('inv-price')>0});
   const merged=C.merged; _ivBefore=C.before;
+  if(askNm){ if(_ivNm===1){ const h=merged||state.portfolio.find(x=>x.accountId===C.acc.id && x.ticker===rec.ticker)||rec; hFxStamp(h); { const L=lot||{sh:rec.shares, px:rec.cost, cur:rec.costCur}; ivTfsaNew(lot?lot.d:ivTodayIso(), ivLotCad(h, L), lot, ivNoFx(h, L)?hNum(L.sh)*hNum(L.px):0); }; } try{ QA.log('iv_tfsa_mark',{new:_ivNm===1, room:!!groveTfsaRoomOf()}); }catch(e){} }
   closeInvest(); save(); renderPortfolio(); renderAllocator();
   if(_inv.feed){ _inv.feed=false; try{ groveSyncPrices({force:true}).catch(()=>{}); }catch(e){} }
   if(!_ivEdit){ try{ ivAfterAdd(_ivBefore); }catch(e){ console.warn('plant', e); } }
   if(_inv.quick){ _inv.quick=false; try{ QA.log('iv_quickbuy_saved',{merged:!!merged, type:rec.type}); }catch(e){} }
-  if(typeof showToast==='function') showToast(merged ? `<strong>Added to your ${escHtml(merged.ticker)}.</strong> You now hold ${hShares(merged.shares)} at an average cost of ${hCostPx(merged,merged.cost)} each.` : `<strong>${_inv.edit?'Saved':'Added'}.</strong> ${escHtml(rec.ticker)} is in your ${accDef.label}.`);
+  const grow=_ivEdit?'':ivGrowBtn(), mo=lot?ivBuysNow():'';
+  if(typeof showToast==='function') showToast(merged ? `<strong>Added to your ${escHtml(merged.ticker)}.</strong> You now hold ${hShares(merged.shares)} at an average cost of ${hCostPx(merged,merged.cost)} each.${mo?` <b>${mo}</b>`:''}${grow}` : `<strong>${_inv.edit?'Saved':'Added'}.</strong> ${escHtml(rec.ticker)} is in your ${accDef.label}.${mo?` <b>${mo}</b>`:''}${grow}`);
+}
+// After an edit, the buys logged with a date stay as they were logged. Only the part with no date changes, so that shares and the
+// average cost still add up to the corrected numbers. A corrected currency applies to the buys that were in the old one.
+function ivLotsFollow(h, was){
+  if(!Array.isArray(h.lots) || !h.lots.length) return;
+  const cc=costCurOf(h)||null, fx=qsFxRate()||1;
+  if(was && cc && was!==cc) h.lots.forEach(l=>{ if(l && (l.cur||was)===was){ l.cur=cc; delete l.fx; delete l.fe; } });
+  const dated=h.lots.filter(l=>l && l.d), left=parseFloat(((+h.shares||0)-dated.reduce((s,l)=>s+(+l.sh||0),0)).toFixed(6));
+  if(!(left>0)){ h.lots=dated; return; }
+  const spent=dated.reduce((s,l)=>s+(+l.sh||0)*(+l.px||0)*((l.cur||cc)===cc?1:cc==='USD'?1/fx:fx),0), rest=(+h.cost||0)*(+h.shares||0)-spent;
+  h.lots=[{d:null, sh:left, px:rest>0?parseFloat((rest/left).toFixed(4)):+h.cost||0, cur:cc}].concat(dated);
 }
 // The one save path for a holding: finds or makes the account, then edits, merges a repeat buy into the
 // holding already there (hSame / hMergeInto), or adds a new row. Used by the add sheet and the one-number sheet.
@@ -15526,11 +15930,11 @@ function invCommit(rec, accDef, acc, edit, before, opt){
   let existing=null, merged=null;
   if(edit) existing=state.portfolio.find(h=>h.accountId===edit.accountId && h.ticker===edit.ticker);
   if(existing){
-    const moved=String(existing.ticker||'').toUpperCase()!==String(rec.ticker||'').toUpperCase();
+    const moved=String(existing.ticker||'').toUpperCase()!==String(rec.ticker||'').toUpperCase(), was=costCurOf(existing);
     Object.assign(existing, rec, {targetPct:existing.targetPct||0});
     delete existing.est;   // the person typed the real numbers: no longer an estimate
-    if(existing.lots) existing.lots=[{d:null, sh:+existing.shares||0, px:+existing.cost||0, cur:costCurOf(existing)}];   // lots follow the corrected numbers
     if(moved){ ['priceSymbol','priceCurrency','priceDay','listing'].forEach(k=>{ delete existing[k]; }); existing.marks=[]; }   // a new ticker: the old market data was a different product
+    ivLotsFollow(existing, was);
   }
   else {
     const same=state.portfolio.find(h=>hSame(h,rec));
@@ -15589,8 +15993,7 @@ groveAddAccount     = function(type){ openInvest({ accType: ['TFSA','RRSP','FHSA
 // A value typed by a person, made safe to pass as an argument inside an onclick="..." attribute
 function ivJsArg(v){ return escHtml(JSON.stringify(String(v==null?'':v))); }
 
-// ── Monthly check-in: one line at the top that says whether money went in this month, and a fast way to log a repeat buy ──
-// "Done" uses the same rule as the grove streak: money put in grew this month. No new money math here.
+// ── Your buys (the card under the chart, ivBuysCardHtml in js/landing.js) and a fast way to log a repeat buy ──
 function ivMonthDone(){
   try{ return groveCheckedIn(); }catch(e){ return false; }
 }
@@ -15602,28 +16005,24 @@ function ivCheckinRender(){
   const el=document.getElementById('iv-checkin'); if(!el) return;
   const list=ivBuyable();
   if(!list.length){ el.hidden=true; el.innerHTML=''; return; }
-  let mo='This month'; try{ mo=GROVE_MONTHS[groveNow().getMonth()]; }catch(e){}
-  let streak=0; try{ streak=groveStreak(); }catch(e){}
-  const done=ivMonthDone();
   const est=list.filter(h=>h.est && !h.byName);
   const firm = est.length ? `<span class="ivh-firm">${est.length===1?(est[0].est==='part'?`Part of your ${escHtml(String(est[0].ticker))} amount is an estimate.`:`Your ${escHtml(String(est[0].ticker))} amount is an estimate.`):`${est.length} holdings are estimates.`} <button type="button" class="ck-link" onclick="ivFirmUp()">Add exact shares</button></span>` : '';
-  const html = (done
-    ? `<span class="iv-ci-ic done" aria-hidden="true">✓</span><div class="iv-ci-txt"><b>${mo}: money added</b><span>You put money in this month${streak>1?`, ${streak} months in a row`:''}. Nice and steady.</span>FIRM</div><button type="button" class="iv-ci-btn ghost" onclick="ivQuickBuy()">Log another buy</button>`
-    : `<span class="iv-ci-ic" aria-hidden="true">${mo.slice(0,3)}</span><div class="iv-ci-txt"><b>Bought more in ${mo}?</b><span>Log it in a few taps and your grove grows${streak>0?`. You have added money ${streak} month${streak===1?'':'s'} in a row`:''}.</span>FIRM</div><button type="button" class="iv-ci-btn" onclick="ivQuickBuy()">Log a buy</button>`).replace('FIRM', firm);
+  const html = ivBuysCardHtml()+firm;
   if(el.dataset.html!==html){ el.innerHTML=html; el.dataset.html=html; }
-  el.hidden=false; el.classList.toggle('done',done);
+  el.hidden=false;
 }
 function ivAccLabel(h){
   const a=(state.accounts||[]).find(x=>x.id===h.accountId); if(!a) return '';
   try{ return invAccDef(invTypeOf(a)).label; }catch(e){ return a.type==='Cash'?'Taxable':String(a.type||''); }
 }
-function ivQuickBuy(){
+function ivQuickBuy(from){
   if(window._lpSandbox || !ivGateOk('iv_logbuy')) return;
-  const list=ivBuyable();
-  try{ QA.log('iv_checkin_tap',{done:ivMonthDone(), n:list.length}); }catch(e){}
+  // the ones bought most recently come first
+  const at=h=>(h.lots||[]).reduce((m,l)=>l && l.d>m ? l.d : m,''), list=ivBuyable().map((h,i)=>[h,i,at(h)]).sort((a,b)=>a[2]<b[2]?1:a[2]>b[2]?-1:a[1]-b[1]).map(x=>x[0]);
+  try{ QA.log('iv_checkin_tap',{done:ivMonthDone(), n:list.length, from:String(from||'other').slice(0,12)}); }catch(e){}
   if(!list.length){ ivOwnSheet({src:'checkin'}); return; }
-  if(list.length===1){ ivQuickPick(0); return; }
   window._ivQb=list;
+  if(list.length===1){ ivQuickPick(0); return; }
   const sh=document.getElementById('inv-sheet'), ov=document.getElementById('inv-overlay'); if(!sh||!ov) return;
   sh.classList.remove('iv-quick','iv-own'); sh.setAttribute('aria-label','Log a buy');
   sh.innerHTML=`<div class="inv-head"><div class="inv-title">Log a buy</div><button type="button" class="inv-x" onclick="closeInvest()" aria-label="Close">×</button></div>
@@ -15664,6 +16063,7 @@ function ivQuickTrim(h){
     const lab=det.querySelector('.inv-label'); if(lab) lab.innerHTML='How many did you buy, at what price, and when?';
     det.insertAdjacentHTML('afterbegin', `<div class="iv-qb-where">Adding to your <b>${escHtml(String(h.ticker))}</b> in your ${escHtml(ivAccLabel(h))}. We work out the new average price for you. <button type="button" class="ck-link" onclick="ivQuickFull()">Change</button></div>`);
   }
+  if(det && !document.getElementById('iv-nm') && ivNmAsk(_inv.accType, true)) det.insertAdjacentHTML('beforeend', ivNmHtml());
   setTimeout(()=>{ const q=document.getElementById('inv-qty'); if(q) q.focus(); },80);
 }
 function ivQuickFull(){
@@ -15818,7 +16218,7 @@ function ivOwnSheet(o){
   if(!demo && !canAccessPremium()){ try{ QA.log('iv_own_open',{src, gated:true}); }catch(e){} showPaywall('iv_own'); return; }
   const sh=document.getElementById('inv-sheet'), ov=document.getElementById('inv-overlay'); if(!sh||!ov) return;
   _own={open:true, step:'what', src, o, t:'', name:'', ty:'', price:null, cur:null, pxDay:null, pxSample:false, pxBusy:false, pxSeq:0,
-        acct:null, acctId:null, amtCur:'CAD', showSh:false, saved:0, before:null, res:[], q:'', qSeq:0, last:null, err:''};
+        acct:null, acctId:null, amtCur:'CAD', showSh:false, saved:0, before:null, res:[], q:'', qSeq:0, last:null, err:'', buy:src==='logbuy', date:ivTodayIso()}; _ivNm=null;
   try{ _own.before=ivPlotContribs(); }catch(e){ _own.before={}; }
   if(o.acctId){ const a=(state.accounts||[]).find(x=>x.id===o.acctId); if(a){ _own.acctId=a.id; _own.acct=a.unsure?'unsure':invTypeOf(a); } }
   else if(o.acct){ const k=String(o.acct); if(['TFSA','RRSP','FHSA','Cash','Crypto','unsure'].includes(k)) _own.acct=k; }
@@ -15917,6 +16317,12 @@ function ivOwnAcctName(){
   if(_own.acct==='Crypto') return 'crypto wallet';
   return _own.acct==='Cash'?'taxable account':_own.acct||'';
 }
+// Money added to a holding you have, or a new one opened from Log a buy, is a buy: it gets a date, and in a TFSA the new-money question
+function ivOwnIsBuy(ex){ return !_own.replace && (!!ex || !!_own.buy); }
+function ivOwnBuyHtml(ex){
+  const buy=ivOwnIsBuy(ex); let ask=false; try{ ask=!_own.replace && ivNmAsk(ivOwnTarget().accType==='TFSA' && _own.acct!=='unsure'?'TFSA':'', buy); }catch(e){}
+  return (buy?`<label class="inv-field ivo-date">Date you bought<input id="ivo-date" class="inv-input" type="date" value="${escHtml(_own.date||ivTodayIso())}" max="${ivTodayIso()}" oninput="_own.date=this.value"></label>`:'')+(ask?ivNmHtml():'');
+}
 function ivOwnDots(){
   const steps=['what','acct','amt'], i=steps.indexOf(_own.step);
   return `<div class="ivo-dots" aria-hidden="true">${steps.map((s,j)=>`<i class="${j<=i?'on':''}"></i>`).join('')}</div>`;
@@ -15955,7 +16361,7 @@ function ivOwnRender(keepFocus){
     const ex=ivOwnExisting(), adding=!!ex && !_own.replace; _own.ex=ex;
     const where=_own.acct==='unsure'?'in your Not sure yet spot':'in your '+escHtml(ivOwnAcctName());
     const has=ex?escHtml(ivMoney(hMV(ex),'CAD')):'';
-    html=ivOwnHead(adding?'How much did you add?':'About how much is it worth today?', _own.o.byName?'':((_own.o.acct||_own.o.acctId)?'what':'acct'))+`
+    html=ivOwnHead(adding?'How much did you add?':ivOwnIsBuy(ex)?'How much did you buy?':'About how much is it worth today?', _own.o.byName?'':((_own.o.acct||_own.o.acctId)?'what':'acct'))+`
       <div class="ivo-pick"><b>${escHtml(_own.t)}</b><span>${ex?(adding?`Adds to the ${has} ${where}`:`Replaces the ${has} ${where}`):`Tracked by name, ${where}`}</span></div>
       ${ex?`<div class="ivo-seg2" role="radiogroup" aria-label="Add or replace"><button type="button" role="radio" aria-checked="${!_own.replace}" class="${_own.replace?'':'on'}" onclick="ivOwnReplace(false)">Add to it</button><button type="button" role="radio" aria-checked="${!!_own.replace}" class="${_own.replace?'on':''}" onclick="ivOwnReplace(true)">Replace with today's value</button></div>`:''}
       <div class="ivo-amt">
@@ -15963,6 +16369,7 @@ function ivOwnRender(keepFocus){
       </div>
       <p class="ivo-px" id="ivo-px">No ticker, price or share count needed.</p>
       <p class="ivo-hint" id="ivo-hint" aria-live="polite"></p>
+      ${ivOwnBuyHtml(ex)}
       <div class="inv-err" id="ivo-err" role="alert">${escHtml(_own.err||'')}</div>
       <button type="button" class="ivo-save" id="ivo-save" onclick="ivOwnSave()">${ex&&!adding?`Update ${escHtml(_own.t)}`:`Add to ${escHtml(_own.acct==='unsure'?'Not sure yet':_own.acct==='Cash'?'Taxable':(_own.acct||'account'))}`}</button>
       <p class="ivo-fine">It is saved at the amount you type and does not move with the market. You can update the amount any time from Holdings.</p>`;
@@ -15973,7 +16380,7 @@ function ivOwnRender(keepFocus){
     const prev=document.getElementById('ivo-amt'), keep={amt:prev?prev.value:'', sh:(document.getElementById('ivo-sh')||{}).value||'', cost:(document.getElementById('ivo-cost')||{}).value||''};
     const ex=ivOwnExisting(), adding=!!ex && !_own.replace; _own.ex=ex;
     const where=_own.acct==='unsure'?'in your Not sure yet spot':'in your '+escHtml(ivOwnAcctName());
-    html=ivOwnHead(adding?'How much did you add?':'About how much is it worth today?', (_own.o.acct||_own.o.acctId||_own.ty==='Crypto')?(_own.o.ticker?'':'what'):'acct')+`
+    html=ivOwnHead(adding?'How much did you add?':ivOwnIsBuy(ex)?'How much did you buy?':'About how much is it worth today?', (_own.o.acct||_own.o.acctId||_own.ty==='Crypto')?(_own.o.ticker?'':'what'):'acct')+`
       <div class="ivo-pick"><b>${escHtml(_own.t)}</b><span>${ex?(adding?`Adds to your ${hShares(+(+ex.shares).toFixed(4))} ${unit}s ${where}`:`Replaces your ${hShares(+(+ex.shares).toFixed(4))} ${unit}s ${where}`):where}</span></div>
       ${ex?`<div class="ivo-seg2" role="radiogroup" aria-label="Add or replace"><button type="button" role="radio" aria-checked="${!_own.replace}" class="${_own.replace?'':'on'}" onclick="ivOwnReplace(false)">Add to it</button><button type="button" role="radio" aria-checked="${!!_own.replace}" class="${_own.replace?'on':''}" onclick="ivOwnReplace(true)">Replace with today's value</button></div>`:''}
       <div class="ivo-amt${_own.showSh?' dim':''}">
@@ -15983,10 +16390,11 @@ function ivOwnRender(keepFocus){
       <p class="ivo-px" id="ivo-px" aria-live="polite">${pxLine}</p>
       <p class="ivo-hint" id="ivo-hint" aria-live="polite"></p>
       ${_own.showSh?`<div class="ivo-sh" id="ivo-shbox">
-          <label class="inv-field">${cls==='Crypto'?'Coins':cls==='Bond'?'Units':'Shares'} you ${adding?'added':'have'}<input id="ivo-sh" class="inv-input" type="number" inputmode="decimal" min="0" step="any" placeholder="How many" value="${escHtml(keep.sh)}" oninput="ivOwnHint()"></label>
-          <label class="inv-field">${adding?'Price you paid each':'Average cost per '+unit} (${usd?'US$':'CA$'}) <em>optional</em><input id="ivo-cost" class="inv-input" type="number" inputmode="decimal" min="0" step="any" placeholder="What you paid each" value="${escHtml(keep.cost)}" oninput="ivOwnHint()"></label>
+          <label class="inv-field">${cls==='Crypto'?'Coins':cls==='Bond'?'Units':'Shares'} you ${adding?'added':ivOwnIsBuy(ex)?'bought':'have'}<input id="ivo-sh" class="inv-input" type="number" inputmode="decimal" min="0" step="any" placeholder="How many" value="${escHtml(keep.sh)}" oninput="ivOwnHint()"></label>
+          <label class="inv-field">${ivOwnIsBuy(ex)?'Price you paid each':'Average cost per '+unit} (${usd?'US$':'CA$'}) <em>optional</em><input id="ivo-cost" class="inv-input" type="number" inputmode="decimal" min="0" step="any" placeholder="What you paid each" value="${escHtml(keep.cost)}" oninput="ivOwnHint()"></label>
         </div>`:`<button type="button" class="ivo-link" onclick="ivOwnShares()" aria-expanded="false">I know my ${unit}s</button>`}
       ${!_own.price && !_own.pxBusy && !ex ? `<button type="button" class="ivo-link" id="ivo-toname" onclick="ivOwnByName(_own.t)">No share count? Track ${escHtml(_own.t)} by name with a dollar amount</button>`:''}
+      ${ivOwnBuyHtml(ex)}
       <div class="inv-err" id="ivo-err" role="alert">${escHtml(_own.err||'')}</div>
       <button type="button" class="ivo-save" id="ivo-save" onclick="ivOwnSave()">${ex&&!adding?`Replace my ${escHtml(_own.t)}`:`Add to ${escHtml(_own.acct==='unsure'?'Not sure yet':_own.acct==='Cash'?'Taxable':_own.acct==='Crypto'?'crypto wallet':(_own.acct||'account'))}`}</button>
       <p class="ivo-fine">${_own.showSh?'Cost is your estimate from what you enter.':'A dollar amount is saved as an estimate. You can add exact shares any time.'}</p>`;
@@ -16003,7 +16411,7 @@ function ivOwnRender(keepFocus){
           <circle class="seed" cx="60" cy="92" r="5" fill="#a16207"/>
         </svg>
         <h2 class="ivo-title" id="ivo-title" tabindex="-1">${L.replaced?'Updated':'Added to'} your ${escHtml(L.where||'account')}</h2>
-        <p>${escHtml(L.tk||'')}${L.mv?`, about ${escHtml(L.mv)}`:''}.${L.merged?' Added to the one you already had.':''}${L.replaced?' It now shows the value you typed.':''}${L.byName&&!L.replaced?' Tracked by name at the amount you typed. Update it any time from Holdings.':''}${L.est?' Saved as an estimate, so the monthly check-in will ask for exact shares when you have them.':''}</p>
+        <p>${escHtml(L.tk||'')}${L.mv?`, about ${escHtml(L.mv)}`:''}.${L.merged?' Added to the one you already had.':''}${L.replaced?' It now shows the value you typed.':''}${L.byName&&!L.replaced?' Tracked by name at the amount you typed. Update it any time from Holdings.':''}${L.est?' Saved as an estimate, so the Your buys card will ask for exact shares when you have them.':''}</p>${L.mo?`<p class="ivo-mo"><b>${L.mo}</b></p>`:''}
       </div>
       <div class="ivo-done-btns"><button type="button" class="ivo-ghost" onclick="ivOwnAnother()">Add another</button><button type="button" class="ivo-save" onclick="ivOwnDone()">Done</button></div>`;
   }
@@ -16134,8 +16542,12 @@ function ivOwnSave(){
   const T=ivOwnTarget(), cls=T.cls, accType=T.accType, accDef=T.accDef;
   if(!accDef.classes.includes(cls)){ _own.err=`${accDef.label} accounts can't hold ${INV_PLURAL[cls]||'that'}.`; if(er) er.textContent=_own.err; return; }
   const acc=T.acc, ex=ivOwnExisting(), replace=!!(ex && _own.replace);
+  const buy=ivOwnIsBuy(ex), bd=buy?String((document.getElementById('ivo-date')||{}).value||''):'', askNm=!!document.getElementById('iv-nm') && !replace, bad=m=>{ _own.err=m; if(er) er.textContent=m; };
+  if(buy && !/^\d{4}-\d{2}-\d{2}$/.test(bd)){ bad('Pick the date you bought it.'); return; }
+  if(buy && bd>ivTodayIso()){ bad('The date can\'t be in the future. Pick the day you bought it.'); return; }
+  if(askNm && _ivNm==null){ bad(IV_NM_ERR); try{ document.querySelector('#iv-nm button').focus(); }catch(e){} return; }
   let before=_own.before; try{ if(!_own.saved) before=ivPlotContribs(); }catch(e){}
-  let C;
+  let C, lot=null;
   if(replace){
     // the typed value replaces the holding: same listing and cost per share (unless a cost was typed), new share count
     try{ groveTrack(groveTotals()); }catch(e){}
@@ -16149,8 +16561,10 @@ function ivOwnSave(){
       : { ticker:_own.t, type:cls, shares:c.sh, cost:parseFloat((+c.cost).toFixed(4)), price:c.price, live:false, lastRefreshed:null };
     if(!_own.byName && INV_CLASS[cls].fetch) rec.costCur=_own.cur==='USD'?'USD':'CAD';
     if(c.est) rec.est=true;
+    if(buy){ lot={d:bd, sh:rec.shares, px:rec.cost, cur:rec.costCur||'CAD'}; if(lot.cur==='USD' && qsFxOk(ivOwnFx())){ lot.fx=ivOwnFx(); if(!qsFxNear(bd)) lot.fe=1; } if(askNm) lot.nm=_ivNm; rec.lots=[lot]; }
     C=invCommit(rec, accDef, acc, null, before, {unsure:_own.acct==='unsure', name:_own.acct==='unsure'?'Not sure yet':null});
   }
+  if(askNm){ if(_ivNm===1){ const u=C.merged||state.portfolio[state.portfolio.length-1]; hFxStamp(u); { const L=lot||{sh:c.sh, px:c.cost, cur:_own.byName?'CAD':_own.cur}; ivTfsaNew(lot?lot.d:ivTodayIso(), ivLotCad(u, L), lot, ivNoFx(u, L)?hNum(L.sh)*hNum(L.px):0); }; } try{ QA.log('iv_tfsa_mark',{new:_ivNm===1, room:!!groveTfsaRoomOf()}); }catch(e){} }
   if(!_own.saved) _own.before=C.before;
   if(C.acc && _own.acct!=='unsure') _own.acctId=C.acc.id;
   save(); renderPortfolio(); renderAllocator();
@@ -16158,7 +16572,7 @@ function ivOwnSave(){
   _own.saved++;
   const h=C.merged || state.portfolio.find(x=>x.accountId===C.acc.id && !!x.byName===!!_own.byName && (String(x.ticker).toUpperCase()===String(_own.t).toUpperCase() || (x.byName && String(x.ticker).toUpperCase()===(String(_own.t).slice(0,40-IV_NAME_TAG.length).trim()+IV_NAME_TAG).toUpperCase())));
   if(_own.byName && h) _own.t=String(h.ticker);
-  _own.last={ tk:(C.merged?C.merged.ticker:(h?h.ticker:_own.t)), where:C.acc.unsure?'Not sure yet spot':(accType==='Cash'?'taxable account':accType==='Crypto'?'crypto wallet':accType), mv:h?ivMoney(hMV(h),'CAD'):'', merged:!!C.merged && !replace, replaced:replace, est:!!c.est, byName:!!_own.byName };
+  _own.last={ tk:(C.merged?C.merged.ticker:(h?h.ticker:_own.t)), where:C.acc.unsure?'Not sure yet spot':(accType==='Cash'?'taxable account':accType==='Crypto'?'crypto wallet':accType), mv:h?ivMoney(hMV(h),'CAD'):'', merged:!!C.merged && !replace, replaced:replace, est:!!c.est, byName:!!_own.byName, mo:buy?ivBuysNow():'' }; _ivNm=null;
   try{ QA.log('iv_own_saved',{est:!!c.est, type:_own.byName?'name':cls, how:c.how, merged:!!C.merged && !replace, replaced:replace, src:_own.src}); }catch(e){}
   // as_add carries a ticker picked from the company view. A typed name (by name, or typed as a ticker) is never logged.
   if((_own.src==='asset' || _own.src==='search') && !_own.byName && _own.lastHow!=='typed'){ try{ QA.log('as_add',{s:_own.t, from:'own', src:_own.src}); }catch(e){} }
@@ -16414,16 +16828,19 @@ function hgLocked(t){ return HOUSING_PREMIUM_TABS.has(t) && !housingDeepOk(); }
 // The trial is measured from when the account was created. Neither can be edited in the browser.
 let serverSubscription = null;
 
+// The last known plan is kept (for this account only) if a read fails, so a bad connection never locks out a subscriber.
+let _subFor = null, _subBad = false;
 async function loadSubscription(){
-  serverSubscription = null;
-  if(!currentUser || currentUser.isDemo) return null;
-  const { data, error } = await sb
-    .from('subscriptions')
-    .select('status, current_period_end, stripe_customer_id')
-    .eq('user_id', currentUser.id)
-    .maybeSingle();
-  if(error){ console.error('loadSubscription', error); return null; }
-  serverSubscription = data || null;
+  if(!currentUser || currentUser.isDemo){ serverSubscription = null; _subFor = null; return null; }
+  const id=currentUser.id; if(_subFor!==id){ serverSubscription = null; _subFor = id; }
+  for(let i=0;i<3;i++){
+    let r=null; try{ r = await sb.from('subscriptions').select('*').eq('user_id', id).maybeSingle(); }catch(e){ r={error:e}; }
+    if(!currentUser || currentUser.id!==id) return null;   // signed out or switched while waiting
+    if(r && !r.error){ serverSubscription = r.data || null; _subBad = false; return serverSubscription; }
+    console.error('loadSubscription', r&&r.error);
+    if(i<2) await new Promise(f=>setTimeout(f,600*(i+1)));
+  }
+  _subBad = !serverSubscription;   // we do not know this person's plan: the upgrade screen says so and sells nothing until we do
   return serverSubscription;
 }
 
@@ -16457,14 +16874,17 @@ function canAccessPremium(){
 function trialEndDate(){ const t=trialEndAt(); return t ? new Date(t) : null; }
 function trialBanState(){
   if(!currentUser || currentUser.isDemo || isPremium()) return null;
+  if(subPastDue()) return {key:'pd'+String(serverSubscription.current_period_end||'').slice(0,10), html:'<b>Your Premium payment did not go through.</b> Premium is paused until your card is updated. Nothing was deleted.'};
+  if(_subBad && !serverSubscription && getTrialDaysLeft()<=0) return null;   // plan could not be read: say nothing rather than "your trial ended" to someone who pays
   const days=getTrialDaysLeft(), end=trialEndDate(), dl=d=>d.toLocaleDateString('en-CA',{month:'long',day:'numeric'});
   const endTxt=end?dl(end):'';
-  if(days>3) return null;
+  if(days>5) return null;   // 5 days (3 before Dec 30, 2026): people open the app every few days, and most never saw the 3-day note
   if(days>0){ const n=end?Math.max(0,frDaysTo(end)):days, tm=end?end.toLocaleTimeString('en-CA',{hour:'numeric',minute:'2-digit'}):'';   // counted in calendar days, so the count and the date agree
-    const lead=n>=2?`<b>${n} days left</b> in your free Premium trial. It runs until ${endTxt}.`:n===1?`<b>Your free Premium trial ends tomorrow</b>, ${endTxt}.`:`<b>Your free Premium trial ends today</b> at ${tm.replace(/\.$/,'')}.`;
-    return {key:'tl'+(end?frIso(end):'')+'-'+n, html:`${lead} Your budget, debt plan and road home stay free either way.`}; }
+    const lead=n>=2?`<b>${n} days left</b> in your free Premium trial, until ${endTxt}.`:n===1?`<b>Your free Premium trial ends tomorrow</b>, ${endTxt}.`:`<b>Your free Premium trial ends today</b> at ${tm.replace(/\.$/,'')}.`;
+    const K=premHas().keep, stop=K.length?` Then ${premList(K,2)} ${K.length>1||/ and /.test(K[0])?'stop':'stops'}.`:'';
+    return {key:'tl'+(end?frIso(end):'')+'-'+n, html:`${lead}${stop} Your budget, debt-free date and road home stay free.`}; }
   if(!end || -frDaysTo(end)>3) return null;
-  return {key:'te'+frIso(end), html:`<b>Your free Premium trial ended on ${endTxt}.</b> Your dashboard, budget, debt plan and road home stay free.`};
+  return {key:'te'+frIso(end), html:`<b>Your free Premium trial ended on ${endTxt}.</b>${(k=>k.length?` ${premList(k,2).replace(/^./,c=>c.toUpperCase())} ${k.length>1||/ and /.test(k[0])?'are':'is'} paused, and nothing was deleted.`:'')(premHas().keep)} Your dashboard, budget, debt-free date and road home stay free.`};
 }
 function updateTrialBanner(){
   try{ trialSetLine(); }catch(e){}
@@ -16476,6 +16896,7 @@ function updateTrialBanner(){
   if(!B){ banner.style.display='none'; return; }
   banner.style.display='flex'; banner.dataset.key=B.key;
   document.getElementById('trial-banner-text').innerHTML=B.html;
+  try{ document.getElementById('trial-upgrade-btn').textContent=/^pd/.test(B.key)?'Fix it':'See Premium'; }catch(e){}
 }
 function trialBanX(){ const b=document.getElementById('trial-banner'), k=b&&b.dataset.key; try{ QA.log('trial_banner_close',{}); }catch(e){} if(b) b.style.display='none'; if(k) smDismiss(k); }
 // Settings: one line that always says which plan this is and until when
@@ -16483,7 +16904,9 @@ function trialSetLine(){
   const el=document.getElementById('set-plan'); if(!el) return;
   if(!currentUser || currentUser.isDemo || isPremium()){ el.style.display='none'; return; }
   const days=getTrialDaysLeft(), end=trialEndDate(), dl=d=>d.toLocaleDateString('en-CA',{month:'short',day:'numeric'});
+  if(subPastDue()){ el.style.display='flex'; el.textContent='Your Premium payment did not go through. Fix it'; return; }
   const t=days>0 ? `Premium free until ${end?dl(end):'day '+TRIAL_DAYS}` : 'Free plan';
+  if(_subBad && !serverSubscription && days<=0){ el.style.display='flex'; el.textContent='We could not check your plan. Check again'; return; }
   el.style.display='flex'; el.textContent=t+'. See Premium';
 }
 
@@ -16503,7 +16926,7 @@ function showPaywall(src){
   let homeGoal=false; try{ homeGoal=fromHome || !!(state.homeFund && state.homeFund.price>0) || (state.onb && state.onb.quest==='home'); }catch(e){}
   // 1. Lead with this person's own numbers (pwLead), 2. the price against them, 3. three short benefits.
   const fromInv = /^iv|^investments/.test(src) || window._pwGate==='investments', fromCoach = /^coach/.test(src);
-  let lead=null; if(!fromHome && !fromInv){ try{ lead=pwLead(); }catch(e){ lead=null; } }
+  let lead=null; if(!fromHome && !fromInv){ try{ lead=pwPayday() || pwLead(); }catch(e){ lead=null; } }
   if(ttl) ttl.textContent = lead ? lead.title : fromHome ? 'Housing in depth is part of Premium' : fromInv ? 'Your investments are part of Premium' : fromDebt ? 'Debt Pro, part of Premium'
     : hasDebt ? 'Premium checks your plan every month and tells you the next move'
     : 'Premium gives you the next move for your savings';
@@ -16512,7 +16935,7 @@ function showPaywall(src){
   let used=null;
   if(sub){
     let out=''; if(!lead && fromDebt){ try{ out=dpOutcome(); }catch(e){} }
-    if(!lead && !out && !fromHome && inTrial){ try{ used=pwUsed(); }catch(e){ used=null; } }
+    if(!lead && !out && !fromHome && inTrial && window._pwGate!=='investments'){ try{ used=pwUsed(); }catch(e){ used=null; } }   // from the Investments gate, pwOwnLine already says what they added
     sub.innerHTML = lead ? lead.line : out ? out : used ? used.html : inTrial ? 'Budgeting and debt payoff stay free forever. Premium adds:' : 'Your free Premium trial has ended. Your budget and debt tools stay free. Premium adds:';
   }
   // Opened from a Housing extra: say what they tapped and what stays free
@@ -16526,10 +16949,10 @@ function showPaywall(src){
   if(close) close.textContent = 'Not now';
   // Three benefits, picked for what this person came for
   try{ const ul=document.getElementById('paywall-feats');
-    const F={ debt:['A debt check-in every month','See if you are ahead or behind, in months and dollars.'],
-      pay:['A plan for every paycheque','Know what each pay should cover.'],
+    const F={ debt:['Your plan, checked every month','See if you are ahead or behind, and the one move that fixes it.'],
+      pay:['A debt plan for every payday','What to set aside each pay, re-worked when a balance changes.'],
       coach:['The AI coach','Ask what to do next, using your own numbers.'],
-      inv:['Your investments','TFSA, RRSP and FHSA with daily prices.'],
+      inv:['Your investments in one place','What moved since your last visit, and every buy you logged across accounts.'],
       home:['Housing in depth','Every closing cost, the programs, and rent or buy.'] };
     const keys = fromHome ? ['home','coach',hasDebt?'debt':'inv']
       : fromInv ? ['inv','coach',hasDebt?'debt':'home']
@@ -16551,7 +16974,7 @@ function showPaywall(src){
     if(box){ box.setAttribute('role','dialog'); box.setAttribute('aria-modal','true'); box.setAttribute('aria-labelledby','paywall-title'); box.tabIndex=-1; box.focus({preventScroll:true}); }
     if(!window._pwEsc){ window._pwEsc=true; document.addEventListener('keydown',e=>{
       const ovl=document.getElementById('paywall-overlay'); if(!ovl || !ovl.classList.contains('open')) return;
-      if(e.key==='Escape'){ closePaywall(); return; }
+      if(e.key==='Escape'){ if(document.getElementById('terms-overlay')?.classList.contains('open')){ closeTerms(); return; } closePaywall(); return; }
       if(e.key!=='Tab') return;
       // Keep Tab and Shift+Tab inside the sheet while it is open
       const bx=ovl.querySelector('.paywall-box'); if(!bx) return;
@@ -16572,28 +16995,42 @@ function pwOwnLine(){
   let v=0; try{ v=H.reduce((t,h)=>t+(hMV(h)||0),0); }catch(e){ v=0; }
   const sub=document.getElementById('paywall-sub'); if(!sub || !sub.parentNode) return;
   const p=document.createElement('p'); p.id='pw-own'; p.className='pw-own';
-  p.innerHTML=`You added ${n} holding${n===1?'':'s'}${v>0?`, worth about <b>${fmtW(v)}</b>${H.every(h=>!hNoPrice(h))?' at the last prices we saved':''}`:''}. ${n===1?'It is':'They are'} still in your account. Premium opens ${n===1?'it':'them'} again and keeps the prices updated.`;
+  p.innerHTML=`You added ${n} holding${n===1?'':'s'}${v>0?`, worth about <b>${fmtW(v)}</b>${H.every(h=>!hNoPrice(h))?' at the last prices we saved':''}`:''}. ${n===1?'It is':'They are'} still in your account. Premium opens this page again: your chart, your buy log and what moved.`;
   sub.parentNode.insertBefore(p, sub);
 }
 // Monthly or yearly. The button and the fine print always state exactly what is charged and when.
 let _pwPlan='month';
-function pwPlan(p){ _pwPlan=p==='year'?'year':'month'; try{ QA.log('paywall_plan',{p:_pwPlan}); }catch(e){} pwRender(); }
+function pwPlan(p){ const _b=document.getElementById('paywall-subscribe-btn'); if(_b && _b.disabled) return;   // checkout is already opening for the plan they picked
+  _pwPlan=p==='year'?'year':'month'; try{ QA.log('paywall_plan',{p:_pwPlan}); }catch(e){} pwRender(); }
 function pwRender(){
   const C=window._pwCtx||{}, deferred=!!C.deferred, endTxt=C.endTxt||'', yr=_pwPlan==='year', amt=yr?'CA$99':'CA$12', per=yr?'year':'month';
   document.querySelectorAll('#pw-plan button').forEach(b=>b.setAttribute('aria-checked', String(b.dataset.plan===_pwPlan)));
   const buy=document.getElementById('paywall-subscribe-btn');
+  if(window._pwWait){ const c=document.getElementById('paywall-charge'); if(buy){ buy.disabled=true; buy.innerHTML='Confirming your payment<span class="pw-btn-sub">You do not need to pay again.</span>'; } if(c) c.textContent=window._pwWait==='stuck'?'This is taking longer than it should. Please do not pay again. Email hello@qualisight.ca and Lucas will fix it. If it comes through, Premium opens by itself.':'Stripe has your order and we are waiting for it to confirm. Premium opens by itself when it does.'; return; }
+  const due=subPastDue(), bad=_subBad && !serverSubscription, pl=document.getElementById('pw-plan');
+  if(pl) pl.style.display=(due||bad)?'none':'';
+  if(bad){ const c=document.getElementById('paywall-charge'), t=document.getElementById('paywall-title'), s2=document.getElementById('paywall-sub');
+    if(t) t.textContent='We could not check your plan'; if(s2) s2.textContent='Your connection may have dropped. Nothing you entered is lost.';
+    if(buy){ buy.disabled=false; buy.innerHTML='Check again<span class="pw-btn-sub">Nothing is charged.</span>'; } if(c) c.textContent='If you already have Premium, it comes back as soon as we can read your plan.';
+    return; }
+  if(due){ const c=document.getElementById('paywall-charge'), t=document.getElementById('paywall-title'), s2=document.getElementById('paywall-sub');
+    if(t) t.textContent='Your last payment did not go through';
+    if(s2) s2.textContent='Your budget and debt tools still work. These are paused until the payment goes through:';
+    if(buy){ buy.disabled=false; buy.innerHTML='Update my card<span class="pw-btn-sub">Opens our secure billing page, run by Stripe.</span>'; }
+    if(c) c.textContent='Your last Premium payment did not go through, so Premium is paused. Update your card, and Premium comes back when the payment goes through. You can also cancel there. Nothing you entered was deleted.';
+    return; }
   if(buy){ buy.disabled=false; buy.innerHTML = (deferred ? 'Keep Premium after my trial' : 'Get Premium, '+(yr?'$99 a year':'$12 a month'))
     + '<span class="pw-btn-sub">'+(deferred?'Nothing charged today. First charge '+endTxt+'.':(yr?'Billed yearly.':'Billed monthly.')+' Cancel anytime.')+'</span>'; }
   const ch=document.getElementById('paywall-charge');
   if(ch) ch.textContent = deferred
-    ? `Nothing is charged today. Your first ${amt} payment is on ${endTxt}, then ${amt} every ${per} until you cancel. Cancel before ${endTxt} in Settings and you pay nothing.`
+    ? `Nothing is charged today. Your first ${amt} payment is on ${endTxt}, then ${amt} every ${per} until you cancel. Cancel before ${endTxt} in Settings and you pay nothing.`+(yr?'':' Have a code? Enter it at checkout.')
     : `Charged ${amt} today, then ${amt} every ${per} until you cancel. Cancel anytime in Settings.`+(yr?'':' Have a code? Enter it at checkout.');
 }
 function closePaywall(){
   const _ov=document.getElementById('paywall-overlay');
   // counted only when it was open and no checkout was started, so we can see who looked and left
   try{ if(_ov.classList.contains('open') && !window._pwBought) QA.log('paywall_close',{src:window._pwSrc||'other',plan:_pwPlan,trial:trialMsLeft()>0}); }catch(e){}
-  _ov.classList.remove('open');
+  _ov.classList.remove('open'); window._pwNo=(window._pwNo||0)+1;   // an answer still on its way is ignored
   try{ const b=window._pwBack; window._pwBack=null; if(b && document.contains(b) && b.focus) b.focus({preventScroll:true}); }catch(e){}
 }
 
@@ -16605,28 +17042,42 @@ function gateCheck(page){
   return false;
 }
 
+// Back from Stripe with the browser's Back button: the page comes back as it was left, so put the button back to normal
+window.addEventListener('pageshow',e=>{ try{ if(!e.persisted || !window._pwBought) return; window._pwBought=false; pwRender(); QA.log('checkout_back',{}); }catch(x){} });
+// The last payment did not go through (Stripe keeps retrying for a while): the way out is updating the card, not buying again
+function subPastDue(){ return !!(serverSubscription && ['past_due','unpaid'].includes(serverSubscription.status)); }
+async function pwRecheck(){
+  const b=document.getElementById('paywall-subscribe-btn'); if(b){ b.disabled=true; b.textContent='Checking your plan…'; }
+  await loadSubscription(); updateTrialBanner();
+  if(isPremium()){ closePaywall(); showToast('<strong>You have Premium.</strong><br>Everything is unlocked.'); return; }
+  showPaywall(window._pwSrc);
+}
 async function startCheckout(){
+  if(_subBad && !serverSubscription){ pwRecheck(); return; }
+  // left open since before the trial ended: show today's terms first, never charge on yesterday's words
+  if(window._pwCtx && window._pwCtx.deferred && trialMsLeft()<=0){ showPaywall(window._pwSrc); showToast('<strong>Your free trial has ended.</strong><br>Here is what you pay now.'); return; }
+  if(subPastDue()){ try{ QA.log('checkout_fail',{plan:_pwPlan,trial:false,src:window._pwSrc||'other',why:'past_due'}); }catch(e){} window._pwBought=true; closePaywall(); confirmCancelSub('manage'); return; }
   const btn = document.getElementById('paywall-subscribe-btn');
   btn.disabled=true; btn.textContent='Opening secure checkout…';
   // Dec 29, 2026: checkout is counted (anonymous, no amounts), so we can see who starts it and where it fails
   const _ci={plan:_pwPlan, trial:trialMsLeft()>0, src:window._pwSrc||'other'};
   try{ QA.log('checkout_start',_ci); }catch(e){}
   // Our own checkout session: during the trial, Stripe waits until the trial ends to charge.
+  let _late=false; const _no=window._pwNo=(window._pwNo||0)+1;
   try{
-    const { data, error } = await sb.functions.invoke('create-checkout', { body: { plan:_pwPlan } });
+    const _r = await Promise.race([sb.functions.invoke('create-checkout', { body: { plan:_pwPlan } }), new Promise(f=>setTimeout(()=>f(null),20000))]);
+    _late=!_r; const { data, error } = _r || {};
+    if(_no!==window._pwNo || (!error && data?.url && !document.getElementById('paywall-overlay').classList.contains('open'))){ try{ QA.log('checkout_fail',{..._ci,why:'closed'}); }catch(e){} return; }   // they tapped Not now while it was opening
+    // The server has the last word on the trial. If this phone's clock is behind, show the pay-now words first and wait for a second tap.
+    if(!error && data?.url && window._pwCtx?.deferred && !data.trial_end){ window._pwCtx.deferred=false; try{ QA.log('checkout_fail',{..._ci,why:'trial_over'}); }catch(e){} pwRender(); showToast('<strong>Your free trial has ended.</strong><br>Here is what you pay now.'); return; }
     if(!error && data?.url){ window._pwBought=true; try{ QA.log('checkout_open',_ci); QA.flush(); }catch(e){} window.location.href = data.url; return; }
     let d=data; if(error?.context && typeof error.context.json==='function'){ try{ d=await error.context.json(); }catch(e){} }
-    if(d?.error==='already_subscribed'){ try{ QA.log('checkout_fail',{..._ci,why:'already'}); }catch(e){} btn.disabled=false; closePaywall(); await loadSubscription(); updateTrialBanner(); showToast('<strong>You are already subscribed.</strong>'); return; }
+    if(error?.context?.status===401){ try{ QA.log('checkout_fail',{..._ci,why:'signin'}); }catch(e){} pwRender(); showToast('<strong>Please sign in again first.</strong><br>Your sign-in ran out. Sign out in Settings, sign back in, and try again. Nothing was charged.'); return; }
+    if(d?.error==='already_subscribed'){ try{ QA.log('checkout_fail',{..._ci,why:'already'}); }catch(e){} btn.disabled=false; await loadSubscription(); updateTrialBanner(); if(subPastDue()){ pwRender(); return; } closePaywall(); showToast('<strong>You are already subscribed.</strong>'); return; }
   }catch(e){}
-  // Fallback: the Stripe payment link charges right away, so only use it once the trial is over
-  if(trialMsLeft() > 0 || _pwPlan==='year'){ try{ QA.log('checkout_fail',{..._ci,why:'no_session'}); }catch(e){} btn.disabled=false; btn.textContent='Try again'; showToast('<strong>Checkout did not open.</strong><br>Please try again in a minute. Nothing was charged.'); return; }
-  const base   = 'https://buy.stripe.com/8x2dRb1jM5Bf5FPaih7ok00';
-  const params = new URLSearchParams();
-  if(currentUser?.email) params.set('prefilled_email', currentUser.email);
-  // Lets the webhook link the payment to this exact account
-  if(currentUser?.id) params.set('client_reference_id', currentUser.id);
-  window._pwBought=true; try{ QA.log('checkout_open',{..._ci,link:true}); QA.flush(); }catch(e){}
-  window.location.href = base + (params.toString() ? '?'+params.toString() : '');
+  // No other way to pay is offered here: only our own checkout checks the trial date and that the person is not subscribed already
+  try{ QA.log('checkout_fail',{..._ci,why:_late?'slow':'no_session'}); }catch(e){}
+  pwRender(); showToast('<strong>Checkout did not open.</strong><br>Please try again in a minute. Nothing was charged.');
 }
 
 function checkPaymentReturn(){
@@ -16636,26 +17087,33 @@ function checkPaymentReturn(){
     history.replaceState(null,'',window.location.pathname);
     try{ QA.log('checkout_return',{ok:true}); }catch(e){}
     closePaywall();
-    showToast('<strong>You are subscribed.</strong><br>Confirming with Stripe, this takes a few seconds.');
+    showToast('<strong>Thank you. Confirming with Stripe.</strong><br>This takes a few seconds.');
     waitForPremium();
   } else if(params.get('payment')==='cancel'){
     try{ QA.log('checkout_return',{ok:false}); }catch(e){}
     history.replaceState(null,'',window.location.pathname);
+    showToast('<strong>Nothing was charged.</strong><br>You can come back to Premium any time.');
   }
 }
 
 async function waitForPremium(){
-  for(let i=0;i<12;i++){
+  const _wid=currentUser&&currentUser.id, gone=()=>!currentUser || currentUser.id!==_wid; if(!_wid) return;
+  window._pwWait=true;   // paid, and waiting for Stripe to tell us: the upgrade screen must not offer a second purchase
+  for(let i=0;i<100;i++){
+    if(i===40){ window._pwWait='stuck'; pwRender(); showToast('<strong>Your payment is not confirmed yet.</strong><br>Do not pay again. Email hello@qualisight.ca and Lucas will fix it.'); }
+    if(i===12) showToast('<strong>Still confirming your payment.</strong><br>We keep checking. You do not need to pay again.');
+    if(gone()){ window._pwWait=false; return; }
     await loadSubscription();
+    if(gone()){ window._pwWait=false; return; }
     if(isPremium()){
-      updateTrialBanner();
-      showToast('<strong>Welcome to Qualisight Premium!</strong><br>All features are now unlocked.');
+      window._pwWait=false; updateTrialBanner(); closePaywall();
+      const _w=serverSubscription&&serverSubscription.status==='trialing';
+      showToast(`<strong>Welcome to Qualisight Premium.</strong><br>${_w?'Nothing was charged today. ':''}Everything is unlocked.`);
       try{ dpRetry(); }catch(e){}
       return;
     }
-    await new Promise(r=>setTimeout(r,2500));
+    await new Promise(r=>setTimeout(r,i<12?2500:i<40?15000:60000));
   }
-  showToast('<strong>Still confirming your payment.</strong><br>Refresh in a minute. If nothing changes, email hello@qualisight.ca.');
 }
 
 // ══════════════════════════════════════════
@@ -16690,18 +17148,38 @@ function premTagTap(e, which){
 }
 // What this person has used in the trial, counted on their own device and saved with their data (no amounts)
 function puBump(k){ try{ if(smQuiet() || isPremium()) return; if(!state.pu || typeof state.pu!=='object' || Array.isArray(state.pu)) state.pu={}; const c=Math.floor(+state.pu[k]); state.pu[k]=Math.min(999,(Number.isFinite(c) && c>0 ? c : 0)+1); }catch(e){} }
-// One plain sentence for the upgrade screen: the Premium things this person really used. '' when there is nothing true to say.
+// The Premium things this person really has, from their saved data: did = what they did, keep = what stops when the trial ends.
+// Nothing is listed that they have not used. The upgrade screen, the trial note and the screen after the trial all read this.
+function premHas(){
+  const did=[], keep=[];
+  try{
+    if(smQuiet() || isPremium()) return {did, keep};
+    let D=null, I=null; try{ D=dpTrialUse(); }catch(e){} try{ I=ivTrialUse(); }catch(e){}
+    if(D && D.payday && D.payday.on){ did.push(`set up a payday plan for your debt`); keep.push('your payday plan'); }
+    if(D && D.checks>0){ did.push(D.checks===1?'checked your plan once':`checked your plan ${D.checks} times`); keep.push('your monthly plan check'); }
+    if(I && I.buys>0){ did.push(`logged ${I.buys} buy${I.buys===1?'':'s'}`); keep.push('your investments page and buy log'); }
+    else if(I && I.holdings>0){ did.push(`added ${I.holdings} holding${I.holdings===1?'':'s'}`); keep.push('your investments page'); }
+    let n=Math.floor(+(state.pu&&state.pu.coach)||0); n=Number.isFinite(n) ? Math.max(0,Math.min(999,n)) : 0;
+    if(n>0 || !!(state.coachChat && Array.isArray(state.coachChat.msgs) && state.coachChat.msgs.length) || (Array.isArray(state.coachMem) && state.coachMem.length>0)){
+      did.push(n>=2 ? `asked the AI coach ${n} times` : 'asked the AI coach'); keep.push('the AI coach'); }
+  }catch(e){}
+  return {did, keep};
+}
+function premList(a, max){ a=a.slice(0,max||3); return a.length<2 ? (a[0]||'') : a.slice(0,-1).join(', ')+' and '+a[a.length-1]; }
 function pwUsed(){
   try{
-    if(smQuiet() || isPremium() || getTrialDaysLeft()<=0) return null;
-    const did=[]; let tail='';
-    let n=Math.floor(+(state.pu&&state.pu.coach)||0); n=Number.isFinite(n) ? Math.max(0,Math.min(999,n)) : 0;
-    const talked=n>0 || !!(state.coachChat && Array.isArray(state.coachChat.msgs) && state.coachChat.msgs.length) || (Array.isArray(state.coachMem) && state.coachMem.length>0);
-    if(talked){ did.push(n>=2 ? `asked the AI coach ${n} times` : 'asked the AI coach'); tail='The coach is'; }
-    const h=(state.portfolio||[]).filter(x=>x && hNum(x.shares)>0).length;
-    if(h>0){ did.push(`added ${h} holding${h===1?'':'s'}`); tail=tail ? 'Both are' : 'Investments is'; }
-    if(!did.length) return null;
-    return { n:did.length, html:`<b style="color:var(--text)">In your trial you ${did.join(' and ')}.</b> ${tail} part of Premium.` };
+    if(getTrialDaysLeft()<=0) return null;
+    const P=premHas(); if(!P.did.length) return null;
+    return { n:P.did.length, html:`<b style="color:var(--text)">In your trial you ${premList(P.did,2)}.</b> ${Math.min(2,P.did.length)>1?'Both are':'That is'} part of Premium.` };
+  }catch(e){ return null; }
+}
+// Their own payday plan leads the upgrade screen when it is running and really ends the debt sooner. The reason stays beside the saving.
+function pwPayday(){
+  try{
+    if(smQuiet() || isPremium()) return null;
+    const D=dpTrialUse(), P=D&&D.payday; if(!P || !P.on || !(P.sooner>=1 && P.saved>=5)) return null;
+    return { kind:'payday', title:`Your payday plan ends your debt about ${dtMo(P.sooner)} sooner`,
+      line:`About <b style="color:var(--text)">${fmtW(P.saved)} less interest</b>, by setting aside ${fmtW(P.amt)} every ${P.per}${P.more>=1?` (${fmtW(P.more)} more a year)`:''}. The saving comes from paying more. Premium keeps you on the plan, each payday and each new balance.` };
   }catch(e){ return null; }
 }
 // The Housing tabs (drawn in js/landing.js) ask here, so the Premium list stays in one place
@@ -16729,74 +17207,201 @@ function premTagsWatch(){
 }
 
 // ── Your progress, measured ──
-// state.premBase is the person's first plan, kept the first time they have a debt and a logged payment. It is worked out here
-// with pitSim (the one payoff engine) from the saved plan: d (the day), end (the calendar month it ends, as the hero date counts it),
-// months, interest (for the whole plan), cum (interest added by the end of each month of it), what was owed, the monthly payment
-// and the debts that day. Comparing it with pitSim today is the person's own progress: they did it by paying, Premium measures it.
+// state.premBase is the person's first plan, kept the day they add a debt (v:2, Dec 30, 2026; before that, at their first logged
+// payment). It is worked out here with pitSim (the one payoff engine) from the saved plan: d (the day), end (the calendar month it
+// ends, as the hero date counts it), months, interest (for the whole plan), cum (interest added by the end of each month of it),
+// what was owed, the monthly payment and the debts that day. f0: 1 when that month's payment was still to come, else 0.
+// A debt whose payment or rate was our own typical guess carries gp / gr; when the person corrects it, the first plan is worked out
+// again from the same day. Plans saved before v:2 are never changed.
+// ppCalc keeps two things apart: what was PAID (what is owed today is less than the first plan expected by now) and what is only
+// PLANNED (a new extra, payment or rate in the plan). Nobody is ever credited with a payment they did not make.
 // A first plan the Debt Pro check-in already kept (dpBase) is used instead when there is one, so the two never disagree about months.
-const PP_NEW_DAYS = 25;   // the first check-in comes this many days after the first plan
+const PP_NEW_DAYS = 25;   // a plan saved before v:2 came with a payment: with nothing since, its comparison waits this many days
+const PP_ASK = 25;        // dollars: a typed balance this far below the first plan gets one question, smaller ones are left alone
+const PP_TOL = 5;         // dollars: smaller differences are rounding, not progress
 function ppDebtsNow(){ try{ return (state.debts||[]).filter(d=>d && dtBal(d)>0); }catch(e){ return []; } }
-function ppSnap(){
-  const ex=dtPlanExtra(), cum=[], s=pitSim(ex,{cum}), fr=dtFreed();
-  const debts=ppDebtsNow().map(d=>({name:String(d.name||'Debt').slice(0,60), balance:dtR2(dtBal(d)), rate:dtRate(d), min:dtMin(d), a:d.addedYm||null, o:d.origBalance!=null?dtR2(+d.origBalance||0):null}));
-  return { v:1, d:dpTodayIso(), paid:dpPaidThisMonth(), total:dtR2(debts.reduce((t,d)=>t+d.balance,0)), extra:ex, freed:fr,
+function ppNm(d){ return String(d.name||'Debt').slice(0,60); }
+function ppGuessPay(d){ return +d.payEst>0 && Math.abs(dtMin(d)-d.payEst)<0.005; }
+function ppGuessRate(d){ return +d.rateEst>0 && Math.abs(dtRate(d)-d.rateEst)<0.005; }
+function ppSnap(exIn){
+  const ex=exIn!=null?dtCleanExtra(exIn):dtPlanExtra(), cum=[], s=pitSim(ex,{cum}), fr=dtFreed();
+  const debts=ppDebtsNow().map(d=>{ const x={name:ppNm(d), balance:dtR2(dtBal(d)), rate:dtRate(d), min:dtMin(d), a:d.addedYm||null, o:d.origBalance!=null?dtR2(+d.origBalance||0):null};
+    if(ppGuessPay(d)) x.gp=1; if(ppGuessRate(d)) x.gr=1; return x; });
+  const P=dtMonthPlan(ex), old=P?P.rows.filter(r=>!dtNewThisMonth(r.d)):[], paid=dpPaidThisMonth(), left=dtR2(old.reduce((t,r)=>t+r.left,0));
+  const b0=dtYmIdx(dtYm()), end=s.canFinish?dtPlanYm(s.months):null;
+  return { v:2, d:dpTodayIso(), paid, f0:left>0&&!paid?1:0, short:left>0&&paid?left:0, sh:end!=null?end-b0-s.months:0, total:dtR2(debts.reduce((t,d)=>t+d.balance,0)), extra:ex, freed:fr,
     strategy:state.debtStrategy==='avalanche'?'avalanche':'snowball', monthly:dtR2(debts.reduce((t,d)=>t+d.min,0)+ex+fr), debts,
-    months:s.canFinish?s.months:null, end:s.canFinish?dtPlanYm(s.months):null, interest:s.canFinish?dtR2(s.interest):null,
+    months:s.canFinish?s.months:null, end, interest:s.canFinish?dtR2(s.interest):null,
     cum:s.canFinish?cum.slice(0,600).map(v=>Math.round(v)):null };
+}
+// The balances on file can be older than today: months that ended without an answer (dcPastOf). A plan snapped from them today would
+// later count those months' payments as extra. With nothing ever paid or typed, the numbers are still those of the day the debts were
+// added, so the first plan is worked out from that day (back:1). Otherwise it waits (null) until the question at the top is answered.
+function ppOld(){ return ppDebtsNow().some(d=>dcPastOf(d).length || dtHole(d)); }
+function ppFirst(){
+  const D=ppDebtsNow(), yms=[...new Set(D.map(d=>String(d.at||'').slice(0,7)))], at=D.map(d=>String(d.at||'').slice(0,10)).sort().pop()||'';
+  const asAdded=!dpHasPaid() && dcIso(at) && yms.length===1 && D.every(d=>!(d.transactions||[]).length && !dtHole(d) && String(d.intYm||'')===yms[0]);
+  if(!asAdded) return ppOld() ? null : ppSnap();
+  const B=ppSnap(); if(at===B.d) return B;
+  B.d=at; B.back=1; B.paid=false; B.f0=0; B.short=0; B.sh=0; B.end=B.months!=null?dtYmIdx(at)+B.months:null; return B;
+}
+// Which of today's debts is which debt of the first plan. gone: no longer in the list (paid: it was marked paid off when it left).
+function ppPair(B){
+  const all=(state.debts||[]).filter(Boolean), used=new Set(), L=Array.isArray(B.debts)?B.debts:[], G=Array.isArray(state.ppPaid)?state.ppPaid:[];
+  const so=(x,d)=>!!x.a && x.a===d.addedYm && x.o!=null && d.origBalance!=null && x.o===dtR2(+d.origBalance||0), nm=(x,d)=>x.name===ppNm(d);
+  const rows=L.map(x=>({x, d:null, paid:false}));
+  [(x,d)=>nm(x,d)&&so(x,d), nm, so].forEach(t=>rows.forEach(r=>{ if(r.d) return; const d=all.find(q=>!used.has(q) && t(r.x,q)); if(d){ r.d=d; used.add(d); } }));
+  rows.forEach(r=>{ if(!r.d) r.paid=G.some(g=>g && g.n===r.x.name && String(g.d||'')>=String(B.d||'')); });
+  return {rows, added:all.filter(d=>!used.has(d) && dtBal(d)>0), gone:rows.filter(r=>!r.d && !r.paid)};
+}
+// A paid-off debt that leaves the list is remembered by name and day, so the first plan still counts it as paid
+function ppPaidOff(d){ try{ if(!currentUser || currentUser.isDemo || window._lpSandbox) return; const L=Array.isArray(state.ppPaid)?state.ppPaid:[]; L.push({n:ppNm(d), d:dpTodayIso()}); state.ppPaid=L.slice(-20); }catch(e){} }
+// The first plan's own numbers again, from its own debts (used when a guess was corrected, or a debt was taken out of the list)
+function ppBaseSim(B, list){
+  return dtWithState({debts:list.map(x=>({name:x.name, balance:x.balance, rate:x.rate, min:x.min})), debtStrategy:B.strategy, debtExtra:B.extra||0, debtFreed:B.freed||0, debtFreedLate:null}, ()=>{
+    const cum=[], bal=[], s=pitSim(B.extra||0,{cum,bal}); return {ok:s.canFinish, months:s.canFinish?s.months:null, interest:s.canFinish?s.interest:null, cum, bal}; });
 }
 function ppBaseEnsure(){
   try{
     if(window._lpSandbox || !currentUser || currentUser.isDemo) return null;
-    const now=ppDebtsNow(); let B=state.premBase;
+    const now=ppDebtsNow(); let B=state.premBase; if(B && typeof B!=='object') B=null;
     // A whole new set of debts (nothing in common with the first plan's) starts a new first plan
-    const same=(x,d)=>x.name===String(d.name||'Debt').slice(0,60) || (!!x.a && x.a===d.addedYm && x.o!=null && d.origBalance!=null && x.o===dtR2(+d.origBalance||0));
+    const same=(x,d)=>x.name===ppNm(d) || (!!x.a && x.a===d.addedYm && x.o!=null && d.origBalance!=null && x.o===dtR2(+d.origBalance||0));
     if(B && B.d && Array.isArray(B.debts) && B.debts.length && now.length && !now.some(d=>B.debts.some(x=>same(x,d)))){ B=null; delete state.premBase; }
-    if(B && B.d) return B;
-    if(!now.length || !dpHasPaid()) return null;
+    if(B && B.d && B.v===2 && now.length) ppBaseFresh(B);
+    B=state.premBase;
+    if(B && typeof B==='object' && B.d) return B;
+    if(!now.length) return null;
+    // one of the example debts brought in from the calculator is not the person's own plan yet
+    try{ if(dtExNote()) return null; }catch(e){}
     const D=dpBase(); let nb;
     if(D && D.d && D.total>0 && !(B===null)){ const b0=dtYmIdx(D.d); nb={v:1, src:'dp', d:D.d, paid:D.paid!==false, total:D.total, months:D.months||null, end:(D.months && b0!=null)?b0+D.months-(D.paid?0:1):null, interest:null, cum:null}; }
-    else nb=ppSnap();
-    state.premBase=nb; try{ save(); }catch(e){} try{ QA.log('prem_base_made',{src:nb.src||'app'}); }catch(e){}
+    else nb=ppFirst();
+    if(!nb) return null;
+    state.premBase=nb; try{ save(); }catch(e){} try{ QA.log('prem_base_made',{src:nb.src||'app', est:!!(nb.debts||[]).some(x=>x.gp||x.gr), logged:dpHasPaid()}); }catch(e){}
     return nb;
   }catch(e){ return null; }
 }
+// Keeps a v:2 first plan honest while it is still being set up: another debt typed (or one taken out) before anything was paid,
+// numbers fixed on the first day, or a guess corrected later.
+function ppBaseFresh(B){
+  const today=B.d===dpTodayIso(), never=!dpHasPaid(), Q=ppPair(B); let how='';
+  if((never || today) && (Q.added.length || Q.gone.length)) how='debts';
+  else if(today && never && Q.rows.some(r=>r.d && (Math.abs(dtBal(r.d)-r.x.balance)>0.004 || Math.abs(dtMin(r.d)-r.x.min)>0.004 || Math.abs(dtRate(r.d)-r.x.rate)>0.004))) how='fixed';
+  if(how && ppOld()) return;   // the months that ended are asked about first
+  if(how){ state.premBase=ppSnap(B.extra||0); try{ save(); }catch(e){} return; }
+  let ch=false, redo=false;
+  Q.rows.forEach(r=>{ const x=r.x, d=r.d; if(!d) return;
+    if(x.gp && !ppGuessPay(d)){ delete x.gp; ch=true; if(Math.abs(dtMin(d)-x.min)>0.004){ x.min=dtMin(d); redo=true; } }
+    if(x.gr && !ppGuessRate(d)){ delete x.gr; ch=true; if(Math.abs(dtRate(d)-x.rate)>0.004){ x.rate=dtRate(d); redo=true; } } });
+  if(redo){ const S=ppBaseSim(B, B.debts), b0=dtYmIdx(B.d);
+    B.months=S.months; B.interest=S.interest!=null?dtR2(S.interest):null; B.cum=S.ok?S.cum.slice(0,600).map(v=>Math.round(v)):null; B.end=S.ok&&b0!=null?b0+S.months+(+B.sh||0):null;
+    B.monthly=dtR2(B.debts.reduce((t,d)=>t+d.min,0)+(+B.extra||0)+(+B.freed||0));
+    try{ QA.log('prem_base_fixed',{}); }catch(e){} }
+  if(ch) try{ save(); }catch(e){}
+}
 function ppDay(iso, long){ try{ const d=new Date(iso+'T12:00:00'), o={month:long?'long':'short',day:'numeric'}; if(d.getFullYear()!==new Date().getFullYear()) o.year='numeric'; return d.toLocaleDateString('en-CA',o); }catch(e){ return iso; } }
 function ppYm(i){ return new Date(Math.floor(i/12), i%12, 1).toLocaleDateString('en-CA',{month:'short',year:'numeric'}); }
-// state: demo, new (nopay: no payment logged yet), more (more is owed than at the first plan), ahead, on, behind
-function ppCalc(){
+// state: demo, new (nothing to compare yet), more (new debt since the first plan), ahead (by paying), plan (right on it, and a new
+// plan ends sooner), slower (right on it, but the new plan ends later), on, behind.
+// months, interest, owes: the PAID part only. pm, pi: the PLANNED part, on top of it (months sooner, dollars of interest).
+// While the month question is waiting, or a month that ended has no answer, nothing is said about ahead, behind or right on: state new.
+// raw: for the answer card itself, which is about the month just answered.
+// Balances the person typed since the first plan (and has not told us they paid), next to the payments they logged.
+// any: a debt with a typed balance. down: how much typed balances lowered the debts. top: the debt lowered the most.
+// paid: logged payments, less purchases. An older first plan kept no debts: every debt today is looked at then.
+function ppTyped(B, Q){
+  const r={any:null, down:0, paid:0, top:null, rows:[]}, L=Q.rows.length?Q.rows:(state.debts||[]).filter(Boolean).map(d=>({d,x:{balance:Infinity}})); let best=0;
+  L.forEach(x=>{ if(!x.d){ if(x.paid) r.paid+=x.x.balance; return; }   // paid off and gone from the list
+    let dn=0; const b0=x.x.balance;
+    (x.d.transactions||[]).forEach(t=>{ const day=String((t&&t.date)||'').slice(0,10), a=+(t&&t.amount)||0; if(!t || t.paidOut || day<String(B.d)) return;
+      if(dtIsMatch(t)){ if(day===B.d && Number.isFinite(+t.from) && b0<(+t.from)-0.005) return;   // typed before the first plan was saved that day
+        const up=!!t.up || t.type==='charge'; if(!up && t.pd){ r.paid+=a; return; } r.any=x.d; dn+=up?-a:a; if(!up) r.rows.push(t); }
+      else if(t.type==='payment'){ if(!(day===B.d && Number.isFinite(+t.balance) && +t.balance>=b0-0.005)) r.paid+=a; }   // paid before the first plan was saved that day: already in it
+      else if(t.type==='charge' && !t.est) r.paid-=a; });
+    if(dn>0){ r.down+=dn; if(dn>best){ best=dn; r.top=x.d; } } });
+  r.down=dtR2(r.down); r.paid=dtR2(r.paid); return r;
+}
+// "I paid that": the typed drop counts as a payment for the comparison with the first plan. Nothing about the debts changes.
+function ppPaidIt(){
+  try{ const B=state.premBase; if(!B || !currentUser || currentUser.isDemo) return; ppTyped(B, ppPair(B)).rows.forEach(t=>{ t.pd=1; }); save(); QA.log('prem_typed_paid',{}); }catch(e){}
+  ppRender(); try{ dcRender(); }catch(e){} showToast('<strong>Counted as paid.</strong><br>Your progress now includes it.');
+}
+function ppCalc(raw){
   try{
     if(typeof currentUser==='undefined' || !currentUser || window._lpSandbox) return null;
     if(currentUser.isDemo) return {state:'demo'};
     const debts=ppDebtsNow(); if(!debts.length) return null;
     const B=ppBaseEnsure();
-    if(!B) return {state:'new', nopay:true};
-    const t0=new Date(B.d+'T12:00:00'), age=Math.floor((Date.now()-t0.getTime())/864e5), ck=new Date(t0); ck.setDate(ck.getDate()+PP_NEW_DAYS);
-    const R={B, baseTxt:ppDay(B.d), ckTxt:ck.toLocaleDateString('en-CA',{month:'long',day:'numeric'}), baseEnd:B.end, baseEndTxt:B.end!=null?ppYm(B.end):'', months:null, interest:null};
-    if(age<PP_NEW_DAYS){ R.state='new'; return R; }
-    // More owed than interest alone could explain: new debt was added, so the first plan is no fair yardstick
-    const owed=dtR2(debts.reduce((t,d)=>t+dtBal(d),0)), el=Math.max(0,(dtYmIdx(dtYm())||0)-(dtYmIdx(B.d)||0)), top=Math.max(0,...debts.map(dtRate));
-    if(owed > B.total*Math.pow(1+top/1200, el) + Math.max(50, B.total*0.02)){ R.state='more'; return R; }
-    const ex=dtPlanExtra(), now=pitSim(ex);
-    R.nowEnd = now.canFinish ? dtPlanYm(now.months) : null; R.nowTxt = R.nowEnd!=null ? ppYm(R.nowEnd) : '';
-    if(B.end==null){ R.state = R.nowEnd!=null ? 'ahead' : 'behind'; R.noEnd=true; R.never = R.nowEnd==null; }
-    else if(R.nowEnd==null){ R.state='behind'; R.never=true; }
-    else {
-      R.months = B.end - R.nowEnd;
-      // Interest still to pay: the first plan from the payment it has reached, against today's plan. What was already paid is left
-      // out on both sides, so this never counts a saving twice, and it slightly under-counts the gain when extra was paid early.
-      // k counts the first plan's payments due by now the way the Debt Pro check-in does: one a month since it was made,
-      // counting this month once a payment is logged in it.
-      if(Array.isArray(B.cum) && B.interest!=null && B.months>0){
-        const k=Math.max(0, Math.min(B.months, el + (B.paid===false?1:0) - (dpPaidThisMonth()?0:1)));
-        const left=B.interest-(k>0 ? (+B.cum[Math.min(k,B.cum.length)-1]||0) : 0);
-        R.interest=Math.round(left-now.interest);
-      }
-      R.state = R.months>=1 ? 'ahead' : R.months<=-1 ? 'behind' : (R.interest!=null && R.interest>=5) ? 'ahead' : 'on';
+    if(!B) return {state:'new', nopay:true, now:dcDue()};
+    const b0=dtYmIdx(B.d), el=Math.max(0,(dtYmIdx(dtYm())||0)-(b0||0)), age=Math.floor((Date.now()-new Date(B.d+'T12:00:00').getTime())/864e5);
+    const R={B, baseTxt:ppDay(B.d), ckTxt:'', baseEnd:B.end, months:0, interest:0, owes:0, pm:0, pi:0};
+    try{ const n=dcNextDate(); R.now=dcDue(); if(n) R.ckTxt=n.toLocaleDateString('en-CA',{month:'long',day:'numeric'}); }catch(e){}
+    const Q=ppPair(B), has=Array.isArray(B.debts)&&B.debts.length>0, owed=dtR2(debts.reduce((t,d)=>t+dtBal(d),0)), top=Math.max(0,...debts.map(dtRate));
+    R.baseEndTxt=B.end!=null?ppYm(B.end):'';
+    // New debt since: the first plan is no fair yardstick
+    if((has && Q.added.length) || owed > B.total*Math.pow(1+top/1200, el) + Math.max(50, B.total*0.02)){ R.state='more'; if(!(has && Q.added.length)) { R.up=ppWentUp(B, Q); R.owedMore=true; } return R; }
+    // how many of the first plan's payments are due by now: lo counts the months before this one, hi counts this one too
+    const f0=B.v===2?(+B.f0||0):(B.paid===false?1:0), P=dtMonthPlan(dtPlanExtra()), typed=(state.debts||[]).some(d=>d && (d.transactions||[]).some(t=>dtIsMatch(t) && String(t.date||'').startsWith(dtYm()))),
+      some=dpPaidThisMonth() || typed, full=some && (!P || !(P.left>0));   // a typed balance most likely holds this month's payment, so it is never counted as extra
+    const cap=n=>Math.max(0, B.months>0?Math.min(B.months,n):n), hi=cap(el+f0), lo=cap(el+f0-1), kA=some?hi:lo, kB=full?hi:lo;
+    const ex=dtPlanExtra(), now=pitSim(ex), nowEnd=now.canFinish?dtPlanYm(now.months):null;
+    R.nowEnd=nowEnd; R.nowTxt=nowEnd!=null?ppYm(nowEnd):''; R.nowMonths=now.canFinish?now.months:null;
+    const T=ppTyped(B,Q); let gap=0, gapD=null; const ppGap=g=>{ if(g>=PP_TOL){ gap=R.gap=g; gapD=T.top||T.any; R.gapN=String(gapD.name||'debt'); } };
+    let endA=null, intA=null, expA=null, expB=null, leftA=null;
+    if(has){
+      const live=Q.rows.filter(r=>r.d||r.paid).map(r=>r.x), cut=live.length!==B.debts.length, S=ppBaseSim(B, live), start=live.reduce((t,x)=>t+x.balance,0);
+      if(cut){ R.baseEnd=S.ok&&b0!=null?b0+S.months+(+B.sh||((B.end!=null&&B.months)?B.end-b0-B.months:0)):null; R.baseEndTxt=R.baseEnd!=null?ppYm(R.baseEnd):''; R.cut=true; }
+      const at=k=>Math.max(0,(k>0?(S.bal[Math.min(k,S.bal.length)-1]||0):start)-(+B.short||0));
+      expA=at(kA); expB=at(kB);
+      if(S.ok) leftA=S.interest-(kA>0?(S.cum[Math.min(kA,S.cum.length)-1]||0):0);
+      // A typed balance can be a payment or a corrected number, and we can't tell which. Once one was typed, only what logged payments
+      // explain is called paid. The rest (also the interest a typed balance settles) is put back before the first plan is compared.
+      if(T.any){ const k=Math.min(kA,S.bal.length), due=k>0?start-(S.bal[k-1]||0)+(S.cum[k-1]||0):0; ppGap(dtR2((expA-owed)-Math.max(0,T.paid-due))); }
+      // today's balances with the first plan's own payments and rates: what paying alone has done
+      const X=new Map(Q.rows.filter(r=>r.d).map(r=>[r.d,r.x])), L=(state.debts||[]).map(d=>{ const o=X.has(d)?Object.assign({},d,{min:X.get(d).min, rate:X.get(d).rate}):d; return gap && d===gapD ? Object.assign({},o,{balance:dtR2(dtBal(d)+gap)}) : o; });
+      dtWithState({debts:L, debtExtra:B.extra||0, debtStrategy:B.strategy||'snowball'}, ()=>{ const a=pitSim(B.extra||0); if(a.canFinish){ endA=dtPlanYm(a.months); intA=a.interest; } });
+    } else {
+      // an older Debt Pro first plan kept no debts, only what it expected to owe each month
+      const D=dpBase(), P0=D && D.d===B.d && Array.isArray(D.path) ? D.path : null;
+      if(P0 && P0.length){ const at=k=>k>0?+P0[Math.min(k,P0.length)-1]||0:B.total, k2=owed>=B.total?0:P0.findIndex(v=>(+v||0)<=owed+0.5)+1;
+        expA=at(kA); expB=at(kB); if(T.any) ppGap(dtR2((expA-owed)-(+B.monthly>0?Math.max(0,T.paid-B.monthly*kA):0))); if(gap) endA=B.end; else if(B.end!=null && (k2>0||owed>=B.total)) endA=B.end-(k2-(owed<expA?kA:kB)); }
     }
-    if(R.state==='behind') R.fix=ppFix(R, ex);
-    R.nowMonths=now.canFinish?now.months:null;
+    R.exp=expA;
+    const less=expA!=null?dtR2(expA-owed-(R.gap||0)):0, over=expB!=null?dtR2(owed-expB):0, bE=R.baseEnd;
+    if(less>=PP_TOL){
+      const m=bE!=null&&endA!=null?Math.max(0,bE-endA):0, i=leftA!=null&&intA!=null?Math.max(0,Math.round(leftA-intA)):0;
+      if(m>=1 || i>=5 || (bE==null && endA!=null)){ R.real=true; R.months=m; R.interest=i; R.owes=less; }
+    }
+    if(R.gap>=PP_ASK && T.down>=PP_ASK && !R.real){ R.state='more'; R.fixed=true; return R; }   // only a typed balance moved: ask, and claim nothing
+    if(endA!=null && nowEnd!=null){
+      // the plan's own part is measured with the typed drop put back too, so it is never counted as planned either
+      let e=nowEnd, n=now.interest; if(gapD) dtWithState({debts:(state.debts||[]).map(d=>d===gapD?Object.assign({},d,{balance:dtR2(dtBal(d)+R.gap)}):d)}, ()=>{ const a=pitSim(ex); if(a.canFinish){ e=dtPlanYm(a.months); n=a.interest; } });
+      R.pm=endA-e; R.pi=intA!=null?Math.round(intA-n):0; }
+    const planned=R.pm>=1 || (R.pm===0 && R.pi>=5);
+    if(nowEnd==null && bE!=null){ R.state='behind'; R.never=true; }
+    else if(bE==null){ R.noEnd=true; R.never=nowEnd==null; R.state=nowEnd==null ? 'behind' : R.real ? 'ahead' : 'plan'; }
+    else if(R.real) R.state='ahead';
+    else if(over>=PP_TOL && endA!=null && endA>bE){ R.state='behind'; R.months=bE-endA; R.back=nowEnd<=bE; }
+    else if(endA==null && over>=PP_TOL){ R.state='behind'; R.months=Math.min(0,bE-nowEnd); R.back=nowEnd<=bE; }
+    else R.state=planned?'plan':R.pm<=-1?'slower':'on';
+    R.planned=planned;
+    if(R.state==='on' && some && P && P.left>0) R.rest=P.left;   // part of this month is paid: on the date if the rest is too
+    // nothing paid, typed or answered since the first plan: there is nothing to measure, so nothing is claimed
+    const seen=dcChecks()>0 || (B.v!==2 && age>=PP_NEW_DAYS) || (state.debts||[]).some(d=>d && (d.transactions||[]).some(t=>t && (t.type==='payment'||dtIsMatch(t)) && (String(t.date||'')>B.d || B.v===2)));
+    if(!seen && !R.never && !planned && (R.state==='on' || R.state==='behind')){ R.state='new'; return R; }
+    if(!R.never && ['ahead','behind','on','slower'].includes(R.state) && (ppOld() || (!raw && R.now))) return {B, state:'new', baseTxt:R.baseTxt, baseEndTxt:R.baseEndTxt, ckTxt:R.ckTxt, now:R.now, months:0, interest:0, owes:0, pm:0, pi:0};
+    R.wait=!!(ppOld() || (!raw && R.now));
+    R.open=el>0 && !some;   // this month has nothing logged yet, and behind may only mean "not logged"
+    if(R.state==='behind' && !R.back) R.fix=ppFix(R, ex);
     return R;
-  }catch(e){ return null; }
+  }catch(e){ console.warn('progress',e); return null; }
+}
+// Which balance went up the most since the first plan, and by how much: charges and typed increases, else today's balance against it
+function ppWentUp(B, Q){
+  try{ let best=null; const L=Q.rows.length?Q.rows.filter(r=>r.d).map(r=>({d:r.d,was:r.x.balance})):ppDebtsNow().map(d=>({d,was:null}));
+    L.forEach(x=>{ let up=0; (x.d.transactions||[]).forEach(t=>{ if(!t || t.est || t.paidOut || String(t.date||'')<String(B.d)) return; if((t.type==='charge') || (t.type==='match'&&t.up)) up+=+t.amount||0; });
+      if(!(up>0) && x.was!=null) up=dtBal(x.d)-x.was; if(up>0 && (!best || up>best.up)) best={n:String(x.d.name||'your debt'), up:dtR2(up)}; }); return best; }catch(e){ return null; }
 }
 // One fix when behind: the smallest extra a month (in $25 steps, like the slider) that gets back to the first plan's month,
 // or that gives the plan an end date at all. log: this month's payment is not in yet, so the fix starts with it.
@@ -16806,45 +17411,62 @@ function ppFix(R, ex){
   }catch(e){}
   return null;
 }
+// "8 months sooner than your first plan, about $859 less interest"
+function ppPlanTxt(R, more){
+  const m=R.pm>=1?`<b>${dtMo(R.pm)} sooner</b>`:'', i=R.pi>=5?`about <b>${fmtW(R.pi)} less interest</b>`:'';
+  return m&&i ? `you finish ${more?'another ':''}${m} and pay ${i}` : m ? `you finish ${more?'another ':''}${m}` : `you finish the same month and pay ${i}`;
+}
 function ppHead(R){
   const m=R.months, i=R.interest;
   if(R.state==='demo') return 'With a free account, this card measures your progress each month.';
-  if(R.state==='new') return R.nopay ? 'Log your first payment to start.' : `Your first check-in is on <b>${R.ckTxt}</b>.`;
-  if(R.state==='more') return 'You owe more now than when your first plan started.';
+  if(R.state==='new') return R.now ? 'Answer the question at the top to see where you stand.' : R.nopay ? 'Add your own debts to start.' : R.ckTxt ? `Your ${dcChecks()>0?'next':'first'} check is on <b>${R.ckTxt}</b>.` : 'Your first check comes after your first payment.';
+  if(R.state==='more' && R.fixed) return `You owe <b>${fmtW(R.gap)}</b> less than your first plan expected.`;
+  if(R.state==='more') return R.up ? `The balance on your ${escHtml(R.up.n)} went up by about <b>${fmtW(R.up.up)}</b>.` : R.owedMore ? 'You owe more than when your first plan started.' : 'You owe a debt your first plan did not have.';
   if(R.state==='ahead'){
     if(R.noEnd) return `Your first plan had no end date. Now it does: <b>${R.nowTxt}</b>.`;
     if(m>=1) return `You are <b>${dtMo(m)} ahead</b> of your first plan${i>=5?`, about <b>${fmtW(i)} less interest</b>`:''}.`;
     return `You are on your first plan's date, with about <b>${fmtW(i)} less interest</b> to pay.`;
   }
-  if(R.state==='on') return `You are <b>right on</b> your first plan: debt-free by <b>${R.nowTxt}</b>.`;
+  if(R.state==='plan') return R.noEnd ? `If you keep your new plan, it ends: <b>${R.nowTxt}</b>. Your first plan had no end date.` : `If you keep your new plan, ${ppPlanTxt(R)}.`;
+  if(R.state==='slower') return `Your new plan ends <b>${dtMo(-R.pm)} later</b> than your first plan.`;
+  if(R.state==='on') return R.rest ? `Pay the other <b>${fmtPlain(R.rest)}</b> this month and you are right on your first plan: <b>${R.baseEndTxt}</b>.` : `You are <b>right on</b> your first plan: debt-free by <b>${R.baseEndTxt}</b>.`;
   if(R.never) return 'At today\'s payments, your plan has no end date yet.';
-  return `You are <b>${dtMo(-m)} behind</b> your first plan. That happens, and one change can fix it.`;
+  return m<=-1 ? `You are <b>${dtMo(-m)} behind</b> your first plan. That happens, and one change can fix it.` : 'You are a little behind your first plan. That happens.';
+}
+// The line under it: what was paid and what is only planned, each said as what it is
+function ppByHtml(R){
+  const plan=R.planned && R.pm>=0 ? ppPlanTxt(R, R.state==='ahead' && R.pm>=1) : '';
+  if(R.state==='ahead') return `<p class="pp-by"><b>By paying:</b> you owe ${fmtW(R.owes)} less than your first plan expected by now.${R.gap>=PP_ASK?` The other ${fmtW(R.gap)} comes from a balance you typed in, so it is not counted here.`:''}</p>${plan?`<p class="pp-by"><b>If you keep your new plan:</b> ${plan}.</p>`:R.pm<=-1?`<p class="pp-by">Your new payments are lower than in your first plan, so today's plan ends <b>${dtMo(-R.pm)} later</b> than it could.</p>`:''}`;
+  if(R.state==='plan') return `<p class="pp-by">This part is planned, not paid yet.${R.wait?'':' What you owe today is where your first plan expected it.'}</p>`;
+  if(R.state==='slower') return `<p class="pp-by">What you owe is where your first plan expected it. Your payments in the plan are lower now.</p>`;
+  if(R.state==='on') return R.rest?'':`<p class="pp-by">What you owe is where your first plan expected it.</p>`;
+  if(R.state==='behind' && !R.never) return `<p class="pp-by">This counts only the payments you told us about.${plan&&R.back?` <b>If you keep your new plan:</b> ${plan}, which gets you back to ${R.baseEndTxt} or sooner.`:''}</p>`;
+  return '';
 }
 function ppHtml(R, open){
   const demo=R.state==='demo', tag=premTag('progress','full') || '<span class="ptag">Premium</span>';
   let body='';
   if(demo) body=`<p class="pp-sub">It compares your debts with your first plan and shows how far ahead or behind you are, in months and dollars.</p>`;
-  else if(R.state==='new') body = R.nopay
-    ? `<p class="pp-sub">We save your plan the day you log it. ${PP_NEW_DAYS} days later we show if you are ahead or behind, in months and dollars.</p>`
-    : `<p class="pp-sub">We saved your first plan on ${R.baseTxt}${R.baseEndTxt?`: debt-free by ${R.baseEndTxt}`:''}. Keep logging payments. On ${R.ckTxt} we show if you are ahead or behind, in months and dollars.</p>`;
-  else if(R.state==='more') body = `<p class="pp-sub">New debt makes the old plan an unfair yardstick. Start a new first plan from today's debts.</p>${open?`<button type="button" class="btn pp-btn" onclick="ppFresh()">Start a new first plan</button>`:''}`;
+  else if(R.state==='new') body = R.nopay ? `<p class="pp-sub">We keep your first plan, so each month you can see if you are ahead or behind, in months and dollars.</p>`
+    : `<p class="pp-sub">Your first plan is from ${R.baseTxt}${R.baseEndTxt?`: debt-free by ${R.baseEndTxt}`:''}. One question a month, and you see if you are ahead or behind, in months and dollars.</p>`;
+  else if(R.state==='more' && R.fixed) body = `<p class="pp-sub">That comes from a balance you typed in for your ${escHtml(R.gapN)}. Did you pay that much extra, or was the old number wrong?</p>${open?`<div class="pp-two"><button type="button" class="btn pp-btn" onclick="ppPaidIt()">I paid it</button><button type="button" class="btn pp-btn" onclick="ppFresh()">The old number was wrong</button></div>`:''}`;
+  else if(R.state==='more') body = `<p class="pp-sub">${R.owedMore?'That changes':'New debt changes'} what your first plan started from, so it is no longer a fair yardstick. Start a new first plan from today's debts.</p>${open?`<button type="button" class="btn pp-btn" onclick="ppFresh()">Start a new first plan</button>`:''}`;
   else {
     // Two bars from the first plan's first payment: when the first plan ends, and when today's plan ends
     let bars='';
     if(open && R.baseEnd!=null && R.nowEnd!=null && R.B.months>0){
       const s=R.baseEnd-R.B.months+1, a=R.baseEnd-s+1, b=Math.max(1,R.nowEnd-s+1), mx=Math.max(a,b), w=n=>Math.max(4,Math.round(n/mx*100));
-      bars=`<div class="pp-bars" role="img" aria-label="First plan: debt-free by ${R.baseEndTxt}. Today's plan: ${R.nowTxt}."><div class="pp-bar"><span>First plan</span><i style="width:${w(a)}%"></i><b>${R.baseEndTxt}</b></div><div class="pp-bar now ${R.state}"><span>Today</span><i style="width:${w(b)}%"></i><b>${R.nowTxt}</b></div></div>`;
+      bars=`<div class="pp-bars" role="img" aria-label="First plan: debt-free by ${R.baseEndTxt}. Today's plan: ${R.nowTxt}."><div class="pp-bar"><span>First plan</span><i style="width:${w(a)}%"></i><b>${R.baseEndTxt}</b></div><div class="pp-bar now ${R.nowEnd>R.baseEnd?'behind':R.state}"><span>${R.state==='plan'?'New plan':'Today'}</span><i style="width:${w(b)}%"></i><b>${R.nowTxt}</b></div></div>`;
     }
-    const by = (R.state==='ahead' || R.state==='on') ? `<p class="pp-by">You did this by paying. Premium measures it.</p>` : '';
     let fix='';
-    if(open && R.state==='behind'){
+    if(open && R.state==='behind' && !R.back){
       const F=R.fix;
       fix = !F ? `<p class="pp-fix">Log each payment, and check back next month.</p>`
         : `<p class="pp-fix"><b>One fix:</b> pay <b>${fmtPlain(F.add)} more a month</b>${F.log?', starting with this month,':''} to ${R.baseEnd!=null?`get back to ${R.baseEndTxt}`:'give your plan an end date'}.</p><button type="button" class="btn pp-btn" onclick="ppGo('slider',${F.add})">Try it on the slider</button>`;
     }
-    body = bars+by+fix;
+    body = bars+ppByHtml(R)+fix;
   }
-  const how = demo || R.state==='new' ? '' : `<p class="pp-fine">${R.B && R.B.d ? `First plan saved on ${R.baseTxt}, from your debts and payments that day. ` : ''}Today's plan uses the same rules as your date at the top. Estimates, not advice.</p>`;
+  const how = demo || R.state==='new' ? '' : `<p class="pp-fine">${R.B && R.B.d ? `First plan: your debts and payments on ${R.baseTxt}.${R.cut?' A debt you took out of the list is left out of it.':''} ` : ''}Today's plan uses the same rules as your date at the top. Estimates, not advice.</p>`;
   const lock = open ? '' : `<p class="pp-lock">Premium checks this every month and shows the change in months and dollars.</p><button type="button" class="btn btn-primary pp-cta" onclick="ppGo('upgrade')">Get Premium, $12 a month</button>`;
   return `<section class="pp${open?'':' pp-locked'}" aria-labelledby="pp-title" data-pp="${R.state}" data-locked="${open?0:1}"><div class="pp-top"><h3 id="pp-title">Your progress, measured</h3>${tag}</div>
     <p class="pp-head">${ppHead(R)}</p>${body}${open?how:''}${lock}</section>`;
@@ -16865,18 +17487,22 @@ function ppGo(k, add){
   if(k==='slider'){ try{ if(+add>0) dtExtraTry(dtPlanExtra()+(+add),'progress'); }catch(e){} dtJump('slider'); return; }
 }
 function ppFresh(){
-  try{ if(!currentUser || currentUser.isDemo) return; state.premBase=ppSnap(); save(); QA.log('prem_base_made',{src:'fresh'}); }catch(e){}
-  ppRender(); showToast('<strong>New first plan saved.</strong><br>Your first check-in is in '+PP_NEW_DAYS+' days.');
+  try{ if(!currentUser || currentUser.isDemo) return; if(ppOld()){ showToast('Answer the month question first, so the new plan starts from what you owe today.'); return; } state.premBase=ppSnap(); save(); QA.log('prem_base_made',{src:'fresh'}); }catch(e){}
+  ppRender(); try{ dcRender(); }catch(e){} showToast('<strong>New first plan saved.</strong><br>From now on, your month check compares with today.');
 }
-// The paywall's first lines, in the person's own numbers: their measured progress when they are ahead, else what $50 more a month
+// The paywall's first lines, in the person's own numbers: what they have paid ahead, else what their new plan would do, else what $50 more a month
 // would do on their real debts (pitSim). null when neither is real, and the paywall leads with the plain benefits.
 function pwLead(){
   try{
     if(!currentUser || currentUser.isDemo || window._lpSandbox) return null;
     const R=ppCalc();
-    if(R && R.state==='ahead' && !R.noEnd && (R.months>=1 || R.interest>=5)) return { kind:'progress',
+    if(R && R.real && !R.noEnd && (R.months>=1 || R.interest>=5)) return { kind:'progress',
       title: R.months>=1 ? `You are ${dtMo(R.months)} ahead of your first plan` : 'You are paying less interest than your first plan',
-      line: `${R.interest>=5?`That is about <b style="color:var(--text)">${fmtW(R.interest)} less interest</b>. `:''}You did this by paying. Premium measures it.` };
+      line: `${R.interest>=5?`That is about <b style="color:var(--text)">${fmtW(R.interest)} less interest</b>. `:''}By paying, you owe ${fmtW(R.owes)} less than that plan expected by now. Premium measures it.` };
+    // only planned, not paid: said as a plan, never as something the person has done
+    if(R && R.state==='plan' && !R.noEnd) return { kind:'plan',
+      title: R.pm>=1 ? `If you keep your new plan, you finish ${dtMo(R.pm)} sooner` : `If you keep your new plan, you pay ${fmtW(R.pi)} less interest`,
+      line: `${R.pm>=1 && R.pi>=5?`That is about <b style="color:var(--text)">${fmtW(R.pi)} less interest</b> than your first plan. `:''}Premium checks each month that you are still on it.` };
     if(!ppDebtsNow().length) return null;
     const ex=dtPlanExtra(), a=pitSim(ex), b=pitSim(ex+50);
     if(!b.canFinish) return null;
@@ -16885,6 +17511,477 @@ function pwLead(){
     if(di<1 && dm<1) return null;
     return { kind:'plus50', title: di>=1 ? `$50 more a month saves you about ${fmtW(di)} in interest` : `$50 more a month ends your debt ${dtMo(dm)} sooner`,
       line: `${di>=1 && dm>=1?`It also ends your debt <b style="color:var(--text)">${dtMo(dm)} sooner</b>. `:''}Premium checks your plan each month, so you know you are still on track.` };
+  }catch(e){ return null; }
+}
+
+// ══════════════════════════════════════════
+// THE MONTH CHECK: one question a month, "Did you make your January payments?", and the answer straight away.
+// It is the only monthly question a person with debts is asked: the old new-month check-in card, its Next step and the Debt Pro
+// check-in step aside for it (mcDue, dpCkHtml), and balances typed in any of them count as an answer.
+// Free for everyone: the question, logging, the new balance and the new date. Premium: the comparison with the first plan (ppCalc)
+// and one next move.
+// state.mck: a (answers by month: k yes | amt | bal | log | no, and the day), later (ask again from this day), r (the last answer,
+// for the result card: month, what was owed before, the day, x once it is closed).
+// A month that ended without an answer is asked about first, by name, and a yes logs it in that month with that month's interest.
+// ══════════════════════════════════════════
+const DC_KEEP=36, DC_PAST=6;
+function dcS(){ let S=state.mck; if(!S || typeof S!=='object' || Array.isArray(S)) S=state.mck={v:1}; if(!S.a || typeof S.a!=='object' || Array.isArray(S.a)) S.a={}; return S; }
+function dcIso(v){ return typeof v==='string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : ''; }
+function dcChecks(){ try{ const a=state.mck&&state.mck.a; return a && typeof a==='object' ? Object.keys(a).filter(k=>/^\d{4}-\d{2}$/.test(k) && a[k]).length : 0; }catch(e){ return 0; } }
+function dcOwed(){ return dtR2((state.debts||[]).reduce((t,d)=>t+dtBal(d),0)); }
+function dcYmAt(i){ return Math.floor(i/12)+'-'+String(i%12+1).padStart(2,'0'); }
+function dcMon(ym){ const i=dtYmIdx(ym); return i==null?'':new Date(Math.floor(i/12), i%12, 1).toLocaleDateString('en-CA',{month:'long'}); }
+function dcList(a){ return a.length<2?(a[0]||''):a.slice(0,-1).join(', ')+' and '+a[a.length-1]; }
+function dcPlus(n){ const t=frToday(); t.setDate(t.getDate()+n); return t; }
+// Someone whose trial would be over before the next 1st comes round is asked once from day 14, about this month
+function dcEarly(){
+  try{ if(isPremium()) return false; const end=trialEndDate(), c=Date.parse(currentUser.createdAt); if(!end || !(c>0) || getTrialDaysLeft()<=0) return false;
+    const n1=frFirstOfNext(), age=Math.floor((Date.now()-c)/864e5);
+    return age>=14 && frIso(end)<=frIso(new Date(n1.getFullYear(), n1.getMonth(), 3, 12)); }catch(e){ return false; }
+}
+// The months before this one that a debt still has open: after the month it was added, and after the last month settled
+function dcPastOf(d){
+  const c=dtYmIdx(dtYm()), a=dtYmIdx(d.intYm), b=dtYmIdx(d.at), out=[]; if(!(dtBal(d)>0) || a==null || dtHole(d)) return out;
+  for(let i=Math.max(a, b==null?a:b)+1;i<c && out.length<40;i++) out.push(dcYmAt(i)); return out;
+}
+// What to ask now, or null. {k:'guess', d, i} confirm a payment we filled in; {k:'past', ms, rows, amt} months that ended;
+// {k:'old'} too long ago to walk through month by month, so only the balance; {k:'now', ym, rows, amt, part, early}
+function dcAsk(){
+  try{
+    if(smQuiet() || !ppDebtsNow().length) return null;
+    try{ if(dtExNote()) return null; }catch(e){}
+    const S=state.mck||{}, ym=dtYm(), today=frIso(frToday()), A=S.a&&typeof S.a==='object'?S.a:{};
+    if(dcIso(S.later) && S.later>today) return null;
+    const mcDone=typeof mcS==='function' && mcS().last===ym;
+    let q=null;
+    const past=[]; (state.debts||[]).forEach((d,i)=>{ if(!d) return; const L=dcPastOf(d); if(L.length) past.push({d,i,L}); });
+    if(past.length && !mcDone){
+      const ms=[...new Set(past.flatMap(x=>x.L))].sort();
+      if(ms.length>DC_PAST) q={k:'old', ms, was:dtMonthName(past[0].d.intYm)};
+      else { const T=dcWalk(ms, false); q={k:'past', ms, amt:T.pay, each:dtR2(T.pay/ms.length), rows:past}; if(!(q.amt>0)) q=null; }
+    }
+    if(!q && !mcDone && !A[ym]){
+      const P=dtMonthPlan(dtPlanExtra()), early=dcEarly();
+      const bank=P?dtBankRows(P).map(x=>x.r):[];
+      const rows=P?P.rows.filter(r=>r.d && r.pay>0 && r.left>0 && bank.indexOf(r)<0 && (!dtNewThisMonth(r.d) || (early && (!r.d.at || String(r.d.at)<=frIso(dcPlus(-3)))))):[];
+      if(rows.length) q={k:'now', ym, rows, amt:dtR2(rows.reduce((t,r)=>t+r.left,0)), part:rows.some(r=>r.logged>0.004) || (P.logged>0.004), early:rows.every(r=>dtNewThisMonth(r.d))};
+    }
+    if(!q) return null;
+    if(q.k!=='old'){ const g=(state.debts||[]).findIndex(d=>d && dtBal(d)>0 && ppGuessPay(d)); if(g>=0) return {k:'guess', d:state.debts[g], i:g}; }
+    return q;
+  }catch(e){ console.warn('month check',e); return null; }
+}
+function dcAsking(){ const q=dcAsk(); return !!q && q.k!=='guess'; }   // the question is on screen, so the Debt page's own "I paid them all" steps aside
+function dcDue(){ return !!dcAsk(); }
+// The next day the question comes back: for the progress card
+function dcNextDate(){
+  try{ const S=state.mck||{}, t=frIso(frToday()); if(dcIso(S.later) && S.later>t) return new Date(S.later+'T12:00:00'); if(dcAsk()) return frToday();
+    const c=Date.parse(currentUser.createdAt), end=trialEndDate(), n1=frFirstOfNext();
+    if(!isPremium() && end && c>0 && !(S.a&&S.a[dtYm()]) && frIso(end)<=frIso(new Date(n1.getFullYear(), n1.getMonth(), 3, 12))){ const d=new Date(c); d.setDate(d.getDate()+14); d.setHours(12,0,0,0); if(frIso(d)>t && d<n1) return d; }
+    return n1; }catch(e){ return null; }
+}
+// Months that ended, walked one at a time the way pitSim does: a month of interest, then the payments. write: put it in the books.
+// pays: what was really paid on each debt (by index), when the person said a different amount; 0 on a debt adds its interest only.
+function dcWalk(ms, write, pays){
+  const X=(state.debts||[]).map((d,i)=>({d,i,L:d?dcPastOf(d):[],bal:d?dtRaw(d):0,min:dtMin(d),rate:dtRate(d)})).filter(x=>x.L.length), txs=[]; let pay=0, int=0;
+  const all=X.length===ppDebtsNow().length, strat=state.debtStrategy==='avalanche'?'avalanche':'snowball';
+  ms.forEach(ym=>{
+    const R=X.filter(x=>x.bal>0.004 && x.L.indexOf(ym)>=0); let pool=all?dtPlanExtra()+dtFreed():0;
+    R.forEach(x=>{ x.int=dtR2(x.bal*x.rate/1200); x.due=dtR2(x.bal+x.int); x.p=Math.min(x.min,x.due); pool+=x.min-x.p; });
+    if(pays) R.forEach(x=>{ x.p=Math.min(Math.max(0,+pays[x.i]||0),x.due); });
+    else R.slice().sort(dtCmp(strat)).forEach(x=>{ if(pool>0.004){ const a=Math.min(pool,x.due-x.p); x.p+=a; pool-=a; } });
+    R.forEach(x=>{ x.p=dtR2(x.p); pay+=x.p; int+=x.int; x.bal=dtR2(Math.max(0,x.due-x.p));
+      if(!write) return; const d=x.d, i=dtYmIdx(ym), last=new Date(Math.floor(i/12), i%12+1, 0, 12);
+      const tx=x.p>0 ? {type:'payment', amount:x.p, int:x.int, date:frIso(last)} : {type:'charge', est:true, amount:x.int, int:x.int, intMonths:1, date:frIso(last), note:`Estimated interest for ${dcMon(ym)}`};
+      tx.intFrom=d.intYm||''; tx.atFrom=Number(d.intAt)||0; d.intYm=ym; d.intAt=last.getTime();
+      if(!d.origBalance) d.origBalance=dtRaw(d); d.balance=x.bal; if(d.balance>d.origBalance) d.origBalance=d.balance;
+      if(x.bal<=0){ d.balance=0; delete d.freed; } tx.balance=d.balance; dtPushTx(d,tx); txs.push({d,tx,cleared:d.balance===0}); });
+  });
+  return {pay:dtR2(pay), int:dtR2(int), txs};
+}
+// Keep an answer. was: what was owed before it.
+function dcNote(k, yms, was, txs){
+  const S=dcS(), t=dpTodayIso(); (yms||[]).forEach(m=>{ S.a[m]={k, d:t}; });
+  const ks=Object.keys(S.a).sort(); while(ks.length>DC_KEEP) delete S.a[ks.shift()];
+  delete S.later; const m=(yms||[]).slice(-1)[0]||dtYm(); S.r={m, k, was:dtR2(+was||0), now:dcOwed(), d:t};   // now: what was owed right after the answer, so later changes to the list never change it
+  window._dcU=txs&&txs.length?Object.assign(window._dcPre||{},{txs, yms:(yms||[]).slice()}):null; window._dcPre=null;
+}
+function dcRedraw(focus){
+  try{ save(); }catch(e){} try{ renderDebt(); }catch(e){} try{ renderDashboard(); }catch(e){} try{ renderDashboardPlus(); }catch(e){} dcAfterKeep();
+  if(focus) setTimeout(()=>{ try{ const pg=dpOnDebtPage()?'dc-debt':'dc-dash', h=document.querySelector('#'+pg+' .dc-h'); if(h){ h.tabIndex=-1; h.focus({preventScroll:true}); const r=h.getBoundingClientRect(); if(r.top<60 || r.top>innerHeight*0.7) h.scrollIntoView({behavior:dtReduce()?'auto':'smooth',block:'center'}); } }catch(e){} },40);
+}
+// Asked early (dcEarly), in the month the debts were added: that month's regular payment becomes the first plan's start, so making it
+// reads as "right on", not as a month ahead. Undo puts the first plan back.
+function dcEarlyBase(){ try{ const B=state.premBase; if(!B || B.v!==2 || !ppDebtsNow().length || String(B.d).slice(0,7)!==dtYm()) return; state.premBase=ppSnap(B.extra||0); }catch(e){} }   // dated today: it starts from what is owed after this payment
+function dcAfter(){ try{ recordActivity(); checkJourneyMilestone(); }catch(e){} }
+function dcLog(n,p){ try{ QA.log(n,p||{}); }catch(e){} }
+function dcYes(){
+  const q=dcAsk(); if(!q || smQuiet()) return; const was=dcOwed();
+  dcBefore();
+  if(q.k==='past'){ const W=dcWalk(q.ms,true); if(!W.txs.length) return; const g=W.txs.find(x=>x.cleared); if(g) dtCelebrate(g.d); dcNote('yes',q.ms,was,W.txs); dcLog('month_check_ans',{k:'yes',past:q.ms.length}); }
+  else if(q.k==='now'){ const R=dtQuickLogAll({rows:q.rows, quiet:true}); if(!R) return; dcNote('yes',[q.ym],was,R.txs); if(q.early) dcEarlyBase(); dcLog('month_check_ans',{k:'yes',past:0,early:!!q.early}); }
+  else return;
+  dcAfter(); dcRedraw(true);
+}
+// Not yet: asked again in a few days, or the day after the last due date this month when those are known
+function dcNotYet(){
+  const q=dcAsk(); if(!q || smQuiet()) return;
+  if(q.k==='past'){   // the month is over: no payment was made, so its interest is added and the question moves on to this month
+    dcBefore(); const was=dcOwed(), W=dcWalk(q.ms,true,{}); dcNote('no',q.ms,was,W.txs); dcLog('month_check_ans',{k:'no',past:q.ms.length}); dcRedraw(true); return; }
+  const t=frToday(), last=pdLast(t.getFullYear(),t.getMonth()); let d=dcPlus(4);
+  try{ const due=Math.max(0,...(q.rows||[]).map(r=>+r.d.due||0)); if(due>t.getDate()){ const x=new Date(t.getFullYear(),t.getMonth(),Math.min(due,last)+1,12); if(x>d) d=x; } }catch(e){}
+  try{ const end=trialEndDate(); if(q.early && end){ const x=new Date(end); x.setDate(x.getDate()-1); x.setHours(12,0,0,0); if(d>x) d=x; } }catch(e){}
+  if(frIso(d)<=frIso(t)) d=dcPlus(1);
+  dcS().later=frIso(d); dcLog('month_check_ans',{k:'later',old:q.k==='old'}); dcRedraw();
+  showToast(`<strong>No problem.</strong> We will ask again on ${d.toLocaleDateString('en-CA',{month:'long',day:'numeric'})}.`);
+}
+function dcGuess(i){
+  const d=(state.debts||[])[i], el=document.querySelector((dpOnDebtPage()?'#dc-debt':'#dc-dash')+' .dc-in input'), er=document.querySelector((dpOnDebtPage()?'#dc-debt':'#dc-dash')+' .dc-err'); if(!d || !el) return;
+  const v=dpNum(el.value); if(!(v>0) || v>DT_MAX_MIN){ if(er) er.textContent='Type what you pay each month, for example 150.'; el.focus(); return; }
+  const ch=Math.abs(v-dtMin(d))>0.004; d.min=dtR2(v); delete d.payEst;
+  try{ if(!dtEstDebt() && state.fr && !(state.debts||[]).some(x=>x&&ppGuessRate(x))) state.fr.est=false; }catch(e){}
+  dcLog('month_check_pay',{changed:ch}); dcRedraw(true);
+}
+// "A different amount": what was paid on each debt, or what is owed now, whichever is easier
+function dcOther(mode){
+  const q=dcAsk(); if(!q || q.k==='guess' || smQuiet()) return;
+  const one=q.k==='now' || (q.k==='past' && q.ms.length===1); if(!mode) mode=one?'paid':'owe'; if(!one) mode='owe';
+  const mon=q.k==='now'?dcMon(q.ym):q.k==='past'?dcMon(q.ms[0]):'';
+  const W=q.k==='past'?dcWalkRows(q):null;
+  const L=mode==='paid' ? (q.k==='now'?q.rows.map(r=>({d:r.d,i:r.idx,v:r.left})):W) : (state.debts||[]).map((d,i)=>({d,i})).filter(x=>x.d && dtBal(x.d)>0);
+  const seg=one?`<div class="pd-chips dc-seg" role="group" aria-label="What is easier to type?"><button type="button" aria-pressed="${mode==='paid'}" onclick="dcOther('paid')">What I paid</button><button type="button" aria-pressed="${mode==='owe'}" onclick="dcOther('owe')">What I owe now</button></div>`:'';
+  const rows=L.map(x=>`<div class="mc-row"><label for="dco-${x.i}">${escHtml(String(x.d.name||'Debt'))}</label><div class="mc-in"><span aria-hidden="true">$</span><input id="dco-${x.i}" data-i="${x.i}" type="number" inputmode="decimal" min="0" step="0.01" ${mode==='paid'?`value="${dtR2(x.v)}"`:`placeholder="${dtR2(dtRaw(x.d))}"`} onkeydown="if(event.key==='Enter')dcOtherSave()"></div></div>`).join('');
+  dtqOpen(mode==='paid'?`What did you pay in ${mon}?`:'What do you owe now?', mode==='paid'?'Change any amount. Use 0 if you paid nothing on it.':'From your statement or your bank\'s app. Leave one blank if you do not know it. Use 0 if it is paid off.',
+    `${seg}${rows}<div class="mc-err" id="dco-err" role="alert"></div>`, `<button type="button" class="x" onclick="dtqClose()">Cancel</button><button type="button" class="go" onclick="dcOtherSave()">Save</button>`);
+  window._dtq={k:'dc', mode, was:dcOwed()};
+}
+function dcWalkRows(q){ const m=q.ms[0]; return q.rows.filter(x=>x.L.indexOf(m)>=0).map(x=>({d:x.d,i:x.i,v:Math.min(dtMin(x.d), dtR2(dtBal(x.d)*(1+dtRate(x.d)/1200)))})); }
+function dcOtherSave(){
+  const o=window._dtq, q=dcAsk(), err=document.getElementById('dco-err'); if(!o || o.k!=='dc' || !q || q.k==='guess') return; const vals={}; let n=0, sum=0;
+  for(const el of document.querySelectorAll('#dtq-ov input[data-i]')){ const raw=String(el.value).trim(), v=dpNum(raw), d=(state.debts||[])[+el.dataset.i];
+    if(raw==='' && o.mode==='owe' && !el.validity.badInput) continue;
+    if(!Number.isFinite(v) || v<0 || v>DT_MAX_BAL){ if(err) err.textContent=`Check the number for ${String((d&&d.name)||'that debt')}. Use 0 or more.`; el.focus(); return; }
+    vals[+el.dataset.i]=dtR2(v); n++; sum+=v; }
+  if(o.mode==='owe' && !n){ if(err) err.textContent='Type at least one balance.'; return; }
+  if(o.mode==='paid' && !(sum>0)){ if(err) err.textContent='Type what you paid, or tap Cancel and choose '+(q.k==='past'?'No.':'Not yet.'); return; }
+  dcBefore(); const was=dcOwed(), txs=[]; let gone=null, months=q.k==='now'?[q.ym]:q.ms.slice();
+  if(o.mode==='paid'){
+    if(q.k==='past'){ const W=dcWalk(q.ms,true,vals); W.txs.forEach(x=>{ txs.push(x); if(x.cleared) gone=x.d; }); }
+    else q.rows.forEach(r=>{ const v=vals[r.idx]||0, d=r.d;
+      if(v>0){ const R=dtPay(d,v); if(R){ txs.push({d,tx:R.tx}); if(R.cleared) gone=d; } }
+      else { const int=dtPendingInt(d); if(int>0 && dtGap(d)===1){ const tx={type:'charge',est:true,amount:int,int,intMonths:1,date:dpTodayIso(),note:`Estimated interest for ${dcMon(q.ym)}`}; dtMark(d,tx); d.balance=dtR2(dtRaw(d)+int); if(d.balance>(+d.origBalance||0)) d.origBalance=d.balance; tx.balance=d.balance; dtPushTx(d,tx); txs.push({d,tx}); } } });
+    dcNote('amt',months,was,txs); if(q.early && sum<=q.amt+0.01) dcEarlyBase();
+  } else {
+    // a typed balance is the real number. It closes the months before it, and a lower one means this month was paid at the bank.
+    const S=mcS(); (state.debts||[]).forEach((d,i)=>{ if(vals[i]==null) return; const v=vals[i];
+      if(Math.abs(v-dtR2(dtRaw(d)))<0.005){ dtSeen(d); return; }
+      const low=v<dtRaw(d); txs.push({d,tx:dtSetBalance(d, v<=0.01?0:v, 'Monthly check-in', true)}); if(!(dtBal(d)>0)){ gone=d; return; }
+      if(low && !dtNewThisMonth(d)){ const P=dtMonthPlan(dtPlanExtra()), r=P&&P.rows.find(z=>z.d===d), B=r?dtBankPaid(d,r):null, tx=B?dtMarkPaidOut(d,B.cnt,B):null; if(tx) txs.push({d,tx}); } });
+    S.last=dtYm(); if(!S.since) S.since=S.last; months.push(dtYm()); dcNote('bal',[...new Set(months)],was,txs);
+  }
+  if(gone) dtCelebrate(gone);
+  dcLog('month_check_ans',{k:o.mode==='paid'?'amt':'bal',past:q.k==='now'?0:q.ms.length});
+  dtqClose(); dcAfter(); dcRedraw(true);
+}
+// Balances typed in the older check-in sheet (an email link, or a person with a home fund too) are an answer as well
+function dcTyped(was){ try{ if(smQuiet() || !(was>0)) return; dcNote('bal',[dtYm()],was,null); }catch(e){} }
+// Undo puts back everything an answer changed, not only the payments: the state is kept as text before it (dcBefore) and after it
+// (dcAfterKeep). A debt still as the answer left it goes back exactly; one changed since only has the answer's own rows taken out.
+// Everything else the answer touched goes back too. Things the person did in between (an expense, a new debt) are never touched.
+const DC_OWN=['mck','mc','premBase','dpCk','debtAch','nwHistory','debtFreed','debtFreedLate','debtFreedWas','debtNote','act','celebratedStages'], DC_DAY=['streakCount','longestStreak','lastActivityDate','shields','daily','badges','milestones'];
+function dcTxt(){ const o={}; try{ Object.keys(state).forEach(k=>{ if(k!=='debts'){ const j=JSON.stringify(state[k]); if(j!==undefined) o[k]=j; } }); }catch(e){} return o; }
+function dcBefore(){ try{ window._dcPre={pre:dcTxt(), dPre:new Map((state.debts||[]).filter(Boolean).map(d=>[d,JSON.stringify(d)]))}; }catch(e){ window._dcPre=null; } }
+function dcAfterKeep(){ try{ const U=window._dcU; if(U && U.pre && !U.post){ U.post=dcTxt(); U.dPost=new Map((state.debts||[]).filter(Boolean).map(d=>[d,JSON.stringify(d)])); } }catch(e){} }
+function dcUndo(btn){
+  try{ if(btn && btn.closest && btn.closest('#rollover-toast')) toastPartDone(btn); }catch(e){}
+  const U=window._dcU; window._dcU=null; if(!U || smQuiet()) return;
+  const now=dcTxt(), post=U.post||{}, pre=U.pre||{}; let n=0; const back=new Set();
+  if(U.dPost) (state.debts||[]).forEach(d=>{ const a=U.dPre.get(d), z=U.dPost.get(d); if(a===undefined || z===undefined) return;
+    if(a!==z && JSON.stringify(d)===z){ const v=JSON.parse(a); Object.keys(d).forEach(k=>{ delete d[k]; }); Object.assign(d,v); back.add(d); n++; } });
+  U.txs.slice().reverse().forEach(x=>{ if(!back.has(x.d) && (state.debts||[]).indexOf(x.d)>=0 && dtRemoveTx(x.d,x.tx)) n++; });
+  if(!n){ showToast('That can no longer be undone here. Open the debt and remove it from its history.'); return; }
+  // the day's streak and quest go back only when nothing else was logged after the answer
+  const other=Object.keys(now).some(k=>!DC_OWN.includes(k) && !DC_DAY.includes(k) && ['expenses','income','bills','homeFund','portfolio','nsj'].includes(k) && now[k]!==post[k]);
+  new Set([...Object.keys(pre),...Object.keys(now)]).forEach(k=>{ const own=DC_OWN.includes(k), day=DC_DAY.includes(k); if(now[k]===pre[k] || (day && other)) return;
+    if(own || day || now[k]===post[k]){ if(pre[k]===undefined) delete state[k]; else state[k]=JSON.parse(pre[k]); } });
+  window._dtCele=null; dcLog('month_check_undo',{}); dcRedraw(true); showToast('Taken back. Your balances are as they were.');
+}
+// Payments logged one by one, or with "I paid them all", answer the question too. An answer whose payments were all removed is asked again.
+function dcSync(){
+  try{
+    if(smQuiet() || window._qsLoadedFor!==currentUser.id && !currentUser.id) return; const ym=dtYm(), S0=state.mck, A=S0&&S0.a&&S0.a[ym], P=dtMonthPlan(dtPlanExtra()); if(!P) return;
+    const due=P.rows.filter(r=>r.d && r.pay>0 && !dtNewThisMonth(r.d)), some=P.rows.some(r=>r.logged>0.004);
+    if(A && (A.k==='yes'||A.k==='log') && !some && P.left>0){ const S=dcS(); delete S.a[ym]; if(S.r && S.r.m===ym) delete S.r; return; }
+    if(!A && due.length && due.every(r=>r.done) && due.some(r=>r.logged>0.004)){
+      let was=dcOwed(); (state.debts||[]).forEach(d=>(d.transactions||[]).forEach(t=>{ if(t && t.type==='payment' && !dtIsMatch(t) && !t.paidOut && String(t.date||'').startsWith(ym)) was+=(+t.amount||0)-(+t.int||0); }));
+      const U=window._dcU; dcNote('log',[ym],was,null); window._dcU=U; dcLog('month_check_ans',{k:'log',past:0});
+    }
+  }catch(e){ console.warn('month check sync',e); }
+}
+// ── The answer ──
+function dcResOn(){ try{ const r=!smQuiet() && state.mck && state.mck.r; if(!r || typeof r!=='object' || r.x || !dcIso(r.d) || !ppDebtsNow().length) return null; const n=dayDiff(r.d,dpTodayIso()); return n>=0 && n<=2 ? r : null; }catch(e){ return null; } }
+function dcResNext(go){ const S=dcS(); if(S.r) S.r.x=1; window._dcU=null; window._dcMore=0; dcLog('month_check_next',{to:go||'done'}); dcRedraw(true); }
+// The Premium line: the comparison with the first plan and one next move, from ppCalc
+function dcPremHtml(){
+  const R=ppCalc(true); if(!R) return '';
+  const move=()=>{ try{ if(pyOffer() || dcAskNext()) return '';   // the card's own button is the next move
+     const x=dtPlanExtra(), a=pitSim(x), b=pitSim(x+25); if(!a.canFinish||!b.canFinish) return ''; const m=a.months-b.months; return m>=1?` Next move: $25 more a month would end it ${dtMo(m)} sooner.`:''; }catch(e){ return ''; } };
+  const plan=R.planned && R.pm>=0 && !R.noEnd ? ppPlanTxt(R, R.state==='ahead' && R.pm>=1) : '';
+  if(R.state==='more' && R.fixed) return `${ppHead(R)} That comes from a balance you typed in.<span class="pp-two"><button type="button" class="dt-linkbtn" onclick="ppPaidIt()">I paid it</button><button type="button" class="dt-linkbtn" onclick="ppFresh()">The old number was wrong</button></span>`;
+  if(R.state==='more') return `${R.owedMore?ppHead(R)+' Your first plan did not count that.':"Your first plan did not have all of today's debts."} <button type="button" class="dt-linkbtn" onclick="ppFresh()">Start a new first plan</button>`;
+  if(R.state==='new') return '';
+  if(R.never) return 'At these payments there is no end date yet. Raising one payment gives you one.';
+  if(R.noEnd) return ppHead(R);
+  if(R.state==='ahead') return `<b>By paying:</b> ${R.months>=1?`you are ${dtMo(R.months)} ahead of your first plan${R.interest>=5?`, about ${fmtW(R.interest)} less interest`:''}`:`you will pay about ${fmtW(R.interest)} less interest than in your first plan`}.${plan?` <b>If you keep your new plan:</b> ${plan}.`:move()}`;
+  if(R.state==='behind'){ const F=R.fix; return `${R.months<=-1?`You are ${dtMo(-R.months)} behind your first plan.`:'You are a little behind your first plan.'} ${R.back?'Your new plan already gets it back.':F?`<b>${fmtPlain(F.add)} more a month</b> gets it back. <button type="button" class="dt-linkbtn" onclick="showPage('debt');ppGo('slider',${F.add})">Try it</button>`:'Next month is a fresh start.'}`; }
+  if(R.state==='plan') return `${R.wait?'':'<b>Right on your first plan.</b> '}If you keep your new plan, ${plan||'it ends sooner'}.`;
+  if(R.state==='slower') return `What you owe is right on your first plan. Your new payments end it ${dtMo(-R.pm)} later.`;
+  if(R.rest) return `Pay the other <b>${fmtPlain(R.rest)}</b> this month and you are right on your first plan.`;
+  return `<b>Right on your first plan.</b>${move()}`;
+}
+function dcResHtml(r){
+  const today=dcOwed(), now=Number.isFinite(+r.now)&&+r.now>=0&&r.now!=null?dtR2(+r.now):today, same=Math.abs(now-today)<0.005, diff=dtR2((+r.was||0)-now), sim=dtHeroSim(), open=canAccessPremium(), q=dcAskNext(), B=state.premBase;
+  const mv=diff>=0.5?`, down <b>${fmtW(diff)}</b>`:diff<=-0.5?`, up <b>${fmtW(-diff)}</b> with interest`:'';
+  const pn=pyDateNote(), date=(same?'':`Your debts changed after that, so today you owe ${fmtW(today)}. `)+(sim.canFinish?`Debt-free by about <b>${monthsToDateLabel(sim.months)}</b>.`:'No end date yet at these payments.')+(pn?' '+pn:'');
+  const tag=premTagInfo()?'<span class="ptag ptag-s">Premium</span>':'';
+  const prem=open?dcPremHtml():'';
+  const pr=open ? (prem?`<div class="dc-prem">${tag}<p>${prem}</p></div>`:'')
+    : `<div class="dc-prem"><p>Premium compares this with your first plan${B&&B.d?` from ${ppDay(B.d)}`:''} and gives you one next move.</p>${dcOneAsk()?'':'<button type="button" class="sm-next-alt" onclick="ppGo(\'upgrade\')">See Premium</button>'}</div>`;
+  const go=q?[`Next: ${dcMon(q)}`,'month']:pyOffer()?['Next: your paydays','payday']:['Done','done'];
+  const undo=window._dcU?`<button type="button" class="dt-linkbtn dc-undo" onclick="dcUndo()">Undo</button>`:'';
+  return `<div class="dc-k">${escHtml(dcMon(r.m))} check</div><h3 class="dc-h">${same?'You owe':'You owed'} about ${fmtW(now)}${mv}.</h3><p class="dc-p">${date}</p>${pr}
+    <div class="sm-next-acts"><button type="button" class="sm-next-go" onclick="dcResNext('${go[1]}')">${go[0]}</button>${undo}</div>`;
+}
+function dcAskNext(){ const q=dcAsk(); return q && q.k==='now' ? q.ym : null; }
+// ── The question ──
+function dcAskHtml(q){
+  const b=(fn,t,c)=>`<button type="button" class="${c||'sm-next-alt'}" onclick="${fn}">${t}</button>`;
+  if(q.k==='guess') return `<div class="dc-k">Month check</div><h3 class="dc-h">What do you pay on your ${escHtml(String(q.d.name||'debt').toLowerCase())} each month?</h3><p class="dc-p">We guessed ${fmtPlain(dtMin(q.d))}. Keep it if that is right.</p>
+    <div class="dc-row"><label class="dc-in"><span aria-hidden="true">$</span><input type="number" inputmode="decimal" min="0" step="any" value="${dtMin(q.d)}" aria-label="Monthly payment" onkeydown="if(event.key==='Enter')dcGuess(${q.i})"></label>${b(`dcGuess(${q.i})`,'That is right','sm-next-go')}</div><div class="dc-err" role="alert"></div>`;
+  if(q.k==='old') return `<div class="dc-k">Month check</div><h3 class="dc-h">What do you owe now?</h3><p class="dc-p">Your balances were last updated in ${q.was}. Type today's and your date is true again.</p><div class="sm-next-acts">${b("dcOther('owe')",'Type what I owe','sm-next-go')}${b('dcNotYet()','Not now')}</div>`;
+  const past=q.k==='past', mons=past?dcList(q.ms.map(dcMon)):dcMon(q.ym), nm=q.rows.length===1 && ppDebtsNow().length>1 ? escHtml(String(q.rows[0].d.name||''))+' ' : '', many=past&&q.ms.length>1, one=q.rows.length===1&&!many;
+  const amt=many?`about ${fmtPlain(q.each)} a month`:fmtPlain(q.amt);
+  return `<div class="dc-k">Month check</div><h3 class="dc-h">Did you make ${q.part&&!past?'the rest of ':''}your ${mons} ${nm}payment${one?'':'s'}, ${amt}?</h3>
+    <div class="dc-acts">${b('dcYes()','Yes','sm-next-go')}${b('dcOther()','A different amount')}${b('dcNotYet()',past?'No':'Not yet')}</div>`;
+}
+
+// ══════════════════════════════════════════
+// PAY IT EVERY PAYDAY: set half of the month's payments aside every 2 weeks (a quarter every week). The saving is real, and it
+// comes from paying one extra month a year, never from the split. Paid twice a month or monthly, nothing is saved and we say so.
+// How often and when the person is paid live in state.fr, the one shared place (pdKind, frPayNext). state.pyp: x (closed on this day),
+// seen (the numbers were shown), on (the day the running plan started), t0, done (set aside: date > amount and the month's total), sent.
+// ══════════════════════════════════════════
+const PY_N={w:52,'2w':26,sm:24,sm1:24,m:12}, PY_PER={w:'week','2w':'2 weeks',sm:'half month',sm1:'half month',m:'month'};
+function pyS(){ let S=state.pyp; if(!S || typeof S!=='object' || Array.isArray(S)) S=state.pyp={v:1}; if(!S.done || typeof S.done!=='object' || Array.isArray(S.done)) S.done={}; return S; }
+function pyFreq(){ try{ const k=pdKind(state.fr); if(k) return k; const p=state.dpPay; return p && typeof p==='object' && PY_N[p.f] ? p.f : null; }catch(e){ return null; } }
+function pyTotal(){ return dtR2(ppDebtsNow().reduce((t,d)=>t+dtMin(d),0)+dtPlanExtra()+dtFreed()); }
+// Only when the app knows the pay and the whole month's plan: is there room for the extra (more: dollars a month)? null when it does
+// not know. It reads the month's plan, never this week's safe to spend, so a week when rent is due changes nothing. Room is the pay
+// not in any jar, plus up to a quarter of the everyday jars.
+function pyFits(amt, more, T){
+  try{ const pay=pdUsualPay(); if(!(pay>0) || !(state.income||[]).length) return null; const B=(state.budgets||[]).filter(Boolean), g=b=>Math.max(0,+b.goal||0);
+    const ti=(state.income||[]).reduce((t,x)=>t+(+(x&&x.actual)||0),0), tg=B.reduce((t,b)=>t+g(b),0); if(!(ti>0) || !(tg>0)) return null;
+    const every=B.filter(b=>!bmFixedCat(b.cat)&&b.cat!=='Debt Payment').reduce((t,b)=>t+g(b),0), debt=B.filter(b=>b.cat==='Debt Payment').reduce((t,b)=>t+g(b),0);
+    return bdShortfall()<=0 && pay>amt && ti-tg-(+state.bdSaveKeep||0)+every/4 >= Math.max(0,T-debt)+more; }catch(e){ return null; }
+}
+// How many paydays land in each calendar month from here on (month index > count), from the saved payday. A payday already past this
+// month counts only when it was marked Done, or landed after the running plan started. null: no payday saved.
+let _pyMap={k:'',m:null};
+function pyMonths(f){
+  try{
+    const S=state.fr||{}; if((f!=='w'&&f!=='2w') || pdKind(S)!==f || !dcIso(S.next)) return null;
+    const t=frIso(frToday()), ms=t.slice(0,8)+'01', on=pyRunOn()?state.pyp.on:'', dn=on?Object.keys(state.pyp.done||{}).filter(x=>x>=ms&&x<=t&&pyDone(x)).sort():[], k=[f,S.next,S.setOn,t,on,(state.pyp||{}).from,dn.join()].join('|'); if(_pyMap.k===k) return _pyMap.m;
+    const a=new Date(S.next+'T12:00:00'), st=f==='w'?7:14; if(isNaN(a)||Math.abs(frDaysTo(a))>800) return null;
+    let d=a; while(frIso(d)>=ms) d=new Date(d.getFullYear(),d.getMonth(),d.getDate()-st,12);
+    const M={}, n=Math.ceil(50*366/st)+8; for(let i=0;i<n;i++){ d=new Date(d.getFullYear(),d.getMonth(),d.getDate()+st,12); const l=qsLandRaw(d), li=frIso(l); if(li<ms) continue;
+      if(!(frIso(d)>=S.next && li>=t) && !dn.includes(li) && !(on && li>on && li<=t && pyRealDay(d,li))) continue; const x=l.getFullYear()*12+l.getMonth(); M[x]=(M[x]||0)+1; }
+    _pyMap={k,m:M}; return M;
+  }catch(e){ return null; }
+}
+// The extra by month of the plan (pitSim's month 1, 2, 3...), for a payday split of amt against bills of T a month.
+// Payday saved: only the calendar months that really have an extra payday, and only what goes past that month's bills.
+// Not saved: the slowest it can come in, half the yearly extra in months 7, 13, 19 (every 2 weeks) or a quarter in 4, 7, 10 (weekly).
+function pyLump(f, amt, T, yr){
+  const M=pyMonths(f); if(!M) return f==='w' ? n=>n>1&&(n-1)%3===0?yr/4:0 : n=>n>1&&(n-1)%6===0?yr/2:0;
+  const cur=dtYmIdx(dtYm()), sh=dtShift(), first=cur+1+sh, sent=(Array.isArray((state.pyp||{}).sent)?state.pyp.sent:[]).filter(x=>x&&dtYmIdx(x.d)===cur).reduce((t,x)=>t+(+x.a||0),0);
+  const at=i=>Math.max(0,(M[i]||0)*amt-T);
+  return n=>{ const i=first+n-1; return n===1 ? (first>cur?at(first):0)+Math.max(0,at(cur)-sent) : at(i); };
+}
+// {f, amt, T, n, yr (extra dollars a year), sooner, saved, ends (no end date before, one now), end (when it ends), fits}. Every date
+// and dollar is pitSim with the extra in the months it comes in (pyLump), so it is the same math as every other date.
+function pyCalc(f){
+  try{
+    const T=pyTotal(), n=PY_N[f]; if(!(T>0) || !n) return null;
+    const amt=dtR2(f==='w'?Math.ceil(T/4*100-1e-6)/100:f==='m'?T:Math.ceil(T/2*100-1e-6)/100), yr=f==='w'||f==='2w'?dtR2(amt*n-T*12):0, ex=dtPlanExtra(), a=pitSim(ex), b=yr>0?pitSim(ex,{lump:pyLump(f,amt,T,yr)}):a;
+    const o={f,amt,T,n,yr,sooner:0,saved:0,ends:null,end:null,months:a.months};
+    if(yr>0){ if(a.canFinish&&b.canFinish){ o.sooner=a.months-b.months; o.saved=Math.max(0,Math.floor(a.interest-b.interest)); } else if(b.canFinish) o.ends=monthsToDateLabel(b.months); else return null; o.end=monthsToDateLabel(b.months); o.fits=pyFits(o.amt, yr/12, T); }
+    else if(!a.canFinish) return null;
+    o.win=o.sooner>=1||o.saved>=5||!!o.ends;
+    return o;
+  }catch(e){ return null; }
+}
+// Beside the debt-free date while the plan is running: what the plan makes it, with its cost, so the two never disagree
+function pyDateNote(){
+  try{ if(smQuiet() || !pyRunOn() || !canAccessPremium()) return ''; const c=pyCalc(pyFreq()); if(!c || !(c.yr>0) || !c.win || c.fits===false || !c.end) return '';
+    return c.sooner>=1||c.ends ? `<b>${c.end}</b> with your payday plan (about ${fmtW(c.yr)} more a year).` : ''; }catch(e){ return ''; }
+}
+function pyRunOn(){ const S=state.pyp; return !!(S && typeof S==='object' && dcIso(S.on)); }
+// What the card shows now: ask (how often), split (the numbers), date (which day), run (the running plan), or null
+function pyView(dash){
+  try{
+    if(smQuiet() || !ppDebtsNow().length) return null;
+    try{ if(dtExNote()) return null; }catch(e){}
+    const S=state.pyp&&typeof state.pyp==='object'?state.pyp:{}, f=pyFreq();
+    if(window._pyAsk) return {k:'ask'};
+    if(window._pyDate && f) return {k:'date',f};
+    if(pyRunOn() && f && canAccessPremium()){ const c=pyCalc(f); if(!c || (dash && !pyActive(c))) return null; return {k:'run',f,c}; }
+    if(f){ const c=pyCalc(f); if(!c) return null;
+      if(!window._pyOpen){ if(dcIso(S.x) || c.yr>0&&(!c.win||c.fits===false) || !(c.yr>0)&&!S.seen) return null; if(c.months<=3) return null; }
+      return {k:'split',f,c}; }
+    if(dcIso(S.x) && !window._pyOpen) return null;
+    const c=pyCalc('2w'); if(!c || !c.win || c.months<=3 || c.fits===false) return null;
+    if(dash && !smCapOk('pyq',4)) return null;
+    return {k:'ask'};
+  }catch(e){ console.warn('payday split',e); return null; }
+}
+function pyOffer(){ const v=pyView(true); return !!v && v.k!=='run'; }
+function pyPick(f){ if(!PY_N[f] || smQuiet()) return; const S=frS(); if(S.f!==f){ delete S.next; delete S.mday; } S.f=f; if(f==='sm') S.smLast=true; else delete S.smLast;
+  if(f==='sm') pySm(); const P=pyS(); P.seen=1; delete P.x; window._pyAsk=0; window._pyOpen=1; window._pdPick=null; dcLog('payday_split',{f}); dcRedraw(true); }
+// Twice a month needs no date: the 15th and the last day, the same as the rest of the app counts it
+function pySm(){ const S=frS(), k=pdKind(S), t=frToday(); if(S.next||(k!=='sm'&&k!=='sm1')) return; const d=pdAdvance(new Date(t.getFullYear(),t.getMonth()-1,1,12),k,0,t,false); if(d){ S.next=frIso(d); S.setOn=frIso(t); } }
+function pyClose(k){ const P=pyS(); P.x=dpTodayIso(); window._pyOpen=0; window._pyAsk=0; window._pyDate=0; dcLog('payday_split_close',{k:k||''}); dcRedraw(); }
+function pyOpen(){ window._pyOpen=1; dcRedraw(true); }
+function pyAskAgain(){ window._pyAsk=1; window._pyDate=0; dcRedraw(true); }
+// The running plan needs one real payday. It goes in the shared place, so the Budget page and Debt Pro do not ask again.
+function pyStart(){
+  if(smQuiet()) return; dcLog('payday_plan_tap',{open:canAccessPremium()});
+  if(!canAccessPremium()){ showPaywall('debt_payday'); return; }
+  const f=pyFreq(); if(!f) return; let d=null;
+  if(!pdKind(state.fr)){ const S=frS(), p=state.dpPay||{}; S.f=f==='sm1'?'sm':f; if(f==='sm') S.smLast=true; if((f==='w'||f==='2w')&&dcIso(p.anchor)){ const r=frRoll(p.anchor,f); if(r){ S.next=frIso(r); S.setOn=frIso(frToday()); } } }   // set in Debt Pro only: carried to the shared place
+  pySm(); try{ d=frPayNext(state.fr); }catch(e){}
+  if(!d){ window._pyDate=1; dcRedraw(true); return; }
+  pyGo();
+}
+function pyDateSave(){
+  const box=document.querySelector(dpOnDebtPage()?'#dc-debt':'#dc-dash'), el=box&&box.querySelector('input[type=date]'), er=box&&box.querySelector('.dc-err'), v=dcIso(el&&el.value), f=pyFreq(); if(!el||!f) return;
+  const d=v?new Date(v+'T12:00:00'):null; if(!d || isNaN(d) || frDaysTo(d)<0 || frDaysTo(d)>62){ if(er) er.textContent='Pick your next payday, today or later.'; el.focus(); return; }
+  const S=frS(); S.f=f; S.next=v; S.setOn=frIso(frToday()); if(f==='m') S.mday=pdMdayFor(d); else delete S.mday;
+  dcLog('payday_set',{f,w:'split'}); pyGo();
+}
+function pyGo(){ const P=pyS(); window._pyDate=0; window._pyOpen=0; P.on=dpTodayIso(); P.from=dcIso((state.fr||{}).next)||P.on; P.seen=1; delete P.x; window._pyNew=dpTodayIso(); dcLog('payday_plan_on',{f:pyFreq()}); dcRedraw(true); try{ dpRetry(); }catch(e){} }
+function pyStop(){ const P=pyS(); delete P.on; P.x=dpTodayIso(); dcLog('payday_plan_off',{}); dcRedraw(); showToast('<strong>Your payday plan is off.</strong> Your debts and your date did not change.'); }
+// Paydays from the last one that landed (up to 6 days ago, not before the plan started) onward: the day pay lands
+// Not before the payday the person typed: one still to come starts at the saved next payday (state.fr.next moves on only once it has
+// passed), and one that landed counts only from the first payday of the plan (state.pyp.from).
+function pyRealDay(d, li){ const S=state.fr||{}, P=state.pyp||{}, t=frIso(frToday()), i=frIso(d); return li>t ? i>=S.next : i>=S.next || (i>=(dcIso(P.from)||'') && i>=(dcIso(S.setOn)||'')); }
+function pyDays(n){
+  const S=state.fr||{}, k=pdKind(S), out=[]; if(!S.next||!k) return out; const a=new Date(S.next+'T12:00:00'); if(isNaN(a)) return out;
+  const t=frToday(), from=new Date(t.getFullYear(),t.getMonth(),t.getDate()-8,12), md=k==='m'?(pdMday(S.mday)||a.getDate()):0, on=String((state.pyp||{}).on||'');
+  let d=a; if(k==='w'||k==='2w'){ const st=k==='w'?7:14; if(frDaysTo(a)>800) return out; while(d>=from) d=new Date(d.getFullYear(),d.getMonth(),d.getDate()-st,12); } else d=new Date(from.getFullYear(),from.getMonth()-1,1,12);
+  d=pdAdvance(d,k,md,from,false);
+  for(let i=0;i<120 && d && !isNaN(d) && out.length<n;i++){ const l=qsLandRaw(d), li=frIso(l); if(frDaysTo(l)>=-6 && li>=on && pyRealDay(d,li) && !out.some(x=>x.iso===li)) out.push({iso:li,d:l}); d=pdAdvance(d,k,md,d,true); }
+  return out;
+}
+function pyDone(iso){ const v=(state.pyp&&state.pyp.done||{})[iso]; return v && typeof v==='object' && +v.a>0 ? v : null; }
+// Extra built up: in a month with one payday more than its bills need, what was set aside past that month's total. Less what was sent.
+function pyBuilt(){
+  const S=state.pyp||{}, by={}; let b=0; Object.keys(S.done||{}).forEach(k=>{ const v=pyDone(k); if(!v||!dcIso(k)) return; const m=k.slice(0,7), o=by[m]||(by[m]={a:0,t:0}); o.a+=dtClamp(v.a,0,DT_MAX_MIN); o.t=Math.max(o.t,dtClamp(v.t,0,DT_MAX_MIN)); });
+  Object.values(by).forEach(o=>{ b+=Math.max(0,o.a-o.t); }); return Math.max(0,dtR2(b-pySent()));
+}
+function pySent(){ return dtR2((Array.isArray((state.pyp||{}).sent)?state.pyp.sent:[]).reduce((t,x)=>t+dtClamp(x&&x.a,0,DT_MAX_MIN),0)); }
+function pyActive(c){ if(window._pyNew===dpTodayIso() || (state.pyp||{}).tap===dpTodayIso()) return true;   // started or marked today: the card stays for the day
+  return pyBuilt()>=1 || pyDays(2).some(x=>frDaysTo(x.d)<=0 && !pyDone(x.iso)); }
+function pyDoneTap(iso){
+  if(smQuiet()||!dcIso(iso)) return; const P=pyS(), c=pyCalc(pyFreq()); if(!c) return;
+  if(P.done[iso]) delete P.done[iso]; else P.done[iso]={a:c.amt,t:c.T};
+  P.tap=dpTodayIso(); const ks=Object.keys(P.done).sort(); while(ks.length>120) delete P.done[ks.shift()];
+  dcLog('payday_plan_done',{on:!!P.done[iso]}); dcRedraw();
+  try{ const b=document.querySelector((dpOnDebtPage()?'#dc-debt':'#dc-dash')+` [data-py="${iso}"]`); if(b) b.focus({preventScroll:true}); }catch(e){}   // the keyboard stays on the row just marked
+}
+// The first payday that is all extra: the one that takes its month past what the bills need
+function pyExtraDay(c){ if(!(c.yr>0)) return null; const by={}; for(const x of pyDays(c.f==='w'?30:16)){ const m=x.iso.slice(0,7); by[m]=(by[m]||0)+c.amt; if(by[m]>c.T+0.5) return x; } return null; }
+function pySend(){
+  if(smQuiet()) return; const amt=pyBuilt(), o=orderedDebts()[0]; if(!(amt>=1)||!o) return;
+  if(dtStale(o.d)){ showPage('debt'); dtStaleAsk(o.idx,amt); return; }
+  const R=dtPay(o.d,amt); if(!R) return; const P=pyS(); P.sent=(Array.isArray(P.sent)?P.sent:[]).concat([{d:dpTodayIso(),a:R.pay}]).slice(-60); if(R.cleared) dtCelebrate(o.d);
+  dcLog('payday_extra_sent',{}); dcAfter(); dcRedraw(true); showToast(`<strong>${fmtPlain(R.pay)} extra logged on ${escHtml(String(o.d.name||'your debt'))}.</strong>`);
+}
+// How far ahead the extra has put them: today's plan next to the same plan with that money still owed
+function pyAhead(){ const s=pySent(), o=orderedDebts()[0]; if(!(s>0)||!o) return null; try{ const ex=dtPlanExtra(), a=pitSim(ex), b=dtWithState({debts:state.debts.map((d,i)=>i===o.idx?Object.assign({},d,{balance:dtR2(dtRaw(d)+s)}):d)},()=>pitSim(ex)); return a.canFinish&&b.canFinish?{m:b.months-a.months,i:Math.round(b.interest-a.interest)}:null; }catch(e){ return null; } }
+function pyIcs(){
+  try{
+    const f=pyFreq(), c=pyCalc(f), L=pyDays(f==='w'?13:f==='m'?3:6).filter(x=>frDaysTo(x.d)>=0); if(!c||!L.length) return;
+    const now=new Date().toISOString().replace(/[-:]|\.\d+/g,''), esc=t=>String(t).replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,'), fold=l=>{ let o='', r=l; while(r.length>73){ o+=r.slice(0,73)+'\r\n '; r=r.slice(73); } return o+r; };
+    const t=`Set aside ${fmtPlain(c.amt)} for your debt`, out=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Qualisight//Payday plan//EN','CALSCALE:GREGORIAN'];
+    L.forEach(x=>out.push('BEGIN:VEVENT','UID:pyp-'+x.iso+'-'+Date.now()+'@qualisight.ca','DTSTAMP:'+now,'DTSTART:'+x.iso.replace(/-/g,'')+'T090000','DURATION:PT10M','SUMMARY:'+esc(t),'DESCRIPTION:'+esc('Set it aside today, then pay each bill on its due date. Mark it done: https://qualisight.ca/?src=payday_ics'),'URL:https://qualisight.ca/?src=payday_ics','BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+esc(t),'TRIGGER:PT0M','END:VALARM','END:VEVENT'));
+    out.push('END:VCALENDAR'); const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([out.map(fold).join('\r\n')+'\r\n'],{type:'text/calendar'})); a.download='qualisight-payday-plan.ics'; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },1500);
+    dcLog('payday_plan_ics',{f,n:L.length}); dcLog('cal_add',{kind:'payday_plan'}); showToast(`<strong>${dpPlural(L.length,'payday')} downloaded.</strong> Open the file to add ${L.length===1?'it':'them'} to your calendar.`);
+  }catch(e){ showToast('<strong>That did not download.</strong> Please try again.'); }
+}
+// The trial note at the top already has a "See Premium" button while it shows, so the card below does not add a second one
+function dcOneAsk(){ try{ if(canAccessPremium()) return false; const B=trialBanState(); return !!B && !(state.nx && state.nx.x && state.nx.x[B.key]); }catch(e){ return false; } }
+function pyWinTxt(c){ return c.ends?`Your debt would get an end date: <b>${c.ends}</b>.`:c.sooner>=1?`You would be debt-free about <b>${dtMo(c.sooner)} sooner</b>${c.saved>=5?` and pay about <b>${fmtW(c.saved)} less interest</b>`:''}.`:`You would pay about <b>${fmtW(c.saved)} less interest</b>.`; }
+function pyHtml(v){
+  const b=(fn,t,c)=>`<button type="button" class="${c||'sm-next-alt'}" onclick="${fn}">${t}</button>`, tag=premTagInfo()?'<span class="ptag ptag-s">Premium</span>':'';
+  if(v.k==='ask') return `<div class="dc-k">Pay it every payday</div><h3 class="dc-h">How often are you paid?</h3><p class="dc-p">See what to set aside each payday, and if it ends your debt sooner.</p><div class="pd-chips dc-freq">${[['w','Every week'],['2w','Every 2 weeks'],['sm','Twice a month'],['m','Monthly']].map(([k,l])=>`<button type="button" onclick="pyPick('${k}')">${l}</button>`).join('')}</div><button type="button" class="dt-linkbtn dc-skip" onclick="pyClose('ask')">Not now</button>`;
+  if(v.k==='date') return `<div class="dc-k">Your payday plan ${tag}</div><h3 class="dc-h">When is your next payday?</h3><div class="dc-row"><label class="dc-in dc-date"><input type="date" min="${frIso(frToday())}" value="${v.f==='m'?pdMonthEnd():payNextFriday()}" aria-label="Your next payday"></label>${b('pyDateSave()','Start','sm-next-go')}</div><div class="dc-err" role="alert"></div>`;
+  if(v.k==='split' && pyRunOn() && !canAccessPremium()){ const c=v.c, one=dcOneAsk(), cost=c.yr>0&&c.win&&c.fits!==false;   // the running plan stopped with Premium
+    return `<div class="dc-k">Your payday plan</div><h3 class="dc-h">Your payday plan is paused.</h3><p class="dc-p">Your next paydays, the Done marks and the calendar file are on hold. Nothing was deleted.</p><p class="dc-f">You can still set aside ${fmtPlain(c.amt)} each payday${cost?`: ${c.sooner>=1?`about ${dtMo(c.sooner)} sooner`:c.ends?`done by ${c.ends}`:`about ${fmtW(c.saved)} less interest`}, for ${fmtPlain(c.yr)} more a year`:''}.</p>
+      <div class="sm-next-acts">${one?b("pyClose('paused')",'Got it','sm-next-go'):b('pyStart()','Restart my plan '+(tag||''),'sm-next-go')+b("pyClose('paused')",'Not now')}</div>`; }
+  if(v.k==='split'){ const c=v.c, chg=`<button type="button" class="dt-linkbtn" onclick="pyAskAgain()">Paid differently?</button>`, est=dtEstDebt()?' Uses a typical payment we filled in.':'';
+    if(!(c.yr>0)) return `<div class="dc-k">Pay it every payday</div><h3 class="dc-h">Set aside ${fmtPlain(c.amt)} each payday.</h3><p class="dc-p">${c.f==='m'?'You are paid once a month, so one payment a month already fits. There is nothing to split, and your date stays the same.':'Splitting it makes it easier, it does not change the date.'}</p><p class="dc-f">Then pay each bill on its due date.${est} ${chg}</p><div class="sm-next-acts">${b("pyClose('got')",'Got it','sm-next-go')}${c.f==='m'||dcOneAsk()?'':b('pyStart()','Keep track of it'+(tag?' '+tag:''))}</div>`;
+    if(c.fits===false || !c.win) return `<div class="dc-k">Pay it every payday</div><h3 class="dc-h">Keep paying ${fmtPlain(c.T)} a month.</h3><p class="dc-p">${c.fits===false?'Your budget looks tight right now, so we would not add more.':`Every payday would cost ${fmtPlain(c.yr)} more a year and change your date and interest very little.`} ${chg}</p><div class="sm-next-acts">${b("pyClose('got')",'Got it','sm-next-go')}</div>`;
+    return `<div class="dc-k">Pay it every payday</div><h3 class="dc-h">Set aside ${fmtPlain(c.amt)} each payday, not ${fmtPlain(c.T)} a month.</h3><p class="dc-p">${pyWinTxt(c)}</p>
+      <p class="dc-f">Why: ${c.n} paydays add up to <b>${fmtPlain(c.yr)} more a year</b>.${c.fits==null?' This assumes that fits your budget.':''}${est}</p>
+      <details class="dc-d"><summary>How it works</summary><p class="dc-f">Set it aside each payday, then pay each bill on its due date, as you do now. In a month with an extra payday, that money builds up. Send it to your debt then. Some loans limit extra payments, so check first, or send it to another debt. An estimate${pyMonths(c.f)?', from the paydays you saved':'. Save your payday for a closer one'}. ${chg}</p></details>
+      <div class="sm-next-acts">${dcOneAsk()?b("pyClose('got')",'Got it','sm-next-go'):b('pyStart()','Start my plan'+(tag?' '+tag:''),'sm-next-go')+b("pyClose('got')",'Not now')}</div>`; }
+  // the running plan
+  const c=v.c, L=pyDays(3), built=pyBuilt(), o=orderedDebts()[0], A=pyAhead(), X=built>=1?null:pyExtraDay(c), left=(()=>{ try{ const P=dtMonthPlan(dtPlanExtra()); return P?P.left:0; }catch(e){ return 0; } })();
+  if(!L.length) return `<div class="dc-k">Your payday plan ${tag}</div><h3 class="dc-h">Set your next payday to start.</h3><div class="sm-next-acts">${b('window._pyDate=1;dcRedraw(true)','Set my payday','sm-next-go')}</div>`;
+  const rows=L.map(x=>{ const D=pyDone(x.iso), n=frDaysTo(x.d); return `<li class="${D?'done':''}"><span><b>${x.d.toLocaleDateString('en-CA',{weekday:'short',month:'short',day:'numeric'})}</b><small>${n===0?'Today':n===1?'Tomorrow':n<0?'Landed':''}</small></span><strong>${fmtPlain(D?+D.a:Math.min(c.amt,dcOwed()))}</strong>${D?'<em>✓ Done</em>':''}<button type="button" data-py="${x.iso}" aria-label="${D?'Undo':'Mark done'}: ${x.d.toLocaleDateString('en-CA',{month:'long',day:'numeric'})}" onclick="pyDoneTap('${x.iso}')">${D?'Undo':'Done'}</button></li>`; }).join('');
+  const st=built>=1 ? (left>0?`<p class="dc-p"><b>${fmtPlain(built)} extra</b> has built up. Pay this month's bills first, then send it to ${escHtml(String(o.d.name||'your debt'))}.</p>`:`<p class="dc-p"><b>${fmtPlain(built)} extra</b> has built up. Send it to ${escHtml(String(o.d.name||'your debt'))}, then tap here.</p>${b('pySend()',`I sent ${fmtPlain(built)}`,'sm-next-go')}`)
+    : A && (A.m>=1||A.i>=1) ? `<p class="dc-p">The ${fmtPlain(pySent())} extra you sent puts you ${A.m>=1?`<b>${dtMo(A.m)} ahead</b>, with `:''}about <b>${fmtW(A.i)} less interest</b>.</p>`
+    : X ? `<p class="dc-f">Your first extra payday is <b>${ppDay(X.iso)}</b>. Until then, it goes to your regular payments.</p>` : c.yr>0 ? '' : '<p class="dc-f">This keeps the bills covered. It does not change your date.</p>';
+  return `<div class="dc-k">Your payday plan ${tag}</div><h3 class="dc-h">Set aside ${fmtPlain(c.amt)} each payday.</h3><ul class="dc-pays">${rows}</ul>${st}<p class="dc-links"><button type="button" class="dt-linkbtn" onclick="pyIcs()">Add to calendar</button><button type="button" class="dt-linkbtn" onclick="${c.f==='sm'||c.f==='sm1'?'pyAskAgain()':'window._pyDate=1;dcRedraw(true)'}">Change payday</button><button type="button" class="dt-linkbtn" onclick="pyStop()">Stop</button></p>`;
+}
+
+// ── One spot for both, at the top of the dashboard and under the date on the Debt page: the month check when it is due, then its
+// answer, then the payday split. While it is up on the dashboard the Next step and the email note step aside (one tap brings them back).
+function dcPickView(dash){
+  try{ if(smQuiet()) return null; const r=dcResOn(); if(r) return {k:'res', html:()=>dcResHtml(r)}; const q=dcAsk(); if(q) return {k:'ask', q, html:()=>dcAskHtml(q)}; const v=pyView(dash); if(v) return {k:'py', v, html:()=>pyHtml(v)}; }catch(e){ console.warn('month check',e); } return null;
+}
+function dcSlotOn(){ return !!(window._dcDash && !window._dcMore); }
+function dcMoreTap(){ window._dcMore=1; dcLog('month_check_more',{}); try{ renderDashboardPlus(); }catch(e){} }
+function dcPaint(id, V, extra){
+  const el=document.getElementById(id); if(!el) return;
+  let h=''; if(V){ try{ h=`<section class="dc dc-${V.k}">${V.html()}</section>${extra||''}`; }catch(e){ console.warn('month check card',e); h=''; } }
+  if(el._h===h) return; el._h=h; el.innerHTML=h;
+  if(h){ try{ premTagsSoon(); }catch(e){} }
+}
+function dcSeen(V, where){
+  try{ if(!V) return; const pg=document.getElementById(where==='dash'?'page-dashboard':'page-debt'); if(!pg || !pg.classList.contains('active')) return; const st=V.k==='ask'?V.q.k:V.k==='py'?V.v.k:'result', key=where+st+dpTodayIso(); const L=window._dcSeenL||(window._dcSeenL={}); if(L[key]) return; L[key]=1;
+    if(V.k==='py' && st==='ask' && where==='dash') smSeenBump('pyq'); QA.log(V.k==='py'?'payday_split_view':'month_check_view',{st,w:where,open:canAccessPremium()}); }catch(e){}
+}
+function dcRender(fresh){
+  if(window._lpSandbox) return;
+  try{ if(!fresh) dcSync(); }catch(e){}
+  const D=fresh?null:dcPickView(true), P=dcPickView(false); window._dcDash=D?D.k:'';
+  let also=''; try{ if(D && !window._dcMore){ const it=smNextItems().map(smPlain).filter(x=>D.k==='py' || !['due','setup','checkin','quest'].includes(x.kind)); if(it.length) also=`<button type="button" class="dc-more" onclick="dcMoreTap()"><span>${['payday','bill','due','raise','fit','over','nsj','home'].includes(it[0].kind)?'Also: '+it[0].t:'More next steps'}</span><i aria-hidden="true">›</i></button>`; } }catch(e){}
+  dcPaint('dc-dash', D, also);
+  let debt=P; const line=!P?pyLine():''; dcPaint('dc-debt', debt || (line?{k:'line',html:()=>line}:null));
+  try{ const pg=document.getElementById('page-dashboard'); if(pg) { pg.classList.toggle('dc-on',!!D); pg.classList.toggle('dc-res-on',!!D && D.k==='res'); pg.classList.toggle('dc-py-on',!!D && D.k==='py'); } }catch(e){}
+  dcSeen(D,'dash'); dcSeen(P,'debt');
+}
+// Closed on the dashboard, the split stays one tap away under the date on the Debt page
+function pyLine(){ try{ if(smQuiet()) return ''; const f=pyFreq(), c=pyCalc(f||'2w'); if(!c || !c.win || c.months<=3 || c.fits===false) return ''; return `<button type="button" class="dc-more" onclick="${f?'pyOpen()':'pyAskAgain()'}"><span>${f?`Pay it every payday: ${fmtPlain(c.amt)}, ${c.sooner>=1?`about ${dtMo(c.sooner)} sooner`:c.ends?`done by ${c.ends}`:`about ${fmtW(c.saved)} less interest`}, for ${fmtPlain(c.yr)} more a year`:'Pay it every payday: finish sooner by paying a little more a year'}</span><i aria-hidden="true">›</i></button>`; }catch(e){ return ''; } }
+// True facts for the upgrade screen, or null: the payday split the person set up, how many month checks they answered, and how far
+// ahead they are by paying (never by planning).
+function dpTrialUse(){
+  try{
+    if(smQuiet() || !ppDebtsNow().length) return null; const S=state.pyp&&typeof state.pyp==='object'?state.pyp:{}, f=pyFreq(), on=pyRunOn(), n=dcChecks(); let payday=null, ahead=null;
+    if(f && (S.seen||on)){ const c=pyCalc(f); if(c && c.fits!==false){ let nx=''; try{ const d=frPayLand(state.fr); if(d&&!isNaN(d)) nx=d.toLocaleDateString('en-CA',{month:'short',day:'numeric'}); }catch(e){} payday={amt:c.amt, per:PY_PER[f], next:nx, saved:c.saved, sooner:c.sooner, more:c.yr||0, on}; } }
+    const R=ppCalc(); if(R && R.real && !R.noEnd && (R.months>=1||R.interest>=5)) ahead={months:R.months, interest:R.interest, real:true};
+    return payday||n||ahead ? {payday, checks:n, ahead} : null;
   }catch(e){ return null; }
 }
 
@@ -17371,6 +18468,19 @@ function smGo(page, what){
   try{ QA.log('dash_main_tap',{to:page, w:what||''}); }catch(e){}
   showPage(page); window.scrollTo(0,0);
 }
+// The invested total says which prices it uses, and as of when
+function dbInvSub(){
+  try{ const F=ivPriceFacts(); if(F.H.length && F.named.length===F.H.length) return 'Across your accounts, at the amounts you typed.';
+    if(currentUser && currentUser.isDemo) return 'Across your accounts, at sample prices for the demo.';
+    if(!F.mkt.length) return 'Across your accounts, at the prices and amounts you entered.';
+    const t=ivLastPriceTime(), w=t?ivWhen(t):ivDayLabel(F.newest); return `Across your accounts, at prices from ${escHtml(w)}`+(/\.$/.test(w)?'':'.'); }catch(e){ return 'Across your accounts, at the last prices we have.'; }
+}
+// New prices arrived while the dashboard is open: redraw it, so no total there is older than the prices we have. Never while someone is typing in it.
+function dbPricesIn(){
+  const pg=document.getElementById('page-dashboard'), ae=document.activeElement; if(window._lpSandbox || !pg || !pg.classList.contains('active')) return;
+  if(ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && pg.contains(ae)){ const b=document.getElementById('db-inv-big'), s=document.getElementById('db-inv-sub'); if(b) b.innerHTML=fmtW((state.portfolio||[]).reduce((t,h)=>t+hMV(h),0)); if(s) s.innerHTML=dbInvSub(); return; }
+  const y=window.scrollY; renderDashboard(); renderDashboardPlus(); if(window.scrollY!==y) window.scrollTo({top:y, behavior:'instant'});
+}
 function smMainRender(fresh){
   const el=document.getElementById('sm-main'); if(!el) return;
   if(fresh){ el.innerHTML=''; dbTickStop(); return; }
@@ -17392,16 +18502,16 @@ function smMainRender(fresh){
   let safe='';
   if(S && S.plan>0){
     const pdTxt=S.pd?S.pd.toLocaleDateString('en-CA',{weekday:'short',month:'short',day:'numeric'}):'';
-    let k='', big='', sub='', kind=false, ring='', week='', age='';
+    let k='', big='', sub='', kind=false, ring='', week='', age='', why='';
     if(short>0){ k='Safe to spend'; kind=true; big='Almost there'; sub=`Your jars add up to ${fmtW(short)} more than you take home. Trim one or two and your number appears.`; }   // the Next step card below holds the button
     else if(S.avail<0 && S.chq){ k=`Safe to spend until payday (${pdTxt})`; kind=true; big='Keep it simple';
       sub=`You have spent ${fmtW(-S.avail)} more than this cheque had for everyday things. Keep the days until payday to must-haves. Your plan starts fresh on payday.`; }   // the same words as the Budget hero during the try-it cheque
     else if(S.avail<0){ const nm=new Date(); nm.setMonth(nm.getMonth()+1,1); const dl=Math.max(1,frDaysTo(nm)); k=`${S.month} so far`; kind=true; big='Keep it simple';
       sub=`This month went past its plan by ${fmtW(-S.avail)}. Stick to must-haves for now. A fresh month starts in ${dl} day${dl===1?'':'s'}.`; }
     else { k=S.mode==='payday'?`Safe to spend until payday (${pdTxt})`:`Safe to spend until the end of ${S.month}`; big=fmtW(S.safe);
-      sub=bdPaceHtml(S); week=smWeekLine(S); ring=dbRingHtml(S); try{ age=smAgeHtml(); }catch(e){} }
+      sub=bdPaceHtml(S); { const n=bdCapNotes(S); if(n.main) why=`<p class="sm-week">${n.main}</p>`; } week=smWeekLine(S); ring=dbRingHtml(S); try{ age=smAgeHtml(); }catch(e){} }
     safe=`<section class="db-safe${kind?' kind':''}" aria-labelledby="db-safe-k"><h2 class="sm-k" id="db-safe-k">${k}</h2>
-      <div class="db-safe-row"><div class="db-safe-big">${big}</div>${ring}</div>${owes?'':good}<p class="sm-sub">${sub}</p>${week}${paid}${age}</section>`;
+      <div class="db-safe-row"><div class="db-safe-big">${big}</div>${ring}</div>${owes?'':good}<p class="sm-sub">${sub}</p>${why}${week}${paid}${age}</section>`;
   } else if(!owes && g!=='home' && !(port>0)){
     safe=`<section class="db-safe kind" aria-labelledby="db-safe-k"><h2 class="sm-k" id="db-safe-k">Safe to spend</h2><div class="db-safe-big">Find your number</div>
       <p class="sm-sub">Type what you take home and see what is safe to spend each day until payday.</p>${paid}
@@ -17424,7 +18534,7 @@ function smMainRender(fresh){
       const win=(D.sooner>0 || D.saved>=1) ? `<p class="db-win"><b>+$50 ${D.extra>0?'more ':''}a month</b> = ${D.sooner>0?`${dtMo(D.sooner)} sooner`:'the same month'}${D.saved>=1?`, and you keep <b>${fmtW(D.saved)}</b> that would go to interest`:''}.</p>
         <button type="button" class="db-win-go" onclick="dbWin()">Try +$50 a month</button>` : '';
       goal=`<section class="db-debt" aria-labelledby="db-debt-k"><h2 class="sm-k" id="db-debt-k">Debt-free by</h2><div class="db-debt-big">${D.label}</div>${good}
-        <p class="sm-sub"><b>${fmtW(owed)}</b> left to pay.${note}</p>${win}</section>`;
+        <p class="sm-sub"><b>${fmtW(owed)}</b> left to pay.${note}${(n=>n?' '+n:'')(pyDateNote())}</p>${win}</section>`;
     } else {
       goal=`<section class="db-debt kind" aria-labelledby="db-debt-k"><h2 class="sm-k" id="db-debt-k">Your debt-free date</h2><div class="db-debt-big">One step away</div>${good}
         <p class="sm-sub"><b>${fmtW(owed)}</b> left to pay. Your payments do not cover the interest yet, so no date shows. Raise your payment a little and a date appears.</p></section>`;   // the Next step card below holds the button
@@ -17438,7 +18548,7 @@ function smMainRender(fresh){
       if(D.fhsa>0) sub+=' This counts your FHSA.';
       goal=`<section class="db-debt" aria-labelledby="db-home-k"><h2 class="sm-k" id="db-home-k">Saved for your home</h2><div class="db-debt-big">${fmtW(D.saved)}</div><p class="sm-sub">${sub}</p></section>`; }
   } else if(!g && port>0){
-    goal=`<section class="db-debt" aria-labelledby="db-inv-k"><h2 class="sm-k" id="db-inv-k">Invested</h2><div class="db-debt-big">${fmtW(port)}</div><p class="sm-sub">${(state.portfolio||[]).filter(h=>h && +h.shares>0).every(h=>h.byName) ? 'Across your accounts, at the amounts you typed.' : 'Across your accounts, at the latest prices.'}</p></section>`;
+    goal=`<section class="db-debt" aria-labelledby="db-inv-k"><h2 class="sm-k" id="db-inv-k">Invested</h2><div class="db-debt-big" id="db-inv-big">${fmtW(port)}</div><p class="sm-sub" id="db-inv-sub">${dbInvSub()}</p></section>`;
   }
   if(!safe && !goal && good) goal=good;
   if(!safe && paid) goal+=paid;
@@ -17788,6 +18898,7 @@ function smPlain(x){
 function smNextRender(fresh){
   const el=document.getElementById('sm-next'), all=document.getElementById('sm-all'), more=document.getElementById('sm-more'); if(!el) return;
   if(fresh){ el.innerHTML=''; if(all) all.hidden=true; if(more) more.innerHTML=''; return; }
+  if(dcSlotOn()){ el.innerHTML=''; if(all) all.hidden=true; if(more) more.innerHTML=''; return; }   // the month check or the payday split is this screen's one card
   const it=smNextItems().map(smPlain), first=it[0], rest=it.slice(1).filter(x=>!['setup','quest','reward','ask'].includes(x.kind));
   const open=!!window._smAll;
   if(all) all.hidden=!open;
@@ -17823,6 +18934,7 @@ function renderDashboardPlus(){
   try{ cnRender(fresh); }catch(e){ console.warn('coach note',e); }
   try{ dqRender(fresh); }catch(e){ console.warn('daily quest',e); }
   try{ smMainRender(fresh); }catch(e){ console.warn('main number',e); }
+  try{ dcRender(fresh); if(dcSlotOn()){ const m=document.getElementById('mc-card'); if(m) m.innerHTML=''; } }catch(e){ console.warn('month check',e); }
   if(fresh){ try{ smNextRender(true); }catch(e){}
     const nm=(typeof currentUser!=='undefined'&&currentUser&&currentUser.name)?String(currentUser.name).split(' ')[0]:'';
     const oc=document.getElementById('ob-checklist'); if(oc) oc.innerHTML='';

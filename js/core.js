@@ -473,8 +473,11 @@ function pitSim(extra, opt){
     for(let k=0;k<debts.length && pool>0.01;k++){
       if(debts[k].bal>0.01){ const p=Math.min(pool,debts[k].bal); debts[k].bal-=p; pool-=p; progress=true; }
     }
+    // opt.lump(n): extra that arrives only in some months (the payday split), after the month's own payments, to the first debt in order
+    if(opt.lump){ let L=Number(opt.lump(months+1))||0; for(let k=0;k<debts.length && L>0.004;k++){ if(debts[k].bal>0.01){ const p=Math.min(L,debts[k].bal); debts[k].bal-=p; L-=p; } } progress=true; }
     months++;
     if(opt.cum) opt.cum.push(interest);
+    if(opt.bal) opt.bal.push(debts.reduce((t,x)=>t+Math.max(0,x.bal),0));   // what is owed at the end of each month, for the first plan (ppCalc)
     debts.forEach(x=>{ if(x.bal<=0.01 && clearAt[x.idx]===undefined) clearAt[x.idx]=months; });
     if(months<=12) series.push(Math.max(0,debts.reduce((s,x)=>s+x.bal,0)));
     if(!progress) return {months:Infinity, interest:Infinity, canFinish:false, why:'never', series, clearAt, freed};

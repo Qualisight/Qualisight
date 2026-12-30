@@ -1,6 +1,6 @@
 /* landing.css: GENERATED from app.css by scripts/build_landing_css.py. Do not edit; edit app.css and run that script.
    The signed-out home page paints with this; app.css loads right after without blocking and has every rule again.
-   app.css sha256 4ceeb1ba9b2b4c3d */
+   app.css sha256 9c01477ae2f0831d */
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
   /* Black + green. Each section still borrows the colour of a Canadian bill */
@@ -1004,3 +1004,9 @@ html.qs-hv-hook #landing-page .lp-hero.lp-hero--v4 > .lp-play{grid-row:1 / span 
 }
 .ptag-slot:empty{display:none}
 .ptag-mob{position:absolute;top:1px;left:calc(50% + 4px);pointer-events:none}
+@media (min-width:701px) and (max-width:860px){
+#app-header{padding-left:0.6rem;padding-right:0.6rem;gap:0.4rem}
+}
+@media (max-width:350px){
+#app-header{padding-left:0.6rem;padding-right:0.6rem}
+}
