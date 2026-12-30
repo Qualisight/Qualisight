@@ -21,7 +21,7 @@ if(n){if(!n.id)n.id='qs-cs-n'+(++nid)+'-'+Math.random().toString(36).slice(2,6);
 function paintAll(){[].forEach.call(D.querySelectorAll('[data-qs-count]'),paint);}
 function answer(v){s('qs_consent',v);s('qs_consent_at',new Date().toISOString());close();paintAll();}
 /* on: count again. off: stop now (every tracker reads qs_notrack before each send). Never turns counting on where it is locked. */
-function set(on){if(locked()){paintAll();return false;}if(on){s('qs_notrack',null);s('qs_notrack_by',null);}else{s('qs_notrack','1');s('qs_notrack_by','you');s('qs_vid',null);}answer(on?'ok':'no');return true;}
+function set(on){if(locked()){paintAll();close();return false;}if(on){s('qs_notrack',null);s('qs_notrack_by',null);}else{s('qs_notrack','1');s('qs_notrack_by','you');s('qs_vid',null);}answer(on?'ok':'no');return true;}
 function close(){if(!cn)return;var f=cn.contains(D.activeElement);cn.remove();cn=null;clearInterval(tk);try{if(mo)mo.disconnect();}catch(e){}
 if(f){var m=D.querySelector('main,h1');if(m){if(!m.hasAttribute('tabindex'))m.setAttribute('tabindex','-1');try{m.focus({preventScroll:true});}catch(e){}}}
 hooks.forEach(function(h){try{h();}catch(e){}});}

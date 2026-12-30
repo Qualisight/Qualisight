@@ -15561,7 +15561,28 @@ settingsCancelSub = function(){
   const dd=document.getElementById('settings-dropdown'); if(dd) dd.style.display='none';
   if(currentUser?.isDemo){ showToast('Create a free account to manage a subscription.'); return; }
   if(!qsIsSubscriber()){ if(typeof showPaywall==='function') showPaywall(); return; }
+  qsSubDraw();
+  // the plan can have changed since the app opened (cancelled on another device, or a moment ago at Stripe): read it again
+  const was=qsSubKey(); loadSubscription().then(()=>{ if(qsSubKey()!==was) qsSubChanged(); }).catch(()=>{});
+};
+function qsSubKey(){ const s=serverSubscription; return s ? [s.status,s.cancel_at||'',s.renews_at||'',s.plan||'',s.current_period_end||''].join('|') : ''; }
+function qsSubChanged(){
+  updateTrialBanner();
+  const ov=document.getElementById('cancel-sub-overlay'); if(!ov || !ov.classList.contains('open')) return;
+  const inside=ov.contains(document.activeElement);
+  if(qsIsSubscriber()){ qsSubDraw(); if(inside) [...ov.querySelectorAll('button')].pop()?.focus({preventScroll:true}); } else ov.classList.remove('open');
+}
+function qsSubDraw(){
   const ov=document.getElementById('cancel-sub-overlay'), box=ov&&ov.querySelector('.tos-box'); if(!box) return;
+  if(window._qsCxl && window._qsCxl===currentUser?.id && !(serverSubscription && serverSubscription.cancel_at)){   // back from Stripe's cancel page, and Stripe has not told us yet
+    box.innerHTML=`
+    <div class="tos-title">Your subscription</div>
+    <div style="font-size:0.9rem;color:var(--text);margin-bottom:0.3rem"><b>Confirming your cancellation</b></div>
+    <div style="font-size:0.85rem;color:var(--muted);margin-bottom:1.1rem;line-height:1.6" role="status">Stripe is telling us about it now. This takes a few seconds and this screen updates by itself.</div>
+    <button class="tos-accept-btn" style="background:var(--card2);color:var(--text);border:1px solid var(--border);margin-bottom:0.6rem" onclick="confirmCancelSub('manage')">Open the billing page</button>
+    <button class="tos-accept-btn" style="background:transparent;color:var(--muted);border:none" onclick="document.getElementById('cancel-sub-overlay').classList.remove('open')">Close</button>`;
+    ov.classList.add('open'); return;
+  }
   const date=qsSubDate(), ends=!!(serverSubscription && serverSubscription.cancel_at), pl=serverSubscription&&serverSubscription.plan, prc=pl==='year'?', CA$99 a year':pl==='month'?', CA$12 a month':'', wait=!!(serverSubscription && serverSubscription.status==='trialing');   // subscribed during the free trial: nothing charged yet
   box.innerHTML=`
     <div class="tos-title">Your subscription</div>
@@ -15571,7 +15592,7 @@ settingsCancelSub = function(){
     <button class="tos-accept-btn" style="background:var(--card2);color:var(--text);border:1px solid var(--border);margin-bottom:0.6rem" onclick="confirmCancelSub('manage')">Update card or see receipts</button>
     <button class="tos-accept-btn" style="background:transparent;color:var(--muted);border:none" onclick="document.getElementById('cancel-sub-overlay').classList.remove('open')">Close</button>`;
   ov.classList.add('open');
-};
+}
 
 confirmCancelSub = async function(action){
   action = action==='manage' ? 'manage' : 'cancel';
@@ -15596,10 +15617,17 @@ async function qsMaybeBillingToast(){
   let k=null; try{ k=sessionStorage.getItem('qs_billing'); }catch(e){}
   if(!k || !currentUser || currentUser.isDemo) return;
   try{ sessionStorage.removeItem('qs_billing'); }catch(e){}
-  if(typeof loadSubscription==='function'){ try{ await loadSubscription(); }catch(e){} }
-  if(typeof updateTrialBanner==='function') updateTrialBanner();
-  const date=qsSubDate();
-  showToast(k==='cancelled' ? `<strong>Your subscription is cancelled.</strong> ${isPremium()?`You keep Premium until ${date||'the end of the time you paid for'} and won't be charged again.`:'It can take a few seconds to show here.'}` : '<strong>Billing updated.</strong> Changes can take a few seconds to show.');
+  const id=currentUser.id, cx=k==='cancelled', was=qsSubKey(), same=()=>!!currentUser && currentUser.id===id;
+  // Stripe's own message to us can land a few seconds after the person is back. Keep looking until the plan shows the change.
+  const done=()=>!_subBad && (!isPremium() || (cx ? !!(serverSubscription && serverSubscription.cancel_at) : qsSubKey()!==was));
+  window._qsCxl=cx?id:'';
+  try{
+    await loadSubscription(); if(!same()) return;
+    updateTrialBanner(); const date=qsSubDate();
+    showToast(cx ? `<strong>Your subscription is cancelled.</strong> ${isPremium()?`You keep Premium until ${date||'the end of the time you paid for'} and won't be charged again.`:_subBad?'It can take a few seconds to show here.':'You can start it again any time.'}` : '<strong>Billing updated.</strong> Changes can take a few seconds to show.');
+    for(const w of [1500,2000,3000,5000,8000,15000]){ if(done()) break; await new Promise(r=>setTimeout(r,w)); if(!same()) return; await loadSubscription(); if(!same()) return; }
+  }catch(e){} finally{ window._qsCxl=''; }
+  qsSubChanged();
 }
 
 // ── Keep Investments simple for new users ──
@@ -17889,7 +17917,7 @@ function pyBuilt(){
   Object.values(by).forEach(o=>{ b+=Math.max(0,o.a-o.t); }); return Math.max(0,dtR2(b-pySent()));
 }
 function pySent(){ return dtR2((Array.isArray((state.pyp||{}).sent)?state.pyp.sent:[]).reduce((t,x)=>t+dtClamp(x&&x.a,0,DT_MAX_MIN),0)); }
-function pyActive(c){ if(window._pyNew===dpTodayIso() || (state.pyp||{}).tap===dpTodayIso()) return true;   // started or marked today: the card stays for the day
+function pyActive(c){ if(window._pyNew===dpTodayIso() || (state.pyp||{}).tap===dpTodayIso() || (state.pyp||{}).on===dpTodayIso()) return true;   // started or marked today: the card stays for the day
   return pyBuilt()>=1 || pyDays(2).some(x=>frDaysTo(x.d)<=0 && !pyDone(x.iso)); }
 function pyDoneTap(iso){
   if(smQuiet()||!dcIso(iso)) return; const P=pyS(), c=pyCalc(pyFreq()); if(!c) return;
