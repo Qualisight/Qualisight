@@ -5092,6 +5092,15 @@ button.dp-pv:hover,button.dp-pv:focus-visible{border-color:var(--accent)}
   .paywall-box.pw-debt .paywall-features li:not(#pw-li-debt){display:none}
   .paywall-box.pw-debt .paywall-features::after{content:"Plus the AI coach, Investments and Housing.";font-size:0.78rem;color:var(--muted);padding:0 0.2rem}
 }
+/* Dec 30, 2026: on a short screen the plan choice and the main button come right after the price, so they show without scrolling.
+   The benefits, the free note and "Not now" follow in that order. */
+@media (max-height:760px){
+  #paywall-overlay .paywall-box{display:flex;flex-direction:column}
+  #paywall-overlay .paywall-features,#paywall-overlay .paywall-free-note{order:3}
+  #paywall-overlay .paywall-features{margin-top:0.8rem}
+  #paywall-overlay .paywall-close{order:5}
+  #paywall-overlay .pw-plan{margin-top:0.2rem}
+}
 /* Pro links: brand green, never browser blue; tap targets at least 44 px */
 .dp a{color:var(--accent);text-decoration:underline}
 .dp-link{min-height:44px;min-width:44px;display:inline-flex;align-items:center}
