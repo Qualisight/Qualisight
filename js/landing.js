@@ -1756,7 +1756,7 @@ function mcRender(fresh){
       <div class="mc-acts"><button type="button" class="mc-go" onclick="mcOpen('card')">Start my check-in</button><button type="button" class="mc-x" onclick="mcLater()">Not now</button></div></div>`; return;
   }
   const hasData=mcHasPlan() || (state.expenses||[]).length>0;
-  if(mcReal() && hasData && !S.email && !S.noRemind && _mcReady && !(typeof qsOffersHeld==='function' && qsOffersHeld()) && (typeof smCardShow!=='function' || smCardShow('mcOffer',3))){   // offered on at most 3 days; after that it lives in Settings, Monthly email check-in
+  if(mcReal() && hasData && !S.email && !S.noRemind && _mcReady && !(S.frAt && Date.now()-S.frAt<864e5) && !(typeof qsOffersHeld==='function' && qsOffersHeld()) && (typeof smCardShow!=='function' || smCardShow('mcOffer',3))){   // offered on at most 3 days; after that it lives in Settings, Monthly email check-in
     if(!window._mcCardLogged){ window._mcCardLogged=true; try{ QA.log('mc_offer',{from:'card'}); }catch(e){} }
     el.innerHTML=`<div class="mc-card"><div class="mc-k">Stay on track</div><div class="mc-q">Get a Monday money note?</div>
       <p class="mc-p">A short email each Monday with your streak, how your spending is pacing, and your dates, plus a check-in on the 1st. No dollar amounts. Stop any time.</p>

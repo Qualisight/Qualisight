@@ -30,7 +30,7 @@
 <script>/* [L2] LP-SPEED: how the app code loads. QS_APP lists the app files in order: bump ?v= here (and in service-worker.js), not in a script tag.
    Signed-out visitors on a plain or campaign link get js/core.js, landing.js and events.js first and js/app.js on first need or when idle (js/core.js).
    Everyone else (signed in or signed in before, a link that opens the app, a sign-in link, offline) gets every file at once, in the old order. */
-window.QS_APP=[{src:'/vendor/supabase-2.119.0.js',i:'sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O'},{src:'/js/app.js?v=53',app:1},{src:'/js/hunt.js?v=2',opt:1}];
+window.QS_APP=[{src:'/vendor/supabase-2.119.0.js',i:'sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O'},{src:'/js/app.js?v=54',app:1},{src:'/js/hunt.js?v=2',opt:1}];
 window.QS_CORE='/js/core.js?v=12';   // js/core.js: bump ?v= here (and in service-worker.js)
 window.QS_EAGER=true;
 try{(function(){ var q=location.search, ls=localStorage, ss=sessionStorage;
@@ -128,7 +128,7 @@ html:root{--font-display:'Bricolage Grotesque','QS Display Fallback','QS Display
      Signed-in and returning visitors (QS_EAGER above) get app.css blocking, as before. After changing app.css: bump its ?v= in both places below and in service-worker.js,
      run the script, and bump the landing.css ?v= (here and in service-worker.js) if it changed. -->
 <link rel="stylesheet" href="/landing.css?v=2" id="qs-landing-css">
-<script>(function(){ var h='/app.css?v=186'; window.QS_CSS=h;
+<script>(function(){ var h='/app.css?v=187'; window.QS_CSS=h;
   if(window.QS_EAGER!==false){ window._qsCssOk=true; document.write('<link rel="stylesheet" href="'+h+'">'); return; }
   var done=function(){ window._qsCssOk=true; try{ window.dispatchEvent(new Event('qs:css')); }catch(e){} };
   var add=function(u, retry){ var l=document.createElement('link'); l.rel='stylesheet'; l.href=u; l.onload=done;
@@ -138,7 +138,7 @@ html:root{--font-display:'Bricolage Grotesque','QS Display Fallback','QS Display
   window.addEventListener('load', window.qsCssStart, {once:true});
   document.addEventListener('DOMContentLoaded', function(){ setTimeout(window.qsCssStart, 3000); }, {once:true});
 })();</script>
-<noscript><link rel="stylesheet" href="/app.css?v=186"></noscript>
+<noscript><link rel="stylesheet" href="/app.css?v=187"></noscript>
   <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#4ade80">
   <meta name="mobile-web-app-capable" content="yes">
@@ -1563,7 +1563,7 @@ window.QS_HP=(function(){
      signed-out visitor gets landing and events before Supabase and app. -->
 <script>if(!window.QS_CORE_EARLY) document.write('<script defer src="'+window.QS_CORE+'"><\/script>');</script>
 <script>if(window.QS_EAGER!==false) qsWriteApp(0,2);</script>
-<script defer src="/js/landing.js?v=33"></script>
+<script defer src="/js/landing.js?v=34"></script>
 <script>if(window.QS_EAGER!==false) qsWriteApp(2,3);</script>
 <!-- ═══════════ WALKTHROUGH ═══════════ -->
 <nav id="mobile-nav">

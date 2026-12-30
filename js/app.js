@@ -358,10 +358,14 @@ function qsWelcomeBack(from){
 }
 // Links that must show the page they were made for (a campaign, a tool page, a company lookup). Read once, before the URL is tidied.
 function qsLandingQuery(){
-  const o={camp:false, demo:false, signup:false, cal:false};
+  const o={camp:false, demo:false, signup:false, cal:false, own:false};
   try{ const q=new URLSearchParams(location.search), src=q.get('src')||'';
     o.camp=!!(q.get('utm_campaign') || (src && src!=='payday_ics') || q.has('lookup') || q.has('hero') || q.has('embed'));
     if(q.get('utm_source')==='email' || window._qsNextFresh) o.camp=false;   // an email link opens the app, not a campaign page
+    // Dec 30, 2026: a link from one of our own pages (utm_source=organic) opens a signed-in person's app too. A new sign-up who
+    // clicked back in from the About page was held on the sales page and ended up in the demo.
+    // It is marked here (own) and used only where a signed-in person would be held; signed-out visitors are treated as before.
+    if(q.get('utm_source')==='organic' && !q.has('lookup') && !q.has('hero') && !q.has('embed') && !q.get('src')) o.own=true;
     if(q.get('utm_source')==='calendar'){ o.camp=false; o.cal=true; }   // a reminder in the person's own calendar opens the app (sign-in first when signed out)
     o.demo=!!(q.get('demo') || q.get('wrapped')==='1'); o.signup=q.get('signup')==='1'; }catch(e){}
   return o;
@@ -2468,16 +2472,20 @@ function frCalHtml(){
 }
 function frCalMonthly(){ try{ calCheckin(); }catch(e){} frLog('fr_cal',{g:_fr.goal||(state.fr||{}).goal||'', f:'m1'}); const b=document.getElementById('pay-cal-fr'); if(b) b.outerHTML=frCalHtml(); try{ frNextRender(); }catch(e){} }
 // The email reminder is offered right where the first result lands, since that is when people want to come back to it.
-function frMailHtml(){
+// now=true (the debt result screen, Dec 30, 2026): shown at once, not held back for the first session. Reminder cards shown later
+// were ignored by 12 of 13 people, and the one who took a reminder is the one who came back.
+function frMailHtml(now){
   if(typeof currentUser==='undefined' || !currentUser || currentUser.isDemo) return '';
   if(!_mcReady || typeof mcReal!=='function' || !mcReal()) return '';
-  if(!mcS().email && qsOffersHeld()) return '';
+  if(!now && !mcS().email && qsOffersHeld()) return '';
   if(mcS().email) return `<div class="pay-cal done" id="mc-fr">Done. Your first money note comes Monday. You can stop it any time in Settings.</div>`;
   const g=_fr.goal||(state.fr||{}).goal, what=g==='debt'?'your debt-free date':g==='home'?'your down payment date':'what is safe to spend';
-  return `<div class="pay-cal" id="mc-fr"><div class="pay-cal-t"><b>Want a reminder by email?</b><span>A short note every Monday and a check-in on the 1st with ${what}. No dollar amounts. Stop any time.</span></div>
+  // remember when it was offered here, so the same ask is not repeated on the dashboard or the Debt page that day
+  if(now){ try{ const S=mcS(); if(!S.frAt) S.frAt=Date.now(); }catch(e){} if(!window._frMailSeen){ window._frMailSeen=true; try{ QA.log('mc_offer',{from:'fr'}); }catch(e){} } }
+  return `<div class="pay-cal" id="mc-fr"><div class="pay-cal-t"><b>${now?'Keep this date in front of you':'Want a reminder by email?'}</b><span>A short note every Monday and a check-in on the 1st with ${what}. No dollar amounts. Stop any time.</span></div>
     <div class="pay-cal-row"><button type="button" class="pay-cal-go" onclick="mcEmail(true,'fr')">Yes, email me</button></div><div class="mc-err" id="mc-fr-err" aria-live="polite"></div></div>`;
 }
-function frMailFill(){ const el=document.getElementById('mc-fr-slot'); if(el) el.innerHTML=frMailHtml(); }
+function frMailFill(){ const el=document.getElementById('mc-fr-slot'); if(el) el.innerHTML=frMailHtml(el.dataset.now==='1'); }
 function frResult(){
   _fr.res=true; frKeepClear();
   const box=frBox(); if(!box) return;
@@ -2570,7 +2578,8 @@ function frResult(){
         <div class="ob2-err" id="ob-err" role="alert"></div>
         <button type="button" class="fr-fix-b" id="fr-fix-b" onclick="frFix()" hidden>Update my date</button></div>`:''}
       <button type="button" class="ob2-go" id="fr-see" onclick="frSee()">See my dashboard</button>
-      ${fine?`<div class="ob2-safe ob2-assume" id="fr-assume">${fine}</div>`:''}</div>`;
+      ${fine?`<div class="ob2-safe ob2-assume" id="fr-assume">${fine}</div>`:''}
+      ${D.ok?`<div id="mc-fr-slot" class="fr-mail-slot" data-now="1">${frMailHtml(true)}</div>`:''}</div>`;
     if(fix){ try{ const q=d0q(); document.getElementById('ob-b').value=Number(q.min||0).toLocaleString('en-CA',{maximumFractionDigits:2}); document.getElementById('ob-c').value=String(q.rate); }catch(e){} }
     try{ box.scrollTop=0; const ov=document.getElementById('onboarding-overlay'); if(ov) ov.scrollTop=0; }catch(e){}
     if(!_fr.again) frLog('fr_result',{g, real:true, est, quick:!!_fr.quick, secs:frSecs()});
@@ -9158,6 +9167,7 @@ function dtMailHtml(){
     if(qsOffersHeld()) return '<span id="dt-mail-slot" hidden></span>';
     const S=mcS(); if(S.email) return `<div class="dt-mail done">Your debt-free date comes by email on the 1st.</div>`;
     if(S.noRemind) return '';
+    if(S.frAt && Date.now()-S.frAt<864e5) return '<span id="dt-mail-slot" hidden></span>';   // asked on the first result screen today
     if(!window._dtMailLogged){ window._dtMailLogged=true; QA.log('mc_offer',{from:'debt'}); }
     return `<div class="dt-mail"><span>Get this date by email on the 1st of each month, plus a short Monday note. No dollar amounts. Stop any time.</span><button type="button" onclick="mcEmail(true,'debt')">Email me my date</button><em class="mc-err" id="mc-debt-err" aria-live="polite"></em></div>`;
   }catch(e){ return ''; }
@@ -18001,7 +18011,7 @@ function renderAll(){
     const { data:{ session } } = await sb.auth.getSession();
     if(session){
       // A campaign or tool-page link shows the page it promised, with a bar to open the app. Everything else opens the app at once.
-      if(LQ.camp && !LQ.demo && !LQ.signup){ qsHoldLanding(session.user); }
+      if(LQ.camp && !LQ.own && !LQ.demo && !LQ.signup){ qsHoldLanding(session.user); }
       else {
         try{ const u=new URL(location.href); let ch=false; ['signin','signup'].forEach(k=>{ if(u.searchParams.has(k)){ u.searchParams.delete(k); ch=true; } }); if(ch) history.replaceState(null,'',u.pathname+(u.searchParams.toString()?'?'+u.searchParams:'')+u.hash); }catch(e){}
         await handleSignedInUser(session.user);

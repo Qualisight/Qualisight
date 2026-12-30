@@ -4603,6 +4603,8 @@ body.wr-lock{overflow:hidden}
 .fr-res .ob2-assume{margin:0 0 0.4rem}
 .fr-back{width:100%;max-width:420px;margin:0 0 1rem}
 .fr-back .pay-cal{margin-top:0.6rem}
+.fr-mail-slot:empty{display:none}
+.fr-mail-slot .pay-cal{margin-top:0.8rem}
 .fr-coach{width:100%;max-width:420px;margin-top:1rem;padding-top:0.9rem;border-top:1px solid var(--border);display:flex;flex-direction:column;align-items:center;gap:0.55rem}
 .fr-coach span{color:var(--muted);font-size:0.84rem;line-height:1.45}
 .fr-coach button{min-height:44px;padding:0 1rem;border-radius:999px;border:1px solid rgba(74,222,128,0.5);background:transparent;color:#4ade80;font:inherit;font-size:0.9rem;font-weight:600;cursor:pointer}
