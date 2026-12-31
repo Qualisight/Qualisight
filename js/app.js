@@ -8705,10 +8705,10 @@ function dpDraw(){
   const D = _dp.data; if(!D){ el.innerHTML=''; return; }
   const P = D.plans, strat = D.strategy, cur = P[strat], PV = D.previews || null;
   const endTxt = dpEndsTxt(D.ends);
-  const tag = demo ? 'Sample' : D.why==='trial' ? (endTxt ? 'Free until '+endTxt : 'Free trial') : 'Premium';
+  const tag = demo ? 'Sample' : D.why==='trial' ? (endTxt ? 'Free until '+endTxt : 'Free trial') : planName();
   // The trial, said the same way everywhere: Premium is free for 30 days from sign-up.
   const note = demo ? `<p class="dp-note">This is Debt Pro on the sample debts. With a free account you see your own.</p>`
-    : D.why==='trial' ? `<p class="dp-note dp-free"><b>Premium is free until ${endTxt||'your trial ends'}.</b> No card needed. Then Debt Pro is part of Premium at CA$12 a month or CA$99 a year. Your debt-free date, the storm and payment logging stay free.</p>` : '';
+    : D.why==='trial' ? `<p class="dp-note dp-free"><b>Premium is free until ${endTxt||'your trial ends'}.</b> No card needed. Then keep Debt Pro with the Debt plan, CA$39 a year, or with all of Premium. Your debt-free date, the storm and payment logging stay free.</p>` : '';
   const stale = _dp.stale ? `<p class="dp-note dp-warn">We could not refresh your plan just now, so this is the last one we worked out. <button type="button" class="dp-link" onclick="dpRetry()">Try again</button></p>` : '';
 
   // Extra amount
@@ -8766,13 +8766,13 @@ function dpDraw(){
   // Honest worth-it line, for people still in the free trial
   let worth='';
   if(!demo && D.why==='trial' && D.worth && D.worth.saved!==null){
-    const w=D.worth;
+    const w=D.worth, dc=DEBT_PLAN_PRICE*Math.ceil(cur.months/12);
     const vsTxt = (D.saved && D.saved.vs==='no_extra') ? 'compared with paying no extra' : 'compared with minimums and no roll-over';
-    worth = w.saved > w.cost
-      ? `<p class="dp-worth"><b>Is Premium worth it for you?</b> Your plan costs about ${fmtW(w.saved)} less interest ${vsTxt}. Premium for the whole plan would cost about ${fmtW(w.cost)} ($${w.price} a month for ${cur.months} months). The free tools already give you your date. Premium adds the monthly check-in, the transfer and payday tools, and the coach.</p>`
+    worth = w.saved > dc
+      ? `<p class="dp-worth"><b>Is the Debt plan worth it for you?</b> Your plan costs about ${fmtW(w.saved)} less interest ${vsTxt}. The Debt plan for the whole time would cost about ${fmtW(dc)} (CA$${DEBT_PLAN_PRICE} a year). The free tools already give you your date. The Debt plan adds the monthly check-in, and the transfer and payday tools.</p>`
       : w.saved < 1
-      ? `<p class="dp-worth"><b>Is Premium worth it for you?</b> Maybe not. Premium for the whole plan would cost about ${fmtW(w.cost)}, and with no extra payment there is no interest saving to set against it. The free tools may be all you need.</p>`
-      : `<p class="dp-worth"><b>Is Premium worth it for you?</b> Maybe not. Premium for the whole plan would cost about ${fmtW(w.cost)}, and your plan costs about ${fmtW(w.saved)} less interest ${vsTxt}. For a debt this size, the free tools may be all you need.</p>`;
+      ? `<p class="dp-worth"><b>Is the Debt plan worth it for you?</b> Maybe not. It would cost about ${fmtW(dc)} for the whole time, and with no extra payment there is no interest saving to set against it. The free tools may be all you need.</p>`
+      : `<p class="dp-worth"><b>Is the Debt plan worth it for you?</b> Maybe not. It would cost about ${fmtW(dc)} for the whole time, and your plan costs about ${fmtW(w.saved)} less interest ${vsTxt}. For a debt this size, the free tools may be all you need.</p>`;
   }
 
   // Where this month's payment goes
@@ -9369,7 +9369,7 @@ function dpFreeHtml(){
 // ══ 6. LOCKED: one real line per tool from the person's own debts, the rest behind the upgrade ══
 function dpLockedHtml(head){
   const L=_dp.lock||{}, t=L.teaser, PV=L.previews||null, ok=dpCanUpsell();
-  if(_dp.ck && _dp.ck.step) return `<section class="dp dp2 dp-locked" aria-labelledby="dp-title">${head('Premium', 'Tools to check offers and plan your paydays.')}${dpCkHtml(null,false)}</section>`;
+  if(_dp.ck && _dp.ck.step) return `<section class="dp dp2 dp-locked" aria-labelledby="dp-title">${head('Debt plan', 'Tools to check offers and plan your paydays.')}${dpCkHtml(null,false)}</section>`;
   const mine = t && t.interest>0 ? `<p class="dp-save">On your numbers, ${t.vs==='no_extra'?'the extra you set':'your plan'} costs about <b>${fmtW(t.interest)} less interest</b>${t.months>0?` and ends <b>${t.months} month${t.months===1?'':'s'} sooner</b>`:''} than ${t.vs==='no_extra'?'paying no extra':'minimums with no roll-over'}.</p>` : '';
   const ex = PV && PV.bt ? ' The example fee is the one the Financial Consumer Agency of Canada uses.' : '';
   const defs = [
@@ -9383,10 +9383,10 @@ function dpLockedHtml(head){
     if(k==='pd' && !(PV && PV.pd)) return `<div class="dp-pv dp-pv-open"><span class="dp-pv-t">${title}</span><span class="dp-pv-line">Tell us when you are paid and see what your next pay should cover.</span>${dpPdFormHtml(true)}</div>`;
     return `<button type="button" class="dp-pv" onclick="dpPreviewTap('${k}')">${inner}</button>`;
   }).join('');
-  const price = `CA$12 a month or CA$99 a year. If it is not what you expected, email us within 7 days of your first payment for a refund. Nothing is charged unless you choose to subscribe, and you can cancel anytime in Settings.`;
-  const cta = ok ? `<button type="button" class="btn btn-primary dp-btn" onclick="dpUpgrade('debt_locked')">Unlock Debt Pro, CA$12 a month</button><p class="dp-fine">${price}</p>`
+  const price = `The Debt plan is CA$${DEBT_PLAN_PRICE} a year. All of Premium is CA$12 a month or CA$99 a year. If it is not what you expected, email us within 7 days of your first payment for a refund. Nothing is charged unless you choose to subscribe, and you can cancel anytime in Settings.`;
+  const cta = ok ? `<button type="button" class="btn btn-primary dp-btn" onclick="dpUpgrade('debt_locked')">Unlock Debt Pro, CA$39 a year</button><p class="dp-fine">${price}</p>`
     : `<p class="dp-note dp-pv-wait">Log a payment with the card above first. It is free, and it keeps your date true.</p>`;
-  return `<section class="dp dp2 dp-locked" aria-labelledby="dp-title">${head('Premium', 'Your free Premium trial has ended.')}
+  return `<section class="dp dp2 dp-locked" aria-labelledby="dp-title">${head('Debt plan', 'Your free Premium trial has ended.')}
     <p class="dp-note">Your debt-free date, the storm and payment logging are still free, and they always will be. Below is what Debt Pro sees in your numbers today.</p>
     ${mine}<div class="dp-pvs">${cards}</div>${cta}</section>`;
 }
@@ -11368,8 +11368,8 @@ async function sendAI(){
     if(!res.ok){ try{ QA.log('ai_reply',{ok:false, status:res.status, ms:Date.now()-_t0}); }catch(e){} }
     if(res.status === 402){
       chatHistory.pop();
-      appendMsg('Your free Premium trial has ended. Subscribe to keep using the AI coach.','bot');
-      showPaywall();
+      appendMsg(hasDebtPlan()?'The AI coach is part of Premium. Your Debt plan covers your debt tools.':'Your free Premium trial has ended. Subscribe to keep using the AI coach.','bot');
+      showPaywall('coach');
       return;
     }
     if(!res.ok){
@@ -15533,7 +15533,7 @@ async function groveMaybeShowUpgrade(){
   try{
     sessionStorage.removeItem('qs_upgrade');
     if(typeof loadSubscription==='function'){ try{ await loadSubscription(); }catch(e){} }   // so subscribers aren't asked to pay again
-    if(typeof isPremium==='function' && isPremium()){ if(typeof showToast==='function') showToast('<strong>You\'re already subscribed.</strong> Everything is unlocked.'); }
+    if(isPremium()){ showToast('<strong>You\'re already subscribed.</strong> Everything is unlocked.'); }
     else if(typeof showPaywall==='function') showPaywall();
   } finally { _grove.upgradeBusy=false; }
 }
@@ -15547,7 +15547,7 @@ function qsSubDate(){
   const at=s&&(s.cancel_at||s.renews_at||s.current_period_end);   // current_period_end holds 3 days of grace, so it is only a fallback for the screen
   return at && new Date(at).getFullYear()<2090 ? new Date(at).toLocaleDateString('en-CA',{month:'long',day:'numeric',year:'numeric'}) : null;
 }
-function qsIsSubscriber(){ return !!(currentUser && !currentUser.isDemo && typeof isPremium==='function' && isPremium()); }
+function qsIsSubscriber(){ return !!(currentUser && !currentUser.isDemo && isSubscriber()); }
 
 const _qsToggleSettings = typeof toggleSettingsMenu==='function' ? toggleSettingsMenu : null;
 if(_qsToggleSettings) toggleSettingsMenu = function(){
@@ -15565,7 +15565,7 @@ settingsCancelSub = function(){
   // the plan can have changed since the app opened (cancelled on another device, or a moment ago at Stripe): read it again
   const was=qsSubKey(); loadSubscription().then(()=>{ if(qsSubKey()!==was) qsSubChanged(); }).catch(()=>{});
 };
-function qsSubKey(){ const s=serverSubscription; return s ? [s.status,s.cancel_at||'',s.renews_at||'',s.plan||'',s.current_period_end||''].join('|') : ''; }
+function qsSubKey(){ const s=serverSubscription; return s ? [s.status,s.cancel_at||'',s.renews_at||'',s.plan||'',s.tier||'',s.current_period_end||''].join('|') : ''; }
 function qsSubChanged(){
   updateTrialBanner();
   const ov=document.getElementById('cancel-sub-overlay'); if(!ov || !ov.classList.contains('open')) return;
@@ -15583,11 +15583,12 @@ function qsSubDraw(){
     <button class="tos-accept-btn" style="background:transparent;color:var(--muted);border:none" onclick="document.getElementById('cancel-sub-overlay').classList.remove('open')">Close</button>`;
     ov.classList.add('open'); return;
   }
-  const date=qsSubDate(), ends=!!(serverSubscription && serverSubscription.cancel_at), pl=serverSubscription&&serverSubscription.plan, prc=pl==='year'?', CA$99 a year':pl==='month'?', CA$12 a month':'', wait=!!(serverSubscription && serverSubscription.status==='trialing');   // subscribed during the free trial: nothing charged yet
+  const date=qsSubDate(), ends=!!(serverSubscription && serverSubscription.cancel_at), pl=serverSubscription&&serverSubscription.plan, dbt=subIsDebt(), prc=dbt?`, CA$${DEBT_PLAN_PRICE} a year`:pl==='year'?', CA$99 a year':pl==='month'?', CA$12 a month':'', wait=!!(serverSubscription && serverSubscription.status==='trialing');   // subscribed during the free trial: nothing charged yet
   box.innerHTML=`
     <div class="tos-title">Your subscription</div>
-    <div style="font-size:0.9rem;color:var(--text);margin-bottom:0.3rem"><b>Premium</b>${prc}${ends?', cancelled':wait?', nothing charged yet':''}</div>
-    <div style="font-size:0.85rem;color:var(--muted);margin-bottom:1.1rem;line-height:1.6">${ends?`You keep Premium until ${date}. You will not be charged again. Changed your mind? Open the billing page below.`:wait?`${date?`Your first payment is on ${date}. `:''}Cancel before then and you pay nothing. You keep Premium until your free trial ends.`:`${date?`Renews on ${date}. `:''}If you cancel, you keep Premium until ${date||'the end of the time you paid for'} and won't be charged again.`} Your budget, debt plan and all your data stay.</div>
+    <div style="font-size:0.9rem;color:var(--text);margin-bottom:0.3rem"><b>${planName()}</b>${prc}${ends?', cancelled':wait?', nothing charged yet':''}</div>
+    <div style="font-size:0.85rem;color:var(--muted);margin-bottom:1.1rem;line-height:1.6">${ends?`You keep ${planYour()} until ${date}. You will not be charged again. Changed your mind? Open the billing page below.`:wait?`${date?`Your first payment is on ${date}. `:''}Cancel before then and you pay nothing.${dbt && trialMsLeft()<=0?'':' You keep all of Premium until your free trial ends.'}`:`${date?`Renews on ${date}. `:''}If you cancel, you keep ${planYour()} until ${date||'the end of the time you paid for'} and won't be charged again.`} Your budget, your debts and all your data stay.</div>
+    ${dbt&&!ends?`<button class="tos-accept-btn" style="margin-bottom:0.6rem" onclick="document.getElementById('cancel-sub-overlay').classList.remove('open');showPaywall('upgrade')">Move up to Premium</button>`:''}
     ${ends?'':`<button class="tos-accept-btn" style="background:transparent;color:var(--red);border:1px solid rgba(248,113,113,0.5);margin-bottom:0.6rem" onclick="confirmCancelSub('cancel')">Cancel subscription</button>`}
     <button class="tos-accept-btn" style="background:var(--card2);color:var(--text);border:1px solid var(--border);margin-bottom:0.6rem" onclick="confirmCancelSub('manage')">Update card or see receipts</button>
     <button class="tos-accept-btn" style="background:transparent;color:var(--muted);border:none" onclick="document.getElementById('cancel-sub-overlay').classList.remove('open')">Close</button>`;
@@ -15609,25 +15610,26 @@ confirmCancelSub = async function(action){
 // back from Stripe: refresh and say what happened
 (function qsCaptureBillingReturn(){
   try{ const u=new URL(location.href); if(u.searchParams.get('billing')!=='return') return;
-    sessionStorage.setItem('qs_billing', u.searchParams.get('cancelled')==='1'?'cancelled':'back');
-    u.searchParams.delete('billing'); u.searchParams.delete('cancelled'); history.replaceState(null,'',u.pathname+(u.searchParams.toString()?'?'+u.searchParams:'')+u.hash);
+    sessionStorage.setItem('qs_billing', u.searchParams.get('cancelled')==='1'?'cancelled':u.searchParams.get('upgraded')==='1'?'upgraded':'back');
+    ['billing','cancelled','upgraded'].forEach(k=>u.searchParams.delete(k)); history.replaceState(null,'',u.pathname+(u.searchParams.toString()?'?'+u.searchParams:'')+u.hash);
   }catch(e){}
 })();
 async function qsMaybeBillingToast(){
   let k=null; try{ k=sessionStorage.getItem('qs_billing'); }catch(e){}
   if(!k || !currentUser || currentUser.isDemo) return;
   try{ sessionStorage.removeItem('qs_billing'); }catch(e){}
-  const id=currentUser.id, cx=k==='cancelled', was=qsSubKey(), same=()=>!!currentUser && currentUser.id===id;
+  const id=currentUser.id, cx=k==='cancelled', up=k==='upgraded', was=qsSubKey(), same=()=>!!currentUser && currentUser.id===id;
   // Stripe's own message to us can land a few seconds after the person is back. Keep looking until the plan shows the change.
-  const done=()=>!_subBad && (!isPremium() || (cx ? !!(serverSubscription && serverSubscription.cancel_at) : qsSubKey()!==was));
+  const done=()=>!_subBad && (up ? isPremium() : !isSubscriber() || (cx ? !!(serverSubscription && serverSubscription.cancel_at) : qsSubKey()!==was));
   window._qsCxl=cx?id:'';
   try{
     await loadSubscription(); if(!same()) return;
     updateTrialBanner(); const date=qsSubDate();
-    showToast(cx ? `<strong>Your subscription is cancelled.</strong> ${isPremium()?`You keep Premium until ${date||'the end of the time you paid for'} and won't be charged again.`:_subBad?'It can take a few seconds to show here.':'You can start it again any time.'}` : '<strong>Billing updated.</strong> Changes can take a few seconds to show.');
+    showToast(up ? (isPremium()?'<strong>You have all of Premium now.</strong>':'<strong>Thank you. Confirming with Stripe.</strong><br>Premium opens by itself in a few seconds.') : cx ? `<strong>Your subscription is cancelled.</strong> ${isSubscriber()?`You keep ${planYour()} until ${date||'the end of the time you paid for'} and won't be charged again.`:_subBad?'It can take a few seconds to show here.':'You can start it again any time.'}` : '<strong>Billing updated.</strong> Changes can take a few seconds to show.');
     for(const w of [1500,2000,3000,5000,8000,15000]){ if(done()) break; await new Promise(r=>setTimeout(r,w)); if(!same()) return; await loadSubscription(); if(!same()) return; }
   }catch(e){} finally{ window._qsCxl=''; }
-  qsSubChanged();
+  if(same() && qsSubKey()!==was){ qsSubChanged(); try{ renderAll(); }catch(e){} if(up && isPremium()) showToast('<strong>You have all of Premium now.</strong><br>Everything is unlocked.'); }
+  else qsSubChanged();
 }
 
 // ── Keep Investments simple for new users ──
@@ -16881,12 +16883,24 @@ function getTrialDaysLeft(){
   return ms > 0 ? Math.ceil(ms / 864e5) : 0;
 }
 
-function isPremium(){
+// Two paid plans since Dec 30, 2026. The Debt plan (tier 'debt', CA$39 a year): Debt Pro, the payday plan and the month check.
+// Premium: those, plus the AI coach, Investments and the Housing extras. The webhook writes the tier from the Stripe price.
+//   isSubscriber: pays for either one.   isPremium: has all of Premium.   canAccessDebt: may use the paid debt tools.
+const DEBT_PLAN_PRICE=39;
+function isSubscriber(){
   if(!currentUser || currentUser.isDemo) return true; // demo has full access
   const sub = serverSubscription;
   if(!sub || !['active','trialing'].includes(sub.status)) return false;
   return !sub.current_period_end || new Date(sub.current_period_end).getTime() > Date.now();
 }
+function subIsDebt(){ return !!(serverSubscription && serverSubscription.tier==='debt'); }
+function isPremium(){ return isSubscriber() && !(currentUser && !currentUser.isDemo && subIsDebt()); }
+function hasDebtPlan(){ return !!currentUser && !currentUser.isDemo && isSubscriber() && subIsDebt(); }
+function canAccessDebt(){ return isSubscriber() || isTrialActive(); }
+// Bought during the free trial and not charged yet. Stripe's first charge can be up to 49 hours after the trial, so this is not trialMsLeft().
+function subNotCharged(){ const s=serverSubscription; return !!(s && s.status==='trialing' && (!s.renews_at || Date.parse(s.renews_at)>Date.now())); }
+function planName(){ return subIsDebt() ? 'Debt plan' : 'Premium'; }
+function planYour(){ return subIsDebt() ? 'your Debt plan' : 'Premium'; }   // "You keep ... until"
 
 function isTrialActive(){
   if(isPremium()) return true;
@@ -16902,10 +16916,13 @@ function canAccessPremium(){
 function trialEndDate(){ const t=trialEndAt(); return t ? new Date(t) : null; }
 function trialBanState(){
   if(!currentUser || currentUser.isDemo || isPremium()) return null;
-  if(subPastDue()) return {key:'pd'+String(serverSubscription.current_period_end||'').slice(0,10), html:'<b>Your Premium payment did not go through.</b> Premium is paused until your card is updated. Nothing was deleted.'};
+  if(subPastDue()) return {key:'pd'+String(serverSubscription.current_period_end||'').slice(0,10), html:`<b>Your ${planName()} payment did not go through.</b> ${subIsDebt()?'It':'Premium'} is paused until your card is updated. Nothing was deleted.`};
   if(_subBad && !serverSubscription && getTrialDaysLeft()<=0) return null;   // plan could not be read: say nothing rather than "your trial ended" to someone who pays
   const days=getTrialDaysLeft(), end=trialEndDate(), dl=d=>d.toLocaleDateString('en-CA',{month:'long',day:'numeric'});
   const endTxt=end?dl(end):'';
+  if(hasDebtPlan()){   // paying for the Debt plan: only a word before the rest of Premium stops, and only if they use it
+    const K=premHas().keep; if(!(days>0) || days>5 || !K.length) return null; const n=end?Math.max(0,frDaysTo(end)):days;
+    return {key:'dl'+(end?frIso(end):'')+'-'+n, html:`<b>All of Premium is free until ${endTxt}.</b> ${serverSubscription.cancel_at?`You cancelled your Debt plan, so it ends on ${qsSubDate()||'the date in Settings'}. After ${endTxt}, `:'After that your Debt plan carries on, and '}${premList(K,2)} ${K.length>1||/ and /.test(K[0])?'stop':'stops'}.`}; }
   if(days>5) return null;   // 5 days (3 before Dec 30, 2026): people open the app every few days, and most never saw the 3-day note
   if(days>0){ const n=end?Math.max(0,frDaysTo(end)):days, tm=end?end.toLocaleTimeString('en-CA',{hour:'numeric',minute:'2-digit'}):'';   // counted in calendar days, so the count and the date agree
     const lead=n>=2?`<b>${n} days left</b> in your free Premium trial, until ${endTxt}.`:n===1?`<b>Your free Premium trial ends tomorrow</b>, ${endTxt}.`:`<b>Your free Premium trial ends today</b> at ${tm.replace(/\.$/,'')}.`;
@@ -16932,7 +16949,8 @@ function trialSetLine(){
   const el=document.getElementById('set-plan'); if(!el) return;
   if(!currentUser || currentUser.isDemo || isPremium()){ el.style.display='none'; return; }
   const days=getTrialDaysLeft(), end=trialEndDate(), dl=d=>d.toLocaleDateString('en-CA',{month:'short',day:'numeric'});
-  if(subPastDue()){ el.style.display='flex'; el.textContent='Your Premium payment did not go through. Fix it'; return; }
+  if(subPastDue()){ el.style.display='flex'; el.textContent=`Your ${planName()} payment did not go through. Fix it`; return; }
+  if(hasDebtPlan()){ el.style.display='flex'; el.textContent=(days>0&&end?`Debt plan. All of Premium free until ${dl(end)}`:'Debt plan')+'. See Premium'; return; }
   const t=days>0 ? `Premium free until ${end?dl(end):'day '+TRIAL_DAYS}` : 'Free plan';
   if(_subBad && !serverSubscription && days<=0){ el.style.display='flex'; el.textContent='We could not check your plan. Check again'; return; }
   el.style.display='flex'; el.textContent=t+'. See Premium';
@@ -16946,25 +16964,27 @@ function showPaywall(src){
   let endTxt=''; try{ const end=trialEndDate(); if(end) endTxt=end.toLocaleDateString('en-CA',{month:'long',day:'numeric'}); }catch(e){}
   // Anyone still in the trial pays nothing today. Stripe needs the first charge at least 48 hours away, so in the last two days
   // the first charge is now + 49 hours (create-checkout uses the same rule) and the paywall names that later date.
-  const deferred = inTrial;
-  let chargeTxt=endTxt; try{ const end=trialEndDate(); if(deferred && end){ const c=new Date(Math.max(end.getTime(), Date.now()+49*3600e3)); chargeTxt=c.toLocaleDateString('en-CA',{month:'long',day:'numeric'}); } }catch(e){}
+  // Someone on the Debt plan sees the way up to Premium: no second purchase, Stripe changes the plan they have
+  const up = hasDebtPlan(), deferred = up ? subNotCharged() : inTrial, due = subPastDue(), ending = up && serverSubscription.cancel_at ? (qsSubDate()||'the day it ends') : '';
+  let chargeTxt=endTxt; try{ const end=trialEndDate(); if(deferred && end){ const c=new Date(Math.max(end.getTime(), Date.now()+49*3600e3)); chargeTxt=c.toLocaleDateString('en-CA',{month:'long',day:'numeric'}); } if(up && serverSubscription.renews_at) chargeTxt=Date.parse(serverSubscription.renews_at)>Date.now() ? new Date(serverSubscription.renews_at).toLocaleDateString('en-CA',{month:'long',day:'numeric'}) : ''; }catch(e){}
   // Opened from Debt Pro or the progress card: the debt tools first
   const fromDebt = /^debt/.test(src) || src==='progress', fromHome = /^housing/.test(src), ttl = document.getElementById('paywall-title');
   let hasDebt=false; try{ hasDebt=(state.debts||[]).some(d=>d && d.balance>0); }catch(e){}
   let homeGoal=false; try{ homeGoal=fromHome || !!(state.homeFund && state.homeFund.price>0) || (state.onb && state.onb.quest==='home'); }catch(e){}
   // 1. Lead with this person's own numbers (pwLead), 2. the price against them, 3. three short benefits.
   const fromInv = /^iv|^investments/.test(src) || window._pwGate==='investments', fromCoach = /^coach/.test(src);
-  let lead=null; if(!fromHome && !fromInv){ try{ lead=pwPayday() || pwLead(); }catch(e){ lead=null; } }
-  if(ttl) ttl.textContent = lead ? lead.title : fromHome ? 'Housing in depth is part of Premium' : fromInv ? 'Your investments are part of Premium' : fromDebt ? 'Debt Pro, part of Premium'
+  const offerDebt=hasDebt && !up && !due && !fromHome && !fromInv && !fromCoach;   // the Debt plan is offered where someone came for their debt
+  let lead=null; if(!fromHome && !fromInv && !up){ try{ lead=pwPayday() || pwLead(); }catch(e){ lead=null; } }
+  if(ttl) ttl.textContent = lead ? lead.title : fromHome ? 'Housing in depth is part of Premium' : fromInv ? 'Your investments are part of Premium' : up ? (fromCoach ? 'The AI coach is part of Premium' : 'Add the rest of Premium to your Debt plan') : offerDebt ? (fromDebt ? 'Debt Pro, for your debt plan' : 'Your debt plan, checked every month') : fromDebt ? 'Debt Pro, part of Premium'
     : hasDebt ? 'Premium checks your plan every month and tells you the next move'
     : 'Premium gives you the next move for your savings';
   // Dec 30, 2026: in the trial, when there is no line from the person's own debt numbers, the opener says which Premium things
   // they have used (pwUsed). It takes the place of the generic opener, so the screen is no taller and the button stays in view.
   let used=null;
   if(sub){
-    let out=''; if(!lead && fromDebt){ try{ out=dpOutcome(); }catch(e){} }
-    if(!lead && !out && !fromHome && inTrial && window._pwGate!=='investments'){ try{ used=pwUsed(); }catch(e){ used=null; } }   // from the Investments gate, pwOwnLine already says what they added
-    sub.innerHTML = lead ? lead.line : out ? out : used ? used.html : inTrial ? 'Budgeting and debt payoff stay free forever. Premium adds:' : 'Your free Premium trial has ended. Your budget and debt tools stay free. Premium adds:';
+    let out=''; if(!lead && fromDebt && !up){ try{ out=dpOutcome(); }catch(e){} }
+    if(!lead && !out && !fromHome && !offerDebt && inTrial && window._pwGate!=='investments'){ try{ used=pwUsed(); }catch(e){ used=null; } }   // from the Investments gate, pwOwnLine already says what they added
+    sub.innerHTML = lead ? lead.line : out ? out : used ? used.html : up ? 'You have the Debt plan, and your debt tools stay as they are. Premium adds:' : (inTrial ? 'Budgeting and debt payoff stay free forever. ' : 'Your free Premium trial has ended. Your budget, your debt-free date and payment tracking stay free. ')+(offerDebt ? 'A paid plan adds:' : 'Premium adds:');
   }
   // Opened from a Housing extra: say what they tapped and what stays free
   if(fromHome && sub){
@@ -16972,7 +16992,7 @@ function showPaywall(src){
     sub.innerHTML = `<b style="color:var(--text)">${what} is part of Premium.</b> Your road home, down payment date, minimum down, FHSA, Afford, Steps and Renew stay free.`;
   }
   const price=document.getElementById('pw-price');
-  if(price) price.innerHTML = `<b>Premium is CA$12 a month, or CA$99 a year.</b> <span>${inTrial ? `You have it free until ${endTxt||'your trial ends'}. No card is needed for that.` : 'The yearly plan works out to about CA$8.25 a month. Cancel anytime.'}</span>`;
+  if(price) price.innerHTML = `<b>Premium is CA$12 a month, or CA$99 a year.</b> <span>${ending ? '' : up ? (deferred ? 'Nothing is charged today.' : 'You keep what you already paid for your Debt plan.') : inTrial ? `You have it free until ${endTxt||'your trial ends'}. No card is needed for that.` : 'The yearly plan works out to about CA$8.25 a month. Cancel anytime.'}</span>`;
   if(box) box.classList.remove('pw-debt','in-trial');
   if(close) close.textContent = 'Not now';
   // Three benefits, picked for what this person came for
@@ -16982,7 +17002,8 @@ function showPaywall(src){
       coach:['The AI coach','Ask what to do next, using your own numbers.'],
       inv:['Your investments in one place','What moved since your last visit, and every buy you logged across accounts.'],
       home:['Housing in depth','Every closing cost, the programs, and rent or buy.'] };
-    const keys = fromHome ? ['home','coach',hasDebt?'debt':'inv']
+    const keys = up ? (fromHome ? ['home','coach','inv'] : fromInv ? ['inv','coach','home'] : ['coach','inv','home'])
+      : fromHome ? ['home','coach',hasDebt?'debt':'inv']
       : fromInv ? ['inv','coach',hasDebt?'debt':'home']
       : fromCoach ? ['coach',hasDebt?'debt':'inv',hasDebt?'pay':'home']
       : (fromDebt || src==='debt' || hasDebt) ? ['debt','pay','coach']
@@ -16990,7 +17011,9 @@ function showPaywall(src){
     if(ul) ul.innerHTML = keys.map(k=>`<li id="pw-li-${k}"><strong>${F[k][0]}.</strong> ${F[k][1]}</li>`).join('');
   }catch(e){}
   // The first charge date (endTxt in the context) is the trial end, or now + 49 hours if that is later (create-checkout uses the same rule)
-  window._pwCtx={deferred,endTxt:chargeTxt}; window._pwSrc=src||'other'; window._pwBought=false;
+  // What they tapped last is kept (_pwPick), also while they look at a screen that does not offer the Debt plan
+  const pick=window._pwPick||''; _pwPlan = offerDebt ? (pick||'debt') : (pick==='year' ? 'year' : 'month');
+  window._pwCtx={deferred,endTxt:chargeTxt,freeTxt:endTxt,offerDebt,up,ending}; window._pwSrc=src||'other'; window._pwBought=false;
   pwRender();
   try{ QA.log('paywall_view',{trial:inTrial,days,src:src||'other',debt:hasDebt,home:homeGoal,lead:lead?lead.kind:'none',used:used?used.n:0}); }catch(e){}
   try{ pwOwnLine(); }catch(e){}
@@ -17018,7 +17041,7 @@ function showPaywall(src){
 // Opened by tapping Investments after the trial: one read-only line about the holdings the person added, so they know nothing was lost
 function pwOwnLine(){
   const g=window._pwGate; window._pwGate=''; const old=document.getElementById('pw-own'); if(old) old.remove();
-  if(g!=='investments' || smQuiet()) return;
+  if(g!=='investments' || smQuiet() || (subPastDue() && subIsDebt())) return;
   const H=(state.portfolio||[]).filter(h=>h && hNum(h.shares)>0), n=H.length; if(!n) return;
   let v=0; try{ v=H.reduce((t,h)=>t+(hMV(h)||0),0); }catch(e){ v=0; }
   const sub=document.getElementById('paywall-sub'); if(!sub || !sub.parentNode) return;
@@ -17029,25 +17052,58 @@ function pwOwnLine(){
 // Monthly or yearly. The button and the fine print always state exactly what is charged and when.
 let _pwPlan='month';
 function pwPlan(p){ const _b=document.getElementById('paywall-subscribe-btn'); if(_b && _b.disabled) return;   // checkout is already opening for the plan they picked
-  _pwPlan=p==='year'?'year':'month'; try{ QA.log('paywall_plan',{p:_pwPlan}); }catch(e){} pwRender(); }
+  if(p==='premium') p = _pwPlan==='debt' ? 'year' : _pwPlan;   // "All of Premium": yearly first, or whatever they already picked
+  _pwPlan=['year','debt'].includes(p)?p:'month'; window._pwPick=_pwPlan; try{ QA.log('paywall_plan',{p:_pwPlan}); }catch(e){} pwRender(); }
+// Does the CA$39 Debt plan cost less than this person's payday plan saves, until the day the debt is gone? Said only when it does.
+function pwDebtWorth(){
+  try{ const D=dpTrialUse(), P=D&&D.payday; if(!P || !P.on || !(P.saved>0)) return null; const c=pyCalc(pyFreq()); if(!c) return null;
+    const a=pitSim(dtPlanExtra()), left=Math.max(1,(a.months||0)-(P.sooner||0)-Math.floor(Math.max(0,trialMsLeft())/2629746e3)), yrs=Math.ceil(left/12), cost=39*yrs;
+    return cost<P.saved*0.9 ? {yrs,cost,saved:P.saved} : null; }catch(e){ return null; }
+}
+function pwPlansHtml(C){
+  const B=(p,t,l,em)=>`<button type="button" role="radio" data-plan="${p}" onclick="pwPlan('${p}')"><b>${t}</b><span>${l}</span>${em?`<em>${em}</em>`:''}</button>`;
+  if(!C.offerDebt) return B('month','Monthly','CA$12 a month')+B('year','Yearly','CA$99 a year, about CA$8.25 a month','Save 31%');
+  const pr=_pwPlan!=='debt';
+  return B('debt','Debt plan','CA$39 a year. Everything for your debt.','For your debt')
+    +`<button type="button" role="radio" data-plan="premium" onclick="pwPlan('premium')"><b>All of Premium</b><span>${pr?'':'CA$99 a year or CA$12 a month. '}Adds the AI coach, investments and housing.</span></button>`
+    +(pr?`<div class="pw-sub" role="radiogroup" aria-label="How to pay">${[['year','CA$99 a year'],['month','CA$12 a month']].map(x=>`<button type="button" role="radio" data-plan="${x[0]}" onclick="pwPlan('${x[0]}')">${x[1]}</button>`).join('')}</div>`:'');
+}
+const PW_DEBT_FEATS=[['Your payday plan','What to set aside each pay, re-worked when a balance changes.'],['Your month check','See if you are ahead or behind your first plan, and the one move that fixes it.'],['Debt Pro tools','Check a balance transfer or loan offer before you sign.']];
 function pwRender(){
-  const C=window._pwCtx||{}, deferred=!!C.deferred, endTxt=C.endTxt||'', yr=_pwPlan==='year', amt=yr?'CA$99':'CA$12', per=yr?'year':'month';
-  document.querySelectorAll('#pw-plan button').forEach(b=>b.setAttribute('aria-checked', String(b.dataset.plan===_pwPlan)));
+  const C=window._pwCtx||{}, deferred=!!C.deferred, endTxt=C.endTxt||'', dbt=_pwPlan==='debt', yr=_pwPlan==='year'||dbt, amt=dbt?'CA$39':yr?'CA$99':'CA$12', per=yr?'year':'month', nm=dbt?'the Debt plan':'Premium';
+  const F0=document.activeElement, fk=F0 && F0.closest && F0.closest('#pw-plan') ? F0.dataset.plan : '';   // the plan buttons are redrawn: keyboard focus stays on the one they used
+  { const g=document.getElementById('pw-plan'); if(g){ g.innerHTML=pwPlansHtml(C); g.classList.toggle('pw-3',!!C.offerDebt); if(fk){ const b=g.querySelector(`[data-plan="${fk}"]`); if(b) b.focus({preventScroll:true}); } } }
+  document.querySelectorAll('#pw-plan button').forEach(b=>b.setAttribute('aria-checked', String(b.dataset.plan===_pwPlan || (b.dataset.plan==='premium' && !dbt))));
+  if(C.offerDebt){ const pb=document.getElementById('pw-price'), w=pwDebtWorth(); if(pb) pb.innerHTML=(dbt?`<b>The Debt plan is CA$39 a year.</b> `:`<b>Premium is CA$12 a month, or CA$99 a year.</b> `)+`<span>${dbt&&w?`Until your debt is gone, that is about ${fmtW(w.cost)} in all, less than the ${fmtW(w.saved)} your payday plan saves. `:''}${deferred?`You have all of Premium free until ${C.freeTxt||endTxt}. No card is needed for that.`:'Cancel anytime.'}</span>`;
+    const ul=document.getElementById('paywall-feats'); if(ul) ul.innerHTML=[...PW_DEBT_FEATS,...(dbt?[]:[['Plus the rest of Premium','The AI coach, your investments and housing in depth.']])].map(x=>`<li><strong>${x[0]}.</strong> ${x[1]}</li>`).join(''); }
   const buy=document.getElementById('paywall-subscribe-btn');
-  if(window._pwWait){ const c=document.getElementById('paywall-charge'); if(buy){ buy.disabled=true; buy.innerHTML='Confirming your payment<span class="pw-btn-sub">You do not need to pay again.</span>'; } if(c) c.textContent=window._pwWait==='stuck'?'This is taking longer than it should. Please do not pay again. Email hello@qualisight.ca and Lucas will fix it. If it comes through, Premium opens by itself.':'Stripe has your order and we are waiting for it to confirm. Premium opens by itself when it does.'; return; }
+  if(window._pwWait){ const c=document.getElementById('paywall-charge'); if(buy){ buy.disabled=true; buy.innerHTML='Confirming your payment<span class="pw-btn-sub">You do not need to pay again.</span>'; } if(c) c.textContent=window._pwWait==='stuck'?'This is taking longer than it should. Please do not pay again. Email hello@qualisight.ca and Lucas will fix it. If it comes through, your plan opens by itself.':'Stripe has your order and we are waiting for it to confirm. Your plan opens by itself when it does.'; return; }
   const due=subPastDue(), bad=_subBad && !serverSubscription, pl=document.getElementById('pw-plan');
   if(pl) pl.style.display=(due||bad)?'none':'';
   if(bad){ const c=document.getElementById('paywall-charge'), t=document.getElementById('paywall-title'), s2=document.getElementById('paywall-sub');
     if(t) t.textContent='We could not check your plan'; if(s2) s2.textContent='Your connection may have dropped. Nothing you entered is lost.';
-    if(buy){ buy.disabled=false; buy.innerHTML='Check again<span class="pw-btn-sub">Nothing is charged.</span>'; } if(c) c.textContent='If you already have Premium, it comes back as soon as we can read your plan.';
+    if(buy){ buy.disabled=false; buy.innerHTML='Check again<span class="pw-btn-sub">Nothing is charged.</span>'; } if(c) c.textContent='If you already have a paid plan, it comes back as soon as we can read it.';
     return; }
   if(due){ const c=document.getElementById('paywall-charge'), t=document.getElementById('paywall-title'), s2=document.getElementById('paywall-sub');
     if(t) t.textContent='Your last payment did not go through';
-    if(s2) s2.textContent='Your budget and debt tools still work. These are paused until the payment goes through:';
+    if(s2) s2.textContent='Your budget, your debt-free date and payment tracking still work. These are paused until the payment goes through:';
+    if(subIsDebt()){ const pb=document.getElementById('pw-price'), ul=document.getElementById('paywall-feats'); if(pb) pb.innerHTML=`<b>The Debt plan is CA$${DEBT_PLAN_PRICE} a year.</b>`; if(ul) ul.innerHTML=PW_DEBT_FEATS.map(x=>`<li><strong>${x[0]}.</strong> ${x[1]}</li>`).join(''); }
     if(buy){ buy.disabled=false; buy.innerHTML='Update my card<span class="pw-btn-sub">Opens our secure billing page, run by Stripe.</span>'; }
-    if(c) c.textContent='Your last Premium payment did not go through, so Premium is paused. Update your card, and Premium comes back when the payment goes through. You can also cancel there. Nothing you entered was deleted.';
+    if(c) c.textContent=`Your last ${planName()} payment did not go through, so ${subIsDebt()?'it':'Premium'} is paused. Update your card, and it comes back when the payment goes through. You can also cancel there. Nothing you entered was deleted.`;
     return; }
-  if(buy){ buy.disabled=false; buy.innerHTML = (deferred ? 'Keep Premium after my trial' : 'Get Premium, '+(yr?'$99 a year':'$12 a month'))
+  if(C.up){   // the Debt plan is changed to Premium on Stripe's own page, which shows the exact amount before they confirm
+    const ch=document.getElementById('paywall-charge');
+    if(C.ending){   // Stripe will not change a plan that is set to end: they turn it back on first
+      if(pl) pl.style.display='none';
+      if(buy){ buy.disabled=false; buy.innerHTML='Open my billing page<span class="pw-btn-sub">Run by Stripe. Nothing is charged for opening it.</span>'; }
+      if(ch) ch.textContent=`You cancelled your Debt plan, so it ends on ${C.ending} and you will not be charged again. To move up to Premium, keep your Debt plan on the billing page first. Then come back here.`;
+      return; }
+    if(buy){ buy.disabled=false; buy.innerHTML='Move up to Premium, '+(yr?'$99 a year':'$12 a month')+'<span class="pw-btn-sub">'+(deferred?`Nothing charged today. First charge ${endTxt}.`:'Stripe shows the exact amount before you confirm.')+'</span>'; }
+    if(ch) ch.textContent = deferred ? `Nothing is charged today. From ${endTxt} you pay ${amt} every ${per} in place of CA$${DEBT_PLAN_PRICE} a year, until you cancel. Cancel before ${endTxt} in Settings and you pay nothing.`
+      : yr ? `Today you pay only the difference for the rest of your current year. Then CA$99 every year${endTxt?`, from ${endTxt},`:''} until you cancel. Cancel anytime in Settings.`
+      : `CA$12 a month starts today, and what is left on your Debt plan is used up first. Then CA$12 every month until you cancel. Cancel anytime in Settings.`;
+    return; }
+  if(buy){ buy.disabled=false; buy.innerHTML = (deferred ? 'Keep '+(dbt?'my debt plan':'Premium')+' after my trial' : 'Get '+nm+', '+(dbt?'$39 a year':yr?'$99 a year':'$12 a month'))
     + '<span class="pw-btn-sub">'+(deferred?'Nothing charged today. First charge '+endTxt+'.':(yr?'Billed yearly.':'Billed monthly.')+' Cancel anytime.')+'</span>'; }
   const ch=document.getElementById('paywall-charge');
   if(ch) ch.textContent = deferred
@@ -17077,30 +17133,36 @@ function subPastDue(){ return !!(serverSubscription && ['past_due','unpaid'].inc
 async function pwRecheck(){
   const b=document.getElementById('paywall-subscribe-btn'); if(b){ b.disabled=true; b.textContent='Checking your plan…'; }
   await loadSubscription(); updateTrialBanner();
-  if(isPremium()){ closePaywall(); showToast('<strong>You have Premium.</strong><br>Everything is unlocked.'); return; }
+  if(isSubscriber()){ closePaywall(); showToast(hasDebtPlan()?'<strong>You have the Debt plan.</strong><br>Your debt tools are open.':'<strong>You have Premium.</strong><br>Everything is unlocked.'); return; }
   showPaywall(window._pwSrc);
 }
 async function startCheckout(){
   if(_subBad && !serverSubscription){ pwRecheck(); return; }
   // left open since before the trial ended: show today's terms first, never charge on yesterday's words
-  if(window._pwCtx && window._pwCtx.deferred && trialMsLeft()<=0){ showPaywall(window._pwSrc); showToast('<strong>Your free trial has ended.</strong><br>Here is what you pay now.'); return; }
+  if(window._pwCtx && window._pwCtx.up && window._pwCtx.ending){ window._pwBought=true; closePaywall(); confirmCancelSub('manage'); return; }
+  if(window._pwCtx && window._pwCtx.deferred && !(window._pwCtx.up ? subNotCharged() : trialMsLeft()>0)){ showPaywall(window._pwSrc); showToast('<strong>Your free trial has ended.</strong><br>Here is what you pay now.'); return; }
   if(subPastDue()){ try{ QA.log('checkout_fail',{plan:_pwPlan,trial:false,src:window._pwSrc||'other',why:'past_due'}); }catch(e){} window._pwBought=true; closePaywall(); confirmCancelSub('manage'); return; }
   const btn = document.getElementById('paywall-subscribe-btn');
   btn.disabled=true; btn.textContent='Opening secure checkout…';
   // Dec 29, 2026: checkout is counted (anonymous, no amounts), so we can see who starts it and where it fails
   const _ci={plan:_pwPlan, trial:trialMsLeft()>0, src:window._pwSrc||'other'};
+  if(hasDebtPlan()) _ci.up=1;
   try{ QA.log('checkout_start',_ci); }catch(e){}
   // Our own checkout session: during the trial, Stripe waits until the trial ends to charge.
   let _late=false; const _no=window._pwNo=(window._pwNo||0)+1;
   try{
-    const _r = await Promise.race([sb.functions.invoke('create-checkout', { body: { plan:_pwPlan } }), new Promise(f=>setTimeout(()=>f(null),20000))]);
+    const _r = await Promise.race([(_ci.up ? sb.functions.invoke('create-portal-session', { body: { action:'upgrade', plan:_pwPlan==='year'?'year':'month' } }) : sb.functions.invoke('create-checkout', { body: { plan:_pwPlan } })), new Promise(f=>setTimeout(()=>f(null),20000))]);
     _late=!_r; const { data, error } = _r || {};
     if(_no!==window._pwNo || (!error && data?.url && !document.getElementById('paywall-overlay').classList.contains('open'))){ try{ QA.log('checkout_fail',{..._ci,why:'closed'}); }catch(e){} return; }   // they tapped Not now while it was opening
     // The server has the last word on the trial. If this phone's clock is behind, show the pay-now words first and wait for a second tap.
-    if(!error && data?.url && window._pwCtx?.deferred && !data.trial_end){ window._pwCtx.deferred=false; try{ QA.log('checkout_fail',{..._ci,why:'trial_over'}); }catch(e){} pwRender(); showToast('<strong>Your free trial has ended.</strong><br>Here is what you pay now.'); return; }
+    if(!_ci.up && !error && data?.url && window._pwCtx?.deferred && !data.trial_end){ window._pwCtx.deferred=false; try{ QA.log('checkout_fail',{..._ci,why:'trial_over'}); }catch(e){} pwRender(); showToast('<strong>Your free trial has ended.</strong><br>Here is what you pay now.'); return; }
+    // Never send anyone to a checkout for a different plan than the one on this screen (an older server only knows Premium)
+    if(!_ci.up && !error && data?.url && (data.plan||'month')!==_ci.plan){ try{ QA.log('checkout_fail',{..._ci,why:'plan'}); }catch(e){} pwRender(); showToast('<strong>Checkout did not open.</strong><br>Please try again in a minute. Nothing was charged.'); return; }
     if(!error && data?.url){ window._pwBought=true; try{ QA.log('checkout_open',_ci); QA.flush(); }catch(e){} window.location.href = data.url; return; }
     let d=data; if(error?.context && typeof error.context.json==='function'){ try{ d=await error.context.json(); }catch(e){} }
     if(error?.context?.status===401){ try{ QA.log('checkout_fail',{..._ci,why:'signin'}); }catch(e){} pwRender(); showToast('<strong>Please sign in again first.</strong><br>Your sign-in ran out. Sign out in Settings, sign back in, and try again. Nothing was charged.'); return; }
+    // Moved up in another tab already, or the Debt plan ended: show what is true now
+    if(_ci.up && d?.error==='no_debt_plan'){ try{ QA.log('checkout_fail',{..._ci,why:'no_debt_plan'}); }catch(e){} await loadSubscription(); updateTrialBanner(); closePaywall(); if(isPremium()) showToast('<strong>You have Premium.</strong><br>Everything is unlocked.'); else if(!hasDebtPlan()) showPaywall(window._pwSrc); else showToast('<strong>We could not open the change.</strong><br>Please try again in a minute. Nothing was charged.'); return; }
     if(d?.error==='already_subscribed'){ try{ QA.log('checkout_fail',{..._ci,why:'already'}); }catch(e){} btn.disabled=false; await loadSubscription(); updateTrialBanner(); if(subPastDue()){ pwRender(); return; } closePaywall(); showToast('<strong>You are already subscribed.</strong>'); return; }
   }catch(e){}
   // No other way to pay is offered here: only our own checkout checks the trial date and that the person is not subscribed already
@@ -17133,10 +17195,10 @@ async function waitForPremium(){
     if(gone()){ window._pwWait=false; return; }
     await loadSubscription();
     if(gone()){ window._pwWait=false; return; }
-    if(isPremium()){
+    if(isSubscriber()){
       window._pwWait=false; updateTrialBanner(); closePaywall();
       const _w=serverSubscription&&serverSubscription.status==='trialing';
-      showToast(`<strong>Welcome to Qualisight Premium.</strong><br>${_w?'Nothing was charged today. ':''}Everything is unlocked.`);
+      showToast(hasDebtPlan() ? `<strong>Your Debt plan is on.</strong><br>${_w?'Nothing was charged today. All of Premium stays free until your trial ends.':'Your payday plan, month check and Debt Pro are open.'}` : `<strong>Welcome to Qualisight Premium.</strong><br>${_w?'Nothing was charged today. ':''}Everything is unlocked.`);
       try{ dpRetry(); }catch(e){}
       return;
     }
@@ -17149,11 +17211,12 @@ async function waitForPremium(){
 // ══════════════════════════════════════════
 // One small tag marks every Premium entry point (coach, Investments, Debt Pro and its chip, the 3 Premium Housing tabs).
 // During the trial it also says until when Premium is free. Subscribers see no tag; landing previews draw none.
-function premTagInfo(){
+const DEBT_TAGS=new Set(['debt_pro','dp_chip','progress','payday','month']);   // the paid debt tools: part of both plans
+function premTagInfo(which){
   try{
     if(typeof currentUser==='undefined' || !currentUser || window._lpSandbox) return null;
     if(currentUser.isDemo) return {until:''};
-    if(isPremium()) return null;
+    if(isPremium() || (DEBT_TAGS.has(which) && isSubscriber())) return null;
     const end=trialEndDate();
     if(getTrialDaysLeft()>0 && end) return {until:end.toLocaleDateString('en-CA',{month:'short',day:'numeric'})};
     return {until:''};
@@ -17162,12 +17225,13 @@ function premTagInfo(){
 // size: 'full' says "Premium, free until Jan 23"; 'short' says "Premium" (the date is read out to screen readers);
 // 'dot' is 'short' on a wide screen and a small green dot on a phone, where a legend line gives the words.
 function premTag(which, size){
-  const I=premTagInfo(); if(!I) return '';
-  const full = I.until ? 'Premium, free until '+I.until : 'Premium', short = size==='short' || size==='dot';
+  const I=premTagInfo(which); if(!I) return '';
+  const lbl = !I.until && !currentUser.isDemo && DEBT_TAGS.has(which) ? 'Debt plan' : 'Premium';   // after the trial the debt tools carry the cheaper plan's name
+  const full = I.until ? 'Premium, free until '+I.until : lbl, short = size==='short' || size==='dot';
   premTagsSoon();
   // Dec 30, 2026: in the trial, the full tag is a button that shows the price (13 of 15 new people used Premium, 2 ever saw the price)
   if(!short && I.until && !currentUser.isDemo) return `<button type="button" class="ptag ptag-trial ptag-btn" data-ptag="${which}" onclick="premTagTap(event,'${which}')">${full}<span class="sr-only">. </span><span class="ptag-see">See price</span></button>`;
-  return `<span class="ptag${short?' ptag-s':''}${size==='dot'?' ptag-dot':''}${I.until?' ptag-trial':''}" data-ptag="${which}" title="${full}"><span class="sr-only">, </span>${short?'Premium':full}${short&&I.until?`<span class="sr-only">, free until ${I.until}</span>`:''}</span>`;
+  return `<span class="ptag${short?' ptag-s':''}${size==='dot'?' ptag-dot':''}${I.until?' ptag-trial':''}" data-ptag="${which}" title="${full}"><span class="sr-only">, </span>${short?lbl:full}${short&&I.until?`<span class="sr-only">, free until ${I.until}</span>`:''}</span>`;
 }
 function premTagTap(e, which){
   try{ if(e){ e.preventDefault(); e.stopPropagation(); } }catch(x){}
@@ -17182,7 +17246,7 @@ function premHas(){
   const did=[], keep=[];
   try{
     if(smQuiet() || isPremium()) return {did, keep};
-    let D=null, I=null; try{ D=dpTrialUse(); }catch(e){} try{ I=ivTrialUse(); }catch(e){}
+    let D=null, I=null; if(!hasDebtPlan()){ try{ D=dpTrialUse(); }catch(e){} } try{ I=ivTrialUse(); }catch(e){}
     if(D && D.payday && D.payday.on){ did.push(`set up a payday plan for your debt`); keep.push('your payday plan'); }
     if(D && D.checks>0){ did.push(D.checks===1?'checked your plan once':`checked your plan ${D.checks} times`); keep.push('your monthly plan check'); }
     if(I && I.buys>0){ did.push(`logged ${I.buys} buy${I.buys===1?'':'s'}`); keep.push('your investments page and buy log'); }
@@ -17204,10 +17268,10 @@ function pwUsed(){
 // Their own payday plan leads the upgrade screen when it is running and really ends the debt sooner. The reason stays beside the saving.
 function pwPayday(){
   try{
-    if(smQuiet() || isPremium()) return null;
+    if(smQuiet() || isSubscriber()) return null;
     const D=dpTrialUse(), P=D&&D.payday; if(!P || !P.on || !(P.sooner>=1 && P.saved>=5)) return null;
     return { kind:'payday', title:`Your payday plan ends your debt about ${dtMo(P.sooner)} sooner`,
-      line:`About <b style="color:var(--text)">${fmtW(P.saved)} less interest</b>, by setting aside ${fmtW(P.amt)} every ${P.per}${P.more>=1?` (${fmtW(P.more)} more a year)`:''}. The saving comes from paying more. Premium keeps you on the plan, each payday and each new balance.` };
+      line:`About <b style="color:var(--text)">${fmtW(P.saved)} less interest</b>, by setting aside ${fmtW(P.amt)} every ${P.per}${P.more>=1?` (${fmtW(P.more)} more a year)`:''}. The saving comes from paying more. We keep you on it, each payday and each new balance.` };
   }catch(e){ return null; }
 }
 // The Housing tabs (drawn in js/landing.js) ask here, so the Premium list stays in one place
@@ -17472,7 +17536,7 @@ function ppByHtml(R){
   return '';
 }
 function ppHtml(R, open){
-  const demo=R.state==='demo', tag=premTag('progress','full') || '<span class="ptag">Premium</span>';
+  const demo=R.state==='demo', tag=premTag('progress','full') || (hasDebtPlan()?'<span class="ptag">Debt plan</span>':'<span class="ptag">Premium</span>');
   let body='';
   if(demo) body=`<p class="pp-sub">It compares your debts with your first plan and shows how far ahead or behind you are, in months and dollars.</p>`;
   else if(R.state==='new') body = R.nopay ? `<p class="pp-sub">We keep your first plan, so each month you can see if you are ahead or behind, in months and dollars.</p>`
@@ -17495,7 +17559,7 @@ function ppHtml(R, open){
     body = bars+ppByHtml(R)+fix;
   }
   const how = demo || R.state==='new' ? '' : `<p class="pp-fine">${R.B && R.B.d ? `First plan: your debts and payments on ${R.baseTxt}.${R.cut?' A debt you took out of the list is left out of it.':''} ` : ''}Today's plan uses the same rules as your date at the top. Estimates, not advice.</p>`;
-  const lock = open ? '' : `<p class="pp-lock">Premium checks this every month and shows the change in months and dollars.</p><button type="button" class="btn btn-primary pp-cta" onclick="ppGo('upgrade')">Get Premium, $12 a month</button>`;
+  const lock = open ? '' : `<p class="pp-lock">The Debt plan checks this every month and shows the change in months and dollars.</p><button type="button" class="btn btn-primary pp-cta" onclick="ppGo('upgrade')">Get the Debt plan, $39 a year</button>`;
   return `<section class="pp${open?'':' pp-locked'}" aria-labelledby="pp-title" data-pp="${R.state}" data-locked="${open?0:1}"><div class="pp-top"><h3 id="pp-title">Your progress, measured</h3>${tag}</div>
     <p class="pp-head">${ppHead(R)}</p>${body}${open?how:''}${lock}</section>`;
 }
@@ -17504,7 +17568,7 @@ function ppRender(){
   if(window._lpSandbox) return;
   let R=null; try{ R=ppCalc(); }catch(e){ R=null; }
   if(!R){ el.innerHTML=''; return; }
-  let open=true; try{ open = currentUser.isDemo || canAccessPremium(); }catch(e){ open=true; }
+  let open=true; try{ open = currentUser.isDemo || canAccessDebt(); }catch(e){ open=true; }
   el.innerHTML=ppHtml(R, open);
   premTagsSoon();
 }
@@ -17526,19 +17590,19 @@ function pwLead(){
     const R=ppCalc();
     if(R && R.real && !R.noEnd && (R.months>=1 || R.interest>=5)) return { kind:'progress',
       title: R.months>=1 ? `You are ${dtMo(R.months)} ahead of your first plan` : 'You are paying less interest than your first plan',
-      line: `${R.interest>=5?`That is about <b style="color:var(--text)">${fmtW(R.interest)} less interest</b>. `:''}By paying, you owe ${fmtW(R.owes)} less than that plan expected by now. Premium measures it.` };
+      line: `${R.interest>=5?`That is about <b style="color:var(--text)">${fmtW(R.interest)} less interest</b>. `:''}By paying, you owe ${fmtW(R.owes)} less than that plan expected by now. The month check measures it.` };
     // only planned, not paid: said as a plan, never as something the person has done
     if(R && R.state==='plan' && !R.noEnd) return { kind:'plan',
       title: R.pm>=1 ? `If you keep your new plan, you finish ${dtMo(R.pm)} sooner` : `If you keep your new plan, you pay ${fmtW(R.pi)} less interest`,
-      line: `${R.pm>=1 && R.pi>=5?`That is about <b style="color:var(--text)">${fmtW(R.pi)} less interest</b> than your first plan. `:''}Premium checks each month that you are still on it.` };
+      line: `${R.pm>=1 && R.pi>=5?`That is about <b style="color:var(--text)">${fmtW(R.pi)} less interest</b> than your first plan. `:''}The month check tells you each month if you are still on it.` };
     if(!ppDebtsNow().length) return null;
     const ex=dtPlanExtra(), a=pitSim(ex), b=pitSim(ex+50);
     if(!b.canFinish) return null;
-    if(!a.canFinish) return { kind:'plus50', title:`$50 more a month gives your debt an end date: ${monthsToDateLabel(b.months)}`, line:'Premium checks your plan each month, so you know you are still on track.' };
+    if(!a.canFinish) return { kind:'plus50', title:`$50 more a month gives your debt an end date: ${monthsToDateLabel(b.months)}`, line:'The month check looks at your plan each month, so you know you are still on track.' };
     const di=Math.round(a.interest-b.interest), dm=a.months-b.months;
     if(di<1 && dm<1) return null;
     return { kind:'plus50', title: di>=1 ? `$50 more a month saves you about ${fmtW(di)} in interest` : `$50 more a month ends your debt ${dtMo(dm)} sooner`,
-      line: `${di>=1 && dm>=1?`It also ends your debt <b style="color:var(--text)">${dtMo(dm)} sooner</b>. `:''}Premium checks your plan each month, so you know you are still on track.` };
+      line: `${di>=1 && dm>=1?`It also ends your debt <b style="color:var(--text)">${dtMo(dm)} sooner</b>. `:''}The month check looks at your plan each month, so you know you are still on track.` };
   }catch(e){ return null; }
 }
 
@@ -17563,7 +17627,7 @@ function dcList(a){ return a.length<2?(a[0]||''):a.slice(0,-1).join(', ')+' and 
 function dcPlus(n){ const t=frToday(); t.setDate(t.getDate()+n); return t; }
 // Someone whose trial would be over before the next 1st comes round is asked once from day 14, about this month
 function dcEarly(){
-  try{ if(isPremium()) return false; const end=trialEndDate(), c=Date.parse(currentUser.createdAt); if(!end || !(c>0) || getTrialDaysLeft()<=0) return false;
+  try{ if(isSubscriber()) return false; const end=trialEndDate(), c=Date.parse(currentUser.createdAt); if(!end || !(c>0) || getTrialDaysLeft()<=0) return false;
     const n1=frFirstOfNext(), age=Math.floor((Date.now()-c)/864e5);
     return age>=14 && frIso(end)<=frIso(new Date(n1.getFullYear(), n1.getMonth(), 3, 12)); }catch(e){ return false; }
 }
@@ -17605,7 +17669,7 @@ function dcDue(){ return !!dcAsk(); }
 function dcNextDate(){
   try{ const S=state.mck||{}, t=frIso(frToday()); if(dcIso(S.later) && S.later>t) return new Date(S.later+'T12:00:00'); if(dcAsk()) return frToday();
     const c=Date.parse(currentUser.createdAt), end=trialEndDate(), n1=frFirstOfNext();
-    if(!isPremium() && end && c>0 && !(S.a&&S.a[dtYm()]) && frIso(end)<=frIso(new Date(n1.getFullYear(), n1.getMonth(), 3, 12))){ const d=new Date(c); d.setDate(d.getDate()+14); d.setHours(12,0,0,0); if(frIso(d)>t && d<n1) return d; }
+    if(!isSubscriber() && end && c>0 && !(S.a&&S.a[dtYm()]) && frIso(end)<=frIso(new Date(n1.getFullYear(), n1.getMonth(), 3, 12))){ const d=new Date(c); d.setDate(d.getDate()+14); d.setHours(12,0,0,0); if(frIso(d)>t && d<n1) return d; }
     return n1; }catch(e){ return null; }
 }
 // Months that ended, walked one at a time the way pitSim does: a month of interest, then the payments. write: put it in the books.
@@ -17768,13 +17832,13 @@ function dcPremHtml(){
   return `<b>Right on your first plan.</b>${move()}`;
 }
 function dcResHtml(r){
-  const today=dcOwed(), now=Number.isFinite(+r.now)&&+r.now>=0&&r.now!=null?dtR2(+r.now):today, same=Math.abs(now-today)<0.005, diff=dtR2((+r.was||0)-now), sim=dtHeroSim(), open=canAccessPremium(), q=dcAskNext(), B=state.premBase;
+  const today=dcOwed(), now=Number.isFinite(+r.now)&&+r.now>=0&&r.now!=null?dtR2(+r.now):today, same=Math.abs(now-today)<0.005, diff=dtR2((+r.was||0)-now), sim=dtHeroSim(), open=canAccessDebt(), q=dcAskNext(), B=state.premBase;
   const mv=diff>=0.5?`, down <b>${fmtW(diff)}</b>`:diff<=-0.5?`, up <b>${fmtW(-diff)}</b> with interest`:'';
   const pn=pyDateNote(), date=(same?'':`Your debts changed after that, so today you owe ${fmtW(today)}. `)+(sim.canFinish?`Debt-free by about <b>${monthsToDateLabel(sim.months)}</b>.`:'No end date yet at these payments.')+(pn?' '+pn:'');
-  const tag=premTagInfo()?'<span class="ptag ptag-s">Premium</span>':'';
+  const tag=dcTag('month');
   const prem=open?dcPremHtml():'';
   const pr=open ? (prem?`<div class="dc-prem">${tag}<p>${prem}</p></div>`:'')
-    : `<div class="dc-prem"><p>Premium compares this with your first plan${B&&B.d?` from ${ppDay(B.d)}`:''} and gives you one next move.</p>${dcOneAsk()?'':'<button type="button" class="sm-next-alt" onclick="ppGo(\'upgrade\')">See Premium</button>'}</div>`;
+    : `<div class="dc-prem"><p>The Debt plan compares this with your first plan${B&&B.d?` from ${ppDay(B.d)}`:''} and gives you one next move.</p>${dcOneAsk()?'':'<button type="button" class="sm-next-alt" onclick="ppGo(\'upgrade\')">See the Debt plan</button>'}</div>`;
   const go=q?[`Next: ${dcMon(q)}`,'month']:pyOffer()?['Next: your paydays','payday']:['Done','done'];
   const undo=window._dcU?`<button type="button" class="dt-linkbtn dc-undo" onclick="dcUndo()">Undo</button>`:'';
   return `<div class="dc-k">${escHtml(dcMon(r.m))} check</div><h3 class="dc-h">${same?'You owe':'You owed'} about ${fmtW(now)}${mv}.</h3><p class="dc-p">${date}</p>${pr}
@@ -17850,7 +17914,7 @@ function pyCalc(f){
 }
 // Beside the debt-free date while the plan is running: what the plan makes it, with its cost, so the two never disagree
 function pyDateNote(){
-  try{ if(smQuiet() || !pyRunOn() || !canAccessPremium()) return ''; const c=pyCalc(pyFreq()); if(!c || !(c.yr>0) || !c.win || c.fits===false || !c.end) return '';
+  try{ if(smQuiet() || !pyRunOn() || !canAccessDebt()) return ''; const c=pyCalc(pyFreq()); if(!c || !(c.yr>0) || !c.win || c.fits===false || !c.end) return '';
     return c.sooner>=1||c.ends ? `<b>${c.end}</b> with your payday plan (about ${fmtW(c.yr)} more a year).` : ''; }catch(e){ return ''; }
 }
 function pyRunOn(){ const S=state.pyp; return !!(S && typeof S==='object' && dcIso(S.on)); }
@@ -17862,7 +17926,7 @@ function pyView(dash){
     const S=state.pyp&&typeof state.pyp==='object'?state.pyp:{}, f=pyFreq();
     if(window._pyAsk) return {k:'ask'};
     if(window._pyDate && f) return {k:'date',f};
-    if(pyRunOn() && f && canAccessPremium()){ const c=pyCalc(f); if(!c || (dash && !pyActive(c))) return null; return {k:'run',f,c}; }
+    if(pyRunOn() && f && canAccessDebt()){ const c=pyCalc(f); if(!c || (dash && !pyActive(c))) return null; return {k:'run',f,c}; }
     if(f){ const c=pyCalc(f); if(!c) return null;
       if(!window._pyOpen){ if(dcIso(S.x) || c.yr>0&&(!c.win||c.fits===false) || !(c.yr>0)&&!S.seen) return null; if(c.months<=3) return null; }
       return {k:'split',f,c}; }
@@ -17882,8 +17946,8 @@ function pyOpen(){ window._pyOpen=1; dcRedraw(true); }
 function pyAskAgain(){ window._pyAsk=1; window._pyDate=0; dcRedraw(true); }
 // The running plan needs one real payday. It goes in the shared place, so the Budget page and Debt Pro do not ask again.
 function pyStart(){
-  if(smQuiet()) return; dcLog('payday_plan_tap',{open:canAccessPremium()});
-  if(!canAccessPremium()){ showPaywall('debt_payday'); return; }
+  if(smQuiet()) return; dcLog('payday_plan_tap',{open:canAccessDebt()});
+  if(!canAccessDebt()){ showPaywall('debt_payday'); return; }
   const f=pyFreq(); if(!f) return; let d=null;
   if(!pdKind(state.fr)){ const S=frS(), p=state.dpPay||{}; S.f=f==='sm1'?'sm':f; if(f==='sm') S.smLast=true; if((f==='w'||f==='2w')&&dcIso(p.anchor)){ const r=frRoll(p.anchor,f); if(r){ S.next=frIso(r); S.setOn=frIso(frToday()); } } }   // set in Debt Pro only: carried to the shared place
   pySm(); try{ d=frPayNext(state.fr); }catch(e){}
@@ -17947,13 +18011,14 @@ function pyIcs(){
   }catch(e){ showToast('<strong>That did not download.</strong> Please try again.'); }
 }
 // The trial note at the top already has a "See Premium" button while it shows, so the card below does not add a second one
-function dcOneAsk(){ try{ if(canAccessPremium()) return false; const B=trialBanState(); return !!B && !(state.nx && state.nx.x && state.nx.x[B.key]); }catch(e){ return false; } }
+function dcOneAsk(){ try{ if(canAccessDebt()) return false; const B=trialBanState(); return !!B && !(state.nx && state.nx.x && state.nx.x[B.key]); }catch(e){ return false; } }
 function pyWinTxt(c){ return c.ends?`Your debt would get an end date: <b>${c.ends}</b>.`:c.sooner>=1?`You would be debt-free about <b>${dtMo(c.sooner)} sooner</b>${c.saved>=5?` and pay about <b>${fmtW(c.saved)} less interest</b>`:''}.`:`You would pay about <b>${fmtW(c.saved)} less interest</b>.`; }
+function dcTag(which){ const I=premTagInfo(which); return I?`<span class="ptag ptag-s">${I.until||currentUser.isDemo?'Premium':'Debt plan'}</span>`:''; }
 function pyHtml(v){
-  const b=(fn,t,c)=>`<button type="button" class="${c||'sm-next-alt'}" onclick="${fn}">${t}</button>`, tag=premTagInfo()?'<span class="ptag ptag-s">Premium</span>':'';
+  const b=(fn,t,c)=>`<button type="button" class="${c||'sm-next-alt'}" onclick="${fn}">${t}</button>`, tag=dcTag('payday');
   if(v.k==='ask') return `<div class="dc-k">Pay it every payday</div><h3 class="dc-h">How often are you paid?</h3><p class="dc-p">See what to set aside each payday, and if it ends your debt sooner.</p><div class="pd-chips dc-freq">${[['w','Every week'],['2w','Every 2 weeks'],['sm','Twice a month'],['m','Monthly']].map(([k,l])=>`<button type="button" onclick="pyPick('${k}')">${l}</button>`).join('')}</div><button type="button" class="dt-linkbtn dc-skip" onclick="pyClose('ask')">Not now</button>`;
   if(v.k==='date') return `<div class="dc-k">Your payday plan ${tag}</div><h3 class="dc-h">When is your next payday?</h3><div class="dc-row"><label class="dc-in dc-date"><input type="date" min="${frIso(frToday())}" value="${v.f==='m'?pdMonthEnd():payNextFriday()}" aria-label="Your next payday"></label>${b('pyDateSave()','Start','sm-next-go')}</div><div class="dc-err" role="alert"></div>`;
-  if(v.k==='split' && pyRunOn() && !canAccessPremium()){ const c=v.c, one=dcOneAsk(), cost=c.yr>0&&c.win&&c.fits!==false;   // the running plan stopped with Premium
+  if(v.k==='split' && pyRunOn() && !canAccessDebt()){ const c=v.c, one=dcOneAsk(), cost=c.yr>0&&c.win&&c.fits!==false;   // the running plan stopped with Premium
     return `<div class="dc-k">Your payday plan</div><h3 class="dc-h">Your payday plan is paused.</h3><p class="dc-p">Your next paydays, the Done marks and the calendar file are on hold. Nothing was deleted.</p><p class="dc-f">You can still set aside ${fmtPlain(c.amt)} each payday${cost?`: ${c.sooner>=1?`about ${dtMo(c.sooner)} sooner`:c.ends?`done by ${c.ends}`:`about ${fmtW(c.saved)} less interest`}, for ${fmtPlain(c.yr)} more a year`:''}.</p>
       <div class="sm-next-acts">${one?b("pyClose('paused')",'Got it','sm-next-go'):b('pyStart()','Restart my plan '+(tag||''),'sm-next-go')+b("pyClose('paused')",'Not now')}</div>`; }
   if(v.k==='split'){ const c=v.c, chg=`<button type="button" class="dt-linkbtn" onclick="pyAskAgain()">Paid differently?</button>`, est=dtEstDebt()?' Uses a typical payment we filled in.':'';
@@ -17988,7 +18053,7 @@ function dcPaint(id, V, extra){
 }
 function dcSeen(V, where){
   try{ if(!V) return; const pg=document.getElementById(where==='dash'?'page-dashboard':'page-debt'); if(!pg || !pg.classList.contains('active')) return; const st=V.k==='ask'?V.q.k:V.k==='py'?V.v.k:'result', key=where+st+dpTodayIso(); const L=window._dcSeenL||(window._dcSeenL={}); if(L[key]) return; L[key]=1;
-    if(V.k==='py' && st==='ask' && where==='dash') smSeenBump('pyq'); QA.log(V.k==='py'?'payday_split_view':'month_check_view',{st,w:where,open:canAccessPremium()}); }catch(e){}
+    if(V.k==='py' && st==='ask' && where==='dash') smSeenBump('pyq'); QA.log(V.k==='py'?'payday_split_view':'month_check_view',{st,w:where,open:canAccessDebt()}); }catch(e){}
 }
 function dcRender(fresh){
   if(window._lpSandbox) return;
@@ -18762,7 +18827,7 @@ function smEventItems(){
       t:N.n===0?`Your ${nm} payment is due today`:N.n===1?`Your ${nm} payment is due tomorrow`:`Your ${nm} payment was due ${wd(N.d)}`,
       s:(N.n===0?`Your plan has ${amt} for it this month. Log it once it is sent.`:N.n===1?`${amt}, on ${md(N.d)}. Sent it early? Log it now.`:`Your plan has ${amt} for it. If it is sent, log it. If not, today is a good day for it.`)+estS}); }); }catch(e){ console.warn('next debts',e); }
   try{ const T=smDpEnding(); if(T && !smNx().x[T.key]) out.push({kind:'trial', rk:45, on:`smDismiss('${T.key}')`, btn:'Got it', alt:['See Premium',"showPaywall('debt_trial_end')"],
-    t:`Debt Pro and the AI coach are free ${T.txt}`, s:'Your debt-free date, payment logging and budget stay free after that. Premium keeps the monthly re-plan and the coach.'}); }catch(e){}
+    t:`Debt Pro and the AI coach are free ${T.txt}`, s:'Your debt-free date, payment logging and budget stay free after that. The Debt plan keeps the monthly re-plan, and Premium adds the coach.'}); }catch(e){}
   return out;
 }
 function smPayBill(id){ try{ bmPayBill(id); }catch(e){ console.warn('next bill',e); } try{ renderDashboardPlus(); }catch(e){} }
