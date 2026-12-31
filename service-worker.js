@@ -1,4 +1,4 @@
-const CACHE_NAME = 'qualisight-v271';
+const CACHE_NAME = 'qualisight-v272';
 
 // Cache the app shell: the HTML and its stylesheet
 const ASSETS = [
@@ -8,7 +8,7 @@ const ASSETS = [
   '/app.css?v=189',
   '/vendor/supabase-2.119.0.js',
   '/js/core.js?v=13',
-  '/js/app.js?v=57',
+  '/js/app.js?v=58',
   '/js/landing.js?v=35',
   '/js/hunt.js?v=2',
   '/js/events.js?v=11',
@@ -56,6 +56,8 @@ self.addEventListener('fetch', e => {
     'cdnjs.cloudflare.com',
   ];
   if(external.some(h => url.hostname.includes(h))) return;
+  // The app reads this file to see if a newer version is out: never answer that from the saved copy
+  if(url.pathname === '/service-worker.js') return;
 
   // Network-first for same-origin requests so the app always gets latest code
   e.respondWith(

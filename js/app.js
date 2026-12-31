@@ -188,6 +188,7 @@ function save(){
   if(!currentUser || currentUser.isDemo || window._lpSandbox) return;
   // Only write once this account's own data has loaded, so an empty or another account's state can never overwrite it
   if(!currentUser.id || window._qsLoadedFor!==currentUser.id) return;
+  if(!window._qsUnsaved) window._qsUnsavedAt=Date.now();
   const n=window._qsUnsaved=(window._qsSaveNo=(window._qsSaveNo||0)+1);   // stays set until this save has landed
   (async()=>{
     const { error } = await sb
@@ -1020,16 +1021,62 @@ function qsNewMonth(idle){
   try{
     if(document.hidden || !currentUser || currentUser.isDemo || window._lpSandbox || window._qsLoadedFor!==currentUser.id || !state.activeMonth || state.activeMonth===currentMonthKey()) return false;
     if(window._pwWait || (idle && Date.now()-(window._qsTapAt||0)<60000)) return false;
-    if(window._qsUnsaved){ save(); return false; }   // try the save again first, and look again in a minute
+    if(window._qsUnsaved){ if(Date.now()-(window._qsUnsavedAt||0)<10*60e3) save(); return false; }   // try a fresh save again first, and look again in a minute. An old one is left alone: it could write over newer changes from another device
     if(qsTyping()) return false;
     const k='qs_newmonth', last=+sessionStorage.getItem(k)||0; if(Date.now()-last<60000) return false; sessionStorage.setItem(k,String(Date.now()));
     window.location.reload(); return true;
   }catch(e){ return false; }
 }
+// Dec 30, 2026: a tab left open for days kept running the old app. When someone comes back after 30 minutes away and a newer version
+// is out, the page loads again on the same screen. The same limits as above, and never once they have tapped something or have a coach chat open.
+const QS_AWAY_MS=30*60e3; let _qsHidAt=0, _qsVerBusy=false;
+function qsVerNo(t){ const m=String(t||'').match(/\/js\/app\.js\?v=(\d+)/); return m ? +m[1] : 0; }
+// Anything half done that a reload would lose, also on a screen that is not showing now: typed boxes, a payday edit, a what-if amount, an Undo
+function qsHalfDone(){
+  if(qsTyping() || window._pdEdit) return true;
+  try{ if(dtCleanExtra(_pit.extra)!==dtPlanExtra()) return true; }catch(e){}   // a what-if they have not put in their plan (the plan's own amount is saved)
+  if([...document.querySelectorAll('input:not([type=range]):not([type=checkbox]):not([type=radio]),textarea')].some(e=>_qsTouched.has(e) && e.value!=='')) return true;
+  return !!document.querySelector('#rollover-toast.show .toast-text button');
+}
+async function qsNewVersion(){
+  if(_qsVerBusy) return false; _qsVerBusy=true; let cover=null;
+  try{
+    const t0=Date.now(), cur=qsVerNo(((window.QS_APP||[]).find(o=>o && o.app)||{}).src);
+    // A change that never reached the server stays as it is: saving a days-old copy now could write over newer changes from another device
+    const ready=()=>!document.hidden && navigator.onLine!==false && currentUser && !currentUser.isDemo && !window._lpSandbox && window._qsLoadedFor===currentUser.id && !window._pwWait && !window._qsUnsaved && !((window._qsTapAt||0)>=t0) && !chatHistory.length && !qsHalfDone();
+    if(!cur || !ready()) return false;
+    const get=async(u,o,type)=>{ const r=await Promise.race([fetch(u,o), new Promise(f=>setTimeout(()=>f(null),8000))]); return r && r.ok && type.test(r.headers.get('content-type')||'') ? r.text() : ''; };
+    const v=qsVerNo(await get('/service-worker.js',{cache:'no-store'},/javascript/));   // must be the real script: offline, the worker can answer with a saved page
+    if(!(v>cur) || !ready()) return false;
+    const k='qs_newver'; let last=null; try{ last=JSON.parse(sessionStorage.getItem(k)||'null'); }catch(e){}
+    if(last && last.v===v && Date.now()-last.t<QS_AWAY_MS) return false;   // tried a moment ago and still got the old page: no loop
+    if(qsVerNo(await get('/',{cache:'reload'},/html/))<v || !ready()) return false;   // the new page is really there, and fetched, so the reload is quick
+    sessionStorage.setItem(k,JSON.stringify({v,t:Date.now()}));
+    const a=document.querySelector('.page.active');
+    sessionStorage.setItem('qs_newver_pg',JSON.stringify({u:currentUser.id, p:a?a.id.replace('page-',''):'', y:Math.round(window.scrollY), t:Date.now()}));
+    try{ QA.log('ver_reload',{from:cur,to:v}); QA.flush(); }catch(e){}
+    // Nothing can be typed or tapped while the page loads again. If the reload never comes, the cover goes away.
+    cover=document.createElement('div'); cover.id='qs-updating'; cover.setAttribute('role','status'); cover.textContent='Getting the latest version';
+    cover.style.cssText='position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:rgba(8,12,18,0.82);color:#fff;font-size:1rem;font-weight:600';
+    try{ document.activeElement && document.activeElement.blur(); }catch(e){}
+    const stop=e=>{ e.preventDefault(); e.stopPropagation(); }; document.addEventListener('keydown',stop,true); document.body.appendChild(cover);
+    setTimeout(()=>{ try{ cover.remove(); document.removeEventListener('keydown',stop,true); }catch(e){} },15000);
+    window.location.reload(); return true;
+  }catch(e){ try{ if(cover) cover.remove(); }catch(x){} return false; } finally{ _qsVerBusy=false; }
+}
+// After that reload: back to the screen they left, unless something else (a first session, an email link, a sheet) comes first
+function qsNewVersionBack(){
+  let o=null; try{ o=JSON.parse(sessionStorage.getItem('qs_newver_pg')||'null'); sessionStorage.removeItem('qs_newver_pg'); }catch(e){}
+  if(!o || !currentUser || o.u!==currentUser.id || !(Date.now()-o.t<120e3) || !['dashboard','monthly','debt','investments','rental'].includes(o.p)) return;
+  if(o.p==='investments' && !canAccessPremium()) return;
+  if(o.p!=='dashboard') showPage(o.p);
+  requestAnimationFrame(()=>window.scrollTo(0,o.y||0));
+}
+function qsCameBack(){ const away=_qsHidAt?Date.now()-_qsHidAt:0; _qsHidAt=0; if(qsNewMonth()) return; if(away>=QS_AWAY_MS) qsNewVersion(); }
 try{
   ['pointerdown','keydown'].forEach(n=>document.addEventListener(n,()=>{ window._qsTapAt=Date.now(); },{passive:true,capture:true}));
   ['input','change'].forEach(n=>document.addEventListener(n,e=>{ if(e.isTrusted && e.target) _qsTouched.add(e.target); },{passive:true,capture:true}));
-  document.addEventListener('visibilitychange',()=>{ if(!document.hidden) qsNewMonth(); });
+  document.addEventListener('visibilitychange',()=>{ if(document.hidden) _qsHidAt=Date.now(); else qsCameBack(); });
   setInterval(()=>qsNewMonth(true),60000);
 }catch(e){}
 
@@ -3297,6 +3344,7 @@ async function handleSignedInUser(user){
       setTimeout(wtStart, 400);
     }
   }
+  try{ if(!isNewAccount() && !qsNextGet()) qsNewVersionBack(); else sessionStorage.removeItem('qs_newver_pg'); }catch(e){}
   try{ qsNextRun(); }catch(e){ console.warn('next link',e); }
 }
 
