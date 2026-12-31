@@ -33,7 +33,6 @@ function ivMarketOpen(){
     const g=k=>(p.find(x=>x.type===k)||{}).value; const mins=(+g('hour'))*60+(+g('minute'));
     return !['Sat','Sun'].includes(g('weekday')) && mins>=570 && mins<960; }catch(e){ return false; }
 }
-function ivLastPriceTime(){ let t=0; (state.portfolio||[]).forEach(h=>{ const x=Date.parse(h.lastRefreshed||''); if(x>t) t=x; }); return t; }
 // The header no longer leads with today's move: a calm page, and "today" is never the headline number.
 // What is left of this is keeping the one-line price note fresh.
 function ivTodayRender(){ const el=document.getElementById('iv-today'); if(el && el.innerHTML) el.innerHTML=''; try{ ivPriceNoteRender(); }catch(e){} }
@@ -52,6 +51,17 @@ function ivSP(p){ return (p<0?'−':'+')+Math.abs(p).toFixed(1)+'%'; }
 function ivUD(v){ return v<0?'down':'up'; }
 function ivAr(v){ return v<0?'▼':'▲'; }
 function ivCompact(n){ const a=Math.abs(n); return a>=1e6?'$'+(n/1e6).toFixed(a>=1e7?0:1)+'M':a>=1e4?'$'+(n/1e3).toFixed(Math.round(n/100)%10?1:0)+'k':a>=1e3?'$'+(n/1e3).toFixed(1)+'k':a>=10?'$'+Math.round(n):'$'+n.toFixed(2); }
+// When the prices are from. The feed gives each price its own market day (priceDay); the time it was fetched is shown only when
+// that was during that same market day, because only then is it the price's own time. Stocks and funds decide the day (crypto trades every day).
+function ivPriceAsOf(F){
+  const S=F.mkt.filter(h=>h.type!=='Crypto' && h.type!=='Gold'), L=S.length?S:F.mkt, day=L.reduce((a,h)=>String(h.priceDay).slice(0,10)>a?String(h.priceDay).slice(0,10):a,'');
+  if(!day) return '';
+  let t=0; L.forEach(h=>{ const x=Date.parse(h.lastRefreshed||''); if(String(h.priceDay).slice(0,10)===day && x>t) t=x; });
+  if(t){ try{ const p=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Toronto',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(t)), g=k=>+(p.find(x=>x.type===k)||{}).value, m=g('hour')*60+g('minute');
+    if(ivTorontoDay(new Date(t))===day && m>=570 && m<960) return ivWhen(t); }catch(e){} }
+  const d=new Date(day+'T12:00:00'), o={weekday:'short',month:'short',day:'numeric'}; if(d.getFullYear()!==new Date().getFullYear()) o.year='numeric'; return d.toLocaleDateString('en-CA',o);
+}
+function ivTorontoDay(d){ return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Toronto',year:'numeric',month:'2-digit',day:'2-digit'}).format(d||new Date()); }
 function ivWhen(t){ const d=new Date(t), o={month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}; if(d.getFullYear()!==new Date().getFullYear()) o.year='numeric'; return d.toLocaleString('en-CA',o); }
 function ivDayToDate(d){ const t=new Date(); t.setHours(12,0,0,0); return new Date(t.getTime()-(groveMarketDay()-d)*864e5); }
 function ivDateLbl(dt,yr){ return dt.toLocaleDateString('en-CA',yr?{month:'short',day:'numeric',year:'numeric'}:{month:'short',day:'numeric'}); }
@@ -291,15 +301,19 @@ function ivScrubBind(){
     else if(e.key==='Escape'){ kb=null; ivScrubEnd(); } });
   el.addEventListener('blur',()=>{ kb=null; if(_ivh.scrub) ivScrubEnd(); });
 }
+// est true: all of it was typed as today's worth. 'part': some of it was. 'sh': only the share count was updated that way, the cost is the person's own.
+function ivFromAdded(h){ return !!h && (h.est===true || h.est==='part') && !h.byName && !((h.lots||[]).length && h.lots.every(l=>l&&l.d)); }
 // ── Where your money came from: what you put in, what prices added, and the exchange rate's part ──
 function ivSourcesRender(T){
   const el=document.getElementById('ivhd-src'); if(!el) return;
   const gs=T.gs, growth=gs.mv-gs.bv, pct=gs.bv>0?growth/gs.bv*100:0, flat=Math.abs(growth)<0.005, miss=gs.unknown+gs.skip;
   const it=[];
   const nV=gs.namedV||0, onlyNamed=!!gs.named && !gs.known && !miss;
-  it.push(['You put in', (gs.known||onlyNamed)?ivM(gs.bv+nV):'After your answer', onlyNamed?'The amounts you typed':'Your estimate, from what you entered', '']);
+  // Added as a dollar amount with no buy date: the start is its worth on the day it was added, so it is never called what the person put in
+  const pr=T.H.filter(hGainShow), nd=pr.filter(ivFromAdded).length, some=nd>0, all=some && nd===pr.length && pr.every(h=>h.est===true);
+  it.push([some?'Starting value':'You put in', (gs.known||onlyNamed)?ivM(gs.bv+nV):'After your answer', onlyNamed?'The amounts you typed':all?'What it was worth the day you added it':some?'What you paid, or what it was worth the day you added it':'Your estimate, from what you entered', '']);
   if(onlyNamed) it.push(['Price growth','Not tracked','These are amounts you typed, so there is no market price to follow','']);
-  if(gs.known) it.push(['Price growth', flat?'No change':`<i class="iv-ar" aria-hidden="true">${ivAr(growth)}</i> ${ivSM(growth)}`, flat?'Prices have not moved since you bought':`${ivSP(pct)} on what you put ${gs.named?'into priced holdings':'in'}. Real only when you sell.`, flat?'':ivUD(growth)]);
+  if(gs.known) it.push(['Price growth', flat?'No change':`<i class="iv-ar" aria-hidden="true">${ivAr(growth)}</i> ${ivSM(growth)}`, some?(flat?'':ivSP(pct)+'. ')+(all?'Growth counts from the day you added it.':'For amounts typed in dollars, growth counts from the day you added them.'):flat?'Prices have not moved since you bought':`${ivSP(pct)} on what you put ${gs.named?'into priced holdings':'in'}. Real only when you sell.`, flat?'':ivUD(growth)]);
   if(T.usd.length){ const paidCad=T.usd.some(h=>costCurOf(h)==='CAD');
     const est=T.usd.filter(h=>costCurOf(h)==='USD' && h.costFxEst).length;
     it.push(T.usdPaidUsd?['Currency','Part of price growth',`US$ buys keep the exchange rate saved with them.${est?` For ${est===1?'1 older holding':est+' older holdings'}, that rate is an estimate.`:''}`,'txt']
@@ -541,7 +555,7 @@ function groveTLFrame(F,t){
 function groveTLStart(monthly){
   const F=_grove.focusP; if(!F) return;
   const tot=(_grove.tot||{})[F.def.id]||{contrib:0,value:0}, g=state.grove||{};
-  const plan=monthly!=null?monthly:((g.plan&&g.plan[F.def.id]!=null)?g.plan[F.def.id]:F.def.defPlan);
+  const plan=monthly!=null?monthly:grovePlanOf(F.def);
   F.tl={c0:tot.contrib, v0:Math.max(0,tot.value), plan:Math.max(0,+plan||0), t0:null, done:false, lvl:null};
   try{ QA.log('grove_tl',{plot:F.def.id, plan:F.tl.plan>0}); }catch(e){}
   groveTLPanel();
@@ -550,10 +564,10 @@ function groveTLStop(){ const F=_grove.focusP; if(F){ F.tl=null; F.slow=true; } 
 function groveTLPanel(){
   const el=document.getElementById('gf-tl'), F=_grove.focusP; if(!el) return;
   if(!F || !GROVE_TL_PLOTS.includes(F.def.id)){ el.innerHTML=''; return; }
-  const g=state.grove||{}, plan=(g.plan&&g.plan[F.def.id]!=null)?g.plan[F.def.id]:F.def.defPlan, T=F.tl;
+  const g=state.grove||{}, plan=grovePlanOf(F.def), T=F.tl;
   { const st=document.getElementById('gf-stats'); if(st) st.hidden=!!T; }   // today's worth and price change stay out of the example
   const note=`<small><b>Example at 5% a year, not a prediction.</b> A steady 5% a year, before fees and inflation. Real returns go up and down, and some years lose money. This is not a promise or advice.${F.def.id==='tfsa'?' Stay within your own TFSA room.':''}${F.def.id==='fhsa'?' Capped at the $8,000 yearly and $40,000 lifetime FHSA limits.':''}</small>`;
-  if(!T){ el.innerHTML=`<button type="button" class="tl-go" onclick="groveTLStart()">Fast-forward 10 years</button><small><b>Example at 5% a year, not a prediction.</b> ${groveFmt(plan)} a month for ten years.</small>`; return; }
+  if(!T){ el.innerHTML=`<button type="button" class="tl-go" onclick="groveTLStart()">Fast-forward 10 years</button><small><b>Example at 5% a year, not a prediction.</b> ${plan>0?`${groveFmt(plan)} a month for ten years.`:'Ten years with no new money added.'}</small>`; return; }
   if(!T.done){ el.innerHTML=`<div class="tl-now" id="gf-tl-now"></div>${note}`; return; }
   const e=T.end, growth=Math.max(0,e.value-e.contrib);
   const chips=[100,300,500].map(a=>`<button type="button" class="${Math.abs(T.plan-a)<1?'on':''}" onclick="groveTLStart(${a})">${groveFmt(a)} a month</button>`).join('');
@@ -592,9 +606,9 @@ function ivAnalysisRender(){
   const accts=group(h=>{ const t=byId[h.accountId]?.type||'Other'; return t==='Cash'?'Taxable':t==='Gold'?'Metals':t; }, k=>(typeof ACCOUNT_COLORS!=='undefined'&&ACCOUNT_COLORS[k==='Taxable'?'Cash':k])||'#94a3b8');
   const curs=group(h=>{ const c=hCur(h); return c==='USD'?'Priced in US$':c==='CAD'?'Priced in CA$':'Other currency'; }, k=>({'Priced in CA$':'#a78bfa','Priced in US$':'#60a5fa'})[k]||'#94a3b8');
   const rows=list=>{ const ps=qsPctSplit(list.map(g=>g.v)); return `<div class="iva-bar" aria-hidden="true">${list.map(g=>`<span style="width:${(g.v/total*100).toFixed(2)}%;background:${g.c}"></span>`).join('')}</div>`+list.map((g,i)=>`<div class="iva-row"><i class="iva-sw" style="background:${g.c}"></i><span>${escHtml(g.k)}</span><span class="v">${ivM(g.v)}</span><span class="p">${ps[i].toFixed(1)}%</span></div>`).join(''); };
-  // movers, with the same ticker in two accounts counted once
+  // movers, with the same ticker in two accounts counted once. pv is the close before the price's own day, so a weekend or an evening still shows the last market day's move.
   const byT={}; H.forEach(h=>{ const k=String(h.ticker||h.name||'').toUpperCase(); const o=byT[k]||(byT[k]={t:h.ticker||h.name||'',v:0,b:0,prev:0,now:0,hasPrev:false}); o.v+=val(h); o.b+=hBV(h); if(!hGainShow(h) || h.byName) o.unk=true;   // tracked by name: no gain to rank
-    const m=h.marks||[]; let pv=null; for(let i=m.length-1;i>=0;i--){ if(m[i][0]<day){ pv=m[i][1]; break; } } if(pv>0 && !h.byName){ o.prev+=pv*(+h.shares)*hFx(h); o.now+=val(h); o.hasPrev=true; } });
+    const m=h.marks||[], pd=h.priceDay && !(currentUser&&currentUser.isDemo) ? qsDayIdx(String(h.priceDay).slice(0,10)) : day; let pv=null; for(let i=m.length-1;i>=0;i--){ if(m[i][0]<pd){ pv=m[i][1]; break; } } if(pv>0 && !h.byName){ o.prev+=pv*(+h.shares)*hFx(h); o.now+=val(h); o.hasPrev=true; } });
   const T=Object.values(byT);
   const since=T.filter(o=>o.b>0 && !o.unk).map(o=>({t:o.t, r:(o.v-o.b)/o.b*100, d:o.v-o.b})).sort((a,b)=>b.r-a.r);
   const today=T.filter(o=>o.hasPrev && o.prev>0).map(o=>({t:o.t, r:(o.now-o.prev)/o.prev*100, d:o.now-o.prev})).sort((a,b)=>b.r-a.r);
@@ -625,7 +639,7 @@ function ivAnalysisRender(){
     <div class="iva-card" data-k="movers">
       <div class="iva-h">What is moving</div>
       <div class="iva-two" style="margin-top:0.6rem">
-        <div><div class="iva-lab">Since you bought</div>${best.length?`<div class="iva-sub" style="margin:0 0 0.1rem">Biggest gains</div>${best.map(mrow).join('')}`:''}${worst.length?`<div class="iva-sub" style="margin:${best.length?'0.7rem':'0'} 0 0.1rem">Biggest drops</div>${worst.map(mrow).join('')}`:since.length?`<div class="iva-fact" style="color:var(--muted)">${best.length?'Drops: none. No holding we can compare is below what you paid.':'No change yet from what you paid.'}</div>`:'<div class="iva-fact" style="color:var(--muted)">Shows once a holding has a market price and what you paid.</div>'}</div>
+        <div><div class="iva-lab">${H.some(ivFromAdded)?'Since you bought or added it':'Since you bought'}</div>${best.length?`<div class="iva-sub" style="margin:0 0 0.1rem">Biggest gains</div>${best.map(mrow).join('')}`:''}${worst.length?`<div class="iva-sub" style="margin:${best.length?'0.7rem':'0'} 0 0.1rem">Biggest drops</div>${worst.map(mrow).join('')}`:since.length?`<div class="iva-fact" style="color:var(--muted)">${best.length?'Drops: none. No holding we can compare is below what you paid.':(H.some(ivFromAdded)?'No change yet since you bought or added it.':'No change yet from what you paid.')}</div>`:'<div class="iva-fact" style="color:var(--muted)">Shows once a holding has a market price and what you paid.</div>'}</div>
         <div><div class="iva-lab">Last market day</div>${todayList.length?'<div class="iva-sub" style="margin:0 0 0.1rem">Up and down the most</div>':''}${todayList.length?todayList.map(mrow).join(''):'<div class="iva-fact" style="color:var(--muted)">Shows up after the first full day of prices.</div>'}</div>
       </div>
       <div class="iva-note">Gains are in CA$, from what you entered. They are only real when you sell.</div>
@@ -654,9 +668,9 @@ function ivaPatch(el, html){
 }
 function ivaAsOf(){
   if(currentUser?.isDemo) return 'Sample prices for the demo';
-  const t=ivLastPriceTime(); if(!t) return '';
-  let stale=0; try{ stale=ivPriceFacts().stale.length; }catch(e){}
-  return 'Prices delayed at least 15 min, as of '+ivWhen(t)+(stale?` · ${stale===1?'1 price is':stale+' prices are'} stale`:'');
+  const F=ivPriceFacts(), w=ivPriceAsOf(F); if(!w) return '';
+  const stale=F.stale.length;
+  return 'Prices delayed at least 15 min, from '+w+(stale?` · ${stale===1?'1 price is':stale+' prices are'} stale`:'');
 }
 // ── Earnings: when each stock you hold reports next, and what it reported last. Facts only. ──
 const _ivaE={rows:{}, at:0, sig:'', busy:false, failed:false};
@@ -1511,10 +1525,11 @@ function lppStart(){
 // Rules checked November 23, 2026 against OSFI, CMHC, Finance Canada, the CRA, Ontario and Toronto.
 // Uses the same mortgage helpers as the road home: minDownPayment, cmhcPremium, monthlyMortgage, qualifyingRate.
 // ══════════════════════════════════════════
-const HG_CHECKED='November 23, 2026';
+const HG_CHECKED='December 30, 2026';
 const HG_SRC={
   osfi:['OSFI, minimum qualifying rate','https://www.osfi-bsif.gc.ca/en/supervision/financial-institutions/banks/minimum-qualifying-rate-uninsured-mortgages'],
   cmhcRatio:['CMHC, debt service ratios','https://www.cmhc-schl.gc.ca/en/consumers/home-buying/calculators/debt-service-calculator'],
+  cmhcTds:['CMHC, calculating GDS and TDS','https://www.cmhc-schl.gc.ca/professionals/project-funding-and-mortgage-financing/mortgage-loan-insurance/calculating-gds-tds'],
   amort:['Finance Canada, 30-year mortgages and the $1.5 million cap','https://www.canada.ca/en/department-finance/news/2024/12/boldest-mortgage-reforms-in-decades-come-into-force-today.html'],
   down:['FCAC, minimum down payment','https://www.canada.ca/en/financial-consumer-agency/services/mortgages/down-payment.html'],
   cmhc:['CMHC, mortgage loan insurance explained','https://www.cmhc-schl.gc.ca/observer/2025/cmhc-mortgage-loan-insurance-explained'],
@@ -1527,17 +1542,25 @@ const HG_SRC={
   hbtc:['CRA, line 31270 home buyers\' amount','https://www.cra-arc.gc.ca/hbtc/'],
   gst:['CRA, first-time home buyers\' GST/HST rebate','https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/gst-hst-businesses/gst-hst-rebates/first-time-home-buyers-gst-hst-rebate'],
   onhst:['Ontario, HST relief on new homes','https://www.ontario.ca/housinginnovation'],
+  gstInfo:['CRA, First-time Home Buyers\' GST/HST Rebate','https://www.canada.ca/en/revenue-agency/services/forms-publications/publications/19-3-10/first-time-home-buyers-gst-hst-rebate.html'],
   onENHR:['CRA Notice 346, Ontario Enhanced New Housing Rebate','https://www.canada.ca/en/revenue-agency/services/forms-publications/publications/notice346/ontario-enhanced-new-housing-rebate.html'],
   pre:['FCAC, getting preapproved','https://www.canada.ca/en/financial-consumer-agency/services/mortgages/preapproval-qualify-mortgage.html']
 };
 function hgSrc(k){ const x=HG_SRC[k]; return x?`<a href="${x[1]}" target="_blank" rel="noopener">${x[0]}</a>`:''; }
+// What a lender counts as your other debt payments: at least 3% of the balance on a card or line of credit (CMHC, calculating GDS and TDS,
+// checked December 30, 2026), and the payment you entered on everything else. The bigger of that and the typed number is used.
+function hgDebtMin(){ return Math.round((state.debts||[]).reduce((t,d)=>{ const b=+(d&&d.balance)||0, m=+(d&&d.min)||0; return b>0?t+((d.type==='credit_card'||d.type==='loc')?Math.max(m,b*0.03):m):t; },0)); }
+function hgDebts(G){ return Math.max(+(G&&G.debts)||0, hgDebtMin()); }
+const HG_RATE=4.5;   // the starting mortgage rate on every Housing tab
+function hgDefaults(){ return {debts:0, down:0, rate:HG_RATE, amort:30, first:true, newBuild:false, toronto:false, taxPct:1.0, heat:120, condo:0}; }
 function hgG(){
   if(!state.homeGuide||typeof state.homeGuide!=='object'){
-    const hf=(typeof hqFund==='function')?hqFund():{}, debts=(state.debts||[]).reduce((t,d)=>t+((+d.balance||0)>0?(+d.min||0):0),0);
-    state.homeGuide={income:state.grossIncome||(hqIsDemo()?92000:0), debts:Math.round(debts), down:Math.round((hf.saved||0)+(typeof hqFhsaBalance==='function'?hqFhsaBalance():0)), rate:4.5, amort:30, first:true, newBuild:false, toronto:false,
+    const hf=(typeof hqFund==='function')?hqFund():{}, debts=hgDebtMin();
+    state.homeGuide={income:state.grossIncome||(hqIsDemo()?92000:0), debts:Math.round(debts), down:Math.round((hf.saved||0)+(typeof hqFhsaBalance==='function'?hqFhsaBalance():0)), rate:HG_RATE, amort:30, first:true, newBuild:false, toronto:false,
       price:hf.price||(hqIsDemo()?650000:0), taxPct:1.0, heat:120, condo:0, steps:{}, tab:'road'};
   }
-  const G=state.homeGuide; G.steps=G.steps||{}; return G;
+  const G=state.homeGuide; G.steps=G.steps||{}; if(!(+G.down>0)) G.down=Math.round(hqSavedAll());   // an empty box follows what is saved on the Road tab
+  return G;
 }
 let _hgT=null; function hgSave(){ clearTimeout(_hgT); _hgT=setTimeout(()=>{ try{ save(); }catch(e){} },700); }
 function hgSet(k,v,rerender){ const G=hgG(); G[k]=v; if(k==='income') state.grossIncome=v; hgSave(); if(rerender!==false) hgRender(true); }
@@ -1562,11 +1585,11 @@ function hgAt(G,P){
   const amort=insured&&!G.first&&!G.newBuild?25:G.amort, loan=Math.max(0,P-down), prem=insured?cmhcPremium(P,down)+(amort>25?0.002:0):0, L=loan*(1+prem);
   const q=qualifyingRate(G.rate);
   const payQ=monthlyMortgage(L,q,amort), pay=monthlyMortgage(L,G.rate,amort), inc=G.income/12;
-  const housing=payQ+P*G.taxPct/1200+G.heat+0.5*G.condo, gds=inc>0?housing/inc*100:999, tds=inc>0?(housing+G.debts)/inc*100:999;
+  const housing=payQ+P*G.taxPct/1200+G.heat+0.5*G.condo, gds=inc>0?housing/inc*100:999, tds=inc>0?(housing+(G.debtsAs!=null?G.debtsAs:hgDebts(G)))/inc*100:999;
   return {P,down,minD,insured,loan,prem,L,amort,q,payQ,pay,gds,tds,okDown:down>=minD-0.5&&!(insured&&P>=INSURED_PRICE_CAP)};
 }
 function hgMax(G,gMax,tMax){
-  let best=null, why='';
+  let best=null, why=''; if(G.debtsAs==null) G={...G,debtsAs:hgDebts(G)};
   for(let P=20000;P<=4000000;P+=1000){ const a=hgAt(G,P); const ok=a.okDown&&a.gds<=gMax&&a.tds<=tMax;
     if(ok){ best=a; continue; } if(best){ why=!a.okDown?'down':a.gds>gMax?'gds':'tds'; break; } }
   return {a:best, why};
@@ -1577,26 +1600,27 @@ function hgAfford(G){
     <div class="hg-grid">${ins('hg-inc','income','Household income before tax, a year','e.g. 92000')}${ins('hg-debt','debts','Other debt payments, a month','car, cards, loans')}${ins('hg-down','down','Down payment you have','e.g. 60000')}${ins('hg-rate','rate','Mortgage rate','4.5','%',0.05)}</div>
     <div class="hg-row"><span>Amortization</span><div class="hg-seg">${[25,30].map(y=>`<button type="button" aria-pressed="${G.amort===y}" onclick="hgSet('amort',${y})">${y} years</button>`).join('')}</div></div>
     <label class="hg-chk"><input type="checkbox" ${G.first?'checked':''} onchange="hgSet('first',this.checked)"> I am a first-time buyer</label>
+    ${hgDebts(G)>(+G.debts||0)?`<p class="hg-s">Other debts are counted at <b>${fmtW(hgDebts(G))} a month</b>, from your Debt page. Lenders count at least 3% of what you owe on a card or line of credit, even if your minimum is lower (${hgSrc('cmhcTds')}).</p>`:''}
     <details class="hg-more"><summary>Property tax, heat and condo fees</summary><div class="hg-grid">${ins('hg-tax','taxPct','Property tax, % of price a year','1.0','%',0.05)}${ins('hg-heat','heat','Heating, a month','120')}${ins('hg-condo','condo','Condo fees, a month','0')}</div><p class="hg-s">Ontario property tax is often under 1% of the price a year, but it varies by city. Check your city's tax rate and change it here.</p></details></div>`;
   if(!(G.income>0)){ return form+`<div class="hg-card hg-empty">Add your household income before tax to see your number.</div>`; }
   let h='';
   const M=hgMax(G,GDS_MAX,TDS_MAX), C=hgMax(G,32,40);
   if(!M.a){ return form+`<div class="hg-card hg-warn">With these numbers, a lender would not approve a mortgage yet. The usual fixes: pay down other debts, add to your down payment, or add a co-borrower's income.</div>`; }
   const a=M.a, why={down:'your down payment',gds:'your income (housing costs can be up to 39% of it)',tds:'your income and other debts (all debt payments up to 44% of it)'}[M.why]||'the numbers you entered';
-  const more=hgMax({...G,down:G.down+10000},GDS_MAX,TDS_MAX), less=hgMax({...G,debts:G.debts+100},GDS_MAX,TDS_MAX);
+  const more=hgMax({...G,down:G.down+10000},GDS_MAX,TDS_MAX), less=hgMax({...G,debtsAs:hgDebts(G)+100},GDS_MAX,TDS_MAX);
   const bar=(v,max,l)=>`<div class="hg-ratio"><div class="hg-rl"><span>${l}</span><b>${v.toFixed(1)}%</b><em>limit ${max}%</em></div><div class="hg-rb"><i style="width:${Math.min(100,v/max*100).toFixed(1)}%" class="${v>max*0.95?'hot':''}"></i></div></div>`;
   h+=`<div class="hg-card hg-hero"><span>A lender could approve up to about</span><b>${fmtW(Math.floor(a.P/1000)*1000)}</b>
     <p>Held back by <b>${why}</b>. Mortgage of ${fmtW(a.L)}${a.insured?' including insurance':''}, about <b>${fmtW(a.pay)} a month</b> at ${G.rate}% over ${a.amort} years. You are tested at <b>${a.q.toFixed(2)}%</b>, the higher of your rate plus 2% or 5.25%.</p>
     ${bar(a.gds,GDS_MAX,'Housing costs (GDS)')}${bar(a.tds,TDS_MAX,'All debts (TDS)')}
     ${C.a?`<div class="hg-comfy"><b>A more comfortable target: ${fmtW(Math.floor(C.a.P/1000)*1000)}</b><small>Keeps housing near 32% of income and all debts near 40%, so there is room for life. Lenders allow more, but you do not have to borrow it all.</small></div>`:''}
-    <ul class="hg-tips">${more.a&&more.a.P>a.P+1000?`<li>Add $10,000 to your down payment and the limit rises to about <b>${fmtW(Math.floor(more.a.P/1000)*1000)}</b>.</li>`:''}${less.a?`<li>Every extra $100 a month of other debt payments lowers it to about <b>${fmtW(Math.floor(less.a.P/1000)*1000)}</b>.</li>`:''}
+    <ul class="hg-tips">${more.a&&more.a.P>a.P+1000?`<li>Add $10,000 to your down payment and the limit rises to about <b>${fmtW(Math.floor(more.a.P/1000)*1000)}</b>.</li>`:''}${less.a&&Math.floor(less.a.P/1000)<Math.floor(a.P/1000)?`<li>Every extra $100 a month of other debt payments lowers it to about <b>${fmtW(Math.floor(less.a.P/1000)*1000)}</b>.</li>`:''}
     ${G.amort===30&&a.amort===25?'<li>30-year insured mortgages are only for first-time buyers or new builds, so this uses 25 years.</li>':''}${G.down>0&&a.insured?`<li>Under 20% down, mortgage insurance is added to the loan, and the home must cost under $1.5 million.</li>`:''}</ul>
     <button type="button" class="hg-go" onclick="hgGoCosts(${Math.floor((C.a||a).P/1000)*1000})">See every cost at ${fmtW(Math.floor((C.a||a).P/1000)*1000)}${hgPl('costs')}</button></div>
     <p class="hg-src">An estimate, not a pre-approval. Lenders also look at your credit and job history. Rules checked ${HG_CHECKED}: ${hgSrc('osfi')}, ${hgSrc('cmhcRatio')}, ${hgSrc('amort')}.</p>`;
   return h.replace('<div class="hg-card hg-hero">','<div class="hg-card hg-hero"><div class="hg-kick">How much house can you afford?</div>')+form.replace('How much house can you afford?','Your numbers');
 }
 function hgCostsCalc(G){
-  const P=G.price||0, a=hgAt(G,P), cashDown=Math.max(a.minD,Math.min(G.down,P)), ltt=hgLTT(P,G.toronto);
+  const P=G.price||0, okDown=hgAt(G,P).okDown, a=hgAt({...G,down:Math.max(+G.down||0,minDownPayment(P))},P), cashDown=Math.max(a.minD,Math.min(G.down,P)), ltt=hgLTT(P,G.toronto);
   const onRef=G.first?Math.min(4000,ltt.on):0, toRef=G.first&&G.toronto?Math.min(4475,ltt.to):0;
   const premAmt=a.insured?a.loan*a.prem:0, pst=premAmt*0.08;
   const one=[['Down payment',cashDown,a.insured?`At least ${fmtW(a.minD)} on this price. Under 20% needs mortgage insurance.`:'20% or more, so no mortgage insurance.'],
@@ -1611,7 +1635,7 @@ function hgCostsCalc(G){
   const tax=P*G.taxPct/1200, ins=P>0?(G.condo>0?40:Math.max(100,P*0.0025/12)):0, util=G.condo>0?90:G.heat+130, maint=P*(G.condo>0?0.005:0.01)/12;
   const mon=[['Mortgage payment',a.pay,`${fmtW(a.L)} at ${G.rate}% over ${a.amort} years.`],['Property tax',tax,`${G.taxPct}% of the price a year. Check your city's rate.`],G.condo>0?['Condo fees',G.condo,'Set by the building.']:null,
     ['Home insurance',ins,'A rough guide. Get a quote before you buy.'],['Utilities',util,'Heat, hydro and water. Ask the seller for last year\'s bills.'],['Repairs and upkeep',maint,G.condo>0?'About 0.5% of the price a year for a condo.':'About 1% of the price a year for a house.']].filter(Boolean);
-  return {P,a,one,cash,mon,monthly:mon.reduce((t,x)=>t+x[1],0),ltt,onRef,toRef};
+  return {P,a,one,cash,mon,monthly:mon.reduce((t,x)=>t+x[1],0),ltt,onRef,toRef,okDown};
 }
 function hgCosts(G){
   const form=`<div class="hg-card"><div class="hg-h">Every cost, from offer to keys</div><p class="hg-p">What you need in cash on closing day, and what owning costs every month after.</p>
@@ -1623,7 +1647,7 @@ function hgCosts(G){
     <label class="hg-chk"><input type="checkbox" ${G.newBuild?'checked':''} onchange="hgSet('newBuild',this.checked)"> It is a brand new home from a builder</label></div>`;
   if(!(G.price>=50000)) return form+`<div class="hg-card hg-empty">Add a home price to see every cost.</div>`;
   const R=hgCostsCalc(G); let h='';
-  if(!R.a.okDown) h+=`<div class="hg-card hg-warn">You need at least <b>${fmtW(R.a.minD)}</b> down on a ${fmtW(R.P)} home${R.P>=INSURED_PRICE_CAP?' (20% at $1.5 million or more)':''}. The costs below use that minimum.</div>`;
+  if(!R.okDown) h+=`<div class="hg-card hg-warn">You need at least <b>${fmtW(R.a.minD)}</b> down on a ${fmtW(R.P)} home${R.P>=INSURED_PRICE_CAP?' (20% at $1.5 million or more)':''}. The costs below use that minimum.</div>`;
   h+=`<div class="hg-card hg-hero"><div class="hg-kick">Every cost, from offer to keys</div><span>Cash you need by closing day</span><b>${fmtW(R.cash)}</b><p>On a ${fmtW(R.P)} ${G.condo>0?'condo':'home'}${G.toronto?' in Toronto':' in Ontario'}. Closing costs on top of the down payment: <b>${fmtW(R.cash-R.one[0][1])}</b>, or ${((R.cash-R.one[0][1])/R.P*100).toFixed(1)}% of the price.</p>
     <table class="hg-t">${R.one.map(([n,v,why])=>`<tr><td><b>${n}</b><small>${why}</small></td><td>${fmtW(v)}</td></tr>`).join('')}</table></div>
     <div class="hg-card"><div class="hg-h2">Every month after you move in</div><div class="hg-big2">${fmtW(R.monthly)}<small> a month</small></div>
@@ -1642,7 +1666,7 @@ function hgHelpEst(G){
   if(G.newBuild){ const now=new Date(), win=now<new Date(2027,3,1);
     let hst=0; if(win){ hst=P<=1000000?P*0.13:P<=1500000?130000:P<1850000?130000-(P-1500000)/350000*106000:24000; }
     else if(G.first){ const fed=P<=1000000?Math.min(50000,P*0.05):P<1500000?50000*(1500000-P)/500000:0, on=P<=1000000?Math.min(80000,P*0.08):0; hst=fed+on; }
-    if(hst>0) out.push([win?'HST relief on a new home (if you sign by March 31, 2027)':'First-time buyer GST/HST rebates',Math.round(hst)]); }
+    if(hst>0) out.push([win?'HST relief on a new home (if you sign by March 31, 2027 and it is your main home)':P>1000000?'First-time buyer GST rebate (a smaller Ontario rebate may add to this)':'First-time buyer GST/HST rebates',Math.round(hst)]); }
   return out;
 }
 function hgHelp(G){
@@ -1660,8 +1684,8 @@ function hgHelp(G){
   ${card('30-year insured mortgage','Lower monthly payments','First-time buyers and anyone buying a newly built home.','Ask your lender. Payments are lower, but you pay more interest over time.',hgSrc('amort'))}
   <div class="hg-sec">Taxes and new homes</div>
   ${card('Home buyers\' tax credit','$10,000 claim, worth about $1,400 for 2026','First-time buyers, or people with a disability buying a more accessible home.','Claim $10,000 on line 31270 of your tax return for the year you buy. A couple shares one $10,000.',hgSrc('hbtc'))}
-  ${card('First-time buyers\' GST/HST rebate','Up to $50,000 on a new home','First-time buyers of a newly built or substantially renovated home under $1.5 million. Full rebate up to $1 million, then less up to $1.5 million.','The builder can credit it at closing, or you apply to the CRA within two years.',hgSrc('gst'))}
-  ${card('Ontario HST relief on new homes','Up to $130,000','Any buyer of an eligible new home in Ontario with a purchase agreement from April 1, 2026 to March 31, 2027: the full 13% HST up to $1 million, a flat $130,000 up to $1.5 million, then less up to $1.85 million. First-time buyers also get the 8% Ontario part back on new homes up to $1 million through 2030.','Usually credited by the builder in the price. Confirm in writing before you sign.',hgSrc('onhst')+', '+hgSrc('onENHR'))}
+  ${card('First-time buyers\' GST/HST rebate','Up to $50,000 on a new home','First-time buyers of a newly built or substantially renovated home under $1.5 million. It must be your main home. Full rebate up to $1 million, then less up to $1.5 million.','The builder can credit it at closing, or you apply to the CRA within two years.',hgSrc('gst'))}
+  ${card('Ontario HST relief on new homes','Up to $130,000','Buyers of an eligible new home in Ontario with a purchase agreement from April 1, 2026 to March 31, 2027. It must be the main home of the buyer or a close relative. You get the full 13% HST up to $1 million, a flat $130,000 up to $1.5 million, then less up to $1.85 million. First-time buyers can get the 8% Ontario part back on a new main home up to $1 million, with an agreement signed before 2031. Between $1 million and $1.5 million the rebate is smaller, and there is none at $1.5 million or more.','Usually credited by the builder in the price. Confirm in writing before you sign.',hgSrc('onhst')+', '+hgSrc('onENHR')+', '+hgSrc('gstInfo'))}
   <p class="hg-src">Information only, not tax or legal advice. Rules change; each card links to the official page.</p>`;
 }
 const HG_STEPS=[
@@ -1684,7 +1708,7 @@ function hgSteps(G){
       <div><b>${x.t}</b><em>${x.w}</em><p>${x.d}</p>${x.go?`<button type="button" class="hg-lnk" onclick="hgTab('${x.go}')">${x.go==='afford'?'Work out your number':'See every cost'+hgPl(x.go)}</button>`:''}${x.id==='pre'?`<p class="hg-src">${hgSrc('pre')}</p>`:''}</div></li>`).join('')}</ol>`;
 }
 function hgStep(id,on){ const G=hgG(); const was=!!G.steps[id]; G.steps[id]=on?todayStr():0; if(!on) delete G.steps[id];
-  if(on && !was){ try{ dqAddXp(20); }catch(e){} try{ QA.log('hg_step',{id}); }catch(e){} showToast(`<strong>Step done.</strong> +20 XP for your budget game.`); }
+  if(on && !was){ try{ dqAddXp(20); }catch(e){} try{ QA.log('hg_step',{id}); }catch(e){} showToast(`<strong>Step done.</strong>`); }
   hgSave(); hgRender(true); }
 // ── Renewal: for people who already own. What the payment does at renewal, and the ways to soften it. ──
 function hgPay(L,rate,yrs){ const r=Math.pow(1+rate/200,1/6)-1, n=Math.round(yrs*12); if(!(L>0)||n<=0) return 0; return r===0?L/n:L*r*Math.pow(1+r,n)/(Math.pow(1+r,n)-1); }
@@ -1807,7 +1831,7 @@ function impReadLines(text){
     let name=rest.slice(0,m.index).trim(); if(!/[a-z]{2}/i.test(name)) name=desc.join(' ');
     desc=[];
     if(!date || !(v>0) || !/[a-z]{2}/i.test(name)) return;
-    out.push({d:date, name:impClean(name), amt:Math.round(v*100)/100, raw:name});
+    const rf=impBack(name); out.push(Object.assign({d:date, name:impClean(name), amt:Math.round((rf?-v:v)*100)/100, raw:name}, rf?{back:rf}:{}));
   });
   return out.length?{rows:out}:{err:'none'};
 }
@@ -1816,7 +1840,7 @@ function bringOpen(from){
   document.getElementById('bring-ov')?.remove();
   const ov=document.createElement('div'); ov.id='bring-ov'; ov.className='imp-ov';
   ov.innerHTML=`<div class="imp-box bring" role="dialog" aria-modal="true" aria-labelledby="bring-t">
-    <div class="imp-head"><h3 id="bring-t">Bring in this month's spending</h3><p>No typing and no bank login. Everything is read on this device, and you check it before anything is saved.</p></div>
+    <div class="imp-head"><h3 id="bring-t">Bring in your spending</h3><p>Last month or this month. No typing and no bank login. Everything is read on this device, and you check it before anything is saved.</p></div>
     <div class="bring-body">
       <div class="bring-opt"><b>Paste from online banking</b><small>On your bank's website, select your list of transactions, copy it, and paste it here.</small>
         <textarea id="bring-txt" rows="6" placeholder="Nov 20  TIM HORTONS #1234  4.50&#10;Nov 19  LOBLAWS  86.12" aria-label="Pasted transactions"></textarea>
@@ -1846,34 +1870,13 @@ function swData(){
   const ex=(state.expenses||[]).filter(every), monthSpent=ex.filter(e=>!e.d || e.d.slice(0,7)===ym).reduce((t,e)=>t+(+e.actual||0),0);
   const wk=ex.filter(e=>e.d && e.d>=wsIso && e.d<=today), wkSpent=wk.reduce((t,e)=>t+(+e.actual||0),0);
   const byCat={}; wk.forEach(e=>{ byCat[e.cat]=(byCat[e.cat]||0)+(+e.actual||0); });
-  const top=Object.entries(byCat).sort((a,b)=>b[1]-a[1]).slice(0,4);
-  let remain=goal-monthSpent, perDay=remain>0?remain/left:0; const spentOver=goal>0 && monthSpent>=goal;
+  const top=Object.entries(byCat).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,4);
+  let month=null, remain=goal-monthSpent, perDay=remain>0?remain/left:0; const spentOver=goal>0 && monthSpent>=goal;
   // the same number the Budget page hero shows: plan minus spending, bills still due and fixed costs still to come
-  try{ if(typeof bdSafe==='function'){ const S=bdSafe(); if(S.plan>0){ goal=Math.max(goal,S.plan); remain=S.avail; perDay=Math.max(0,S.perDay); } } }catch(e){}
+  try{ if(typeof bdSafe==='function'){ const S=bdSafe(); if(S.plan>0){ goal=Math.max(goal,S.plan); remain=S.avail; month=S.mAvail; perDay=Math.max(0,S.perDay); } } }catch(e){}
   let cap=Infinity, span=null; try{ if(typeof bdSafe==='function'){ const S=bdSafe(); if(S.plan>0){ cap=Math.max(0,+S.safe||0); if(S.avail>=0 && typeof bdSpan==='function') span=bdSpan(S,Math.min(S.days,7-dow)); } } }catch(e){}
   const safe=span!=null?Math.max(0,span):Math.min(perDay*wkLeft, cap);   // never more than what is safe until payday or month end
-  return {goal, remain, safe, wkLeft, wkSpent, top, perDay, dated:ex.some(e=>e.d), spentOver, income:(state.income||[]).reduce((t,x)=>t+(+x.actual||0),0)};
-}
-function swRender(fresh){
-  const el=document.getElementById('sw-card'); if(!el) return;
-  if(fresh===true){ el.innerHTML=''; return; }
-  const W=swData(), endTxt=W.wkLeft<=1?'today':'through Sunday';
-  const bring=`<button type="button" class="sw-bring" onclick="bringOpen('week')">Bring in from my bank</button>`;
-  if(!(W.goal>0)){
-    el.innerHTML=`<div class="sw-card"><div class="sw-k">This week</div><div class="sw-q">How much can you spend this week?</div>
-      <p class="sw-p">Type what you take home in a month. We split it into a simple plan you can change any time.</p>
-      <div class="sw-setup"><input id="sw-pay" type="number" inputmode="decimal" min="0" placeholder="Take-home a month, e.g. 3200" aria-label="Take-home pay a month"><button type="button" onclick="swSetup()">Show my week</button></div>
-      <div class="sw-err" id="sw-err" aria-live="polite"></div></div>`; return;
-  }
-  const over=W.remain<=0, max=Math.max(W.safe+W.wkSpent,1);
-  const bars=W.top.length?`<div class="sw-where"><div class="sw-wh">Where it went this week</div>${W.top.map(([c,v])=>`<div class="sw-row"><span>${escHtml(bgShort(c))}</span><i><b style="width:${Math.max(4,v/Math.max(...W.top.map(t=>t[1]))*100).toFixed(0)}%"></b></i><em>${fmtW(v)}</em></div>`).join('')}</div>`
-    :`<p class="sw-p">${W.dated?'Nothing logged yet this week.':'Bring in your bank list to see where this week went.'}</p>`;
-  el.innerHTML=`<div class="sw-card${over?' over':''}"><div class="sw-k">This week</div>
-    ${over?`<div class="sw-big neg">${fmtW(-W.remain)} ${W.spentOver?'over':'short'}</div><p class="sw-p">${W.spentOver?`Everyday spending is past this month's plan. Keep the rest of the week quiet, or move money between jars on the Budget page.`:`Bills and fixed costs still to come use up this month's plan. Check your goals on the Budget page.`}</p>`
-      :`<div class="sw-big">${fmtW(W.safe)}</div><p class="sw-p">safe to spend ${endTxt}${W.wkLeft>1?`, about <b>${fmtW(W.perDay)} a day</b>`:''}. That keeps your everyday jars on track. Bills and rent are planned for separately.</p>`}
-    <div class="sw-bar" aria-hidden="true"><i style="width:${Math.min(100,W.wkSpent/max*100).toFixed(1)}%"></i></div>
-    <div class="sw-sub"><span>Spent this week <b>${fmtW(W.wkSpent)}</b></span><button type="button" class="sw-link" onclick="showPage('monthly')">Budget</button></div>
-    ${bars}<div class="sw-acts">${bring}<button type="button" class="sw-log" onclick="dqGo('log')">Log one</button></div></div>`;
+  return {goal, remain, month:month==null?remain:month, safe, wkLeft, wkSpent, top, perDay, dated:ex.some(e=>e.d), spentOver, income:(state.income||[]).reduce((t,x)=>t+(+x.actual||0),0)};
 }
 // ══════════════════════════════════════════
 // MONTHLY CHECK-IN: once a month, update balances in one screen and see the date move.
@@ -2044,8 +2047,8 @@ function mcMarkPaid(){
 function mcSummary(){
   const d=mcDebt(), h=mcHome(), S=mcS();
   let streak=0, pace=''; try{ streak=typeof currentStreak==='function'?(currentStreak()||0):0; }catch(e){}
-  try{ const W=swData(); if(W.goal>0){ const now=new Date(), dim=new Date(now.getFullYear(),now.getMonth()+1,0).getDate(), used=1-W.remain/W.goal, due=now.getDate()/dim;
-    pace=W.remain<=0?'over':(used>due+0.1?'tight':'ok'); } }catch(e){}
+  try{ const W=swData(); if(W.goal>0){ const now=new Date(), dim=new Date(now.getFullYear(),now.getMonth()+1,0).getDate(), used=1-W.month/W.goal, due=now.getDate()/dim;
+    pace=W.month<=0?'over':(used>due+0.1?'tight':'ok'); } }catch(e){}
   return {first:String((currentUser&&currentUser.name)||'').split(' ')[0].slice(0,30), date:d&&d.t?d.t:null, sooner:S.sooner||0, cleared:!!S.cleared&&!d, homeDate:h&&h.t&&h.t!=='reached'?h.t:null, streak, pace};
 }
 let _mcPushAt=0;
@@ -2108,12 +2111,14 @@ function askRender(fresh){
   const fbOk=k=>{ try{ return typeof fbCan!=='function' || (!fbPending() && fbCan(k) && !document.getElementById('fb-sheet')); }catch(e){ return true; } };
   const fbSeen=k=>{ try{ if(typeof fbMark==='function') fbMark(k); }catch(e){} };
   const hasData=mcHasPlan() || (state.expenses||[]).length>0;
-  if(hasData && !A.heard && fbOk('heard')){
+  if(hasData && !A.heard && (!A.heardAt || window._askHeardFor===currentUser.id) && fbOk('heard')){   // asked once ever: on the visit it was really on screen
     fbSeen('heard');
     el.innerHTML=`<div class="mc-card"><div class="mc-k">Quick question</div><div class="mc-q">How did you hear about Qualisight?</div>
       <p class="mc-p">One tap. It helps a one-person app know where to show up.</p>
       <div class="ask-chips">${ASK_HEARD.map(([k,l])=>`<button type="button" onclick="askHeard('${k}')">${l}</button>`).join('')}</div>
-      <button type="button" class="ask-skip" onclick="askHeard('skip')">Skip</button></div>`; return;
+      <button type="button" class="ask-skip" onclick="askHeard('skip')">Skip</button></div>`;
+    if(!A.heardAt && typeof IntersectionObserver==='function'){ const io=new IntersectionObserver(es=>{ if(!es.some(e=>e.isIntersecting)) return; io.disconnect(); if(A.heardAt) return; A.heardAt=today; window._askHeardFor=currentUser.id; try{ save(); }catch(e){} },{threshold:0.6}); io.observe(el.firstElementChild); }
+    return;
   }
   const due=A.days.length>=3 && (!A.pulseAt || Date.now()-A.pulseAt>90*864e5);
   if(due && fbOk('pulse')){
@@ -2164,158 +2169,22 @@ function askFeedback(){
   document.body.appendChild(ov); setTimeout(()=>document.getElementById('fb-msg')?.focus(),50);
 }
 
-function swSetup(){
-  const v=parseFloat(String((document.getElementById('sw-pay')||{}).value||'').replace(/[, $]/g,''))||0, err=document.getElementById('sw-err');
-  if(!(v>0) || v>1000000){ if(err) err.textContent='Type roughly what you take home each month, for example 3,200.'; return; }
-  try{ obFillJars(v); recordActivity(); }catch(e){ console.warn(e); }
-  try{ QA.log('sw_setup',{}); }catch(e){}
-  try{ save(); }catch(e){} renderAll();
-}
 
 // ══════════════════════════════════════════
-// DAILY QUEST AND CHEST: one small task a day, checked against what you really did.
-// Finishing it opens a chest with XP and a collectible charm. Charms are just for fun: no money involved.
+// The daily quest, its reward and the charms are gone from the screen (Dec 30, 2026). What people already earned stays saved in state.daily.
 // ══════════════════════════════════════════
-const DQ_CHARMS=[
-  {id:'coin',  e:'🪙', n:'Copper Coin',     r:'common'}, {id:'piggy', e:'🐷', n:'Piggy Bank',  r:'common'},
-  {id:'maple', e:'🍁', n:'Maple Leaf',      r:'common'}, {id:'acorn', e:'🌰', n:'Acorn',       r:'common'},
-  {id:'boat',  e:'⛵', n:'Paper Boat',      r:'common'}, {id:'jar',   e:'🫙', n:'Glass Jar',   r:'common'},
-  {id:'clover',e:'🍀', n:'Lucky Clover',    r:'rare'},   {id:'compass',e:'🧭',n:'Compass',     r:'rare'},
-  {id:'rainbow',e:'🌈',n:'Rainbow',         r:'rare'},   {id:'beaver',e:'🦫', n:'Busy Beaver', r:'rare'},
-  {id:'bull',  e:'🐂', n:'Golden Bull',     r:'epic'},   {id:'gem',   e:'💎', n:'Diamond Jar', r:'epic'},
-  {id:'snow',  e:'❄️', n:'Snowflake',       r:'event', how:'Log 15 days in December'},
-  {id:'aurora',e:'🌌', n:'Northern Lights', r:'event', how:'Log 25 days in December'}
-];
 function dqState(){ if(!state.daily||typeof state.daily!=='object') state.daily={seen:{},od:'',cs:0,charms:{},ev:{},log:[]}; const D=state.daily; D.seen=D.seen||{}; D.charms=D.charms||{}; D.ev=D.ev||{}; D.log=D.log||[]; return D; }
 function dqSeen(page){ const D=dqState(); D.seen[page]=todayStr(); }
-function dqRand(salt){ return (bgSeed(todayStr()+'|'+((currentUser&&currentUser.id)||'demo')+'|'+salt)%100000)/100000; }
-function dqHasDebt(){ return (state.debts||[]).some(d=>(+d.balance||0)>0.01); }
-function dqPaidToday(){ const t=todayStr(); return (state.debts||[]).some(d=>(d.transactions||[]).some(x=>x&&x.type==='payment'&&x.date===t)); }
-// A quest is only offered when it can be done: no payment quest once this month's payments are all logged, no grove visit when Investments is locked
-function dqMonthPaid(){ try{ const P=dtMonthPlan(); if(!P) return false; const act=P.rows.filter(r=>r.pay>0); return act.length>0 && act.every(r=>r.done); }catch(e){ return false; } }
-function dqCanInvest(){ try{ return canAccessPremium(); }catch(e){ return true; } }
-function dqPool(){
-  const t=todayStr(), D=dqState(), P=[
-    {id:'log', w:3, name:'Log today', desc:'Log something you spent today, or mark it a no-spend day.', go:'log', done:()=>loggedToday()},
-    {id:'jars', w:1, name:'Check your jars', desc:'Open the budget and see how full your coin jars are.', go:'monthly', done:()=>D.seen.monthly===t},
-  ];
-  if(dqHasDebt()){ P.push({id:'storm', w:1, name:'Check the storm', desc:'Open your debt storm and see your debt-free month.', go:'debt', done:()=>D.seen.debt===t});
-                   if(!dqMonthPaid()) P.push({id:'pay', w:1, name:'Strike the storm', desc:'Log a payment on any debt today. Even a small one counts.', go:'debt', done:()=>dqPaidToday()}); }
-  if((state.accounts||[]).length && dqCanInvest()) P.push({id:'grove', w:1, name:'Water the grove', desc:'Visit your money grove and see how your trees are doing.', go:'investments', done:()=>D.seen.investments===t});
-  if(!loggedToday()) P.push({id:'quiet', w:1, name:'A quiet day', desc:'Try to spend nothing today, then mark it a no-spend day.', go:'quiet', done:()=>(typeof bdNsDays==='function'?bdNsDays(t.slice(0,7)):(state.noSpendDays||[])).includes(t)});
-  return P;
-}
-function dqToday(){
-  const D=dqState(), t=todayStr();
-  if(D.qd===t && D.q){ const q=dqPool().find(x=>x.id===D.q); if(q) return q; }
-  const P=dqPool(), tot=P.reduce((s,x)=>s+x.w,0); let r=dqRand('quest')*tot, pick=P[0];
-  for(const x of P){ if((r-=x.w)<0){ pick=x; break; } }
-  D.qd=t; D.q=pick.id; return pick;
-}
 function dqGo(where){
   try{ QA.log('dq_go',{q:where}); }catch(e){}
   dqGoTo(where);
 }
-// The move itself, without the quest event: the dashboard's Spent button uses it too
+// The move itself, without the event: the dashboard's Spent button uses it too
 function dqGoTo(where){
   if(where==='log'||where==='quiet'){ showPage('monthly'); setTimeout(()=>{ const el=where==='quiet'?(document.querySelector('#page-monthly .streak-nospend')||document.getElementById('ql-in')):document.getElementById('ql-in'); try{ el.scrollIntoView({behavior:'smooth',block:'center'}); if(where==='log') el.focus({preventScroll:true}); }catch(e){} },350); return; }
   showPage(where); window.scrollTo({top:0,behavior:'smooth'});
 }
-// chest streak: days in a row a chest was opened
-function dqStreakNow(){ const D=dqState(); if(!D.od) return 0; const gap=dayDiff(D.od,todayStr()); return gap<=1?D.cs||0:0; }
-function dqRoll(){
-  const D=dqState(), day=(dqStreakNow()+(D.od===todayStr()?0:1));
-  const r=dqRand('rarity'); let rar=r<0.06?'epic':r<0.32?'rare':'common';
-  if(day%7===0) rar='epic'; else if(day%3===0 && rar==='common') rar='rare';
-  const pool=DQ_CHARMS.filter(c=>c.r===rar), owned=pool.filter(c=>!D.charms[c.id]);
-  const from=(owned.length && dqRand('new')<0.7)?owned:pool;
-  const c=from[Math.floor(dqRand('charm')*from.length)%from.length];
-  let xp=25+Math.round(dqRand('xp')*30); if(day%7===0) xp*=2;
-  return {c, xp, day, rar};
-}
-function dqGrant(c){ const D=dqState(); D.charms[c.id]=(D.charms[c.id]||0)+1; }
 function dqAddXp(n){ if(state.bgame) state.bgame.xp=(state.bgame.xp||0)+n; else state.dqXpPending=(state.dqXpPending||0)+n; }
-function dqOpen(){
-  const D=dqState(), t=todayStr(), q=dqToday(); if(D.od===t || !q.done()) return;
-  const R=dqRoll(); D.cs=R.day; D.od=t; dqGrant(R.c); dqAddXp(R.xp); D.log=[{d:t,c:R.c.id,xp:R.xp}].concat(D.log).slice(0,30);
-  try{ save(); }catch(e){}
-  try{ QA.log('dq_open',{q:q.id, rar:R.rar, day:R.day}); }catch(e){}
-  dqReveal(R); dqRender();
-}
-function dqModal(){ let el=document.getElementById('dq-ov'); if(el) return el;
-  el=document.createElement('div'); el.id='dq-ov'; el.className='dq-ov'; el.setAttribute('role','dialog'); el.setAttribute('aria-modal','true');
-  el.innerHTML='<div class="dq-sheet" id="dq-sheet"></div>'; el.addEventListener('click',e=>{ if(e.target===el) dqClose(); });
-  document.addEventListener('keydown',e=>{ if(e.key==='Escape' && el.classList.contains('open')) dqClose(); });
-  document.body.appendChild(el); return el; }
-function dqClose(){ document.getElementById('dq-ov')?.classList.remove('open'); }
-function dqReveal(R){
-  const el=dqModal(), sh=document.getElementById('dq-sheet');
-  const lab={common:'Common',rare:'Rare',epic:'Epic',event:'Event'}[R.c.r];
-  sh.innerHTML=`<div class="dq-chest" aria-hidden="true">🎁</div>
-    <div class="dq-reveal"><div class="dq-big dq-${R.c.r}">${R.c.e}</div><div class="dq-rar dq-${R.c.r}">${lab} charm</div><div class="dq-name">${R.c.n}</div>
-    <p class="dq-p">Plus <b>+${R.xp} XP</b> for your budget game${R.ev?'. You earned it by logging on '+(R.c.id==='aurora'?25:15)+' days in December':R.day%7===0?'. A full week of daily rewards doubles it':''}.</p>
-    ${R.ev?'':`<p class="dq-p dq-dim">${dqStreakText(R.day)}</p>`}
-    <div class="dq-acts"><button type="button" class="dq-btn primary" onclick="dqClose()">Nice</button><button type="button" class="dq-btn" onclick="dqBook()">See my charms</button></div></div>`;
-  sh.className='dq-sheet opening'; el.classList.add('open');
-  const still=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
-  setTimeout(()=>{ sh.className='dq-sheet opened'; },still?0:900);
-}
-function dqStreakText(day){ const to7=7-(day%7||7); return day%7===0?'A full week of daily rewards. Your next epic charm comes in 7 days.':(to7?`${to7} more day${to7===1?'':'s'} in a row for a guaranteed epic charm.`:''); }
-function dqBook(){
-  const el=dqModal(), sh=document.getElementById('dq-sheet'), D=dqState(), got=DQ_CHARMS.filter(c=>D.charms[c.id]).length;
-  try{ QA.log('dq_book',{got}); }catch(e){}
-  sh.className='dq-sheet opened';
-  sh.innerHTML=`<div class="dq-bookh"><div><b>Your charms</b><small>${got} of ${DQ_CHARMS.length} found. Finish today's quest to open a daily reward.</small></div><button type="button" class="dq-x" onclick="dqClose()" aria-label="Close">×</button></div>
-    <div class="dq-grid">${DQ_CHARMS.map(c=>{ const n=D.charms[c.id]||0; return `<div class="dq-slot ${n?'got dq-'+c.r:''}" title="${n?c.n:'Not found yet'}"><span class="dq-e">${n?c.e:'?'}</span><b>${n?c.n:c.r==='event'?'Event':'???'}</b><small>${n?(n>1?'x'+n:{common:'Common',rare:'Rare',epic:'Epic',event:'Event'}[c.r]):c.how||{common:'Common',rare:'Rare',epic:'Epic'}[c.r]}</small></div>`; }).join('')}</div>`;
-  el.classList.add('open');
-}
-// December event: light a square for each day you log
-function dqSnow(){
-  const now=new Date(), y=now.getFullYear(), m=now.getMonth();
-  const live=m===11, soon=m===10&&now.getDate()>=20; if(!live&&!soon) return null;
-  const pre=`${y}-12-`, days=new Set();
-  (state.expenses||[]).forEach(e=>{ if(e&&e.d&&String(e.d).startsWith(pre)) days.add(e.d); });
-  (typeof bdNsDays==='function'?bdNsDays(`${y}-12`):(state.noSpendDays||[])).forEach(d=>{ if(String(d).startsWith(pre)) days.add(d); }); // only no-spend days that really had no spending
-  // someone who joined part way through December only sees a goal they can still reach
-  let max=31; try{ const c=typeof currentUser!=='undefined' && currentUser && !currentUser.isDemo ? Date.parse(currentUser.createdAt) : 0; if(c>0){ const cd=new Date(c); if(cd.getFullYear()===y && cd.getMonth()===11) max=31-cd.getDate()+1; } }catch(e){}
-  if(live && max<15) return null;
-  return {live, n:days.size, days, y, today:live?now.getDate():0, top:max>=25?25:15};
-}
-function dqSnowAwards(S){
-  if(!S||!S.live) return; const D=dqState();
-  // earned quietly: the card shows a small "new charm" button, and the reveal opens only when tapped
-  [[15,'s15','snow'],[25,'s25','aurora']].forEach(([need,k,id])=>{ if(S.n>=need && !D.ev[k+S.y] && !window._lpSandbox){ D.ev[k+S.y]=1; const c=DQ_CHARMS.find(x=>x.id===id); dqGrant(c); dqAddXp(100); D.unseen=(D.unseen||[]).filter(x=>x!==id).concat(id); try{ save(); QA.log('snow_award',{c:id}); }catch(e){} } });
-}
-function dqCharmOpen(){
-  const D=dqState(), id=(D.unseen||[])[0], c=id&&DQ_CHARMS.find(x=>x.id===id); if(!c){ dqBook(); return; }
-  D.unseen=(D.unseen||[]).slice(1); try{ save(); }catch(e){}
-  try{ QA.log('bd_charm_open',{c:id}); }catch(e){}
-  dqReveal({c, xp:100, day:dqStreakNow()||1, rar:'event', ev:true}); dqRender();
-}
-function dqRender(fresh){
-  const el=document.getElementById('dq-card'); if(!el) return;
-  if(fresh===true || (fresh===undefined && typeof dbFresh==='function' && dbFresh())){ el.innerHTML=''; return; }
-  const D=dqState(), q=dqToday(), t=todayStr(), opened=D.od===t, done=q.done(), cs=dqStreakNow(), got=DQ_CHARMS.filter(c=>D.charms[c.id]).length;
-  if(done && !D['done'+t]){ D['done'+t]=1; try{ QA.log('dq_done',{q:q.id}); }catch(e){} }
-  Object.keys(D).forEach(k=>{ if(/^done\d{4}-/.test(k) && k!=='done'+t) delete D[k]; });
-  const dots=Array.from({length:7},(_,i)=>{ const day=(cs%7===0&&cs&&opened?7:cs%7); return `<i class="${i<day?'on':''}${i===6?' ep':''}"></i>`; }).join('');
-  let body;
-  if(opened){ const last=D.log[0], c=last&&DQ_CHARMS.find(x=>x.id===last.c);
-    body=`<div class="dq-row"><span class="dq-ic done">✓</span><div class="dq-txt"><b>Today's reward is open</b><small>${c?`You found ${c.e} ${c.n} and +${last.xp} XP. `:''}A new quest is waiting tomorrow.</small></div></div>`; }
-  else if(done) body=`<div class="dq-row"><span class="dq-ic done">✓</span><div class="dq-txt"><b>${q.name}: done</b><small>${q.desc}</small></div></div><button type="button" class="dq-open" onclick="dqOpen()"><span aria-hidden="true">🎁</span> Open today's reward</button>`;
-  else body=`<div class="dq-row"><span class="dq-ic">!</span><div class="dq-txt"><b>${q.name}</b><small>${q.desc}</small></div><button type="button" class="dq-go" onclick="dqGo('${q.go}')">Go</button></div>`;
-  const S=dqSnow(); let snow='';
-  if(S && document.querySelector('.streak-mount')){ if(S.live) dqSnowAwards(S); }
-  else if(S){ if(S.live){ dqSnowAwards(S); const dim=31; snow=`<details class="dq-snow"><summary class="dq-snowh"><b>❄️ December Snow Streak</b><span>${S.n}/${S.top} days</span></summary>
-      <div class="dq-cal">${Array.from({length:dim},(_,i)=>{ const d=`${S.y}-12-${String(i+1).padStart(2,'0')}`; return `<i class="${S.days.has(d)?'lit':''}${i+1===S.today?' now':''}${i+1===15||(i+1===25&&S.top===25)?' goal':''}" title="December ${i+1}"></i>`; }).join('')}</div>
-      <small>Check in on any 15 days for the ${'❄️'} Snowflake charm${S.top===25?`, 25 for ${'🌌'} Northern Lights`:''}. ${S.n>=25&&S.top===25?'You got both!':S.n>=15?(S.top===25?'Snowflake earned. Keep going.':'Snowflake earned.'):''}</small></details>`; }
-    else snow=`<div class="dq-snow soon"><b>❄️ December Snow Streak starts December 1</b><small>Log 15 days in December for a rare Snowflake charm, 25 for Northern Lights.</small></div>`; }
-  const un=(D.unseen||[]).map(id=>DQ_CHARMS.find(x=>x.id===id)).filter(Boolean)[0];
-  const newc=un?`<button type="button" class="dq-new" onclick="dqCharmOpen()"><span aria-hidden="true">${un.e}</span> New charm: ${un.n}. Tap to see it</button>`:'';
-  const book=(typeof qsFirstWeek==='function'&&qsFirstWeek())?'':`<button type="button" class="dq-bookbtn" onclick="dqBook()">Charms ${got}/${DQ_CHARMS.length}</button>`;   // the charms book waits until after the first week
-  el.innerHTML=`<div class="dq-card">${newc}<div class="dq-head"><span>Today's quest</span><span class="dq-right">${book}</span></div>${body}${snow}</div>`;
-}
-
 // ══════════════════════════════════════════
 // MONEY WRAPPED: a year in review you tap through, and a share card with no dollar amounts
 // ══════════════════════════════════════════
@@ -2331,14 +2200,9 @@ function wrData(){
   let payments=0; debts.forEach(d=>(d.transactions||[]).forEach(t=>{ if(t && t.type==='payment' && String(t.date||'').startsWith(Y)) payments++; }));
   let freeM=null; try{ if(bal>0.01){ const P=pitSim(dtPlanExtra()); if(P && P.canFinish) freeM=P.months; } }catch(e){}
   const streak=Math.max(+state.longestStreak||0, (typeof currentStreak==='function'?currentStreak():0)||0);
-  let level=null, badges=0, golds=0; const totalBadges=(typeof BG_ACH!=='undefined'?BG_ACH.length:0);
-  try{ const g=(typeof _bg!=='undefined'&&_bg.game)||state.bgame;
-    if(g){ level=bgLevel(g.xp||0); badges=Object.keys(g.ach||{}).length; golds=(g.trophies||[]).filter(t=>t.tier==='gold').length; }
-    if(bgIsDemo()){ const S=bgMonthStats(); level=bgLevel(2400); const a=bgAchCheck(S,level); badges=Object.keys(a).filter(k=>a[k]).length; golds=Math.max(golds,2); }
-  }catch(e){}
   let trees=0, groveMonths=0; try{ const T=groveTotals(); trees=GROVE_PLOTS.filter(p=>T[p.id]&&T[p.id].has).length; if(state.grove && trees) groveMonths=groveStreak()||0; }catch(e){}
   const jars=(state.budgets||[]).filter(b=>b.goal>0).length;
-  return {Y, pct, cleared, payments, freeM, hasDebt:orig>0, streak, level, badges, totalBadges, golds, trees, groveMonths, jars};
+  return {Y, pct, cleared, payments, freeM, hasDebt:orig>0, streak, trees, groveMonths, jars};
 }
 const WR_TYPES={
   storm:{name:'The Storm Chaser', line:'You went straight at your debt, and the clouds are breaking.'},
@@ -2348,7 +2212,7 @@ const WR_TYPES={
   fresh:{name:'The Fresh Start', line:'You started. Most people never do. Next year is yours.'}
 };
 function wrType(D){
-  const sc={storm:(D.pct||0)/40+(D.payments>=3?0.3:0)+D.cleared*0.4, steady:D.streak/21, grove:D.trees/3+(D.groveMonths>=3?0.3:0), jars:D.badges/7+D.jars/12};
+  const sc={storm:(D.pct||0)/40+(D.payments>=3?0.3:0)+D.cleared*0.4, steady:D.streak/21, grove:D.trees/3+(D.groveMonths>=3?0.3:0), jars:D.jars/9};
   const best=Object.entries(sc).sort((a,b)=>b[1]-a[1])[0];
   return best && best[1]>=0.35 ? best[0] : 'fresh';
 }
@@ -2359,17 +2223,15 @@ function wrSlides(D){
     const free=D.freeM!=null?`On track to be debt-free by <b>${monthsToDateLabel(D.freeM)}</b>.`:(D.pct>=100?'Every debt is gone.':'');
     S.push({k:'debt', h:`<div class="wr-kicker">The debt storm</div><div class="wr-big"><span data-count="${D.pct||0}">0</span>%</div><div class="wr-mid">of your debt paid off</div><p class="wr-p">${D.payments?`${D.payments} payment${D.payments===1?'':'s'} logged in ${D.Y}. `:''}${D.cleared?`${D.cleared} debt${D.cleared===1?'':'s'} cleared for good. `:''}${free}</p>`});
   }
-  if(D.streak<2 && D.level){
-    S.push({k:'habit', h:`<div class="wr-kicker">Showing up</div><div class="wr-big"><span data-count="${D.badges}">0</span></div><div class="wr-mid">badge${D.badges===1?'':'s'} earned</div><p class="wr-p">Budget game level <b>${D.level}</b>. Log a few days in a row next year to start a streak.</p>`});
-  } else if(D.streak>=2){
-    S.push({k:'habit', h:`<div class="wr-kicker">Showing up</div><div class="wr-big"><span data-count="${D.streak}">0</span></div><div class="wr-mid">day best streak</div><p class="wr-p">${D.level?`Budget game level <b>${D.level}</b>. `:''}${D.totalBadges?`<b>${D.badges}</b> of ${D.totalBadges} badges earned.`:''}${D.golds?` ${D.golds} gold month${D.golds===1?'':'s'}.`:''}</p>`});
+  if(D.streak>=2){
+    S.push({k:'habit', h:`<div class="wr-kicker">Showing up</div><div class="wr-big"><span data-count="${D.streak}">0</span></div><div class="wr-mid">day best streak</div><p class="wr-p">Days in a row you logged something.</p>`});
   }
   if(D.trees>0){
     S.push({k:'grove', h:`<div class="wr-kicker">Your money grove</div><div class="wr-big"><span data-count="${D.trees}">0</span></div><div class="wr-mid">tree${D.trees===1?'':'s'} growing</div><p class="wr-p">${D.groveMonths>1?`${D.groveMonths} months in a row of adding money.`:'Every dollar you add makes it grow.'}</p>`});
   }
   S.push({k:'type', h:`<div class="wr-kicker">Your money type</div><div class="wr-type">${t.name}</div><p class="wr-p">${t.line}</p>`});
   const cu=chalUrl();
-  S.push({k:'share', h:`<div class="wr-kicker">Share your year</div><div class="wr-mid">The card shows percents, streaks and levels. Never dollar amounts.</div>
+  S.push({k:'share', h:`<div class="wr-kicker">Share your year</div><div class="wr-mid">The card shows percents and streaks. Never dollar amounts.</div>
     <div class="wr-acts"><button type="button" class="wr-btn primary" onclick="event.stopPropagation();wrShare()">Share my ${D.Y}</button>
     ${cu?`<button type="button" class="wr-btn" onclick="event.stopPropagation();chalCopy(this)">Challenge a friend to beat my date</button>`:''}
     <button type="button" class="wr-btn ghost" onclick="event.stopPropagation();wrClose()">Back to my money</button></div>`});
@@ -2421,8 +2283,9 @@ async function wrShareImage(){
   x.fillStyle='#4ade80'; let fs=104; x.font=`800 ${fs}px ${disp}`; while(x.measureText(t.name).width>W-pad*2 && fs>60){ fs-=4; x.font=`800 ${fs}px ${disp}`; } x.fillText(t.name,pad-4,360);
   x.fillStyle='#c4ccdb'; x.font=`500 34px ${body}`; wrWrap(x,t.line,pad,420,W-pad*2,46);
   const rows=[]; if(D.hasDebt) rows.push([`${D.pct||0}%`,'of my debt paid off']); if(D.streak>=2) rows.push([`${D.streak}`,`day best streak`]);
-  if(D.level) rows.push([`Lv ${D.level}`,`budget game, ${D.badges} badge${D.badges===1?'':'s'}`]); if(D.trees) rows.push([`${D.trees}`,`tree${D.trees===1?'':'s'} in my money grove`]);
+  if(D.trees) rows.push([`${D.trees}`,`tree${D.trees===1?'':'s'} in my money grove`]);
   if(D.freeM!=null && rows.length<4) rows.push(['Calm',`by ${monthsToDateLabel(D.freeM)}`]);
+  if(D.jars && rows.length<4) rows.push([`${D.jars}`,`spending goal${D.jars===1?'':'s'} set`]);
   let y=560; rows.slice(0,4).forEach(([a,b])=>{ x.fillStyle='rgba(255,255,255,0.05)'; dsRR(x,pad,y,W-pad*2,150,26); x.fill(); x.strokeStyle='rgba(255,255,255,0.09)'; x.lineWidth=2; x.stroke();
     x.fillStyle='#ffffff'; x.font=`800 76px ${disp}`; x.fillText(a,pad+36,y+102); const aw=x.measureText(a).width; x.fillStyle='#aab4c6'; x.font=`500 34px ${body}`; x.fillText(b,pad+36+aw+28,y+96); y+=172; });
   x.fillStyle='#ffffff'; x.font=`800 38px ${disp}`; x.fillText('Get yours at qualisight.ca/wrapped',pad,H-70);
@@ -2434,7 +2297,7 @@ async function wrShare(){
   const ov=document.getElementById('gs-overlay'), img=document.getElementById('gs-img');
   _grove.shareVariant='wrapped';
   document.getElementById('gs-title').textContent=`Share your ${(_wr.data||wrData()).Y}`;
-  document.getElementById('gs-sub').textContent='Percents, streaks and levels only. No dollar amounts or debt names.';
+  document.getElementById('gs-sub').textContent='Percents and streaks only. No dollar amounts or debt names.';
   document.getElementById('gs-cap').textContent=wrCaption(); chalButton(true);
   document.getElementById('gs-loading').textContent='Wrapping your year…'; img.removeAttribute('src'); img.alt='Your year in money share image'; document.getElementById('gs-loading').hidden=false;
   ov.classList.add('open');
@@ -2755,10 +2618,9 @@ function lpTryUpdate(){
   if(lpTryNeg()){ out.innerHTML=tag(1)+'<strong class="lpt-big">Type an amount above 0</strong><span class="lpt-why">Pay and bills are amounts, like 1,600 and 900, with no minus sign.</span>'; out.classList.add('has'); lpTryBtn(true); return; }
   if(!lpTryTyped()){
     // nothing typed yet: a worked example with the same math, labelled, so the box is never empty
-    try{ const N=qsTryNext(_lpt.f, _lpt.f==='sm'?'':di&&di.value), T=N&&qsTryCalc(1600, 900, N.days);
-      if(T){ const day=`<span class="lpt-nw">${escHtml(qsShortDay(N.land))}</span>`;
-        out.innerHTML=tag(0)+`<strong class="lpt-big">${T.spend>0&&T.daily>=1?`About <b>${obMoney(T.daily)}</b> a day until ${day}`:`Less than <b>$1</b> a day until ${day}`}</strong><span class="lpt-why">Paid $1,600 ${LPT_FN[_lpt.f]}, with $900 of bills to cover first.</span>`;
-        out.classList.add('has'); } }catch(e){ console.warn('try example',e); }
+    try{ const T=qsTryCalc(1600, 900, QS_PERIOD[LPT_K[_lpt.f]?_lpt.f:'2w']);   // a whole pay period, so the example does not change with today's date
+      out.innerHTML=tag(0)+`<strong class="lpt-big">About <b>${obMoney(T.daily)}</b> a day until payday</strong><span class="lpt-why">Paid $1,600 ${LPT_FN[_lpt.f]}. After $900 of bills and a ${obMoney(T.buf)} buffer, ${obMoney(T.spend)} is left for ${T.days} days.</span>`;
+      out.classList.add('has'); }catch(e){ console.warn('try example',e); }
     lpTryBtn(false); return;
   }
   let X=null; try{ X=lpTryState(); }catch(e){ console.warn('try',e); }
@@ -2836,7 +2698,8 @@ function lpTryInit(){
     if(lpHeroKind()!=='pay'){ card.classList.add('lpt-late'); at='late';
       // a payday plan they typed is still waiting behind a newer plan (a debt typed after it): the box shows their numbers, not the example
       let bp=null; try{ bp=obBudgetPlan(); }catch(e){}
-      if(bp && bp.chq){ lpTryFill(bp); _lpt.shown=true; _lpt.wrote=true; _lpt.filled=true; lpPlansBtn(); } }
+      if(bp && bp.chq){ lpTryFill(bp); _lpt.shown=true; _lpt.wrote=true; _lpt.filled=true; lpPlansBtn(); }
+      else if(lpHeroKind()==='debt'){ card.hidden=true; at='hidden'; } }   // the debt first screen is about the debt only
     else { hero.classList.add('lp-try-first'); const al=hero.querySelector('.lp-alt'); if(al) al.hidden=true; }
   }
   if(at!=='saved' && at!=='hidden') lpTryUpdate();
@@ -3109,11 +2972,3 @@ function lpBind(el,fn){
   [pmt,yrs,rate].forEach(el=>lpBind(el,calc));
   calc();
 })();
-
-// Landing pricing: monthly or yearly Premium
-function lpBill(b){
-  const y=b==='y', n=document.getElementById('lp-pnum'), per=document.getElementById('lp-pper');
-  document.querySelectorAll('.lp-bill button').forEach(x=>x.setAttribute('aria-checked',String(x.dataset.b===b)));
-  if(n) n.textContent=y?'$99':'$12'; if(per) per.textContent=y?'/ year CAD':'/ month CAD';
-  try{ QA.log('lp_bill',{b}); }catch(e){}
-}

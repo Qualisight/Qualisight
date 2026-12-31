@@ -67,7 +67,7 @@ function hhSave(){ try{ hgSave(); }catch(e){} }
 function hhLog(n,p){ try{ QA.log(n,p||{}); }catch(e){} }
 
 // The buyer's own numbers, from the Afford tab
-function hhBuyer(){ const G=hgG(); return {income:+G.income||0, cash:+G.down||0, debts:+G.debts||0, rate:+G.rate||4.5, amort:+G.amort||25, first:!!G.first}; }
+function hhBuyer(){ const G=hgG(); return {income:+G.income||0, cash:+G.down||0, debts:hgDebts(G), rate:+G.rate||HG_RATE, amort:+G.amort||25, first:!!G.first}; }
 function hhComfy(){ const G=hgG(); if(!(G.income>0)) return 0; try{ const C=hgMax(G,32,40); return C.a?C.a.P:0; }catch(e){ return 0; } }
 
 // Six practice listings for an area and type. Fixed for a given search, so coming back shows the same homes.
@@ -111,9 +111,11 @@ function hhMath(price, L){
   const fixed=2000+500+1500, lttNet=Math.max(0,ltt.on-onRef)+Math.max(0,ltt.to-toRef);
   const minD=minDownPayment(price);
   // Put in what is left after closing costs, at least the minimum
-  let down=Math.max(minD, Math.min(price, B.cash-lttNet-fixed));
-  let prem=cmhcPremium(price,down); const amort=prem>0&&!B.first?25:B.amort; if(prem>0&&amort>25) prem+=0.002;
-  const pst=prem>0?(price-down)*prem*0.08:0, closing=lttNet+fixed+pst, cashNeed=down+closing;
+  // (the 8% sales tax on mortgage insurance is a closing cost too, and it depends on the down payment, so step down until both fit)
+  const premAt=d=>{ const p=cmhcPremium(price,d); return p>0&&B.first&&B.amort>25?p+0.002:p; }, pstAt=d=>(price-d)*premAt(d)*0.08, room=B.cash-lttNet-fixed;
+  let down=Math.max(minD, Math.min(price, room));
+  for(let k=0;k<12&&down>minD&&down+pstAt(down)>room;k++) down=Math.max(minD, Math.floor(room-pstAt(down)));
+  const prem=premAt(down), amort=prem>0&&!B.first?25:B.amort, pst=pstAt(down), closing=lttNet+fixed+pst, cashNeed=down+closing;
   const mort=(price-down)*(1+prem), pay=monthlyMortgage(mort,B.rate,amort), payQ=monthlyMortgage(mort,qualifyingRate(B.rate),amort);
   const tax=(L?L.tax:price*A.tax/100)/12, fee=L?L.fee:0, heat=T.heat||0, ins=fee>0?40:Math.max(100,price*0.0025/12);
   const inc=B.income/12, gdsQ=inc>0?(payQ+tax+heat+fee*0.5)/inc*100:999, tdsQ=inc>0?(payQ+tax+heat+fee*0.5+B.debts)/inc*100:999;

@@ -2610,7 +2610,7 @@ header{background:rgba(13,15,20,0.86);backdrop-filter:saturate(1.4) blur(14px);b
 .demo-pulse{background:#4ade80}
 .demo-btn{background:#fff;color:var(--ink);border-radius:999px;font-weight:600;padding:0.35rem 0.9rem}
 .demo-btn:hover{opacity:0.9}
-.demo-banner button[title="Sign out"]{color:#c3ccdb!important;font-size:0.8rem!important;padding:0.3rem 0.5rem!important}
+.demo-banner button[title="Leave demo"]{color:#c3ccdb!important;font-size:0.8rem!important;padding:0.3rem 0.5rem!important}
 #trial-banner{background:var(--amber-soft);border-bottom:1px solid rgba(251,191,36,0.2);color:var(--ink)}
 #trial-upgrade-btn{background:var(--ink);color:#fff;border-radius:999px}
 
@@ -3069,8 +3069,8 @@ select option{background:#fff;color:var(--ink)}
 
 /* ── Fix pass ── */
 .demo-banner{display:flex;align-items:center;justify-content:space-between}
-.demo-banner button[title="Sign out"]{background:transparent!important;border:1px solid rgba(255,255,255,0.25)!important;border-radius:999px;cursor:pointer;font-weight:500}
-.demo-banner button[title="Sign out"]:hover{border-color:rgba(255,255,255,0.6)!important;color:#fff!important}
+.demo-banner button[title="Leave demo"]{background:transparent!important;border:1px solid rgba(255,255,255,0.25)!important;border-radius:999px;cursor:pointer;font-weight:500}
+.demo-banner button[title="Leave demo"]:hover{border-color:rgba(255,255,255,0.6)!important;color:#fff!important}
 .journey-cta{padding-right:0;margin-right:140px}
 @media(max-width:680px){.journey-cta{margin-right:0}}
 .two-col{align-items:start}
@@ -3708,8 +3708,8 @@ details.iv-acct[open] .iv-acct-chev{transform:rotate(180deg)}
 .demo-label{color:var(--green)}
 .demo-pulse{background:var(--green)}
 .demo-btn{background:var(--green);color:var(--on-accent)}
-.demo-banner button[title="Sign out"]{color:var(--muted)!important;border-color:var(--border)!important}
-.demo-banner button[title="Sign out"]:hover{color:var(--text)!important;border-color:rgba(255,255,255,0.25)!important}
+.demo-banner button[title="Leave demo"]{color:var(--muted)!important;border-color:var(--border)!important}
+.demo-banner button[title="Leave demo"]:hover{color:var(--text)!important;border-color:rgba(255,255,255,0.25)!important}
 #trial-upgrade-btn{background:var(--green);color:var(--on-accent)}
 .rental-ai-btn{background:var(--green-soft);color:var(--green);border:1px solid var(--border2)}
 .rental-ai-btn:hover{background:rgba(74,222,128,0.18)}
@@ -3757,6 +3757,12 @@ details.iv-acct[open] .iv-acct-chev{transform:rotate(180deg)}
 /* Scrolling performance: no live blur layered over the page */
 header{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:rgba(13,15,20,0.97)!important}
 #mobile-nav{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:rgba(20,23,31,0.98)!important}
+/* Housing tab only for people who use it */
+#mobile-nav{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+.nav-tab[hidden],.mob-tab[hidden]{display:none!important}
+#mobile-nav:has(.mob-tab[hidden]){padding-left:0.9rem;padding-right:0.9rem}
+#set-home{display:flex;width:100%;background:transparent;border:0;color:var(--text);font-family:var(--font-body);font-size:0.82rem;padding:0.7rem 1rem;cursor:pointer;text-align:left}#set-home:hover{background:rgba(255,255,255,0.05)}#set-home[hidden]{display:none}
+.db-home{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:48px;margin:1rem 0 0;padding:0 1.05rem;border:1px solid var(--border);border-radius:14px;background:transparent;color:var(--text);font:inherit;font-size:0.92rem;font-weight:600;cursor:pointer}.db-home i{font-style:normal;color:var(--green)}.db-home[hidden]{display:none}
 #landing-page .lp-nav{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:rgba(13,15,20,0.97)!important}
 .page-locked::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:rgba(10,16,20,0.8)!important}
 
@@ -4607,8 +4613,6 @@ body.wr-lock{overflow:hidden}
 .fr-res .ob2-assume{margin:0 0 0.4rem}
 .fr-back{width:100%;max-width:420px;margin:0 0 1rem}
 .fr-back .pay-cal{margin-top:0.6rem}
-.fr-mail-slot:empty{display:none}
-.fr-mail-slot .pay-cal{margin-top:0.8rem}
 .fr-coach{width:100%;max-width:420px;margin-top:1rem;padding-top:0.9rem;border-top:1px solid var(--border);display:flex;flex-direction:column;align-items:center;gap:0.55rem}
 .fr-coach span{color:var(--muted);font-size:0.84rem;line-height:1.45}
 .fr-coach button{min-height:44px;padding:0 1rem;border-radius:999px;border:1px solid rgba(74,222,128,0.5);background:transparent;color:#4ade80;font:inherit;font-size:0.9rem;font-weight:600;cursor:pointer}
@@ -4728,11 +4732,7 @@ body.wr-lock{overflow:hidden}
 .pw-plan .pw-sub{grid-column:1/-1;display:flex;gap:0.5rem}.pw-plan .pw-sub button{flex:1;align-items:center;justify-content:center;min-height:44px;padding:0.4rem;font-size:0.85rem;font-weight:600}
 .pw-plan em{position:absolute;top:-9px;right:8px;font-style:normal;font-size:0.68rem;font-weight:800;padding:0.12rem 0.45rem;border-radius:999px;background:#4ade80;color:#06140b}
 
-/* Landing pricing: billing toggle and value line */
-#landing-page .lp-bill{display:inline-flex;align-self:flex-start;width:max-content;gap:0.25rem;padding:0.25rem;margin:0.4rem 0 0.6rem;border-radius:999px;border:1px solid rgba(255,255,255,0.1);background:rgba(255,255,255,0.03)}
-#landing-page .lp-bill button{min-height:36px;padding:0 0.85rem;border-radius:999px;border:0;background:transparent;color:#aab4c6;font:inherit;font-size:0.84rem;font-weight:700;cursor:pointer}
-#landing-page .lp-bill button[aria-checked=true]{background:#4ade80;color:#06140b}
-#landing-page .lp-bill em{font-style:normal;font-size:0.7rem;font-weight:800;margin-left:0.25rem;opacity:0.85}
+/* Landing pricing: value line */
 #landing-page .lp-price-worth{margin:0.2rem 0 0.9rem;padding:0.6rem 0.75rem;border-radius:10px;background:rgba(74,222,128,0.08);border:1px solid rgba(74,222,128,0.25);font-size:0.84rem;line-height:1.45;color:#cfe9d8}
 
 /* TFSA room panel in the money grove (TFSA card only) */
@@ -5004,8 +5004,9 @@ button.dp-pv:hover,button.dp-pv:focus-visible{border-color:var(--accent)}
 .dt-fhint{font-size:0.8rem;line-height:1.4;color:var(--muted)}
 .dt-form-acts{flex-direction:row!important;align-items:flex-end;gap:0.6rem!important;flex-wrap:wrap}
 .dt-form-acts .btn{min-height:46px;flex:1 1 8rem;font-size:0.95rem}
-.dt-form-cancel{background:transparent!important;color:var(--text)!important;border:1px solid var(--border)!important;box-shadow:none!important}
+.dt-form-more{background:transparent!important;color:var(--text)!important;border:1px solid var(--border)!important;box-shadow:none!important}
 #page-debt.dt-is-empty.dt-adding #dt-hero{display:none}
+.dt-form-saved{margin:0 0 0.7rem;font-size:0.9rem;color:var(--green)}.dt-form-saved:empty{display:none}
 
 /* a debt reached $0 */
 .dt-cele{position:relative;overflow:hidden;margin:0 0 1rem;padding:1.2rem 1.2rem 1.1rem;border-radius:20px;border:1px solid #4ade80;background:linear-gradient(160deg,rgba(74,222,128,0.2),rgba(74,222,128,0.04) 60%),var(--card)}
@@ -5693,6 +5694,15 @@ body.as-lock{overflow:hidden}
 
 /* This week */
 .bd-week-top{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:0.2rem 0.8rem}
+/* Budget: where the money went (Dec 30, 2026) */
+.bd-where{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:0.9rem 1.1rem;margin-bottom:0.9rem}
+.bd-where-h{display:flex;align-items:baseline;justify-content:space-between;gap:0.8rem}.bd-where-h h3{margin:0}.bd-where-h b{font-family:var(--font-num);font-size:1.15rem;font-weight:700;color:var(--text)}
+.bd-where p{margin:0.1rem 0 0.45rem;font-size:0.82rem;color:var(--muted)}
+.bd-where ul{list-style:none;margin:0;padding:0}.bd-where li{display:flex;justify-content:space-between;gap:0.8rem;padding:0.28rem 0;font-size:0.92rem;color:var(--text)}
+.bd-where li span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bd-where li b{font-family:var(--font-num);font-weight:600}
+.ql-bring{border:0;background:none;padding:0;min-height:44px;color:var(--green);font:inherit;font-size:0.88rem;font-weight:600;cursor:pointer;text-align:left}
+.ql-tools .ql-more-wrap:not([open]){flex-basis:auto;margin-left:auto}
+.bring-opt a{color:var(--green)}
 .bd-wk-streak{font-size:0.8rem;color:var(--muted)}.bd-wk-streak b{color:var(--text)}
 .bd-wk-p{margin:0.35rem 0 0;font-size:0.88rem;color:var(--muted)}.bd-wk-p b{color:var(--text);font-variant-numeric:tabular-nums}
 .bd-goal{margin-top:0.6rem}
@@ -5873,6 +5883,11 @@ button.bm-cat-summary{width:100%;background:none;border:0;color:inherit;font:inh
 .bd-pri,.bd-btn2{min-height:44px;padding:0 1rem;border-radius:12px;font:inherit;font-size:0.9rem;font-weight:700;cursor:pointer}
 .bd-pri{border:0;background:var(--green);color:#06140b}.bd-btn2{background:transparent;border:1px solid var(--border2);color:var(--text)}
 .bd-nsj>.bd-pri{margin-top:0.75rem;width:100%}
+/* No-Spend January is one line that opens */
+.bd-nsj{border-color:var(--border);background:var(--card);padding:0 1.1rem;border-radius:16px}
+.bd-nsj>summary{list-style:none;cursor:pointer;min-height:50px;align-items:center}.bd-nsj>summary::-webkit-details-marker{display:none}
+.bd-nsj>summary b{font-family:inherit;font-size:0.95rem;font-weight:600}.bd-nsj>summary span::after{content:' ›';color:var(--green)}
+.bd-nsj[open]{padding-bottom:1rem}
 .bd-jlink{background:none;border:0;padding:0 0.2rem;min-height:44px;color:#93c5fd;font:inherit;font-weight:700;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 /* the sheet */
 html.bd-lock,html.bd-lock body{overflow:hidden}
@@ -5994,10 +6009,10 @@ details.dq-snow[open]>summary::after{content:'Hide'}
   .demo-banner-left{gap:0.4rem;min-width:0}
   .demo-banner > div:last-child{gap:0.35rem!important;flex-shrink:0}
   .demo-banner .demo-btn{padding-left:0.75rem;padding-right:0.75rem}
-  .demo-banner button[title="Sign out"]{white-space:nowrap}
+  .demo-banner button[title="Leave demo"]{white-space:nowrap}
   .demo-banner-left .db-more{display:none}
 }
-@media(max-width:380px){ .demo-banner-left > span:last-child{white-space:normal} }
+@media(max-width:430px){ .demo-banner-left > span:last-child{white-space:normal} }
 /* Auth screens: links are real buttons, and every target is at least 44px */
 #auth-screen button.auth-link-btn{background:none;border:0;padding:0 0.2rem;font:inherit;font-size:0.85rem;color:var(--muted);cursor:pointer;text-decoration:underline;text-underline-offset:3px;min-height:44px;display:inline-flex;align-items:center}
 #auth-screen button.auth-link-btn.auth-inline{display:inline;min-height:0;padding:0;font-size:inherit}
@@ -6125,6 +6140,15 @@ details.dq-snow[open]>summary::after{content:'Hide'}
 .sm-storm[open]>summary small{display:none}
 .sm-storm>summary:focus-visible{outline:2px solid #4ade80;outline-offset:2px;border-radius:18px}
 .sm-storm .ds{margin:0;border:0;border-radius:0 0 18px 18px}
+/* Debt page: Debt Pro is one row that opens; the storm is shorter */
+.dt-fold:has(>#dt-pro-mount:empty){display:none}
+.dt-fold.bare{border:0;background:none;overflow:visible}.dt-fold.bare>summary{display:none}
+.dt-fold>#dt-pro-mount>.dp{margin:0;border:0;border-top:1px solid var(--border);border-radius:0;background:none}
+.dt-fold.bare>#dt-pro-mount>.dp{border:1px solid var(--border2);border-radius:18px;background:var(--card)}
+.dt-move-int>summary{list-style:none;cursor:pointer;min-height:36px;display:inline-flex;align-items:center;font-size:0.78rem;color:var(--muted);text-decoration:underline;text-underline-offset:3px}.dt-move-int>summary::-webkit-details-marker{display:none}
+.ds-foot:has(#ds-msg:empty){display:none}
+@media(max-width:520px){.sm-storm .ds-stage{height:260px}.sm-storm .ds-head{padding:0 1rem 0.7rem}.sm-storm .ds-big{font-size:1.7rem}.sm-storm .ds-head>div{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 0.45rem;flex:1;min-width:0}}
+#dt-pro-fold{margin-top:1rem}
 .journey-head .streak-mount{border-radius:16px;flex-wrap:wrap;align-items:center;padding:0.7rem 0.9rem;max-width:520px}
 .streak-mount .streak-info{flex:1;min-width:0}
 .streak-mount .streak-best{order:2}
@@ -6229,6 +6253,8 @@ html.qs-hv-pay #landing-page .lp-hero > .lp-try{order:3}
 html.qs-hv-pay #landing-page .lp-hero > .lp-play{order:8}
 html:not(.qs-hv-pay) #landing-page .lp-hero > .lp-play{order:3}
 html:not(.qs-hv-pay) #landing-page .lp-hero > .lp-try{order:8}
+/* The debt first screen: only the debt. The payday box stays for someone whose own payday plan is waiting (qs-hv-late). */
+html.qs-hv-debt:not(.qs-hv-late) #landing-page .lp-hero > .lp-try,html.qs-hv-debt #landing-page .lp-hero > .lp-alt{display:none}
 /* Payday visitors: the debt storm waits until "Paying off debt?" opens it. It is sample data, so no Live badge and it does not play on its own. */
 html.qs-hv-pay:not(.qs-debt-open) #landing-page .lp-hero > .lp-play{display:none}
 /* The storm plays sample numbers until the visitor types their own (mine-on): no Live badge on sample data, for anyone */
@@ -6303,7 +6329,6 @@ html.qs-hv-pay #landing-page .lp-hero > .lp-try .lpt-h,html.qs-hv-pay #landing-p
 /* Below the hero: tighter sections, one label per button, 44px targets. */
 #landing-page .lp-nav-signin,#landing-page .lp-nav-cta{min-height:44px;display:inline-flex;align-items:center}
 #landing-page .lp-nav-link{min-height:44px}
-#landing-page .lp-bill button{min-height:44px}
 #landing-page section.lp-section.lp3{padding:2.4rem 1.25rem}
 #landing-page .lp3-alt{background:#0a0c11;border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
 #landing-page .lp3-h{font-family:var(--font-display);font-weight:700;letter-spacing:-0.035em;font-size:clamp(1.6rem,3.4vw,2.3rem);line-height:1.08;color:var(--ink);margin:0 0 1rem}
@@ -6317,27 +6342,23 @@ html.qs-hv-pay #landing-page .lp-hero > .lp-try .lpt-h,html.qs-hv-pay #landing-p
 #landing-page .lp3 .lp-yt{text-align:left;max-width:none;margin:0}
 #landing-page .lp3 .lp-yt-card{border-radius:16px}
 #landing-page .lp3 .lp-yt-sub{margin:0.7rem 0 0;max-width:none}
-/* free vs premium */
-#landing-page .lp3-line{font-size:1.05rem;line-height:1.5;color:var(--ink);margin:0 0 1.1rem;max-width:640px}
-#landing-page .lp3-cmp table{width:100%;border-collapse:collapse;font-size:0.9rem}
-#landing-page .lp3-cmp th,#landing-page .lp3-cmp td{padding:0.55rem 0.4rem;border-bottom:1px solid var(--border);text-align:center;vertical-align:middle}
-#landing-page .lp3-cmp thead th{font-size:0.8rem;color:#9aa6bd;font-weight:700;padding-top:0}
-#landing-page .lp3-cmp tbody th{text-align:left;font-weight:500;color:#c4ccdb;line-height:1.35;padding-left:0}
-#landing-page .lp3-cmp td{width:4.6rem}
-#landing-page .lp3-y{color:#4ade80;font-weight:800;font-size:1rem}
-#landing-page .lp3-n{display:inline-block;width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,0.18)}
-#landing-page .lp3-plans{display:grid;grid-template-columns:1fr;gap:0.8rem;margin-top:1.2rem}
-#landing-page .lp3-plan{display:flex;flex-direction:column;gap:0.5rem;padding:1rem;border:1px solid var(--border);border-radius:16px;background:var(--surface)}
-#landing-page .lp3-plan-top{display:flex;align-items:baseline;justify-content:space-between;gap:0.6rem}
-#landing-page .lp3-plan-top b{font-size:1.05rem;color:var(--ink)}
-#landing-page .lp3-amt{font-family:var(--font-display);font-weight:800;font-size:1.5rem;color:var(--ink)}
-#landing-page .lp3-amt small{font-family:var(--font-body);font-weight:500;font-size:0.8rem;color:#9aa6bd}
-#landing-page .lp3-plan .lp-btn-primary,#landing-page .lp3-plan .lp-btn-secondary{width:100%;justify-content:center;text-align:center;min-height:48px;padding:0.7rem 1rem}
-#landing-page .lp3-plan .lp-bill{margin:0}
+/* pricing: three plan cards */
+#landing-page .lp3-plans{display:grid;grid-template-columns:1fr;gap:0.8rem}
+#landing-page .lp3-plan{padding:1.1rem 1rem;border:1px solid var(--border);border-radius:16px;background:var(--surface)}
+#landing-page .lp3-plan h3{margin:0 0 0.2rem;font-size:1.05rem;font-weight:700;color:var(--ink)}
+#landing-page .lp3-plan p{margin:0}
+#landing-page .lp3-amt{font-family:var(--font-display);font-weight:800;font-size:1.7rem;letter-spacing:-0.03em;line-height:1.2;color:var(--ink)}
+#landing-page .lp3-amt small{font-family:var(--font-body);font-weight:500;font-size:0.88rem;letter-spacing:0;color:#aab4c6}
+#landing-page .lp3-plan .lp3-who{margin:0.35rem 0 0;color:#aab4c6;font-size:0.92rem;line-height:1.4}
+#landing-page .lp3-plan ul{list-style:none;margin:0.8rem 0 0;padding:0.8rem 0 0;border-top:1px solid var(--border);display:grid;gap:0.45rem}
+#landing-page .lp3-plan li{position:relative;padding-left:1.3rem;color:#c4ccdb;font-size:0.92rem;line-height:1.4}
+#landing-page .lp3-plan li::before{content:'\2713';position:absolute;left:0;color:#4ade80;font-weight:800}
+#landing-page .lp3-plan li b{color:#4ade80;font-weight:600}
+#landing-page .lp3-start{margin-top:1.1rem;text-align:center}
+#landing-page .lp3-start .lp-btn-primary{width:100%;max-width:360px;min-height:52px;justify-content:center}
+#landing-page .lp3-start .lp3-fine{margin:0.6rem 0 0}
+@media(min-width:860px){ #landing-page .lp3-plans{grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem} #landing-page .lp3-plan{padding:1.4rem 1.3rem} }
 #landing-page .lp3-fine{font-size:0.82rem;color:#9aa6bd;line-height:1.45}
-#landing-page .lp3-c{margin:0.8rem 0 0}
-#landing-page .lp3-trial{color:var(--text);font-size:0.92rem;text-align:center;border:1px solid rgba(74,222,128,0.3);background:rgba(74,222,128,0.07);border-radius:12px;padding:0.7rem 0.9rem;margin-top:1rem}
-#landing-page .lp3-trial b{color:var(--green)}
 /* why trust it */
 #landing-page .lp3-trust{display:grid;grid-template-columns:1fr;gap:0.9rem}
 #landing-page .lp3-trust>div{padding-left:0.9rem;border-left:2px solid rgba(74,222,128,0.5)}
@@ -6378,7 +6399,6 @@ html.qs-hv-pay #landing-page .lp-hero > .lp-try .lpt-h,html.qs-hv-pay #landing-p
   #landing-page .lp-sticky .lp-btn-primary{min-height:44px}
 }
 @media(min-width:700px){
-  #landing-page .lp3-plans{grid-template-columns:1fr 1fr}
   #landing-page .lp3-trust{grid-template-columns:1fr 1fr;gap:1.2rem 2rem}
   #landing-page .lp3-tools{grid-template-columns:repeat(3,minmax(0,1fr))}
   #landing-page .lp3-foot-in{grid-template-columns:1.2fr 1fr 1fr 1fr}
@@ -6393,10 +6413,6 @@ html.qs-hv-pay #landing-page .lp-hero > .lp-try .lpt-h,html.qs-hv-pay #landing-p
   #landing-page #lp-tour .lp3-h{align-self:end}
   #landing-page #lp-tour .lp3-steps{align-self:start;margin-bottom:0}
   #landing-page #lp-tour .lp-yt{grid-column:2;grid-row:1/span 2}
-  #landing-page #lp-pricing .lp-container{display:grid;grid-template-columns:1.3fr 1fr;gap:0 3rem;align-items:start}
-  #landing-page #lp-pricing .lp3-h,#landing-page #lp-pricing .lp3-line,#landing-page #lp-pricing .lp3-cmp{grid-column:1}
-  #landing-page #lp-pricing .lp3-plans{grid-column:2;grid-row:1/span 3;grid-template-columns:1fr;margin-top:0}
-  #landing-page #lp-pricing .lp3-c{grid-column:1}
   #landing-page .lp3-trust{grid-template-columns:repeat(4,minmax(0,1fr))}
   #landing-page .lp3-tools{grid-template-columns:repeat(6,minmax(0,1fr))}
 }
@@ -6520,6 +6536,8 @@ html.pds-lock,html.pds-lock body{overflow:hidden}
 .bm-bill-dayok:focus-visible{outline:2px solid #4ade80;outline-offset:2px}
 .paywall-box.in-trial .pw-own{order:-2}
 #trial-upgrade-btn{min-height:44px}
+#trial-banner-text>span{display:block}
+body:has(.page.active .dc-keep) #trial-upgrade-btn{display:none}   /* the paused payday card has the one button */
 .pw-own{margin:0 0 0.8rem;padding:0.7rem 0.85rem;border-radius:12px;border:1px solid var(--border2);font-size:0.86rem;line-height:1.45;color:var(--text);text-align:left}
 @media(max-width:700px){
   #rollover-toast{bottom:calc(4.75rem + env(safe-area-inset-bottom))}
@@ -6535,6 +6553,7 @@ html.pds-lock,html.pds-lock body{overflow:hidden}
 #landing-page .lp-hook{display:none}
 html.qs-hv-hook #landing-page .lp-hero > .lp-hook{display:block;order:3;width:100%;max-width:560px;margin:0 0 1.1rem;padding:1rem;background:var(--surface);border:1px solid rgba(255,255,255,0.1);border-radius:18px;text-align:left}
 html.qs-hv-hook #landing-page .lp-hero h1 .hk-o{color:#fb923c}
+html.qs-hv-hook #landing-page .lp-hero > .lp-hero-actions{order:3;margin:-0.6rem 0 0.3rem}
 html.qs-hv-hook #landing-page .lp-hero > .lp-play{order:4}
 html.qs-hv-hook #landing-page .lp-hero #lp-mine-wrap{display:none}
 html.qs-hv-hook #landing-page .lp-hero.lp-hero--v4 .lp-hero-actions .lp-btn-primary,html.qs-hv-hook #landing-page .lp-hero .lp-hero-safe{display:none}
@@ -6639,6 +6658,11 @@ html.qs-hv-hook #landing-page .lp-hero.lp-hero--v4 .lp-hero-actions .lp-btn-seco
   .db-safe-big{font-size:4.8rem}
   .db-debt-big{font-size:2.6rem}
 }
+/* Dashboard: the interest cost is one line inside the debt-free card, and opens to the running number */
+.db-int{margin:0.55rem 0 0;padding:0;border:0;background:none;border-radius:0}
+.db-int>summary{cursor:pointer;list-style:none;min-height:44px;display:flex;align-items:center;gap:0.3em;color:#fdba74;font-size:0.9rem}.db-int>summary::-webkit-details-marker{display:none}
+.db-int>summary::after{content:'›';color:var(--green)}.db-int[open]>summary::after{transform:rotate(90deg)}
+.db-debt:has(.db-int){padding-bottom:0.5rem}.db-debt:has(.db-win){padding-bottom:1.1rem}
 /* ==DB-TODAY-END== */
 /* ── Premium, labelled from day one (premTag): a black chip with green type, the brand's own two colours ── */
 .ptag{display:inline-flex;align-items:center;flex-shrink:0;gap:0.25rem;padding:0.16rem 0.5rem;border-radius:6px;background:#000;border:1px solid rgba(74,222,128,0.5);color:#4ade80;font-family:var(--font-body);font-size:0.68rem;font-weight:700;line-height:1.25;letter-spacing:0.01em;white-space:nowrap;vertical-align:middle;text-transform:none}
@@ -6804,6 +6828,26 @@ html.qs-hv-hook #landing-page .lp-hero.lp-hero--v4 .lp-hero-actions .lp-btn-seco
 .dc-err{min-height:0;font-size:0.85rem;color:#fbbf24}
 .dc-err:not(:empty){margin-top:0.4rem}
 .dc-freq{display:grid;grid-template-columns:1fr 1fr}
+/* The payday question (first result, dashboard, Debt page) and its answer on payday */
+.py-ask .dc-freq{margin:0.5rem 0}
+.py-amt{margin:0.75rem 0 0.2rem;font-size:1.12rem;line-height:1.4;color:var(--text)}
+.py-amt b{color:#4ade80;font-weight:700}
+.py-ask .dc-f{margin:0 0 0.75rem}
+.py-ask .py-sm{margin:0.6rem 0 0}
+.py-go{width:100%;min-height:50px;font-size:1.02rem}
+.py-ask .py-how{margin:0.45rem 0 0;text-align:center}
+.py-ask .dc-skip{display:block;margin:0.2rem auto 0}
+.fr .py-ask{margin:0.4rem 0 0.8rem}
+.ob2-go.fr-quiet{background:transparent;border:1px solid var(--border2,rgba(255,255,255,0.18));color:var(--text)}
+.fr-fix[hidden]{display:none}
+.dc-yn .sm-next-go{grid-column:auto}
+.dc-yn .sm-next-alt{min-height:48px}
+.dc-pay{grid-template-columns:2fr 1fr}
+.dc-since{margin:0 0 0.8rem;font-size:0.95rem;line-height:1.45;color:var(--text)}
+.pds-set{display:flex;gap:0.75rem;align-items:flex-start;margin-top:1rem;padding:0.75rem 0.85rem;border:1px solid rgba(74,222,128,0.45);border-radius:14px;cursor:pointer}
+.pds-set input{flex:0 0 auto;width:24px;height:24px;margin:0.05rem 0 0;accent-color:#4ade80;color-scheme:dark}
+.pds-set b{display:block;font-weight:700}
+.pds-set small{display:block;margin-top:0.15rem;color:var(--muted);font-size:0.82rem;line-height:1.4}
 .dc-freq button{padding:0 0.4rem}
 .dc-skip,.dc-undo{min-height:44px;padding:0 0.5rem}
 .dc-seg{margin:0.4rem 0 0.3rem}
@@ -6825,3 +6869,11 @@ html.qs-hv-hook #landing-page .lp-hero.lp-hero--v4 .lp-hero-actions .lp-btn-seco
 .dc-on .db-win,.dc-on .db-win-go,.dc-res-on .db-debt,.dc-py-on .db-int,.dt-move-prog[hidden]{display:none}
 .fr-more{display:block;width:100%;min-height:44px;margin:0.3rem auto 0;text-align:center}
 @media (min-width:900px){.dc-acts{display:flex;flex-wrap:wrap}.dc-acts .sm-next-go{flex:0 0 auto;min-width:140px}.dc-freq{display:flex}}
+
+.bd-upto{font-size:.42em;font-weight:700;letter-spacing:0;vertical-align:.28em;margin-right:.1em}
+
+/* no price line while the 9-8-8 card is up */
+.ai-hold .ai-trial,.ai-hold .ai-suggestions{display:none!important}
+.ai-care .ai-left .bd-link{display:block;margin-top:.7rem;color:var(--muted)}
+
+#lp-pricing{scroll-margin-top:72px}

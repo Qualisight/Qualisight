@@ -62,7 +62,7 @@ if(away!=cn.classList.contains('away')){cn.classList.toggle('away',away);if(away
 var pend=0;function soon(){if(!pend){pend=1;requestAnimationFrame(function(){pend=0;place();});}}
 function show(){if(cn||g('qs_consent')||locked()||!D.body)return;
 cn=D.createElement('div');cn.className='qs-cn';cn.id='qs-cn';cn.setAttribute('role','region');cn.setAttribute('aria-label','Privacy choice');
-cn.innerHTML='<p>We count visits anonymously to improve Qualisight. No ads, no tracking across sites. <a href="/privacy/">Privacy</a></p><div class="qs-cn-b"><button type="button" class="qs-cn-ok">OK</button><button type="button" class="qs-cn-no">Don\'t count me</button></div>';
+cn.innerHTML='<p>We count visits with a random ID to improve Qualisight. No ads, no tracking across sites. <a href="/privacy/">Privacy</a></p><div class="qs-cn-b"><button type="button" class="qs-cn-ok">OK</button><button type="button" class="qs-cn-no">Don\'t count me</button></div>';
 cn.querySelector('.qs-cn-ok').addEventListener('click',function(){answer('ok');});
 cn.querySelector('.qs-cn-no').addEventListener('click',function(){set(false);});W.QSC.place=soon;
 D.head.appendChild(st);D.body.insertBefore(cn,D.body.firstChild);place();
